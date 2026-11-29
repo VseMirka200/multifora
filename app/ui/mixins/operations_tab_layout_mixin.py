@@ -22,8 +22,8 @@ from app.ui.conversion_panel import ConversionPanel
 from app.ui.operation_layout import add_labeled_field, create_operation_label
 from app.ui.ribbon import RibbonNavigation, RibbonPage, RibbonStack
 from app.ui.support_page import SupportPage
-from app.ui.typography import BODY_PX
 from app.ui.ui_components import (
+    ChoiceButtons,
     IconButton,
     MenuLikeComboBox,
     resolve_widget_theme_mode,
@@ -37,9 +37,9 @@ from app.ui.ui_components import (
 from app.ui.ui_styles import (
     CHECKBOX_SIZE,
     CONTROL_HEIGHT,
-    DROPDOWN_HEIGHT,
     MAIN_BUTTON_HEIGHT,
     MARGINS_NONE,
+    PAGE_SECTION_SPACING,
     SPACE_NONE,
     SPACE_SM,
     TAB_BAR_HEIGHT,
@@ -130,6 +130,7 @@ class OperationsTabLayoutMixin:
         header.addWidget(self.operations_tab_bar)
 
         self.operations_stack = RibbonStack()
+        self._ribbon_collapsed = False
         self.operations_stack.setObjectName("operations_stack")
         self.operations_stack.currentChanged.connect(self.operations_stack.fit_pages)
         self.operations_tab_bar.currentChanged.connect(
@@ -141,7 +142,7 @@ class OperationsTabLayoutMixin:
         self._create_conversion_operation_page()
         self._create_compression_operation_page()
         self._create_merge_operation_page()
-        for button in (self.btn_open_rename_history, self.btn_convert, self.btn_compress, self.btn_merge):
+        for button in (self.btn_apply_rename, self.btn_convert, self.btn_compress, self.btn_merge):
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
 
         self.operations_tab_bar.layout().addStretch(1)
@@ -162,8 +163,14 @@ class OperationsTabLayoutMixin:
         return page
 
     def _toggle_ribbon(self, index):
-        if 0 <= index < self._settings_tab_index:
-            self.ribbon_panel.setVisible(self.ribbon_panel.isHidden())
+        if 0 <= index < self._settings_tab_index and self.operations_tab_bar.tabData(index) != "merge":
+            self._ribbon_collapsed = not self._ribbon_collapsed
+            self._sync_ribbon_visibility()
+
+    def _sync_ribbon_visibility(self):
+        index = self.operations_tab_bar.currentIndex()
+        has_options = 0 <= index < self._settings_tab_index and self.operations_tab_bar.tabData(index) != "merge"
+        self.ribbon_panel.setVisible(has_options and not self._ribbon_collapsed)
 
     def _create_rename_operation_page(self) -> None:
         """Создаёт страницу переименования."""
@@ -187,26 +194,23 @@ class OperationsTabLayoutMixin:
         self.btn_apply_rename.clicked.connect(self.apply_rename)
         self.btn_apply_rename.setEnabled(False)
 
-        setup_standard_primary_button(self.btn_apply_rename, expand=False)
-        self.btn_apply_rename.setFixedHeight(DROPDOWN_HEIGHT)
+        setup_standard_primary_button(self.btn_apply_rename)
         page = RibbonPage("rename", with_card=True)
-        self.btn_open_rename_history = IconButton("История")
-        setup_standard_secondary_button(self.btn_open_rename_history)
-        self.btn_open_rename_history.clicked.connect(self.show_rename_history_dialog)
 
         row = page.row
-        rule_label = add_labeled_field(row, "Правило", self.combo_templates)
+        rule_column = QVBoxLayout()
+        rule_column.setSpacing(SPACE_SM)
+        add_labeled_field(rule_column, "Правило", self.combo_templates)
+        self.template_numbering_mode_field = self.create_numbering_mode_field()
+        rule_column.addWidget(self.template_numbering_mode_field)
+        row.addLayout(rule_column)
         parameters = QVBoxLayout()
         parameters.setSpacing(SPACE_SM)
         parameters.addWidget(self.template_params_widget)
         row.addLayout(parameters, 3)
-        action = QVBoxLayout()
-        action.setContentsMargins(0, rule_label.sizeHint().height() + SPACE_SM, 0, 0)
-        action.addWidget(self.btn_apply_rename)
-        action.addStretch()
-        row.addLayout(action)
-        row.setAlignment(row.itemAt(0).layout(), Qt.AlignmentFlag.AlignTop)
+        row.setAlignment(rule_column, Qt.AlignmentFlag.AlignTop)
         self._add_operations_page(page, "Переименование")
+        QWidget.setTabOrder(self.combo_templates, self.template_numbering_mode_field)
 
     def _create_conversion_operation_page(self) -> None:
         panel = ConversionPanel()
@@ -232,25 +236,13 @@ class OperationsTabLayoutMixin:
     def _create_merge_operation_page(self) -> None:
         """Создаёт страницу объединения документов."""
 
-        self.merge_format_hint_label = QLabel(
-            "Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX"
-        )
-        self.merge_format_hint_label.setWordWrap(True)
-
         self.btn_merge = IconButton("Объединить")
         setup_standard_primary_button(self.btn_merge)
         self.btn_merge.clicked.connect(self.merge_files)
         self.btn_merge.setEnabled(False)
         self._update_merge_button_state()
 
-        page = RibbonPage("merge", with_card=True)
-        instructions = QVBoxLayout()
-        instructions.setSpacing(3)
-        self.merge_format_hint_label.setStyleSheet(f"font-size: {BODY_PX}px;")
-        instructions.addWidget(self.merge_format_hint_label)
-        instructions.addWidget(QLabel("Расставьте миниатюры страниц в нужном порядке и нажмите «Объединить»"))
-        page.row.addLayout(instructions)
-        self._add_operations_page(page, "Объединение")
+        self._add_operations_page(RibbonPage("merge"), "Объединение")
 
     def _create_pdf_compression_mode(self) -> QWidget:
         """Создаёт набор элементов для сжатия PDF."""
@@ -303,7 +295,7 @@ class OperationsTabLayoutMixin:
         self.image_mode_widget = QWidget()
         image_mode_layout = QVBoxLayout(self.image_mode_widget)
         image_mode_layout.setContentsMargins(*MARGINS_NONE)
-        image_mode_layout.setSpacing(SPACE_NONE)
+        image_mode_layout.setSpacing(SPACE_SM)
 
         self.compression_level_widget = QWidget()
         level_layout = QVBoxLayout(self.compression_level_widget)
@@ -330,20 +322,15 @@ class OperationsTabLayoutMixin:
             self.combo_compression_level,
         )
         fields = QHBoxLayout()
-        fields.setSpacing(12)
+        fields.setSpacing(PAGE_SECTION_SPACING)
         fields.addWidget(self.compression_level_widget, 1)
         image_mode_layout.addLayout(fields)
 
-        self.combo_image_output_mode = MenuLikeComboBox()
-        self.combo_image_output_mode.addItem(
-            "Заменять исходные файлы", "replace"
-        )
-        self.combo_image_output_mode.addItem(
-            "Рядом с исходными файлами", "alongside"
-        )
-        self.combo_image_output_mode.addItem("В отдельную папку", "custom")
-        self.combo_image_output_mode.setCurrentIndex(1)
-        setup_standard_dropdown(self.combo_image_output_mode)
+        self.combo_image_output_mode = ChoiceButtons((
+            ("Заменить", "replace"),
+            ("Рядом", "alongside"),
+            ("Другая папка", "custom"),
+        ), current=1)
         self.combo_image_output_mode.currentIndexChanged.connect(
             self.on_image_output_mode_changed
         )
@@ -393,14 +380,13 @@ class OperationsTabLayoutMixin:
         compress_layout = QVBoxLayout()
         compress_layout.setSpacing(SPACE_SM)
 
-        self.combo_compress_type = MenuLikeComboBox()
-        self.combo_compress_type.addItems(["Изображения", "PDF документы"])
-        setup_standard_dropdown(self.combo_compress_type)
+        self.combo_compress_type = ChoiceButtons((
+            ("Изображения", "image"),
+            ("PDF документы", "pdf"),
+        ))
         self.combo_compress_type.currentTextChanged.connect(
             self.on_compress_type_changed
         )
-        self.combo_compress_type.setAccessibleName("Тип файлов")
-        self.combo_compress_type.setMinimumWidth(165)
 
         self.compress_mode_stack = QStackedWidget()
         self.compress_mode_stack.setContentsMargins(*MARGINS_NONE)
@@ -434,7 +420,6 @@ class OperationsTabLayoutMixin:
 
         self.on_compress_type_changed(self.combo_compress_type.currentText())
         page = RibbonPage("compress", with_card=True)
-        self.combo_compress_type.setMaximumWidth(360)
         add_labeled_field(page.row, "Тип файлов", self.combo_compress_type)
         page.row.setStretch(0, 1)
         page.row.setAlignment(page.row.itemAt(0).layout(), Qt.AlignmentFlag.AlignTop)

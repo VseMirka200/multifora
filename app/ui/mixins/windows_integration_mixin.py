@@ -17,6 +17,7 @@ from app.core.app_icons import _get_shortcut_icon_path
 from app.core.app_identity import APP_DISPLAY_NAME
 from app.core.app_utils import _debug_log, _log_ignored_error
 from app.ui.ui_components import setup_standard_action_button
+from app.ui.ui_styles import SETTINGS_ACTION_BUTTON_MIN_WIDTH
 
 
 def _gui_python_executable() -> str:
@@ -310,7 +311,16 @@ class WindowsIntegrationMixin:
             self.windows_context_menu_enabled = True
             self.save_settings()
             self.refresh_shell_context_menu()
-            self.status_bar.showMessage("Пункт контекстного меню создан")
+            self._show_windows_integration_status("Пункт добавлен в меню Проводника.")
+        else:
+            self._show_windows_integration_status("Не удалось добавить пункт в меню Проводника.")
+
+    def _show_windows_integration_status(self, message: str) -> None:
+        self.status_bar.showMessage(message)
+        status = getattr(self, "windows_integration_status", None)
+        if status is not None:
+            status.setText(message)
+            status.show()
 
     def context_menu_installed(self):
         if os.name != "nt" or winreg is None:
@@ -332,9 +342,9 @@ class WindowsIntegrationMixin:
             return
         button.setEnabled(os.name == "nt" and winreg is not None)
         installed = self.context_menu_installed()
-        button.setText("Удалить" if installed else "Создать")
+        button.setText("Удалить пункт" if installed else "Добавить пункт")
         setup_standard_action_button(button, variant="danger" if installed else "secondary", expand=False)
-        button.setFixedWidth(104)
+        button.setMinimumWidth(SETTINGS_ACTION_BUTTON_MIN_WIDTH)
 
     def toggle_context_menu_entry(self):
         if self.context_menu_installed():
@@ -342,9 +352,9 @@ class WindowsIntegrationMixin:
                 self.windows_context_menu_enabled = False
                 self.save_settings()
                 self.refresh_shell_context_menu()
-                self.status_bar.showMessage("Пункт удалён из меню Проводника")
+                self._show_windows_integration_status("Пункт удалён из меню Проводника.")
             else:
-                self.status_bar.showMessage("Не удалось удалить пункт из меню Проводника")
+                self._show_windows_integration_status("Не удалось удалить пункт из меню Проводника.")
         else:
             self.create_context_menu_entry()
         self.update_context_menu_button()
@@ -520,8 +530,12 @@ class WindowsIntegrationMixin:
 
     def create_start_menu_shortcut(self):
         if self.create_windows_shortcut(self.get_start_menu_shortcut_path()):
-            self.status_bar.showMessage("Ярлык в меню Пуск создан")
+            self._show_windows_integration_status("Ярлык в меню «Пуск» создан.")
+        else:
+            self._show_windows_integration_status("Не удалось создать ярлык в меню «Пуск».")
 
     def create_desktop_shortcut(self):
         if self.create_windows_shortcut(self.get_desktop_shortcut_path()):
-            self.status_bar.showMessage("Ярлык на рабочем столе создан")
+            self._show_windows_integration_status("Ярлык на рабочем столе создан.")
+        else:
+            self._show_windows_integration_status("Не удалось создать ярлык на рабочем столе.")

@@ -15,11 +15,13 @@ DIALOG_MARGINS = (12, 12, 12, 12)
 DROP_ZONE_MARGINS = (0, 8, 0, 8)
 SETTINGS_PANEL_MARGINS = (0, SPACE_LG, 0, 0)
 SETTINGS_PANEL_COLUMN_GAP = SPACE_SM
+SETTINGS_ACTION_BUTTON_MIN_WIDTH = 128
 PAGE_CONTENT_MARGINS = (16, 16, 16, 16)
 PAGE_SECTION_SPACING = 12
 
 CONTROL_HEIGHT = 28
 FILE_PANEL_RADIUS = 7
+FILE_LIST_HEADER_HEIGHT = 32
 FIELD_HEIGHT = CONTROL_HEIGHT
 DROPDOWN_HEIGHT = CONTROL_HEIGHT + 4
 HEADER_FIELD_HEIGHT = DROPDOWN_HEIGHT
@@ -100,9 +102,30 @@ def build_workspace_style(theme: str) -> str:
         QWidget#workspace QWidget#compress_page QStackedWidget .QWidget,
         QWidget#workspace QWidget#compress_page QCheckBox {{ background: transparent; }}
         QWidget#workspace QWidget#template_params_widget,
+        QWidget#workspace QWidget#choice_buttons,
         QWidget#template_params_widget .QWidget,
         QWidget#template_params_widget QFrame#template_numbering_card {{ background: transparent; }}
         QWidget#workspace QLabel {{ background: transparent; }}
+        QPushButton#choice_button {{
+            background: transparent;
+            border: 1px solid {border};
+            border-radius: 5px;
+            padding: 0 6px;
+            font-size: {CAPTION_PX}px;
+        }}
+        QPushButton#choice_button:hover:enabled {{ background: {p["hover_bg"]}; }}
+        QPushButton#choice_button:checked {{
+            background: {p["inactive_accent"]};
+            color: {p["accent"]};
+            border-color: {p["accent"]};
+        }}
+        QPushButton#choice_button:focus {{ border: 2px solid {p["accent"]}; padding: 0 5px; }}
+        QPushButton#choice_button:disabled {{ color: {p["disabled_fg"]}; border-color: {p["disabled_border"]}; }}
+        QLabel#merge_pages_header {{
+            border-bottom: 1px solid {border};
+            padding: 4px 6px;
+            font-weight: 600;
+        }}
         QWidget#operations_header_widget {{ border-bottom: 1px solid {border}; }}
         QFrame#settings_section, QFrame#support_card {{
             background: {panel}; border: 1px solid {border}; border-radius: 7px;
@@ -528,46 +551,51 @@ def build_operations_tab_bar_style(theme: str) -> str:
 
 
 def build_settings_navigation_style(theme: str) -> str:
-    """Оформляет разделы настроек по аналогии с вкладками операций."""
-    foreground = standard_palette(theme)["fg"]
-    inactive_bg = standard_palette(theme)["bg"]
-    separator = standard_palette(theme)["border"]
-    active_text = standard_palette(theme)["accent"]
+    """Выделяет выбранный раздел, наведение и клавиатурный фокус."""
+    palette = standard_palette(theme)
     return f"""
         QWidget#settings_nav {{
             background-color: transparent;
             border: none;
         }}
         QPushButton#settings_nav_item {{
-            margin: 0px;
-            padding: 0px 8px;
+            padding: 0px 12px;
             font-size: {BODY_PX}px;
             font-weight: 600;
-            color: {foreground};
-            background-color: {inactive_bg};
-            border: none;
-            border-left: 1px solid {separator};
-            border-right: 1px solid {separator};
-            border-bottom: 1px solid {separator};
-            border-radius: 0px;
-            outline: none;
+            color: {palette["fg"]};
+            background-color: transparent;
+            border: 1px solid transparent;
+            border-left: 3px solid transparent;
+            border-radius: 6px;
             text-align: left;
         }}
+        QPushButton#settings_nav_item:hover {{
+            background-color: {palette["hover_bg"]};
+        }}
         QPushButton#settings_nav_item:checked {{
-            color: {active_text};
-            background-color: transparent;
-        }}
-        QPushButton#settings_nav_item[navPosition="first"] {{
-            border-top: 1px solid {separator};
-            border-top-left-radius: {STANDARD_RADIUS}px;
-            border-top-right-radius: {STANDARD_RADIUS}px;
-        }}
-        QPushButton#settings_nav_item[navPosition="last"] {{
-            border-bottom-left-radius: {STANDARD_RADIUS}px;
-            border-bottom-right-radius: {STANDARD_RADIUS}px;
+            color: {palette["accent"]};
+            background-color: {palette["inactive_accent"]};
+            border-left-color: {palette["accent"]};
         }}
         QPushButton#settings_nav_item:focus {{
-            outline: none;
+            border-color: {palette["accent"]};
+        }}
+        QLabel#settings_group_heading, QLabel#settings_option_label {{
+            font-weight: 600;
+        }}
+        QLabel#settings_group_heading {{
+            font-size: {SECTION_PX}px;
+        }}
+        QLabel#settings_description {{
+            color: {palette["placeholder"]};
+            font-size: {CAPTION_PX}px;
+        }}
+        QLabel#settings_feedback {{
+            background-color: {palette["inactive_accent"]};
+            border: 1px solid {palette["border"]};
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: {palette["fg"]};
         }}
     """
 

@@ -105,7 +105,6 @@ def _initialize_settings_defaults(window) -> None:
     window.image_compression_output_mode = "alongside"
     window.image_compression_output_path = ""
     window._pending_template_session_state = None
-    window._rename_history = []
 
     checkbox_defaults = {
         "context_menu_checkbox": False,
@@ -342,7 +341,10 @@ def _collect_settings_data(window) -> dict:
     auto_update_checkbox = getattr(window, "auto_update_check_checkbox", None)
     tab_bar = getattr(window, "operations_tab_bar", None)
     tab_index = _current_widget_index(window, "operations_tab_bar")
-    if tab_index is not None and tab_index in (getattr(window, "_settings_tab_index", None), getattr(window, "_help_tab_index", None)):
+    if tab_index is not None and tab_index in (
+        getattr(window, "_settings_tab_index", None),
+        getattr(window, "_help_tab_index", None),
+    ):
         tab_index = _current_widget_index(window, "operations_stack")
     valid_tab = tab_bar is not None and tab_index is not None and tab_index >= 0
 

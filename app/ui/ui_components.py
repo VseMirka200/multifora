@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
     QAbstractSpinBox,
+    QButtonGroup,
     QComboBox,
     QDialog,
     QFrame,
@@ -952,6 +953,70 @@ class ScrollableFilterMenu(StandardPopupMenu):
             if can_scroll
             else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
+
+
+class ChoiceButtons(QWidget):
+    """Группа коротких вариантов с одним выбранным значением."""
+
+    currentIndexChanged = Signal(int)
+    currentTextChanged = Signal(str)
+
+    def __init__(self, choices: tuple[tuple[str, str], ...], *, accessible_name: str = "", current: int = 0):
+        super().__init__()
+        self._choices = choices
+        self.setObjectName("choice_buttons")
+        self.setAccessibleName(accessible_name)
+        self._group = QButtonGroup(self)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(*MARGINS_NONE)
+        layout.setSpacing(SPACE_SM)
+        for index, (label, _) in enumerate(choices):
+            button = QPushButton(label)
+            button.setObjectName("choice_button")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setFixedHeight(DROPDOWN_HEIGHT)
+            self._group.addButton(button, index)
+            layout.addWidget(button, 1)
+        self.setCurrentIndex(current)
+        self.setFocusProxy(self._group.checkedButton())
+        self._group.idToggled.connect(self._on_choice_toggled)
+
+    def minimumSizeHint(self) -> QSize:
+        buttons = self._group.buttons()
+        width = max(button.sizeHint().width() for button in buttons)
+        return QSize(width * len(buttons) + SPACE_SM * (len(buttons) - 1), DROPDOWN_HEIGHT)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSizeHint()
+
+    def _on_choice_toggled(self, index: int, checked: bool) -> None:
+        if checked:
+            self.setFocusProxy(self._group.button(index))
+            self.currentIndexChanged.emit(index)
+            self.currentTextChanged.emit(self._choices[index][0])
+
+    def currentIndex(self) -> int:
+        return self._group.checkedId()
+
+    def currentText(self) -> str:
+        return self._choices[self.currentIndex()][0]
+
+    def currentData(self) -> str:
+        return self._choices[self.currentIndex()][1]
+
+    def findData(self, value: str) -> int:
+        return next((index for index, (_, data) in enumerate(self._choices) if data == value), -1)
+
+    def setCurrentIndex(self, index: int) -> None:
+        button = self._group.button(int(index))
+        if button is not None:
+            button.setChecked(True)
+
+    def setCurrentText(self, text: str) -> None:
+        index = next((index for index, (label, _) in enumerate(self._choices) if label == text), -1)
+        self.setCurrentIndex(index)
 
 
 class MenuLikeComboBox(QToolButton):

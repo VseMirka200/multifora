@@ -8,7 +8,7 @@ from app.ui.file_table import operation_file_items, selected_file_items
 from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
 from core.file_models import FileItem, OperationFile, OperationSource
 from core.filesystem import normalized_path_key
-from core.operation_requests import CompressionRequest, ConversionRequest, MergeRequest, RenameRequest
+from core.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
 from core.operation_result import OperationResult
 
 
@@ -300,34 +300,6 @@ class WorkerOpsMixin:
             result,
             can_retry=request is not None and not isinstance(request, MergeRequest),
         )
-
-        if self._is_undo_operation:
-            if (result.errors or result.cancelled) and self._pending_undo_entry:
-                moved = {normalized_path_key(source.path) for source, _ in updated_files}
-                pending = self._pending_undo_entry
-                pairs = [(path, target) for path, target in pending["pairs"] if normalized_path_key(path) not in moved]
-                if pairs:
-                    self._rename_history.append({**pending, "pairs": pairs, "count": len(pairs)})
-            self._pending_undo_entry = None
-        else:
-            if (
-                isinstance(self._last_operation_request, RenameRequest)
-                and updated_files
-            ):
-                undo_pairs = []
-                for file_item, new_path in updated_files:
-                    old_path = getattr(file_item, "path", None)
-                    if old_path:
-                        undo_pairs.append((new_path, old_path))
-                if undo_pairs:
-                    self._push_rename_history(
-                        {
-                            "op": "rename",
-                            "pairs": undo_pairs,
-                            "label": f"Переименовано {len(undo_pairs)} файлов",
-                        }
-                    )
-        self._is_undo_operation = False
 
         self.log_event(
             f"Операция завершена. Получено {self._ru_files_label(len(new_files))} новых, "

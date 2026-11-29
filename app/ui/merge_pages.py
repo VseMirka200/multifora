@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.ui.ui_components import setup_standard_dialog, setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.ui_styles import FILE_LIST_HEADER_HEIGHT, MARGINS_NONE, SPACE_NONE
 from core.craft_bridge import bridge
 from core.craft_routes import MERGE_EXTENSIONS
 
@@ -249,14 +250,27 @@ class MergePagesPanel(QWidget):
         self.ready = False
         self.generation = 0
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(*MARGINS_NONE)
+        layout.setSpacing(SPACE_NONE)
+        header = QLabel("Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX")
+        header.setObjectName("merge_pages_header")
+        header.setWordWrap(True)
+        header.setMinimumHeight(FILE_LIST_HEADER_HEIGHT)
+        layout.addWidget(header)
+
+        self.preview_body = QWidget()
+        body = QVBoxLayout(self.preview_body)
+        body.setContentsMargins(*MARGINS_NONE)
+        body.setSpacing(SPACE_NONE)
+        layout.addWidget(self.preview_body, 1)
         self.hint = QLabel("Добавьте PDF или DOCX для объединения")
         self.hint.setWordWrap(True)
         self.hint.hide()
+        body.addWidget(self.hint)
         self.pages = PageList(self)
         self.pages.setStyleSheet("QListWidget { border: none; }")
         self.pages.setToolTip("Выделите несколько страниц с Ctrl или Shift, чтобы объединить только их.")
-        layout.addWidget(self.pages, 1)
+        body.addWidget(self.pages, 1)
         self.pages.order_changed.connect(self.renumber)
 
     def stop(self):

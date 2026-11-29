@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from app.ui.palette import standard_palette
 from app.ui.typography import SECTION_PX, TITLE_PX
-from app.ui.ui_components import IconButton, resolve_widget_theme_mode, setup_standard_primary_button
+from app.ui.ui_components import resolve_widget_theme_mode, setup_standard_primary_button
 from app.ui.ui_styles import MAIN_BUTTON_HEIGHT
 
 
@@ -59,13 +59,11 @@ class SupportPage(QScrollArea):
         guide = QFrame()
         guide.setObjectName("support_card")
         layout.addWidget(guide)
-        guide_row = self._row(guide, "guide", "Руководство",
-                              "Как настроить операции и обработать файлы.", featured=True)
-        self.guide = IconButton("Открыть руководство")
+        guide_row = self._row(guide, "guide", "Руководство", "Настройка операций и обработка файлов.")
+        self.guide = QPushButton("Открыть")
         setup_standard_primary_button(self.guide, expand=False)
         self.guide.setFixedHeight(MAIN_BUTTON_HEIGHT)
-        self.guide.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.guide.setAccessibleName(self.guide.text())
+        self.guide.setAccessibleName("Открыть руководство")
         self.guide.setObjectName("guide_action")
         guide_row.addWidget(self.guide)
 
@@ -105,11 +103,11 @@ class SupportPage(QScrollArea):
             rows.addWidget(button)
             self.commands[key] = button
 
-    def _row(self, widget, key, title, description, featured=False):
+    def _row(self, widget, key, title, description):
         row = QHBoxLayout(widget)
-        row.setContentsMargins(18, 12 if featured else 7, 18, 12 if featured else 7)
+        row.setContentsMargins(18, 7, 18, 7)
         row.setSpacing(20)
-        widget.setMinimumHeight(90 if featured else 64)
+        widget.setMinimumHeight(64)
         icon = QLabel()
         icon.setFixedWidth(54)
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -117,7 +115,7 @@ class SupportPage(QScrollArea):
         row.addWidget(icon)
         divider = QFrame()
         divider.setObjectName("section_line")
-        divider.setFixedSize(1, 48 if featured else 38)
+        divider.setFixedSize(1, 38)
         row.addWidget(divider)
         labels = QVBoxLayout()
         labels.setSpacing(2)

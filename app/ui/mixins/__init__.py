@@ -7,7 +7,6 @@ from .lifecycle_mixin import LifecycleMixin
 from .logging_mixin import LoggingMixin
 from .operations_compress_ui_mixin import OperationsCompressUiMixin
 from .operations_tab_layout_mixin import OperationsTabLayoutMixin
-from .rename_history_mixin import RenameHistoryMixin
 from .settings_panel_mixin import SettingsPanelMixin
 from .template_apply_mixin import TemplateApplyMixin
 from .template_params_base_mixin import TemplateParamsBaseMixin
@@ -26,7 +25,6 @@ __all__ = [
     "LoggingMixin",
     "OperationsCompressUiMixin",
     "OperationsTabLayoutMixin",
-    "RenameHistoryMixin",
     "SettingsPanelMixin",
     "TemplateApplyMixin",
     "TemplateParamsBaseMixin",

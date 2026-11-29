@@ -162,7 +162,11 @@ class ThemeStyleAuditTests(unittest.TestCase):
 
     def test_scrollable_dropdown_has_vertical_arrow_buttons(self):
         for style, track, handle in (
-            (LIGHT_APPLICATION_STYLE, standard_palette("light")["window_bg"], standard_palette("light")["hover_border"]),
+            (
+                LIGHT_APPLICATION_STYLE,
+                standard_palette("light")["window_bg"],
+                standard_palette("light")["hover_border"],
+            ),
             (DARK_APPLICATION_STYLE, standard_palette("dark")["window_bg"], standard_palette("dark")["hover_border"]),
         ):
             scrollbar = style.split(
@@ -201,10 +205,8 @@ class ThemeStyleAuditTests(unittest.TestCase):
             self.assertIn(f"border-bottom: 3px solid {active}", style)
 
     def test_settings_navigation_uses_vertical_tab_selection_style(self):
-        for theme, foreground, background, active in (
-            ("light", standard_palette("light")["fg"], standard_palette("light")["bg"], standard_palette("light")["accent"]),
-            ("dark", standard_palette("dark")["fg"], standard_palette("dark")["bg"], standard_palette("dark")["accent"]),
-        ):
+        for theme in ("light", "dark"):
+            palette = standard_palette(theme)
             style = build_settings_navigation_style(theme)
             button = style.split("QPushButton#settings_nav_item {", 1)[
                 1
@@ -212,14 +214,14 @@ class ThemeStyleAuditTests(unittest.TestCase):
             selected_button = style.split(
                 "QPushButton#settings_nav_item:checked {", 1
             )[1].split("}", 1)[0]
-            self.assertIn(f"color: {foreground}", button)
+            self.assertIn(f'color: {palette["fg"]}', button)
             self.assertIn(f"font-size: {BODY_PX}px", button)
             self.assertIn("font-weight: 600", button)
-            self.assertIn(f"background-color: {background}", button)
-            self.assertIn("border-radius: 0px", button)
-            self.assertIn(f"color: {active}", selected_button)
-            self.assertIn("background-color: transparent", selected_button)
-            self.assertNotIn("border-bottom", selected_button)
+            self.assertIn("background-color: transparent", button)
+            self.assertIn(f'color: {palette["accent"]}', selected_button)
+            self.assertIn(f'background-color: {palette["inactive_accent"]}', selected_button)
+            self.assertIn(f'border-left-color: {palette["accent"]}', selected_button)
+            self.assertIn(f'border-color: {palette["accent"]}', style.split(":focus {", 1)[1].split("}", 1)[0])
 
     def test_light_theme_does_not_reintroduce_dark_template_surface(self):
         light = "\n".join(

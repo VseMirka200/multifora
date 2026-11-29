@@ -2,8 +2,8 @@
 
 from string import Template
 
-from app.ui.typography import BODY_PX, CAPTION_PX, FONT_FAMILY, SECTION_PX
 from app.ui.palette import standard_palette
+from app.ui.typography import BODY_PX, CAPTION_PX, FONT_FAMILY, SECTION_PX
 
 
 def _theme_style(theme: str, qss: str) -> str:
@@ -333,12 +333,6 @@ QListWidget {
     color: $fg;
     border: 1px solid $border;
     border-radius: 0px;
-}
-QListWidget#rename_history_list {
-    background-color: $bg;
-    color: $fg;
-    border: 1px solid $border;
-    border-radius: 4px;
 }
 QListView {
     font-size: ${body}px;
@@ -701,12 +695,6 @@ QListWidget {
     color: $fg;
     border: 1px solid $border;
     border-radius: 0px;
-}
-QListWidget#rename_history_list {
-    background-color: $bg;
-    color: $fg;
-    border: 1px solid $border;
-    border-radius: 4px;
 }
 QListView {
     font-size: ${body}px;

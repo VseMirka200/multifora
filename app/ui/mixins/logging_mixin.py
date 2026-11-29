@@ -9,12 +9,12 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QVBoxLayout,
-    QMessageBox,
     QSpinBox,
     QTabBar,
+    QVBoxLayout,
     QWidget,
 )
 

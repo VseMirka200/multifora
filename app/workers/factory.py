@@ -19,7 +19,7 @@ def create_worker_for_request(request: OperationRequest, sources: Sequence[Opera
         ):
             raise ValueError("Файлы переименования не соответствуют запросу")
         worker = create_operation_worker(request.kind)
-        worker.set_rename(sources, [names[source.path] for source in sources], strict=request.strict)
+        worker.set_rename(sources, [names[source.path] for source in sources])
         return worker
     from .craft_worker import CraftWorker
     return CraftWorker(request, sources)

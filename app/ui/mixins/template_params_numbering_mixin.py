@@ -1,8 +1,6 @@
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QSpinBox,
@@ -12,8 +10,7 @@ from PySide6.QtWidgets import (
 
 from app.core.app_utils import signals_blocked
 from app.ui.ui_components import (
-    MenuLikeComboBox,
-    setup_standard_dropdown,
+    ChoiceButtons,
     setup_standard_form_label,
     setup_standard_line_input,
     setup_standard_spin_input,
@@ -22,39 +19,14 @@ from app.ui.ui_helpers import create_param_block
 from app.ui.ui_styles import (
     MARGINS_NONE,
     PAGE_SECTION_SPACING,
-    SPACE_NONE,
     SPACE_SM,
 )
 
 
 class TemplateParamsNumberingMixin:
     # Собирает параметры нумерации, чтобы порядок файлов учитывался в новых именах.
-    def _numbering_mode_items(self):
-        return [
-            "Простая нумерация",
-            "Нумерация с префиксом",
-            "Нумерация с датой",
-        ]
-
-    def _normalize_numbering_mode(self, value: str) -> str:
-        text = str(value or "").strip()
-        if text in self._numbering_mode_items():
-            return text
-        if text == "Простая нумерация":
-            return "Простая нумерация"
-        if text == "Нумерация с префиксом":
-            return "Нумерация с префиксом"
-        if text == "Нумерация с датой":
-            return "Нумерация с датой"
-        return "Простая нумерация"
-
-    def _set_numbering_mode_visibility(self, mode_text: str | None = None):
-        mode_getter = getattr(
-            getattr(self, "template_numbering_mode", None),
-            "currentText",
-            lambda: "",
-        )
-        mode = self._normalize_numbering_mode(mode_text or mode_getter())
+    def _set_numbering_mode_visibility(self):
+        mode = self.get_numbering_mode()
         for mode_name, field_name, fields_name in (
             ("Простая нумерация", "template_separator_field", "template_num_simple_widget"),
             ("Нумерация с префиксом", "template_prefix_field", "template_num_prefix_widget"),
@@ -65,7 +37,7 @@ class TemplateParamsNumberingMixin:
                 if widget is not None:
                     widget.setVisible(mode == mode_name)
 
-    def _on_numbering_mode_changed(self, _index=None):
+    def _on_numbering_mode_changed(self, _index: int):
         self._set_numbering_mode_visibility()
         if callable(getattr(self, "refresh_rename_preview", None)):
             self.refresh_rename_preview()
@@ -73,21 +45,14 @@ class TemplateParamsNumberingMixin:
             self._schedule_settings_save()
 
     def get_numbering_mode(self) -> str:
-        combo = getattr(self, "template_numbering_mode", None)
-        if combo is None:
-            return "Простая нумерация"
-        return self._normalize_numbering_mode(combo.currentText())
+        return self.template_numbering_mode_field.currentData()
 
     def set_numbering_mode(self, mode_text: str):
-        combo = getattr(self, "template_numbering_mode", None)
-        if combo is None:
-            return
-        target = self._normalize_numbering_mode(mode_text)
-        index = combo.findText(target)
-        if index >= 0:
-            with signals_blocked(combo):
-                combo.setCurrentIndex(index)
-        self._set_numbering_mode_visibility(target)
+        field = self.template_numbering_mode_field
+        index = field.findData(str(mode_text or "").strip())
+        with signals_blocked(field):
+            field.setCurrentIndex(max(0, index))
+        self._set_numbering_mode_visibility()
 
     def _create_numbering_fields(self, *fields: tuple[str, QWidget]) -> QWidget:
         container = QWidget()
@@ -104,35 +69,30 @@ class TemplateParamsNumberingMixin:
             layout.addWidget(field, 1, column)
         return container
 
+    def create_numbering_mode_field(self) -> ChoiceButtons:
+        field = ChoiceButtons((
+            ("Простая", "Простая нумерация"),
+            ("С префиксом", "Нумерация с префиксом"),
+            ("С датой", "Нумерация с датой"),
+        ), accessible_name="Режим нумерации")
+        field.hide()
+        field.currentIndexChanged.connect(self._on_numbering_mode_changed)
+        return field
+
     def create_numbering_params(self):
-        """Создает параметры для нумерации"""
+        """Создаёт поля выбранного режима нумерации."""
         container = QFrame()
         container.setObjectName("template_numbering_card")
         layout = QVBoxLayout(container)
         layout.setSpacing(SPACE_SM)
-        layout.setContentsMargins(SPACE_NONE, SPACE_NONE, SPACE_NONE, SPACE_SM)
-
-        self.template_numbering_mode = MenuLikeComboBox()
-        self.template_numbering_mode.addItems(self._numbering_mode_items())
-        setup_standard_dropdown(self.template_numbering_mode)
-        self.template_numbering_mode.currentIndexChanged.connect(
-            self._on_numbering_mode_changed
-        )
-        mode_row = QHBoxLayout()
-        mode_row.setSpacing(PAGE_SECTION_SPACING)
-        mode_row.addWidget(
-            create_param_block("Как нумеровать:", self.template_numbering_mode),
-            2,
-            Qt.AlignmentFlag.AlignBottom,
-        )
-        layout.addLayout(mode_row)
+        layout.setContentsMargins(*MARGINS_NONE)
 
         self.template_prefix_text = QLineEdit("фото_")
         self.template_prefix_text.setProperty("renameTemplateField", True)
         self.template_prefix_text.setAccessibleName("Префикс")
         setup_standard_line_input(self.template_prefix_text)
         self.template_prefix_field = create_param_block("Префикс:", self.template_prefix_text)
-        mode_row.addWidget(self.template_prefix_field, 1, Qt.AlignmentFlag.AlignBottom)
+        layout.addWidget(self.template_prefix_field)
 
         self.template_num_start = QSpinBox()
         self.template_num_start.setMinimum(1)
@@ -159,8 +119,8 @@ class TemplateParamsNumberingMixin:
         self.template_num_sep.setAccessibleName("Разделитель")
         self.template_num_sep.setProperty("renameTemplateField", True)
         setup_standard_line_input(self.template_num_sep)
-        self.template_separator_field = create_param_block("Раздел.", self.template_num_sep)
-        mode_row.addWidget(self.template_separator_field, 1, Qt.AlignmentFlag.AlignBottom)
+        self.template_separator_field = create_param_block("Разделитель:", self.template_num_sep)
+        layout.addWidget(self.template_separator_field)
         self.template_num_simple_widget = self._create_numbering_fields(
             ("Начало", self.template_num_start),
             ("Шаг", self.template_num_step),
@@ -187,17 +147,13 @@ class TemplateParamsNumberingMixin:
             ("Цифры", self.template_prefix_digits),
         )
 
-        self.template_date_format = MenuLikeComboBox()
-        self.template_date_format.addItems(
-            [
-                "2024-01-15",
-                "15-01-2024",
-            ]
-        )
-        setup_standard_dropdown(self.template_date_format)
-        self.template_date_format.setAccessibleName("Формат даты")
+        self.template_date_format = ChoiceButtons((
+            ("2024-01-15", "2024-01-15"),
+            ("15-01-2024", "15-01-2024"),
+        ), accessible_name="Формат даты")
+        self.template_date_format.currentIndexChanged.connect(self._on_numbering_mode_changed)
         self.template_date_field = create_param_block("Формат даты:", self.template_date_format)
-        mode_row.addWidget(self.template_date_field, 1, Qt.AlignmentFlag.AlignBottom)
+        layout.addWidget(self.template_date_field)
 
         self.template_date_start = QSpinBox()
         self.template_date_start.setRange(1, 9999)
@@ -223,9 +179,7 @@ class TemplateParamsNumberingMixin:
         layout.addWidget(self.template_num_prefix_widget, 1)
         layout.addWidget(self.template_num_date_widget, 1)
 
-        self._set_numbering_mode_visibility(
-            getattr(self, "current_template", "")
-        )
+        self.set_numbering_mode("Простая нумерация")
 
         self.template_params_layout.addWidget(container)
 
@@ -236,14 +190,12 @@ class TemplateParamsNumberingMixin:
         layout.setSpacing(SPACE_SM)
         layout.setContentsMargins(*MARGINS_NONE)
 
-        self.template_original_date_format = MenuLikeComboBox()
-        self.template_original_date_format.addItems(
-            [
-                "2024-01-15_название",
-                "15-01-2024_название",
-            ]
-        )
-        setup_standard_dropdown(self.template_original_date_format)
+        self.template_original_date_format = ChoiceButtons((
+            ("2024-01-15_название", "2024-01-15_название"),
+            ("15-01-2024_название", "15-01-2024_название"),
+        ), accessible_name="Дата в начале названия")
+        self.template_original_date_format.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
+        self.template_original_date_format.currentIndexChanged.connect(self._schedule_settings_save)
         layout.addWidget(
             create_param_block(
                 "Дата в начале:", self.template_original_date_format

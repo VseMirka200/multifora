@@ -17,7 +17,7 @@ from app.ui.ui_components import (
     refresh_standard_field_styles,
     setup_standard_dropdown,
 )
-from app.ui.ui_styles import build_tab_content_style_block
+from app.ui.ui_styles import build_settings_navigation_style, build_tab_content_style_block
 
 
 class AppearanceMixin:
@@ -50,8 +50,10 @@ class AppearanceMixin:
 
     def _apply_application_style(self, theme: str) -> None:
         # Общий порядок обновления сохраняет оформление отдельных окон и списков.
-        style = APPLICATION_STYLES[theme] + build_tab_content_style_block(
-            theme
+        style = (
+            APPLICATION_STYLES[theme]
+            + build_tab_content_style_block(theme)
+            + build_settings_navigation_style(theme)
         )
         style = style.replace(
             "__SCROLL_UP_URL__", self._theme_asset_url("scroll_up.svg")

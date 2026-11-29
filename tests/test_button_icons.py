@@ -58,7 +58,7 @@ def test_dialog_icon_follows_root_theme_even_with_cached_dialog_theme(icon_host)
         ).pixmap(UI_ICON_SIZE).toImage()
 
 
-@pytest.mark.parametrize("name", ["add-file", "check-document", "retry", "guide", "undo"])
+@pytest.mark.parametrize("name", ["add-file", "check-document", "retry", "guide", "rename"])
 def test_new_colored_button_assets_render_at_both_scales(icon_host, name):
     icon = ui_icon(name, "on-color")
     for size in (22, 44):

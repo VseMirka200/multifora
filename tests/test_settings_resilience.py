@@ -135,16 +135,8 @@ class SettingsResilienceTests(unittest.TestCase):
             ):
                 settings.load_settings(window)
 
-        self.assertEqual(window._rename_history, [])
-
-    def test_collected_settings_exclude_rename_history(self):
-        window = _DummyWindow()
-        settings._initialize_settings_defaults(window)
-        window._rename_history = [{"pairs": [["new.txt", "old.txt"]]}]
-
-        data = settings._collect_settings_data(window)
-
-        self.assertNotIn("rename_history", data)
+        self.assertFalse(hasattr(window, "_rename_history"))
+        self.assertNotIn("rename_history", settings._collect_settings_data(window))
 
     def test_image_compression_destination_is_persisted(self):
         window = _DummyWindow()

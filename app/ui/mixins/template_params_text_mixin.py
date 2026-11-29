@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.ui.ui_components import (
+    ChoiceButtons,
     MenuLikeComboBox,
     setup_standard_dropdown,
     setup_standard_line_input,
@@ -23,11 +24,10 @@ class TemplateParamsTextMixin:
         selector.currentIndexChanged.connect(lambda _index: self.refresh_rename_preview())
         selector.currentIndexChanged.connect(self._schedule_settings_save)
 
-    def _create_text_position_selector(self, start_label: str, end_label: str) -> MenuLikeComboBox:
-        selector = MenuLikeComboBox()
-        selector.addItem(start_label, "start")
-        selector.addItem(end_label, "end")
-        self._setup_text_rule_dropdown(selector, "Позиция")
+    def _create_text_position_selector(self, start_label: str, end_label: str) -> ChoiceButtons:
+        selector = ChoiceButtons(((start_label, "start"), (end_label, "end")), accessible_name="Позиция")
+        selector.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
+        selector.currentIndexChanged.connect(self._schedule_settings_save)
         return selector
 
     def create_add_text_params(self):

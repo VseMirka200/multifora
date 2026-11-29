@@ -11,9 +11,9 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QTextEdit
 from app.ui.theme_styles import APPLICATION_STYLES
 from app.ui.ui_components import (
     MenuLikeComboBox,
-    apply_standard_field_style,
     ScrollableFilterMenu,
     StandardPopupMenu,
+    apply_standard_field_style,
     setup_standard_dropdown,
 )
 from app.ui.ui_icons import button_icon

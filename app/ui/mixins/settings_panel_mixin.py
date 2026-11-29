@@ -1,12 +1,15 @@
+from collections.abc import Callable
 from concurrent.futures.thread import ThreadPoolExecutor
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -18,7 +21,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.typography import BODY_PX, SECTION_PX
 from app.core.app_icons import _get_app_icon_qt_path
 from app.core.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, REPO_PAGE
 from app.core.app_utils import _log_ignored_error
@@ -31,64 +33,73 @@ from app.core.update_checker import (
     check_for_updates,
 )
 from app.ui.support_page import SettingsSwitch
+from app.ui.typography import BODY_PX, TITLE_PX
 from app.ui.ui_components import (
-    MenuLikeComboBox,
+    ChoiceButtons,
     setup_clickable_checkbox_label,
     setup_standard_dialog,
-    setup_standard_dropdown,
     setup_standard_secondary_button,
 )
 from app.ui.ui_styles import (
     DIALOG_MARGINS,
+    MAIN_BUTTON_HEIGHT,
     MARGINS_NONE,
     PAGE_CONTENT_MARGINS,
     PAGE_SECTION_SPACING,
+    SETTINGS_ACTION_BUTTON_MIN_WIDTH,
     SETTINGS_PANEL_MARGINS,
     SPACE_LG,
+    SPACE_MD,
     SPACE_NONE,
     SPACE_SM,
 )
 
 
 class SettingsPanelMixin:
-    def _create_settings_control_row(
-        self, label: QLabel, control: QWidget, *, control_first: bool = False
-    ):
+    def _create_settings_control_row(self, title: str, control: QWidget, detail: str = "") -> QWidget:
         row = QWidget()
         row.setObjectName("settings_row")
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(*MARGINS_NONE)
-        layout.setSpacing(SPACE_LG)
-        for widget in (control, label) if control_first else (label, control):
-            layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addStretch()
+        layout.setContentsMargins(0, SPACE_MD, 0, SPACE_MD)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+
+        label = QLabel(title)
+        label.setObjectName("settings_option_label")
+        label.setWordWrap(True)
+        label.setBuddy(control)
+        if isinstance(control, QCheckBox):
+            setup_clickable_checkbox_label(label, control)
+        if isinstance(control, QPushButton):
+            control.setAccessibleDescription(f"{title}. {detail}" if detail else title)
+        else:
+            control.setAccessibleName(title)
+            control.setAccessibleDescription(detail)
+
+        text = QVBoxLayout()
+        text.setSpacing(SPACE_SM)
+        text.addWidget(label)
+        if detail:
+            description = QLabel(detail)
+            description.setObjectName("settings_description")
+            description.setWordWrap(True)
+            text.addWidget(description)
+        layout.addLayout(text, 1)
+        layout.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
         return row
 
-    def _create_settings_checkbox_row(self, text: str):
+    def _create_settings_checkbox_row(self, title: str, detail: str = "") -> tuple[QWidget, SettingsSwitch]:
         checkbox = SettingsSwitch()
-        checkbox.setAccessibleName(text)
-        label = QLabel(text)
-        label.setStyleSheet(f"font-size: {BODY_PX}px; font-weight: 600;")
-        setup_clickable_checkbox_label(label, checkbox)
-        row = self._create_settings_control_row(label, checkbox)
-        return row, checkbox
+        checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save())
+        return self._create_settings_control_row(title, checkbox, detail), checkbox
 
-    def _create_settings_select_row(
-        self,
-        label_text: str,
-        field: QWidget,
-    ):
-        label = QLabel(label_text)
-        label.setBuddy(field)
-        return self._create_settings_control_row(label, field)
-
-    def _create_shortcut_action_row(self, title: str, action):
-        button = QPushButton("Создать")
+    def _create_windows_action_row(
+        self, title: str, button_text: str, action: Callable[[], None], detail: str = "",
+    ) -> tuple[QWidget, QPushButton]:
+        button = QPushButton(button_text)
         setup_standard_secondary_button(button, expand=False)
-        button.setFixedWidth(104)
+        button.setMinimumWidth(SETTINGS_ACTION_BUTTON_MIN_WIDTH)
         button.clicked.connect(action)
-        row = self._create_settings_control_row(QLabel(title), button, control_first=True)
-        return row, button
+        return self._create_settings_control_row(title, button, detail), button
 
     def _create_settings_page_card(self) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
@@ -213,8 +224,6 @@ class SettingsPanelMixin:
             host.setVisible(True)
             host.adjustSize()
             host.updateGeometry()
-        if not self.queue_panel.isHidden():
-            host.setProperty("ribbonHidden", self.ribbon_panel.isHidden())
         self.queue_panel.hide()
         self.ribbon_panel.hide()
 
@@ -298,9 +307,9 @@ class SettingsPanelMixin:
             host.setVisible(False)
         if was_open:
             self.queue_panel.show()
-            self.ribbon_panel.setVisible(not host.property("ribbonHidden"))
             if tab_bar.currentIndex() in (self._settings_tab_index, self._help_tab_index):
                 tab_bar.setCurrentIndex(self.operations_stack.currentIndex())
+        self._sync_ribbon_visibility()
 
     def _ensure_about_help_page(self):
         """Страница со стандартной для настольных приложений информацией."""
@@ -395,136 +404,183 @@ class SettingsPanelMixin:
         line.setFixedHeight(1)
         layout.addWidget(line)
 
-    def _add_settings_section(self, title: str) -> QVBoxLayout:
+    def _add_settings_section(self, page: QVBoxLayout, title: str) -> QVBoxLayout:
         section = QFrame()
         section.setObjectName("settings_section")
         layout = QVBoxLayout(section)
         layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
-        layout.setSpacing(10)
+        layout.setSpacing(SPACE_SM)
         heading = QLabel(title)
-        heading.setObjectName("settings_section_heading")
-        heading.setStyleSheet(f"font-size: {SECTION_PX}px; font-weight: 600;")
+        heading.setObjectName("settings_group_heading")
         layout.addWidget(heading)
         layout.addSpacing(SPACE_SM)
-        self.settings_content_layout.addWidget(section)
+        page.addWidget(section)
         return layout
 
-    def create_settings_tab(self):
-        """Создает панель основных настроек на всю доступную ширину."""
+    def _add_settings_page(self, title: str) -> QVBoxLayout:
+        scroll = QScrollArea()
+        scroll.setObjectName("settings_page_scroll")
+        scroll.setAccessibleName(title)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QWidget()
+        content.setObjectName("settings_page_content")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, SPACE_LG, 0)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        heading = QLabel(title)
+        heading.setObjectName("settings_section_heading")
+        heading.setStyleSheet(f"font-size: {TITLE_PX}px; font-weight: 600;")
+        layout.addWidget(heading)
+        scroll.setWidget(content)
+        self.settings_pages.addWidget(scroll)
+        return layout
+
+    def create_settings_tab(self) -> QWidget:
+        """Группирует настройки по разделам с отдельной прокруткой для каждого."""
         tab = QWidget()
-        tab.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         root_layout = QHBoxLayout(tab)
         root_layout.setContentsMargins(*MARGINS_NONE)
-        self.settings_scroll = QScrollArea()
-        self.settings_scroll.setObjectName("settings_page_scroll")
-        self.settings_scroll.setWidgetResizable(True)
-        self.settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        settings_content = QWidget()
-        settings_content.setObjectName("settings_page_content")
-        self.settings_content_layout = QVBoxLayout(settings_content)
-        self.settings_content_layout.setContentsMargins(0, 0, 8, 0)
-        self.settings_content_layout.setSpacing(PAGE_SECTION_SPACING)
-        self.settings_content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.settings_scroll.setWidget(settings_content)
-        root_layout.addWidget(self.settings_scroll, 1)
-        appearance_layout = self._add_settings_section("Внешний вид")
-        behavior_layout = self._add_settings_section("Поведение")
-        auto_clear_layout = self._add_settings_section("Файлы и папки")
-        shortcuts_layout = self._add_settings_section("Интеграция Windows")
+        root_layout.setSpacing(PAGE_CONTENT_MARGINS[0])
 
-        self.theme_mode_combo = MenuLikeComboBox(show_value_tooltip=False)
-        setup_standard_dropdown(self.theme_mode_combo, fixed_width=260)
-        self.theme_mode_combo.addItem("Как в системе", "system")
-        self.theme_mode_combo.addItem("Темная", "dark")
-        self.theme_mode_combo.addItem("Светлая", "light")
+        self.settings_nav = QWidget()
+        self.settings_nav.setObjectName("settings_nav")
+        self.settings_nav.setAccessibleName("Разделы настроек")
+        self.settings_nav.setMinimumWidth(164)
+        navigation = QVBoxLayout(self.settings_nav)
+        navigation.setContentsMargins(*MARGINS_NONE)
+        navigation.setSpacing(SPACE_SM)
+        group = QButtonGroup(self.settings_nav)
+        root_layout.addWidget(self.settings_nav)
+
+        self.settings_pages = QStackedWidget()
+        root_layout.addWidget(self.settings_pages, 1)
+        for index, (name, title, build_page) in enumerate((
+            ("Основные", "Основные настройки", self._build_general_settings),
+            ("Очередь файлов", "Очередь файлов", self._build_queue_settings),
+            ("Windows", "Интеграция Windows", self._build_windows_settings),
+        )):
+            button = QPushButton(name)
+            button.setObjectName("settings_nav_item")
+            button.setCheckable(True)
+            button.setFixedHeight(MAIN_BUTTON_HEIGHT)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setChecked(index == 0)
+            group.addButton(button, index)
+            navigation.addWidget(button)
+            page = self._add_settings_page(title)
+            build_page(page)
+            page.addStretch()
+        navigation.addStretch()
+        group.idToggled.connect(lambda index, checked: checked and self.settings_pages.setCurrentIndex(index))
+        return tab
+
+    def _build_general_settings(self, page: QVBoxLayout) -> None:
+        appearance_layout = self._add_settings_section(page, "Оформление")
+
+        self.theme_mode_combo = ChoiceButtons((
+            ("Как в системе", "system"),
+            ("Тёмная", "dark"),
+            ("Светлая", "light"),
+        ))
         self.theme_mode_combo.currentIndexChanged.connect(
             self._on_theme_mode_changed
         )
-        theme_row = self._create_settings_select_row(
-            "Тема",
-            self.theme_mode_combo,
-        )
-        appearance_layout.addWidget(theme_row)
+        appearance_layout.addWidget(self._create_settings_control_row("Тема", self.theme_mode_combo))
 
+        alerts = self._add_settings_section(page, "Уведомления")
         disable_warning_row, self.disable_warning_dialogs_checkbox = (
             self._create_settings_checkbox_row(
                 "Предупреждения в строке состояния",
+                "Показывать предупреждения внизу окна без всплывающих диалогов.",
             )
         )
         self.disable_warning_dialogs_checkbox.stateChanged.connect(
             self._on_disable_warning_dialogs_changed
         )
-        self.disable_warning_dialogs_checkbox.stateChanged.connect(
-            lambda _state: self._schedule_settings_save()
-        )
-        behavior_layout.addWidget(disable_warning_row)
+        alerts.addWidget(disable_warning_row)
 
+        updates = self._add_settings_section(page, "Обновления")
         auto_update_row, self.auto_update_check_checkbox = (
             self._create_settings_checkbox_row(
                 "Проверять обновления при запуске",
             )
         )
-        self.auto_update_check_checkbox.setChecked(False)
-        self.auto_update_check_checkbox.stateChanged.connect(
-            lambda _state: self._schedule_settings_save()
-        )
-        self._add_settings_separator(behavior_layout)
-        behavior_layout.addWidget(auto_update_row)
+        updates.addWidget(auto_update_row)
 
+    def _build_queue_settings(self, page: QVBoxLayout) -> None:
+        auto_clear_layout = self._add_settings_section(page, "Автоочистка")
         auto_clear_enabled_row, self.auto_clear_enabled_checkbox = (
             self._create_settings_checkbox_row(
-                "Автоочистка очереди",
+                "Очищать очередь автоматически",
+                "После успешной операции записи удаляются из очереди. Файлы остаются на диске.",
             )
         )
         self.auto_clear_enabled_checkbox.stateChanged.connect(
             self._sync_auto_clear_controls
         )
-        self.auto_clear_enabled_checkbox.stateChanged.connect(
-            lambda _state: self._schedule_settings_save()
-        )
         auto_clear_layout.addWidget(auto_clear_enabled_row)
 
-        self.auto_clear_operations_label = QLabel("Очищать очередь после")
         self._add_settings_separator(auto_clear_layout)
-        auto_clear_layout.addWidget(self.auto_clear_operations_label)
-
-        options_layout = QVBoxLayout()
-        options_layout.setSpacing(SPACE_SM)
-        auto_clear_layout.addLayout(options_layout)
-        self.auto_clear_operation_checkboxes = []
-        self.auto_clear_operation_rows = []
+        self.auto_clear_options = QWidget()
+        self.auto_clear_options.setObjectName("settings_row")
+        options = QVBoxLayout(self.auto_clear_options)
+        options.setContentsMargins(0, SPACE_LG, 0, 0)
+        options.setSpacing(SPACE_LG)
+        operations_label = QLabel("После каких операций очищать очередь")
+        operations_label.setObjectName("settings_option_label")
+        operations_label.setWordWrap(True)
+        options.addWidget(operations_label)
+        grid = QGridLayout()
+        grid.setSpacing(SPACE_LG)
+        options.addLayout(grid)
+        auto_clear_layout.addWidget(self.auto_clear_options)
         for index in range(self._settings_tab_index):
             operation = self.operations_tab_bar.tabData(index)
             checkbox = QCheckBox(self.operations_tab_bar.tabText(index))
             setattr(self, f"auto_clear_{operation}_checkbox", checkbox)
             checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save())
-            self.auto_clear_operation_checkboxes.append(checkbox)
-            self.auto_clear_operation_rows.append(checkbox)
-            options_layout.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignLeft)
             if operation == "merge":
+                # Для объединения очередь сохраняется даже после успешного завершения.
+                checkbox.setParent(self.auto_clear_options)
                 checkbox.hide()
-        self.auto_clear_convert_checkbox.setChecked(False)
+            else:
+                row, column = divmod(index, 2)
+                grid.addWidget(checkbox, row, column, Qt.AlignmentFlag.AlignLeft)
         self._sync_auto_clear_controls()
 
-        desktop_shortcut_row, self.desktop_shortcut_button = self._create_shortcut_action_row(
-            "Добавить ярлык на рабочий стол",
+    def _build_windows_settings(self, page: QVBoxLayout) -> None:
+        shortcuts_layout = self._add_settings_section(page, "Ярлыки")
+        desktop_shortcut_row, self.desktop_shortcut_button = self._create_windows_action_row(
+            "Ярлык на рабочем столе",
+            "Создать ярлык",
             self.create_desktop_shortcut,
         )
         shortcuts_layout.addWidget(desktop_shortcut_row)
+        self._add_settings_separator(shortcuts_layout)
 
-        start_row, self.start_menu_shortcut_button = self._create_shortcut_action_row(
-            "Меню Пуск",
+        start_row, self.start_menu_shortcut_button = self._create_windows_action_row(
+            "Ярлык в меню «Пуск»",
+            "Создать ярлык",
             self.create_start_menu_shortcut,
         )
         shortcuts_layout.addWidget(start_row)
 
-        context_row, self.context_menu_button = self._create_shortcut_action_row(
-            "Контекстное меню Windows",
+        explorer_layout = self._add_settings_section(page, "Проводник")
+        context_row, self.context_menu_button = self._create_windows_action_row(
+            "«Добавить в Мультифору»",
+            "Добавить пункт",
             self.toggle_context_menu_entry,
+            "Команда появляется в меню по правому щелчку на файле или папке.",
         )
-        shortcuts_layout.addWidget(context_row)
-        self.settings_content_layout.addStretch()
-        return tab
+        explorer_layout.addWidget(context_row)
+
+        self.windows_integration_status = QLabel()
+        self.windows_integration_status.setObjectName("settings_feedback")
+        self.windows_integration_status.setWordWrap(True)
+        self.windows_integration_status.hide()
+        page.addWidget(self.windows_integration_status)
 
     def create_help_tab(self):
         """Создает отдельную панель справки со сведениями о программе."""
@@ -553,15 +609,8 @@ class SettingsPanelMixin:
         self._schedule_settings_save()
 
     def _sync_auto_clear_controls(self, *_args):
-        enabled_checkbox = getattr(self, "auto_clear_enabled_checkbox", None)
-        enabled = bool(
-            enabled_checkbox is not None and enabled_checkbox.isChecked()
-        )
-        label = getattr(self, "auto_clear_operations_label", None)
-        if label is not None:
-            label.setEnabled(enabled)
-        for row in getattr(self, "auto_clear_operation_rows", ()):
-            row.setEnabled(enabled)
+        if hasattr(self, "auto_clear_options"):
+            self.auto_clear_options.setEnabled(self.auto_clear_enabled_checkbox.isChecked())
 
     def check_updates_now(self):
         self._start_update_check(silent=False)

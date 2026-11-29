@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QLineEdit,
@@ -20,6 +21,7 @@ class TemplateApplyMixin:
         self.current_template = template_name
 
         self.clear_template_params_container()
+        self.template_numbering_mode_field.setVisible(template_name == "Нумерация")
 
         if template_name == "Добавить текст":
             self.create_add_text_params()
@@ -45,6 +47,7 @@ class TemplateApplyMixin:
 
         self.template_params_widget.setVisible(True)
         self._apply_template_params_theme()
+        QTimer.singleShot(0, self.operations_stack, self.operations_stack.fit_pages)
         self._connect_template_param_preview_signals()
         if callable(getattr(self, "attach_action_logging", None)):
             self.attach_action_logging(self.template_params_widget)

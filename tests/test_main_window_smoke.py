@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from itertools import pairwise
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -14,10 +15,11 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QLabel,
-    QListWidget,
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
 )
 
 from app.core.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
@@ -28,9 +30,9 @@ from app.ui.ui_main import MultiforaMainWindow
 from app.ui.ui_styles import (
     ACTION_BUTTON_HEIGHT,
     DIALOG_MARGINS,
-    DROPDOWN_HEIGHT,
     FIELD_HEIGHT,
     MAIN_BUTTON_HEIGHT,
+    SPACE_SM,
     build_standard_button_style,
 )
 from core.file_models import FileItem
@@ -101,6 +103,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                     MultiforaMainWindow, "create_ipc_server", return_value=None
                 ),
                 patch.object(
+                    MultiforaMainWindow, "context_menu_installed", return_value=False
+                ),
+                patch.object(MultiforaMainWindow, "_save_settings_if_ready"),
+                patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
                     return_value=True,
@@ -127,10 +133,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                     self.assertEqual(button.height(), 40)
                 self.assertEqual(window.operations_stack.currentWidget().objectName(), "rename_page")
                 self.assertFalse(hasattr(window, "combo_merge_format"))
-                self.assertEqual(
-                    window.merge_format_hint_label.text(),
-                    "Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX",
-                )
                 self.assertFalse(hasattr(window, "checkbox_replace_image"))
                 self.assertTrue(hasattr(window, "btn_ext_filter"))
                 self.assertTrue(hasattr(window, "btn_type_filter"))
@@ -295,7 +297,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                     ],
                 )
 
-                settings_widget = window._ensure_settings_panel_widget()
+                with patch.object(window, "context_menu_installed", return_value=False):
+                    settings_widget = window._ensure_settings_panel_widget()
                 self.assertIsNotNone(settings_widget)
                 help_widget = window._ensure_help_panel_widget()
                 self.assertIsNotNone(help_widget)
@@ -336,35 +339,48 @@ class MainWindowSmokeTests(unittest.TestCase):
                 ]
                 self.assertTrue(standard_buttons)
                 large_buttons = {
-                    window.btn_open_rename_history, window.btn_merge,
+                    window.btn_apply_rename, window.btn_merge,
                     window.btn_compress, window.btn_convert, window.support_page.guide,
                 }
                 for button in standard_buttons:
                     expected_height = ACTION_BUTTON_HEIGHT
                     if button in large_buttons or button in window.operation_result_panel.action_buttons:
                         expected_height = MAIN_BUTTON_HEIGHT
-                    elif button is window.btn_apply_rename:
-                        expected_height = DROPDOWN_HEIGHT
                     self.assertEqual(button.height(), expected_height, button.text())
+                navigation = window.settings_nav.findChildren(QPushButton, "settings_nav_item")
+                self.assertEqual([button.text() for button in navigation], ["Основные", "Очередь файлов", "Windows"])
+                pages = [window.settings_pages.widget(index) for index in range(window.settings_pages.count())]
                 self.assertEqual(
-                    window.settings_scroll.objectName(), "settings_page_scroll"
+                    [page.findChild(QLabel, "settings_section_heading").text() for page in pages],
+                    ["Основные настройки", "Очередь файлов", "Интеграция Windows"],
                 )
-                self.assertFalse(hasattr(window, "settings_nav"))
-                self.assertEqual(
-                    [label.text() for label in window.settings_scroll.widget().findChildren(
-                        QLabel, "settings_section_heading"
-                    )],
-                    ["Внешний вид", "Поведение", "Файлы и папки", "Интеграция Windows"],
-                )
-                for button in (
-                    window.desktop_shortcut_button,
-                    window.start_menu_shortcut_button,
-                    window.context_menu_button,
+                for button, text, title in (
+                    (window.desktop_shortcut_button, "Создать ярлык", "Ярлык на рабочем столе"),
+                    (window.start_menu_shortcut_button, "Создать ярлык", "Ярлык в меню «Пуск»"),
+                    (
+                        window.context_menu_button,
+                        "Добавить пункт",
+                        "«Добавить в Мультифору»",
+                    ),
                 ):
+                    self.assertEqual(button.text(), text)
+                    self.assertIn(title, button.accessibleDescription())
+                    self.assertIn(
+                        title,
+                        [label.text() for label in button.parentWidget().findChildren(QLabel)],
+                    )
                     self.assertEqual(button.property("buttonVariant"), "secondary")
                     self.assertEqual(
                         button.cursor().shape(), Qt.CursorShape.PointingHandCursor
                     )
+                for installed, text, variant in (
+                    (True, "Удалить пункт", "danger"),
+                    (False, "Добавить пункт", "secondary"),
+                ):
+                    with patch.object(window, "context_menu_installed", return_value=installed):
+                        window.update_context_menu_button()
+                    self.assertEqual(window.context_menu_button.text(), text)
+                    self.assertEqual(window.context_menu_button.property("buttonVariant"), variant)
                 self.assertEqual(window.help_stack.count(), 1)
                 self.assertEqual(window.support_page.guide.accessibleName(), "Открыть руководство")
                 with patch(
@@ -388,11 +404,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     open_url.call_args.args[0].toString(),
                     GITHUB_NEW_ISSUE_URL,
                 )
-                behavior_page = window.settings_scroll.widget()
-                behavior_labels = [
-                    label.text()
-                    for label in behavior_page.findChildren(QLabel)
-                ]
+                behavior_labels = [label.text() for label in pages[0].findChildren(QLabel)]
                 self.assertIn(
                     "Проверять обновления при запуске", behavior_labels
                 )
@@ -401,25 +413,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                     about_texts,
                 )
                 self.assertIn(
-                    "Очищать очередь после",
-                    [
-                        label.text()
-                        for label in window.settings_scroll.widget().findChildren(QLabel)
-                    ],
+                    "После каких операций очищать очередь",
+                    [label.text() for label in pages[1].findChildren(QLabel)],
                 )
-                self.assertIn(
-                    "Добавить ярлык на рабочий стол",
-                    [
-                        label.text()
-                        for label in window.settings_scroll.widget().findChildren(QLabel)
-                    ],
-                )
-                settings_hints = [
-                    label
-                    for label in window.settings_scroll.widget().findChildren(QLabel)
-                    if label.property("settingsHint")
-                ]
-                self.assertEqual(settings_hints, [])
                 self.assertFalse(
                     window.auto_clear_enabled_checkbox.isChecked()
                 )
@@ -428,13 +424,13 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertFalse(
                     window.auto_clear_convert_checkbox.isEnabled()
                 )
-                self.assertFalse(
-                    hasattr(window, "rename_history_settings_page")
+                self.assertFalse(hasattr(window, "btn_open_rename_history"))
+                self.assertIs(
+                    window.operation_result_panel.launch_stack.currentWidget(),
+                    window.btn_apply_rename,
                 )
-                self.assertEqual(
-                    window.btn_open_rename_history.text(),
-                    "История",
-                )
+                self.assertEqual(window.btn_apply_rename.text(), "Переименовать")
+                self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 self.assertFalse(window.checkbox_replace_pdf.isChecked())
                 QTest.mouseClick(
                     window.replace_files_label, Qt.MouseButton.LeftButton
@@ -449,15 +445,50 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.show()
                 window.resize(900, 550)
                 QApplication.processEvents()
+                self.assertTrue(navigation[0].isChecked())
+                navigation[0].setFocus()
+                QTest.keyClick(navigation[0], Qt.Key.Key_Down)
+                self.assertTrue(navigation[1].isChecked())
+                self.assertIs(window.settings_pages.currentWidget(), pages[1])
+                QTest.keyClick(window.auto_clear_enabled_checkbox, Qt.Key.Key_Space)
+                self.assertTrue(window.auto_clear_rename_checkbox.isEnabled())
+                window.auto_clear_rename_checkbox.setChecked(True)
+                settings_data = _collect_settings_data(window)
+                self.assertTrue(settings_data["auto_clear_enabled"])
+                self.assertTrue(settings_data["auto_clear_by_operation"]["rename"])
+                navigation[2].click()
+                self.assertIs(window.settings_pages.currentWidget(), pages[2])
+                self.assertTrue(window.auto_clear_merge_checkbox.isHidden())
+                for theme in ("light", "dark"):
+                    window.theme_mode_combo.setCurrentIndex(window.theme_mode_combo.findData(theme))
+                    QApplication.processEvents()
+                    self.assertEqual(window._effective_theme_mode, theme)
+                    self.assertTrue(navigation[2].isChecked())
+                    self.assertEqual(pages[2].horizontalScrollBar().maximum(), 0)
+                    for button in (
+                        window.desktop_shortcut_button,
+                        window.start_menu_shortcut_button,
+                        window.context_menu_button,
+                    ):
+                        option = QStyleOptionButton()
+                        button.initStyleOption(option)
+                        content = button.style().subElementRect(
+                            QStyle.SubElement.SE_PushButtonContents, option, button,
+                        )
+                        self.assertGreaterEqual(content.width(), option.fontMetrics.horizontalAdvance(button.text()))
+                with patch.object(window, "create_windows_shortcut", return_value=True):
+                    window.desktop_shortcut_button.click()
+                self.assertTrue(window.windows_integration_status.isVisible())
+                self.assertEqual(window.windows_integration_status.text(), "Ярлык на рабочем столе создан.")
                 window.status_bar.showMessage("Проверяем обновления…")
                 QApplication.processEvents()
-                settings_height_with_message = window.settings_scroll.height()
+                settings_height_with_message = pages[2].height()
                 self.assertTrue(window.status_bar.isHidden())
                 window.status_bar.clearMessage()
                 QApplication.processEvents()
                 self.assertTrue(window.status_bar.isHidden())
                 self.assertEqual(
-                    window.settings_scroll.height(), settings_height_with_message
+                    pages[2].height(), settings_height_with_message
                 )
                 self.assertEqual(
                     window.operations_tab_bar.currentIndex(),
@@ -516,6 +547,21 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.help_stack.currentIndex(), 0)
                 window.hide_settings_panel()
                 self.assertTrue(window.settings_panel_host.isHidden())
+
+                window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
+                guide = window.support_page.guide
+                self.assertEqual(guide.text(), "Открыть")
+                self.assertTrue(guide.icon().isNull())
+                self.assertFalse(window.support_page.icons["guide"].pixmap().isNull())
+                for theme in ("light", "dark"):
+                    window.apply_theme_mode(theme)
+                    QApplication.processEvents()
+                    self.assertTrue(guide.isVisible())
+                    option = QStyleOptionButton()
+                    guide.initStyleOption(option)
+                    content = guide.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, guide)
+                    self.assertGreaterEqual(content.width(), option.fontMetrics.horizontalAdvance(guide.text()))
+                window.hide_settings_panel()
 
                 running_worker = Mock()
                 running_worker.isRunning.return_value = True
@@ -591,80 +637,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.progress_dialog.status_scroll.maximumHeight(),
                     max(80, window.progress_dialog.screen().availableGeometry().height() // 3),
                 )
-            finally:
-                if hasattr(window, "queue_timer"):
-                    window.queue_timer.stop()
-                if hasattr(window, "_settings_save_timer"):
-                    window._settings_save_timer.stop()
-                window.deleteLater()
-
-    def test_rename_history_opens_as_modal_dialog(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            settings_path = os.path.join(tmp_dir, "settings.json")
-            with (
-                patch(
-                    "app.core.settings.get_settings_file_path",
-                    return_value=settings_path,
-                ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
-            ):
-                window = MultiforaMainWindow()
-
-            captured = {}
-            window._rename_history = [
-                {
-                    "timestamp": 0,
-                    "count": 1,
-                    "label": "Переименован 1 файл",
-                    "pairs": [("new.txt", "old.txt")],
-                }
-            ]
-
-            def inspect_dialog(dialog):
-                captured["dialog"] = dialog
-                history_list = dialog.findChild(
-                    QListWidget, "rename_history_list"
-                )
-                self.assertTrue(dialog.isModal())
-                self.assertEqual(
-                    dialog.windowTitle(), "История переименований"
-                )
-                self.assertIsNotNone(history_list)
-                self.assertEqual(history_list.count(), 1)
-                self.assertEqual(history_list.currentRow(), 0)
-
-                buttons = dialog.findChildren(QPushButton)
-                self.assertEqual(
-                    {button.text() for button in buttons},
-                    {"Откатить выбранное"},
-                )
-                self.assertEqual(dialog.layout().count(), 3)
-                for button in buttons:
-                    self.assertEqual(
-                        button.sizePolicy().horizontalPolicy(),
-                        QSizePolicy.Policy.Expanding,
-                    )
-                    self.assertEqual(button.height(), FIELD_HEIGHT)
-                return int(QDialog.DialogCode.Rejected)
-
-            try:
-                with patch.object(QDialog, "exec", new=inspect_dialog):
-                    window.btn_open_rename_history.click()
-                self.assertIn("dialog", captured)
-                self.assertIsNone(window.rename_history_list)
-                self.assertIsNone(window.btn_history_undo)
             finally:
                 if hasattr(window, "queue_timer"):
                     window.queue_timer.stop()
@@ -1010,6 +982,33 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.btn_merge.property("buttonVariant"), "primary"
                 )
                 self.assertFalse(window.btn_merge.isEnabled())
+                bar = window.operations_tab_bar
+                rename_index = bar.currentIndex()
+                merge_index = next(index for index in range(bar.count()) if bar.tabData(index) == "merge")
+                window.show()
+                bar.setCurrentIndex(merge_index)
+                QApplication.processEvents()
+                panel = window.merge_pages_panel
+                header = panel.findChild(QLabel, "merge_pages_header")
+                self.assertEqual(header.text(), "Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX")
+                self.assertTrue(header.isVisible())
+                self.assertTrue(window.ribbon_panel.isHidden())
+                self.assertFalse(window.list_files.isVisible())
+                drop_zone = window.drop_zone_controls
+                drop_zone_y = drop_zone.mapTo(window.files_panel, drop_zone.rect().topLeft()).y()
+                header_bottom = header.mapTo(window.files_panel, header.rect().bottomLeft()).y()
+                self.assertGreater(drop_zone_y, header_bottom)
+                bar.setCurrentIndex(window._settings_tab_index)
+                window.hide_settings_panel()
+                self.assertEqual(bar.currentIndex(), merge_index)
+                self.assertTrue(window.ribbon_panel.isHidden())
+                bar.setCurrentIndex(rename_index)
+                self.assertTrue(window.ribbon_panel.isVisible())
+                window._toggle_ribbon(rename_index)
+                bar.setCurrentIndex(merge_index)
+                bar.setCurrentIndex(rename_index)
+                self.assertTrue(window.ribbon_panel.isHidden())
+                window._toggle_ribbon(rename_index)
 
                 window.files = [FileItem(path) for path in pdf_paths]
                 window.update_file_list()
@@ -1186,8 +1185,32 @@ class MainWindowSmokeTests(unittest.TestCase):
             try:
                 window.files = [FileItem(path) for path in paths]
                 window.update_file_list()
+                window.show()
+                self.assertTrue(window.template_numbering_mode_field.isHidden())
                 window.combo_templates.setCurrentText("Нумерация")
-                window.set_numbering_mode("Нумерация с префиксом")
+                QApplication.processEvents()
+                rule = window.combo_templates
+                mode = window.template_numbering_mode_field
+                buttons = mode.findChildren(QPushButton, "choice_button")
+                page = window.operations_stack.currentWidget()
+                rule_pos = rule.mapTo(page, rule.rect().topLeft())
+                mode_pos = mode.mapTo(page, mode.rect().topLeft())
+                self.assertTrue(mode.isVisible())
+                self.assertEqual(mode_pos.x(), rule_pos.x())
+                self.assertEqual(mode.width(), rule.width())
+                self.assertGreater(mode_pos.y(), rule_pos.y() + rule.height())
+                self.assertEqual([button.text() for button in buttons], ["Простая", "С префиксом", "С датой"])
+                self.assertLessEqual(max(b.width() for b in buttons) - min(b.width() for b in buttons), 1)
+                self.assertEqual(
+                    [right.x() - left.x() - left.width() for left, right in pairwise(buttons)],
+                    [SPACE_SM, SPACE_SM],
+                )
+                self.assertTrue(buttons[0].isChecked())
+                start = window.template_num_start
+                self.assertEqual(start.visibleRegion().boundingRect().height(), start.height())
+                QTest.mouseClick(buttons[1], Qt.MouseButton.LeftButton)
+                self.assertTrue(window.template_prefix_field.isVisible())
+                self.assertFalse(window.template_separator_field.isVisible())
                 window.template_prefix_text.setText("ПР ")
                 window.template_prefix_digits.setValue(1)
                 window.refresh_rename_preview()
@@ -1196,6 +1219,22 @@ class MainWindowSmokeTests(unittest.TestCase):
                     [window.list_files.model().preview_for(item).preview_name for item in window.files],
                     ["ПР 1.docx", "ПР 2.docx", "ПР 3.docx", "ПР 4.docx"],
                 )
+                QTest.keyClick(buttons[1], Qt.Key.Key_Right)
+                self.assertTrue(buttons[2].isChecked())
+                self.assertTrue(window.template_date_field.isVisible())
+                date = window.template_date_format.findChildren(QPushButton, "choice_button")[1]
+                QTest.mouseClick(date, Qt.MouseButton.LeftButton)
+                self.assertEqual(window.get_current_template_data()["date_format"], 1)
+                window.combo_templates.setCurrentText("Добавить текст")
+                self.assertFalse(mode.isVisible())
+                end = window.template_add_position.findChildren(QPushButton, "choice_button")[1]
+                QTest.mouseClick(end, Qt.MouseButton.LeftButton)
+                self.assertEqual(window.get_current_template_data()["position"], "end")
+                window.combo_templates.setCurrentText("Нумерация")
+                self.assertTrue(mode.isVisible())
+                self.assertEqual(window.get_numbering_mode(), "Простая нумерация")
+                window.set_numbering_mode("Нумерация с датой")
+                self.assertTrue(buttons[2].isChecked())
             finally:
                 if hasattr(window, "queue_timer"):
                     window.queue_timer.stop()

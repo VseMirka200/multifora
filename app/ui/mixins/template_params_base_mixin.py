@@ -20,7 +20,7 @@ class TemplateParamsBaseMixin:
 
         self.combo_templates.addItems(standard_templates)
         metrics = self.combo_templates.menu().fontMetrics()
-        self.combo_templates.setFixedWidth(max(metrics.horizontalAdvance(name) for name in standard_templates) + 64)
+        self.combo_templates.setMinimumWidth(max(metrics.horizontalAdvance(name) for name in standard_templates) + 64)
 
     def get_template_session_state(self):
         """Возвращает текущее состояние выбранного шаблона для восстановления сессии."""

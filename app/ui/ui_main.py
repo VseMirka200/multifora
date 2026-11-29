@@ -46,7 +46,6 @@ from app.ui.mixins import (
     LoggingMixin,
     OperationsCompressUiMixin,
     OperationsTabLayoutMixin,
-    RenameHistoryMixin,
     SettingsPanelMixin,
     TemplateApplyMixin,
     TemplateParamsBaseMixin,
@@ -77,6 +76,7 @@ from app.ui.ui_icons import apply_window_icons, ui_icon
 from app.ui.ui_styles import (
     APP_MARGINS,
     FILE_INFO_LABEL_STYLE,
+    FILE_LIST_HEADER_HEIGHT,
     MARGINS_NONE,
     SPACE_NONE,
     SPACE_SM,
@@ -94,7 +94,6 @@ from core.operation_requests import MergeRequest, OperationRequest, RenameReques
 class MultiforaMainWindow(
     LifecycleMixin,
     LoggingMixin,
-    RenameHistoryMixin,
     WorkerOpsMixin,
     WindowsIntegrationMixin,
     TemplateParamsBaseMixin,
@@ -135,10 +134,6 @@ class MultiforaMainWindow(
         self._log_file_path = None
         self._pending_close = False
         self._operation_errors = []
-        self._rename_history = []
-        self._max_rename_history = 20
-        self._is_undo_operation = False
-        self._pending_undo_entry = None
         self._pending_window_geometry = None
         self._pending_window_pos = None
         self._pending_window_size = None
@@ -170,7 +165,6 @@ class MultiforaMainWindow(
                 self.restore_template_session_state(pending_template_session)
             except Exception as e:
                 _debug_log(f"Ошибка восстановления шаблона сессии: {e}")
-        self._update_undo_button()
         self.update_file_info()
 
         self.create_ipc_server()
@@ -920,7 +914,7 @@ class MultiforaMainWindow(
         self.operation_result_panel = OperationResultPanel()
         self.operation_result_panel.retry_requested.connect(self._retry_failed_operation)
         self.launch_buttons = {
-            "rename": self.btn_open_rename_history,
+            "rename": self.btn_apply_rename,
             "convert": self.btn_convert,
             "compress": self.btn_compress,
             "merge": self.btn_merge,
@@ -1125,7 +1119,7 @@ class MultiforaMainWindow(
                 )
         self.drop_document.setPixmap(ui_icon("document", mode).pixmap(36, 36))
         self.centralWidget().setStyleSheet(build_workspace_style(mode))
-        self.list_files.horizontalHeader().setFixedHeight(32)
+        self.list_files.horizontalHeader().setFixedHeight(FILE_LIST_HEADER_HEIGHT)
 
 
 
@@ -1241,9 +1235,8 @@ class MultiforaMainWindow(
         empty_view = not self.list_files.model().files()
         if self._active_operation_id() == "merge" and hasattr(self, "merge_pages_panel"):
             self.merge_pages_panel.pages.setVisible(not empty_view)
-            # В режиме объединения list_files скрыт. Его viewport может иметь
-            # другую ширину/позицию, поэтому геометрию берём у видимой панели.
-            active_surface = self.merge_pages_panel
+            # Центрируем область добавления под заголовком предпросмотра.
+            active_surface = self.merge_pages_panel.preview_body
         else:
             active_surface = self.list_files.viewport()
         field_rect = active_surface.rect()
@@ -1303,9 +1296,10 @@ class MultiforaMainWindow(
             viewport = self.list_files.viewport()
             merge_panel = getattr(self, "merge_pages_panel", None)
             merge_pages = getattr(merge_panel, "pages", None)
+            merge_body = getattr(merge_panel, "preview_body", None)
             if (
                 obj is self.list_files or obj is viewport
-                or obj is merge_panel or obj is merge_pages
+                or obj is merge_panel or obj is merge_pages or obj is merge_body
             ) and event.type() in (
                 QEvent.Type.Resize,
                 QEvent.Type.Show,

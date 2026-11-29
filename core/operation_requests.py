@@ -9,7 +9,6 @@ class RenameRequest:
     """Пары исходных путей и новых имён для пакетного переименования."""
     kind: ClassVar[str] = "rename"
     pairs: tuple[tuple[str, str], ...]
-    strict: bool = False
 
     def for_retry(self, paths: list[str]) -> "RenameRequest":
         """Сохраняет параметры запроса и оставляет только известные пути для повтора."""

@@ -1,14 +1,22 @@
 """Вкладка ленты с горизонтальными группами команд."""
 
-from PySide6.QtCore import Qt, Signal, QEvent
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QScrollArea,
-    QSizePolicy, QStackedWidget, QToolButton,
-    QVBoxLayout, QWidget,
+    QButtonGroup,
+    QDialog,
+    QDialogButtonBox,
+    QFrame,
+    QHBoxLayout,
+    QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
-from app.ui.ui_styles import PAGE_SECTION_SPACING, TAB_BAR_HEIGHT
 from app.ui.ui_components import IconButton, setup_standard_action_button, setup_standard_dialog
+from app.ui.ui_styles import PAGE_SECTION_SPACING, TAB_BAR_HEIGHT
 
 
 class RibbonNavigation(QWidget):

@@ -29,23 +29,19 @@ class RenameWorker(OperationWorker):
     def __init__(self) -> None:
         super().__init__()
         self.new_names: list[str] = []
-        self.strict_rename = False
 
     def set_rename(
         self,
         files: Sequence[OperationSource],
         new_names: list[str],
-        *,
-        strict: bool = False,
     ) -> None:
         self._prepare_operation("rename", files)
         self.new_names = new_names
-        self.strict_rename = strict
 
     def _rename_files(self) -> None:
         """Сначала рассчитывает всю пачку, затем безопасно меняет имена."""
         try:
-            targets = resolve_rename_targets(self.files, self.new_names, strict=self.strict_rename)
+            targets = resolve_rename_targets(self.files, self.new_names)
         except ValueError as error:
             record_file_error(
                 self, None, f"Ошибка плана переименования: {error}"
