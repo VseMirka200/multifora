@@ -1,6 +1,6 @@
 from unittest.mock import Mock, patch
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFrame
 
 from app.core.ipc_server import LocalFileServer
 from app.ui.conversion_panel import ConversionPanel
@@ -77,7 +77,10 @@ def test_conversion_panel_emits_changes_without_main_window():
     category_changed.assert_called_once_with()
     folder_requested.assert_called_once_with()
     assert not panel.btn_convert.isEnabled()
-    panel.card.deleteLater()
+    assert panel.row.count() == 3
+    assert len(panel.findChildren(QFrame, "operation_options")) == 1
+    assert not panel.findChildren(QFrame, "card")
+    panel.deleteLater()
     assert app is not None
 
 

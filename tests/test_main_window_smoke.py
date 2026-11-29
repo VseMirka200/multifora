@@ -937,6 +937,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.convert_file_type_combo.setCurrentText("Документы")
                 window.from_convert_combo.setCurrentText("DOCX")
                 window.to_convert_combo.setCurrentText("PDF")
+                window.operations_tab_bar.setCurrentIndex(1)
+                self.assertIs(window.operations_stack.currentWidget(), window.conversion_panel)
+                self.assertTrue(window.rename_status_group.isHidden())
+                self.assertIs(window.operation_result_panel.launch_stack.currentWidget(), window.btn_convert)
                 self.assertEqual(
                     window.combo_conversion_output_mode.currentData(), "ask"
                 )

@@ -278,15 +278,13 @@ class ConversionActionsMixin:
             files, _ = self._collect_compatible_conversion_files(
                 category_selected, source_combo.currentText(), target_combo.currentText()
             )
-        panel = getattr(self, "conversion_panel", None)
-        if panel is not None:
+        if target_combo is not None:
             hint = ""
-            if category_selected == PRESENTATION_CATEGORY:
-                hint = "DeckCraft: нативная конвертация. Для PNG создаётся файл на каждый слайд."
+            if category_selected == PRESENTATION_CATEGORY and target_combo.currentText() == "PNG":
+                hint = "DeckCraft создаёт отдельный PNG для каждого слайда."
             elif category_selected == "Таблицы" and target_combo.currentText() == "PDF":
                 hint = "GridCraft: PDF содержит активный лист, а не всю книгу."
-            panel.format_hint.setText(hint)
-            panel.format_hint.setVisible(bool(hint))
+            target_combo.setToolTip(hint)
         output_ready = not (
             str(getattr(self, "conversion_output_mode", "ask") or "ask")
             == "custom"

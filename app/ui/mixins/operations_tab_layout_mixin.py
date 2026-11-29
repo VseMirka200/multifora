@@ -209,7 +209,7 @@ class OperationsTabLayoutMixin:
         self._add_operations_page(page, "Переименование")
 
     def _create_conversion_operation_page(self) -> None:
-        panel = ConversionPanel(self)
+        panel = ConversionPanel()
         self.conversion_panel = panel
         self.convert_file_type_combo = panel.convert_file_type_combo
         self.from_convert_combo = panel.from_convert_combo
@@ -227,11 +227,7 @@ class OperationsTabLayoutMixin:
         panel.conversion_requested.connect(self.convert_files_dual_combo)
         self.on_conversion_output_mode_changed()
         self.btn_convert = panel.btn_convert
-        page = RibbonPage("convert", with_card=True)
-        panel.card.setParent(page)
-        panel.card.hide()
-        page.row.addWidget(panel.formats, 1)
-        self._add_operations_page(page, "Конвертация")
+        self._add_operations_page(panel, "Конвертация")
 
     def _create_merge_operation_page(self) -> None:
         """Создаёт страницу объединения документов."""

@@ -17,7 +17,6 @@ SETTINGS_PANEL_MARGINS = (0, SPACE_LG, 0, 0)
 SETTINGS_PANEL_COLUMN_GAP = SPACE_SM
 PAGE_CONTENT_MARGINS = (16, 16, 16, 16)
 PAGE_SECTION_SPACING = 12
-OPERATIONS_PAGE_MARGINS = (0, 0, 0, 0)
 
 CONTROL_HEIGHT = 28
 FILE_PANEL_RADIUS = 7
@@ -97,7 +96,6 @@ def build_workspace_style(theme: str) -> str:
         QWidget#workspace, QWidget#workspace .QWidget, QFrame#file_info_panel,
         QFrame#operation_result {{ background: {background}; }}
         QFrame#file_info_panel {{ border: none; }}
-        QWidget#workspace QWidget#conversion_formats {{ background: transparent; }}
         QWidget#workspace QWidget#compress_page QStackedWidget,
         QWidget#workspace QWidget#compress_page QStackedWidget .QWidget,
         QWidget#workspace QWidget#compress_page QCheckBox {{ background: transparent; }}

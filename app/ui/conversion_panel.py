@@ -1,10 +1,11 @@
 """Панель параметров конвертации и сигналы действий пользователя."""
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from app.core.conversion_formats import CONVERSION_CATEGORIES
-from app.ui.operation_layout import add_labeled_field, create_operation_card, create_operation_label
+from app.ui.operation_layout import add_labeled_field, create_operation_label
+from app.ui.ribbon import RibbonPage
 from app.ui.ui_components import (
     IconButton,
     MenuLikeComboBox,
@@ -13,10 +14,10 @@ from app.ui.ui_components import (
     setup_standard_primary_button,
     setup_standard_secondary_button,
 )
-from app.ui.ui_styles import MARGINS_NONE, OPERATIONS_PAGE_MARGINS, SPACE_SM
+from app.ui.ui_styles import MARGINS_NONE, SPACE_SM
 
 
-class ConversionPanel(QObject):
+class ConversionPanel(RibbonPage):
     """Владеет элементами управления конвертацией и их сигналами Qt."""
 
     category_changed = Signal()
@@ -26,17 +27,8 @@ class ConversionPanel(QObject):
     output_folder_requested = Signal()
     conversion_requested = Signal()
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.card, convert_layout = create_operation_card()
-        convert_layout.setContentsMargins(*OPERATIONS_PAGE_MARGINS)
-
-        self.formats = QWidget(self.card)
-        self.formats.setObjectName("conversion_formats")
-        formats = QHBoxLayout(self.formats)
-        formats.setSpacing(12)
-        formats.setContentsMargins(*MARGINS_NONE)
-        convert_layout.addWidget(self.formats)
+    def __init__(self):
+        super().__init__("convert", with_card=True)
 
         self.convert_file_type_combo = MenuLikeComboBox()
         self.convert_file_type_combo.addItems(
@@ -47,7 +39,7 @@ class ConversionPanel(QObject):
             self.category_changed
         )
         add_labeled_field(
-            formats, "Тип файла", self.convert_file_type_combo
+            self.row, "Тип файла", self.convert_file_type_combo
         )
 
         self.from_convert_combo = MenuLikeComboBox()
@@ -57,7 +49,7 @@ class ConversionPanel(QObject):
             self.source_changed
         )
         add_labeled_field(
-            formats, "Исходный формат", self.from_convert_combo
+            self.row, "Исходный формат", self.from_convert_combo
         )
 
         self.to_convert_combo = MenuLikeComboBox()
@@ -68,13 +60,14 @@ class ConversionPanel(QObject):
         )
         self.to_convert_combo.setEnabled(False)
         add_labeled_field(
-            formats, "Целевой формат", self.to_convert_combo
+            self.row, "Целевой формат", self.to_convert_combo
         )
 
-        self.format_hint = create_operation_label("")
-        self.format_hint.setWordWrap(True)
-        self.format_hint.hide()
-        convert_layout.addWidget(self.format_hint)
+        # Настройки сохранения загружаются отдельно от строки выбора форматов.
+        output_options = QWidget(self)
+        output_options.hide()
+        output_layout = QVBoxLayout(output_options)
+        output_layout.setContentsMargins(*MARGINS_NONE)
 
         self.combo_conversion_output_mode = MenuLikeComboBox()
         self.combo_conversion_output_mode.addItem(
@@ -95,7 +88,7 @@ class ConversionPanel(QObject):
             self.output_mode_changed
         )
         add_labeled_field(
-            convert_layout,
+            output_layout,
             "Способ сохранения:",
             self.combo_conversion_output_mode,
         )
@@ -140,12 +133,9 @@ class ConversionPanel(QObject):
         conversion_output_section_layout.addWidget(
             self.conversion_output_path_widget
         )
-        convert_layout.addWidget(self.conversion_output_path_section)
+        output_layout.addWidget(self.conversion_output_path_section)
 
-        convert_layout.addSpacing(SPACE_SM)
-
-        self.btn_convert = IconButton("Конвертировать")
+        self.btn_convert = IconButton("Конвертировать", self)
         setup_standard_primary_button(self.btn_convert, expand=True)
         self.btn_convert.clicked.connect(self.conversion_requested)
         self.btn_convert.setEnabled(False)
-        convert_layout.addWidget(self.btn_convert)
