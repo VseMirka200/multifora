@@ -1,5 +1,4 @@
 import os
-import threading
 
 from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence
@@ -22,12 +21,12 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from app.ui.ui_icons import apply_window_icons, ui_icon
 from app.core.app_icons import _get_app_icon_qt_path
 from app.core.app_identity import APP_WINDOW_TITLE
 from app.core.app_ipc import _drain_queued_files
 from app.core.app_utils import _debug_log, _log_ignored_error, signals_blocked
 from app.core.conversion_formats import (
+    KNOWN_FILE_EXTENSIONS,
     build_file_dialog_filter,
     category_for_file_type,
     format_for_path,
@@ -61,8 +60,8 @@ from app.ui.operation_progress import OperationProgressDialog
 from app.ui.operation_result_panel import OperationResultPanel
 from app.ui.ui_components import (
     DropZoneOverlay,
-    IconButton,
     FilterToolButton,
+    IconButton,
     LoggingStatusBar,
     ScrollableFilterMenu,
     apply_standard_field_style,
@@ -70,10 +69,11 @@ from app.ui.ui_components import (
     refresh_standard_field_styles,
     setup_standard_header_dropdown,
     setup_standard_line_input,
-    setup_standard_secondary_button,
     setup_standard_primary_button,
+    setup_standard_secondary_button,
     sync_standard_menu_width,
 )
+from app.ui.ui_icons import apply_window_icons, ui_icon
 from app.ui.ui_styles import (
     APP_MARGINS,
     FILE_INFO_LABEL_STYLE,
@@ -84,8 +84,8 @@ from app.ui.ui_styles import (
     build_drop_zone_hint_style,
     build_drop_zone_overlay_style,
     build_drop_zone_surface_style,
-    build_workspace_style,
     build_file_info_separator_style,
+    build_workspace_style,
 )
 from core.file_models import FileItem
 from core.operation_requests import MergeRequest, OperationRequest, RenameRequest
@@ -562,24 +562,7 @@ class MultiforaMainWindow(
         )
 
         options = (
-            ("DOCX", ".docx"),
-            ("PDF", ".pdf"),
-            ("TXT", ".txt"),
-            ("RTF", ".rtf"),
-            ("ODT", ".odt"),
-            ("JPG/JPEG", ".jpg"),
-            ("PNG", ".png"),
-            ("GIF", ".gif"),
-            ("BMP", ".bmp"),
-            ("TIFF", ".tiff"),
-            ("WEBP", ".webp"),
-            ("SVG", ".svg"),
-            ("ICO", ".ico"),
-            ("ZIP", ".zip"),
-            ("RAR", ".rar"),
-            ("7Z", ".7z"),
-            ("TAR", ".tar"),
-            ("GZ", ".gz"),
+            *((extension[1:].upper(), extension) for extension in sorted(KNOWN_FILE_EXTENSIONS)),
             ("Папки", "__folder__"),
             ("Другое", "__otherext__"),
         )
@@ -1405,7 +1388,7 @@ class MultiforaMainWindow(
         for file_item in selected_files:
             file_category = category_for_file_type(file_item.file_type)
             file_format = format_for_path(file_item.path)
-            if file_category and file_format:
+            if file_category and file_format in source_formats_for_category(file_category):
                 formats_by_category.setdefault(file_category, set()).add(file_format)
 
         category_label = getattr(self, "_conversion_category_override", None)
@@ -1418,7 +1401,10 @@ class MultiforaMainWindow(
 
         available_formats = source_formats_for_category(category_label)
         mixed_label = mixed_source_label_for_category(category_label)
-        category_source_formats = formats_by_category.get(category_label, set()).intersection(available_formats)
+        category_source_formats = {
+            file_format for item in selected_files
+            if (file_format := format_for_path(item.path)) in available_formats
+        }
 
         override = getattr(self, "_conversion_source_override", None)
         selected_source = ""
@@ -1444,7 +1430,7 @@ class MultiforaMainWindow(
         category = getattr(self, "_conversion_category_override", None)
         source = getattr(self, "_conversion_source_override", None)
         for item in self.list_files.selected_file_items(files_only=True):
-            if (category and category_for_file_type(item.file_type) != category) or (
+            if (category and not self._file_matches_convert_category(item, category)) or (
                 source and not self._check_file_compatibility_dual(item, source[1])
             ):
                 self._conversion_category_override = None

@@ -1,4 +1,4 @@
-"""Exercise result delivery across a real Qt worker thread."""
+"""Проверяет передачу результата из рабочего потока Qt."""
 
 import subprocess
 import sys

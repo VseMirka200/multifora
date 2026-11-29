@@ -4,15 +4,15 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractButton
 
-from app.core.app_icons import _find_bundled_icon
+from app.core.assets import asset_path
 
 UI_ICON_SIZE = QSize(22, 22)
 SUPPORT_ICON_SIZE = QSize(34, 34)
 
 
 def ui_icon(name, variant):
-    path = _find_bundled_icon(f"ui-icons/{variant}/{name}.svg")
-    return QIcon(path) if path else QIcon()
+    path = asset_path(f"icons/ui/{variant}/{name}.svg")
+    return QIcon(str(path)) if path.is_file() else QIcon()
 
 
 @lru_cache(maxsize=256)

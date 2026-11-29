@@ -6,8 +6,8 @@ CI и README. Настройка `target-version` в Ruff определяет �
 
 ## Оформление и проверки
 
-- Используйте UTF-8, окончания строк LF и четыре пробела для отступа Python;
-  общие настройки находятся в `.editorconfig`.
+- Используйте UTF-8, четыре пробела для отступа Python и окончания строк,
+  заданные в `.editorconfig` и `.gitattributes`.
 - Правила проверки и длина строки заданы в `pyproject.toml`. Перед отправкой
   изменений выполните `python -m ruff check .` и `python -m pytest -q` с
   `QT_QPA_PLATFORM=offscreen`.

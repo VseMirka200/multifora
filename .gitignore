@@ -1,58 +1,58 @@
-# Logs
+# Журналы
 logs/
 *.log
 *.log.*
 
-# Python cache
+# Кэш Python
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Temp/editor files
+# Временные файлы и файлы редакторов
 *.tmp
 *.bak
 *.swp
 *.swo
 *~
 
-# OS files
+# Системные файлы
 .DS_Store
 Thumbs.db
 
-# Virtual environments
+# Виртуальные окружения
 .venv/
 .venv-build/
 .venv-multifora/
 .venv-check/
 venv/
 
-# Test/type/lint caches
+# Кэши тестов, проверки типов и линтера
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 
-# Coverage
+# Покрытие кода тестами
 .coverage
 htmlcov/
 
-# Build artifacts
+# Артефакты сборки
 build/
 dist/
 site/
 *.egg-info/
 
-# PyInstaller
+# Конфигурации PyInstaller
 *.spec
 !Multifora.spec
 
-# IDE/editor settings
+# Настройки IDE и редакторов
 .idea/
 .vscode/
 
-# Local UI assets (generated/temp)
+# Локальные и временные ресурсы интерфейса
 app/ui/assets/
 
-# Local configuration and credentials
+# Локальные настройки и учётные данные
 .env
 .env.*
 !.env.example

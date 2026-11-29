@@ -1,4 +1,4 @@
-"""Four base colours per theme and the interaction states derived from them."""
+"""Четыре базовых цвета каждой темы и производные цвета для состояний интерфейса."""
 
 from functools import lru_cache
 from types import MappingProxyType

@@ -8,15 +8,17 @@ from app.core.app_utils import signals_blocked
 from app.core.conversion_formats import (
     CONVERSION_CATEGORIES,
     PRESENTATION_CATEGORY,
-    category_for_file_type,
     compatible_targets_for_source,
     conversion_type_for_formats,
+    format_for_path,
     is_mixed_source_label,
     matches_format,
+    source_formats_for_category,
     target_formats_for_category,
 )
 from app.core.message_boxes import show_app_choice
 from app.ui.file_table import operation_file_items
+from core.craft_routes import route_for_path
 from core.file_models import FileItem
 from core.operation_requests import ConversionRequest
 
@@ -189,10 +191,6 @@ class ConversionActionsMixin:
             return True, mode, ""
         return True, "source_subfolder", ""
 
-    @staticmethod
-    def _display_category_for_file(file_item: FileItem) -> str:
-        return category_for_file_type(file_item.file_type) or ""
-
     def _selected_convert_category(self) -> str:
         combo = getattr(self, "convert_file_type_combo", None)
         if combo is None:
@@ -210,9 +208,7 @@ class ConversionActionsMixin:
             or normalized_category == _CATEGORY_PLACEHOLDER
         ):
             return True
-        return (
-            self._display_category_for_file(file_item) == normalized_category
-        )
+        return format_for_path(file_item.path) in source_formats_for_category(normalized_category)
 
     def update_to_combo_based_on_from(self) -> None:
         """Обновляет список целей для точного или смешанного источника."""
@@ -353,6 +349,7 @@ class ConversionActionsMixin:
         files: list[FileItem] = []
         skipped_same_target = 0
         mixed_mode = is_mixed_source_label(category_label, source_label)
+        conversion_type = conversion_type_for_formats(category_label, source_label, target_label)
 
         for file_item in self._selected_file_items():
             if not self._file_matches_convert_category(
@@ -366,8 +363,7 @@ class ConversionActionsMixin:
             if mixed_mode and matches_format(file_item.path, target_label):
                 skipped_same_target += 1
                 continue
-            from core.craft_routes import route_for_path
-            if route_for_path(file_item.path, target_label) is not None:
+            if route_for_path(file_item.path, target_label, conversion_type) is not None:
                 files.append(file_item)
 
         return files, skipped_same_target
@@ -432,21 +428,6 @@ class ConversionActionsMixin:
                 skipped_same_target=skipped_same_target,
             )
             return
-        from core.craft_bridge import bridge, CraftError
-        from core.craft_routes import route_for_path
-        required = set()
-        for item in files:
-            selected = route_for_path(item.path, target_label)
-            if selected:
-                required.add(selected.engine)
-                if selected.engine == "pdfcraft" and target_label.upper() in ("WEBP", "BMP"):
-                    required.add("photocraft")
-        try:
-            for engine in sorted(required):
-                bridge.require(engine)
-        except CraftError as exc:
-            QMessageBox.warning(self, "Движок не готов", str(exc))
-            return
         accepted, output_mode, output_dir = (
             self._resolve_conversion_output_destination(
                 file_count=len(files),
@@ -493,5 +474,5 @@ class ConversionActionsMixin:
         """Проверяет файл для точного или смешанного режима источника."""
         category_label = self._selected_convert_category()
         if is_mixed_source_label(category_label, from_format):
-            return self._display_category_for_file(file_item) == category_label
+            return self._file_matches_convert_category(file_item, category_label)
         return matches_format(file_item.path, from_format)

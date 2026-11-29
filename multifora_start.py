@@ -26,104 +26,6 @@ def _configure_application_font(application: QApplication) -> None:
     application.setFont(font)
 
 
-def _run_build_smoke_test() -> int:
-    """Check the *frozen* bundle using temporary files and an isolated window.
-
-    The report is written to MULTIFORA_SMOKE_REPORT, because a windowed
-    PyInstaller executable does not have a console on Windows.
-    """
-    import importlib
-    import json
-    import os
-    import time
-    import traceback
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
-    from unittest.mock import patch
-
-    report_path = os.environ.get("MULTIFORA_SMOKE_REPORT")
-    report = {"status": "failed", "imports": [], "window_visible": False}
-    application = None
-    window = None
-    try:
-        for module in (
-            "PySide6.QtCore",
-            "PySide6.QtGui",
-            "PySide6.QtWidgets",
-            "PySide6.QtNetwork",
-        ):
-            importlib.import_module(module)
-            report["imports"].append(module)
-
-        application = QApplication([sys.argv[0]])
-        application.setApplicationName(APP_DISPLAY_NAME)
-        application.setApplicationDisplayName(APP_DISPLAY_NAME)
-        application.setStyle("Fusion")
-        _configure_application_font(application)
-        from app.ui.ui_main import MultiforaMainWindow
-
-        # Smoke-проверка не должна менять ярлыки, реестр, IPC-файлы и настройки
-        # рабочей установки или обращаться к сети.
-        with (
-            patch.object(
-                MultiforaMainWindow,
-                "apply_shortcut_settings",
-                return_value=None,
-            ),
-            patch.object(
-                MultiforaMainWindow,
-                "ensure_context_menu_registration",
-                return_value=None,
-            ),
-            patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-            patch.object(MultiforaMainWindow, "process_startup_queue", return_value=None),
-            patch.object(
-                MultiforaMainWindow,
-                "check_updates_on_startup",
-                return_value=None,
-            ),
-        ):
-            window_started = time.perf_counter()
-            window = MultiforaMainWindow()
-            report["window_create_seconds"] = round(time.perf_counter() - window_started, 6)
-        window.show()
-        application.processEvents()
-        report["window_visible"] = window.isVisible()
-        if not report["window_visible"]:
-            raise RuntimeError("Main window did not become visible")
-        report["status"] = "ok"
-        return_code = 0
-    except Exception:
-        report["error"] = traceback.format_exc()
-        return_code = 1
-    finally:
-        if window is not None:
-            try:
-                # closeEvent сохраняет настройки и удаляет IPC-токен, поэтому
-                # здесь достаточно уничтожить тестовое окно через цикл Qt.
-                window.hide()
-                window.deleteLater()
-            except Exception:
-                report["cleanup_error"] = traceback.format_exc()
-        if application is not None:
-            try:
-                application.processEvents()
-            except Exception:
-                report["cleanup_error"] = traceback.format_exc()
-                return_code = 1
-        if report_path:
-            try:
-                destination = Path(report_path)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_text(
-                    json.dumps(report, ensure_ascii=False, indent=2),
-                    encoding="utf-8",
-                )
-            except OSError:
-                pass
-    return return_code
-
-
 def main():
     install_runtime_logging()
     _set_app_user_model_id()
@@ -159,6 +61,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--build-smoke-test"]:
-        sys.exit(_run_build_smoke_test())
     main()

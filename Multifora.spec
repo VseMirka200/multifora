@@ -1,10 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-from pathlib import Path
-
-engine_root = Path('engines')
-engine_binaries = []
-engine_notices = []  # Portable trees are copied verbatim after freezing.
+asset_directory = 'assets'
 
 excluded_qt_runtime_binaries = {
     'qpdf.dll',
@@ -21,8 +17,8 @@ excluded_qt_runtime_binaries = {
 a = Analysis(
     ['multifora_start.py'],
     pathex=[],
-    binaries=engine_binaries,
-    datas=([('assets', 'assets')] if __import__('os').path.isdir('assets') else []) + engine_notices,
+    binaries=[],
+    datas=[('engines/releases.json', 'engines'), (asset_directory, asset_directory)],
     hiddenimports=['PySide6.support.deprecated'],
     hookspath=[],
     hooksconfig={},
@@ -53,7 +49,7 @@ exe = EXE(
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
-    icon=['assets/icon.ico'] if __import__('os').path.isfile('assets/icon.ico') else None,
+    icon=[f'{asset_directory}/icon.ico'],
 )
 coll = COLLECT(
     exe,
@@ -61,6 +57,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    upx_exclude=["multifora_*.dll"],
     name='Multifora',
 )

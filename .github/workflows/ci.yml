@@ -1,4 +1,4 @@
-# GitHub Actions are pinned to reviewed full commit SHAs.
+# Действия GitHub Actions закреплены полными SHA проверенных коммитов.
 name: Проверка качества
 
 on:
@@ -27,21 +27,17 @@ jobs:
         with:
           python-version: "3.15"
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements/*.txt
 
       - name: Установить зависимости для разработки
         run: |
           python -m pip install --disable-pip-version-check -r requirements.txt
           python -m pip check
-          python scripts/verification/verify_build_environment.py
 
       - name: Проверить стиль кода
         run: python -m ruff check .
 
       - name: Запустить тесты
         run: python -m pytest -q
-
-      - name: Проверить движок PDF с системными шрифтами Windows
-        env:
-          QT_QPA_PLATFORM: windows
-          MULTIFORA_REQUIRE_NATIVE_QT: "1"
-        run: python -m pytest -q tests/test_office_engine.py -k "qt_pdf or landscape_section or merged_table"

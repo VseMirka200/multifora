@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
 
+from app.ui.mixins.appearance_mixin import AppearanceMixin
 from app.ui.ui_components import (
     refresh_standard_button_styles,
     setup_standard_action_button,
@@ -68,3 +69,9 @@ def test_new_colored_button_assets_render_at_both_scales(icon_host, name):
                    if image.pixelColor(x, y).alpha() > 128]
         assert visible
         assert all(color.red() == color.green() == color.blue() == 255 for color in visible)
+
+
+@pytest.mark.parametrize("filename", ["scroll_up.svg", "scroll_down.svg"])
+def test_theme_scrollbar_arrows_render_from_shared_assets(icon_host, filename):
+    icon = QIcon(AppearanceMixin()._theme_asset_url(filename))
+    assert not icon.pixmap(12, 12).isNull()

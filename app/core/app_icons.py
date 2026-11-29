@@ -1,59 +1,32 @@
 import ctypes
 import os
-import sys
+
+from PySide6.QtCore import QSaveFile, Qt
+from PySide6.QtGui import QImage, QImageWriter
 
 from app.core.app_utils import _debug_log, _get_app_data_dir
-
-_ICON_SIZES = (
-    (16, 16),
-    (24, 24),
-    (32, 32),
-    (48, 48),
-    (64, 64),
-    (128, 128),
-    (256, 256),
-)
+from app.core.assets import asset_path
 
 
-def _application_base_dir():
-    try:
-        return os.path.dirname(os.path.abspath(sys.argv[0]))
-    except Exception as error:
-        _debug_log(f"Ошибка определения каталога приложения: {error}")
-        return None
-
-
-def _find_bundled_icon(filename: str):
-    base_dirs = [
-        getattr(sys, "_MEIPASS", None),
-        _application_base_dir(),
-        os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        ),
-    ]
-    for directory in ("assets", "icons"):
-        for base_dir in base_dirs:
-            if base_dir:
-                icon_path = os.path.join(base_dir, directory, filename)
-                if os.path.isfile(icon_path):
-                    return icon_path
-    return None
+def _find_icon(relative_path: str) -> str | None:
+    path = asset_path(relative_path)
+    return str(path) if path.is_file() else None
 
 
 def _get_app_icon_path():
     """Возвращает путь к PNG-иконке приложения (если есть)."""
-    return _find_bundled_icon("icon.png")
+    return _find_icon("branding/icon.png")
 
 
 def _get_app_icon_ico_path():
     """Возвращает путь к ICO-иконке приложения (если есть)."""
-    return _find_bundled_icon("icon.ico")
+    return _find_icon("icon.ico")
 
 
 def _get_app_icon_qt_path():
     """Возвращает SVG для интерфейса, с резервными ICO и PNG."""
     return (
-        _find_bundled_icon("icon.svg")
+        _find_icon("branding/icon.svg")
         or _get_app_icon_ico_path()
         or _get_app_icon_path()
     )
@@ -95,17 +68,26 @@ def _get_shortcut_icon_path():
         generated_ico_path = os.path.join(_get_app_data_dir(), "app_icon.ico")
         if not _icon_needs_refresh(png_path, generated_ico_path):
             return generated_ico_path
-        try:
-            from PIL import Image
-        except ImportError:
-            _debug_log("Pillow недоступен: не удалось создать ICO")
+        image = QImage(png_path)
+        if image.isNull():
+            _debug_log(f"Ошибка чтения PNG-иконки: {png_path}")
             return None
+        if max(image.width(), image.height()) > 256:
+            image = image.scaled(
+                256, 256, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
 
-        try:
-            with Image.open(png_path) as image:
-                image.save(generated_ico_path, format="ICO", sizes=_ICON_SIZES)
-        except Exception as error:
-            _debug_log(f"Ошибка сохранения ICO: {error}")
+        output = QSaveFile(generated_ico_path)
+        if not output.open(QSaveFile.OpenModeFlag.WriteOnly):
+            _debug_log(f"Ошибка открытия ICO для записи: {output.errorString()}")
+            return None
+        writer = QImageWriter(output, b"ico")
+        if not writer.write(image):
+            output.cancelWriting()
+            _debug_log(f"Ошибка записи ICO: {writer.errorString()}")
+            return None
+        if not output.commit():
+            _debug_log(f"Ошибка сохранения ICO: {output.errorString()}")
             return None
         return generated_ico_path
     except Exception as error:

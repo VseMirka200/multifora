@@ -34,6 +34,7 @@ from app.ui.ui_styles import (
     build_standard_button_style,
 )
 from core.file_models import FileItem
+from core.operation_requests import CompressionRequest
 
 
 class MainWindowSmokeTests(unittest.TestCase):
@@ -1070,15 +1071,16 @@ class MainWindowSmokeTests(unittest.TestCase):
                 compression_worker = Mock()
                 compression_worker.isRunning.return_value = False
                 with (
-                    patch("app.workers.factory.create_operation_worker", return_value=compression_worker),
+                    patch("app.workers.craft_worker.CraftWorker", return_value=compression_worker) as worker_factory,
                     patch.object(
                         window, "show_russian_message_box", return_value=True
                     ),
                 ):
                     window.compress_files()
-                compressed_files = (
-                    compression_worker.set_compression.call_args.args[0]
-                )
+                worker_factory.assert_called_once()
+                request, compressed_files = worker_factory.call_args.args
+                self.assertIsInstance(request, CompressionRequest)
+                self.assertEqual(request.compression_type, "image")
                 self.assertEqual(
                     [item.path for item in compressed_files], [image_path]
                 )

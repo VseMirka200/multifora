@@ -11,6 +11,7 @@ from app.core.conversion_formats import (
     source_formats_for_category,
 )
 from app.core.message_boxes import show_app_choice
+from core.craft_routes import MERGE_EXTENSIONS
 from core.file_models import (
     FileItem,
     file_item_type_label,
@@ -26,8 +27,6 @@ class FileListActionsMixin:
     _FILTERABLE_FILE_TYPES = frozenset(
         ("document", "presentation", "spreadsheet", "image", "archive", "folder", "other")
     )
-    _MERGE_EXTENSIONS = frozenset((".pdf", ".docx"))
-
     @staticmethod
     def _is_supported_queue_path(path: str) -> bool:
         """Проверяет, может ли приложение работать с добавляемым объектом."""
@@ -60,7 +59,7 @@ class FileListActionsMixin:
             for file_item in files
             if getattr(file_item, "is_file", False)
             and os.path.splitext(str(getattr(file_item, "path", "")))[1].lower()
-            in self._MERGE_EXTENSIONS
+            in MERGE_EXTENSIONS
         ]
 
     def _selected_type_filter(self) -> set[str]:
@@ -115,12 +114,13 @@ class FileListActionsMixin:
     def _get_filtered_files(self, *, apply_operation_filter=True):
         type_filter = self._selected_type_filter()
         ext_filter = self._selected_extension_filter()
+        extension_filter_active = self._is_extension_filter_active()
         query = self._current_search_query()
         candidates = self._files_visible_for_active_operation(self.files) if apply_operation_filter else self.files
         if (
             not query
             and not self._is_type_filter_active()
-            and not self._is_extension_filter_active()
+            and not extension_filter_active
         ):
             return list(candidates)
 
@@ -140,7 +140,7 @@ class FileListActionsMixin:
                 ext_key = "__otherext__"
 
             if (
-                self._is_extension_filter_active()
+                extension_filter_active
                 and ext_key not in ext_filter
             ):
                 continue
@@ -400,8 +400,12 @@ class FileListActionsMixin:
         selected_size = sum(item.size for item in selected) / (1024 * 1024)
         visible = len(self.list_files.model().files())
 
-        self.label_count.setText(f"Файлов: {total_files}" if visible == total_files else f"Видно: {visible} из {total_files}")
-        self.label_item_size.setText(f"Отмечено: {len(selected)} · {selected_size:.2f} МБ" if selected else "Отмечено: 0")
+        self.label_count.setText(
+            f"Файлов: {total_files}" if visible == total_files else f"Видно: {visible} из {total_files}"
+        )
+        self.label_item_size.setText(
+            f"Отмечено: {len(selected)} · {selected_size:.2f} МБ" if selected else "Отмечено: 0"
+        )
         self.label_total_size.setVisible(bool(total_files))
         self._file_info_separators[-1].setVisible(bool(total_files))
         self.label_total_size.setText(f"Всего: {total_size:.2f} МБ")

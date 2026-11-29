@@ -1,4 +1,4 @@
-"""Field captions use regular weight; section headers and buttons are unchanged."""
+"""Проверяет обычное начертание подписей полей и сохранение начертания заголовков и кнопок."""
 
 import unittest
 

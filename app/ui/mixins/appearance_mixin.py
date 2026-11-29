@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import (
@@ -9,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.app_utils import _log_ignored_error, signals_blocked
+from app.core.assets import asset_path
 from app.core.message_boxes import show_app_confirmation
 from app.ui.checkbox_style import install_checkbox_style
 from app.ui.palette import standard_palette
@@ -25,11 +24,7 @@ class AppearanceMixin:
     # Управляет темой главного окна, отдельных диалогов и системным переключением.
     def _theme_asset_url(self, filename: str) -> str:
         """Возвращает QSS-совместимый путь к ресурсу общей темы."""
-        return (
-            (Path(__file__).resolve().parents[1] / filename)
-            .resolve()
-            .as_posix()
-        )
+        return asset_path(f"theme/scrollbar/{filename}").as_posix()
 
     def _apply_detached_theme_style(self, style: str):
         """Применяет тему к отдельным окнам, не входящим в иерархию главного окна."""
@@ -89,7 +84,7 @@ class AppearanceMixin:
         self._refresh_combo_popup_styles()
 
     def _refresh_combo_popup_styles(self):
-        """Обновляет popup обычных QComboBox через общий helper после смены темы."""
+        """Обновляет раскрывающиеся списки QComboBox после смены темы."""
         try:
             combos = self.findChildren(QComboBox)
         except Exception:

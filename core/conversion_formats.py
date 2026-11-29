@@ -2,51 +2,10 @@
 
 import os
 
-DOCUMENT_FORMATS = ("DOCX", "PDF", "ODT", "RTF", "TXT", "HTML")
-OFFICE_OUTPUTS = frozenset(DOCUMENT_FORMATS)
-OFFICE_INPUTS = OFFICE_OUTPUTS - {"PDF"}
-
-# Идентификаторы движков разрешаются адаптером документов при обращении.
-OFFICE_ROUTES = {
-    "DOCX": {"PDF": "rich_pdf", "ODT": "odt", "RTF": "rtf", "TXT": "text", "HTML": "docx_html"},
-    "ODT": {"DOCX": "odt_body", "PDF": "rich_pdf", "RTF": "rtf", "TXT": "text", "HTML": "odt_body"},
-    "RTF": {"DOCX": "rtf_body", "PDF": "rich_pdf", "ODT": "odt", "TXT": "text", "HTML": "rtf_body"},
-    "TXT": {"DOCX": "plain", "PDF": "text_pdf", "ODT": "plain", "RTF": "plain", "HTML": "plain"},
-    "HTML": {"DOCX": "html_docx", "PDF": "rich_pdf", "ODT": "odt", "RTF": "rtf", "TXT": "text"},
-}
-
-PRESENTATION_FORMATS = ("PPT", "PPTX", "ODP")
-
-IMAGE_SOURCE_FORMATS = (
-    "JPG",
-    "JPEG",
-    "PNG",
-    "WEBP",
-    "BMP",
-    "TIFF",
-    "GIF",
-    "ICO",
-    "TGA",
-    "PCX",
-    "JP2",
-    "QOI",
-    "DDS",
-    "ICNS",
-    "XBM",
-    "SGI",
-    "PPM",
-    "PGM",
-    "PBM",
-    "AVIF",
-    "HEIC",
-    "HEIF",
-    "SVG",
-    "PSD",
-)
-
-
 FORMAT_EXTENSIONS: dict[str, tuple[str, ...]] = {
-    **{label: ("." + label.lower(),) for label in PRESENTATION_FORMATS},
+    "PPT": (".ppt",),
+    "PPTX": (".pptx",),
+    "ODP": (".odp",),
     "DOC": (".doc",),
     "DOCX": (".docx",),
     "PDF": (".pdf",),
@@ -62,12 +21,12 @@ FORMAT_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "TIFF": (".tif", ".tiff"),
     "GIF": (".gif",),
     "ICO": (".ico",),
-    "TGA": (".tga", ".targa"),
+    "TGA": (".tga", ".targa", ".vda", ".icb", ".vst"),
     "PCX": (".pcx",),
-    "JP2": (".jp2", ".j2k", ".j2c", ".jpf", ".jpx"),
+    "JP2": (".jp2", ".j2k", ".j2c", ".jpf", ".jpx", ".jpc"),
     "QOI": (".qoi",),
     "DDS": (".dds",),
-    "EPS": (".eps",),
+    "EPS": (".eps", ".epsf", ".ps"),
     "ICNS": (".icns",),
     "XBM": (".xbm",),
     "SGI": (".sgi", ".rgb", ".rgba", ".bw"),
@@ -79,16 +38,17 @@ FORMAT_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "HEIF": (".heif", ".hif"),
     "SVG": (".svg",),
     "PSD": (".psd",),
+    "FITS": (".fits", ".fit", ".fts"),
+    "IFF": (".iff", ".ilbm"),
 }
 
-# Additional formats used by the native Craft adapters.
+# Дополнительные форматы, которые используют адаптеры Craft.
 FORMAT_EXTENSIONS.update({label: ("." + label.lower(),) for label in (
-    "MD", "TEX", "POT", "PPS", "DECKCRAFT", "XLS", "XLSX", "XLSB", "ODS", "CSV", "TSV", "JSON",
-    "PNM", "PSB", "ORA", "XCF", "KRA", "PCRAFT", "SVGZ", "AI", "VECTORCRAFT",
+    "MD", "TEX", "XML", "POT", "POTX", "PPS", "PPSX", "DECKCRAFT", "XLS", "XLSX", "XLSM", "XLSB", "ODS",
+    "CSV", "TSV", "JSON", "PNM", "PAM", "PFM", "PSB", "PDD", "ORA", "XCF", "KRA", "PDN", "PCRAFT",
+    "SVGZ", "AI", "AIT", "VECTORCRAFT", "DRAWCRAFT", "VCTEMPLATE", "DXF", "EMF", "WMF", "PNS", "RLE",
+    "PXR", "AF", "AFDESIGN", "AFPHOTO", "AFPUB", "EXR", "HDR", "DPX", "CIN", "JXL",
 )})
-
-PDF_IMAGE_TARGETS = ("JPG", "JPEG", "PNG", "WEBP", "TIFF", "BMP")
-
 
 _CANONICAL_SUFFIXES: dict[str, str] = {
     "JPG": ".jpg",

@@ -70,7 +70,7 @@ if not exist "%VENV_PY%" (
 set "PYTHONNOUSERSITE=1"
 
 echo Checking required packages...
-"%VENV_PY%" -c "import PySide6, pymupdf, PIL, docx, pdf2docx, odf" >nul 2>nul
+"%VENV_PY%" -c "from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets" >nul 2>nul
 if errorlevel 1 goto install_packages
 
 "%VENV_PY%" -m pip check >nul 2>nul
@@ -79,9 +79,7 @@ goto run_program
 
 :install_packages
 echo Installing required packages...
-"%VENV_PY%" -m pip install --upgrade pip
-if errorlevel 1 goto error
-"%VENV_PY%" -m pip install -r "requirements.txt"
+"%VENV_PY%" -m pip install -r "requirements/runtime.txt"
 if errorlevel 1 goto error
 
 :run_program

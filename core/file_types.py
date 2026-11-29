@@ -1,56 +1,20 @@
 """Типы файлов, общие для списка файлов и операций."""
 
-DOCUMENT_EXTENSIONS = (
-    ".docx", ".doc", ".md", ".tex",
-    ".pdf",
-    ".odt",
-    ".rtf",
-    ".txt",
-    ".html",
-    ".htm",
-)
+from core.conversion_formats import FORMAT_EXTENSIONS
+from core.craft_routes import SOURCES, TARGETS
 
-PRESENTATION_EXTENSIONS = (".ppt", ".pptx", ".odp", ".pot", ".pps", ".deckcraft")
-SPREADSHEET_EXTENSIONS = (".xls", ".xlsx", ".xlsb", ".ods", ".csv", ".tsv", ".json")
 
-IMAGE_EXTENSIONS = (
-    ".jpg",
-    ".jpe",
-    ".jpeg",
-    ".jfif",
-    ".png",
-    ".webp",
-    ".bmp",
-    ".dib",
-    ".tif",
-    ".tiff",
-    ".gif",
-    ".ico",
-    ".tga",
-    ".targa",
-    ".pcx",
-    ".jp2",
-    ".j2k",
-    ".j2c",
-    ".jpf",
-    ".jpx",
-    ".qoi",
-    ".dds",
-    ".icns",
-    ".xbm",
-    ".sgi",
-    ".rgb",
-    ".rgba",
-    ".bw",
-    ".ppm",
-    ".pgm",
-    ".pbm",
-    ".avif",
-    ".heic",
-    ".heif",
-    ".hif",
-    ".svg",
-    ".psd", ".psb", ".ora", ".xcf", ".kra", ".pcraft", ".pnm", ".svgz", ".ai", ".eps", ".vectorcraft",
+def _extensions(*formats: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(ext for label in formats for ext in FORMAT_EXTENSIONS[label]))
+
+
+DOCUMENT_EXTENSIONS = _extensions(*(label for label in SOURCES["auto_document"] if label != "JSON"))
+PRESENTATION_EXTENSIONS = _extensions(*SOURCES["presentation"], "ODP")
+SPREADSHEET_EXTENSIONS = _extensions(*(label for label in SOURCES["spreadsheet"] if label != "HTML"))
+IMAGE_EXTENSIONS = _extensions(
+    *SOURCES["auto_image"],
+    *(label for label in TARGETS["auto_image"] if label not in {"PDF", "TXT"}),
+    "PCX", "ICNS", "XBM", "SGI", "AVIF",
 )
 
 FILE_TYPE_EXTENSIONS = {

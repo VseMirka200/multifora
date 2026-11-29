@@ -1,25 +1,68 @@
-"""Run official Craft Windows CLI binaries, without opening editor windows."""
+"""Запуск официальных Craft CLI для Windows без открытия окон редакторов."""
+
 from __future__ import annotations
-import json, os, shutil, subprocess, sys, tempfile
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from functools import cached_property
 from pathlib import Path
 
-ENGINES = ('pdfcraft','wordcraft','deckcraft','gridcraft','photocraft','vectorcraft')
-class CraftError(RuntimeError): pass
+from core.craft_install import ENGINES, EngineRelease, find_cli, install_engine
+from core.craft_install import CraftError as CraftError
+
 
 class CraftBridge:
-    def __init__(self, root=None):
-        self.root = Path(root) if root is not None else Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))/'engines'
+    def __init__(self, root: Path | None = None, *, cache_root: Path | None = None):
+        application_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+        self.root = Path(root) if root is not None else application_root / "engines"
+        local_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        self.cache_root = Path(cache_root) if cache_root is not None else local_data / "Multifora" / "engines"
 
-    def exe_path(self, engine):
-        if engine not in ENGINES: raise CraftError(f'Неизвестный движок: {engine}')
-        base = self.root/engine
-        files = sorted(base.rglob(f'{engine}-cli.exe'))
-        if len(files) != 1: raise CraftError(f'{engine}: CLI не найден или неоднозначен. Запустите INSTALL_ENGINES.bat из папки Multifora.')
-        return files[0].resolve()
+    @cached_property
+    def _releases(self) -> dict[str, EngineRelease]:
+        try:
+            data = json.loads((self.root / "releases.json").read_text(encoding="utf-8"))
+            return {engine: EngineRelease(**data[engine]) for engine in ENGINES}
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            raise CraftError(f"Не удалось прочитать манифест движков Craft: {error}") from error
 
-    def available(self, engine):
-        try: return self.exe_path(engine).is_file()
-        except CraftError: return False
+    def _cached_directory(self, engine: str) -> Path:
+        return self.cache_root / engine / self._releases[engine].sha256
+
+    def _installed_cli(self, engine: str) -> Path | None:
+        if engine not in ENGINES:
+            raise CraftError(f"Неизвестный движок: {engine}")
+        existing = find_cli(self.root / engine, engine)
+        if existing is not None or not (self.cache_root / engine).is_dir():
+            return existing
+        return find_cli(self._cached_directory(engine), engine)
+
+    def exe_path(self, engine: str) -> Path:
+        path = self._installed_cli(engine)
+        if path is None:
+            raise CraftError(
+                f"{engine}: установите CLI через scripts\\INSTALL_ENGINES.bat {engine} или запустите конвертацию."
+            )
+        return path
+
+    def ensure(self, engine: str, *, checkpoint: Callable[[], None], status: Callable[[str], None]) -> Path:
+        path = self._installed_cli(engine)
+        if path is not None:
+            return path
+        return install_engine(
+            engine, self._releases[engine], self._cached_directory(engine), checkpoint=checkpoint, status=status
+        )
+
+    def available(self, engine: str) -> bool:
+        try:
+            return self._installed_cli(engine) is not None
+        except CraftError:
+            return False
 
     def require(self, engine):
         self.exe_path(engine)
@@ -27,81 +70,186 @@ class CraftBridge:
     def _run(self, engine, *args):
         exe = self.exe_path(engine)
         try:
-            r = subprocess.run([str(exe),*map(str,args)], cwd=exe.parent, stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8',errors='replace',timeout=900,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-        except (OSError, subprocess.TimeoutExpired) as e: raise CraftError(f'{engine}: {e}') from e
-        if r.returncode: raise CraftError(f'{engine} (код {r.returncode}): {(r.stderr or r.stdout)[-8000:]}')
-        return r.stdout, r.stderr
+            result = subprocess.run(
+                [str(exe), *map(str, args)],
+                cwd=exe.parent,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=900,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise CraftError(f"{engine}: {error}") from error
+        if result.returncode:
+            raise CraftError(f"{engine} (код {result.returncode}): {(result.stderr or result.stdout)[-8000:]}")
+        return result.stdout, result.stderr
 
-    def call(self, engine, op, **p):
+    def call(self, engine, op, **params):
         self.require(engine)
-        # Use a private staging directory: some CLI commands reject existing output files.
-        if 'input' in p: p['input']=str(Path(p['input']).resolve(strict=True))
-        if 'inputs' in p: p['inputs']=[str(Path(x).resolve(strict=True)) for x in p['inputs']]
-        if 'output' not in p: return self._dispatch(engine,op,p)
-        dest=Path(p['output']).resolve()
-        with tempfile.TemporaryDirectory(prefix='.craft-',dir=dest.parent) as tmp:
-            candidate=Path(tmp)/dest.name
-            result=self._dispatch(engine,op,{**p,'output':str(candidate)})
-            if not candidate.is_file() or candidate.stat().st_size==0: raise CraftError(f'{engine}: выходной файл не создан')
-            # Never replace an actual nonempty file supplied as the destination.
-            if dest.exists() and dest.stat().st_size: raise CraftError(f'Файл уже существует: {dest}')
-            os.replace(candidate,dest)
+        if "input" in params:
+            params["input"] = str(Path(params["input"]).resolve(strict=True))
+        if "inputs" in params:
+            params["inputs"] = [str(Path(path).resolve(strict=True)) for path in params["inputs"]]
+        if "output" not in params:
+            return self._dispatch(engine, op, params)
+        destination = Path(params["output"]).resolve()
+        with tempfile.TemporaryDirectory(prefix=".craft-", dir=destination.parent) as directory:
+            candidate = Path(directory) / destination.name
+            result = self._dispatch(engine, op, {**params, "output": str(candidate)})
+            allow_empty = op in {"convert", "text"} and destination.suffix.lower() in {".txt", ".md"}
+            if not candidate.is_file() or (not allow_empty and not candidate.stat().st_size):
+                raise CraftError(f"{engine}: выходной файл не создан")
+            if destination.exists() and destination.stat().st_size:
+                raise CraftError(f"Файл уже существует: {destination}")
+            os.replace(candidate, destination)
             return result
 
-    def _dispatch(self,e,op,p):
-        i=p.get('input'); o=p.get('output'); ext=Path(o or '').suffix.lower()
-        run=lambda *a:self._run(e,*a)
-        def done(result):
-            _,err=result
-            return {'warnings':err.strip()} if 'warning' in err.lower() else {}
-        def cmd(name, params=None): return name+'='+json.dumps(params or {},ensure_ascii=False)
-        if e=='wordcraft':
-            if op=='convert': return done(run('convert',i,o,*(['--strict'] if ext in ('.pdf','.png') else [])))
-            if op=='merge':
-                paths=p['inputs']; args=['run','--file',paths[0]]
-                for path in paths[1:]: args+=['--cmd',cmd('caret.docEnd'),'--cmd',cmd('insert.pageBreak'),'--cmd',cmd('insert.textFromFile',{'path':path})]
-                run(*args,'--save',o)
-                return {'warnings':'Проверьте колонтитулы, секции и разбивку страниц.'}
-        if e=='deckcraft':
-            if op=='sample': return done(run('run','--sample','--save',o))
-            if op=='convert': return done(run('run','--in',i,'--save' if ext in ('.pptx','.deckcraft') else '--export',o))
-            if op=='render': return done(run('render',i,'--slide',p['page'],o))
-            if op=='page_count':
-                with tempfile.TemporaryDirectory() as tmp:
-                    run('render',i,'--all',tmp)
-                    return {'pages':len(list(Path(tmp).glob('slide-*.png')))}
-        if e=='gridcraft' and op=='convert': return done(run('run','--in',i,'--out',o))
-        if e=='vectorcraft' and op=='convert': return done(run('--safe-mode','convert',i,o))
-        if e=='photocraft' and op in ('convert','compress'):
-            args=['convert',i,o]
-            if 'quality' in p: args+=['--quality',str(p['quality'])]
-            return done(run(*args))
-        if e=='pdfcraft':
-            if op=='page_count':
-                data=json.loads(run('info',i)[0]); pages=data.get('pages',data.get('page_count'))
-                if isinstance(pages,list): pages=len(pages)
-                if type(pages) is not int or pages<1: raise CraftError('PdfCraft: неизвестный формат ответа info')
-                return {'pages':pages}
-            if op=='render': return done(run('render',i,'--page',p['page']+1,'--dpi',p.get('dpi',144),'--out',o))
-            if op=='extract': return done(run('extract',i,'--pages',','.join(str(x+1) for x in p['pages']),'--out',o))
-            if op=='merge':
-                paths=p['inputs']; order=p.get('page_order') or []
-                with tempfile.TemporaryDirectory() as tmp:
-                    if order:
-                        chunks=[]
-                        for n,(s,page) in enumerate(order):
-                            part=str(Path(tmp)/f'{n}.pdf'); run('extract',paths[s],'--pages',page+1,'--out',part); chunks.append(part)
-                        paths=chunks
-                    if len(paths)==1: shutil.copyfile(paths[0],o); return {}
-                    return done(run('combine',*paths,'--out',o))
-            if op=='compress':
-                method=p.get('method','auto')
-                if method in ('quality','optimize'): raise CraftError('Режим без потерь пока не подключён к CLI PdfCraft.')
-                with tempfile.TemporaryDirectory() as tmp:
-                    run('batch',i,'--steps','optimize','--out-dir',tmp,'--stop-on-error','--ppi',96 if method=='max' else 150,'--quality',45 if method=='max' else 60)
-                    files=list(Path(tmp).rglob('*.pdf'))
-                    if len(files)!=1: raise CraftError('PdfCraft: не найден единственный результат оптимизации')
-                    shutil.copyfile(files[0],o); return {}
-        raise CraftError(f'{e}: операция {op} не поддерживается')
+    def _dispatch(self, engine, op, params):
+        source, output = params.get("input"), params.get("output")
+        extension = Path(output or "").suffix.lower()
 
-bridge=CraftBridge()
+        def run(*args):
+            return self._run(engine, *args)
+
+        if op == "page_count" and engine in {"wordcraft", "deckcraft", "pdfcraft"}:
+            data = json.loads(run("info", source)[0])
+            count = data.get("slides") if engine == "deckcraft" else data.get("pages", data.get("page_count"))
+            if isinstance(count, list):
+                count = len(count)
+            if type(count) is not int or count < 1:
+                raise CraftError(f"{engine}: неизвестный формат ответа info")
+            return {"pages": count}
+        if op == "convert":
+            if engine == "wordcraft" and extension == ".pdf":
+                return self._warnings(run("convert", source, output, "--strict"))
+            if engine == "vectorcraft":
+                return self._warnings(run("--safe-mode", "convert", source, output))
+            if engine in {"wordcraft", "deckcraft", "gridcraft", "photocraft"}:
+                return self._warnings(run("convert", source, output))
+        if op == "render":
+            page = params["page"]
+            if engine == "wordcraft":
+                return self._warnings(run("render", source, output, "--page", page + 1, "--strict"))
+            if engine == "deckcraft":
+                return self._warnings(run("render", source, "--slide", page, output))
+            if engine == "pdfcraft":
+                return self._warnings(
+                    run("render", source, "--page", page + 1, "--dpi", params.get("dpi", 144), "--out", output)
+                )
+        if engine == "wordcraft" and op == "merge":
+            paths = params["inputs"]
+            args = ["run", "--file", paths[0]]
+            for path in paths[1:]:
+                args.extend(
+                    (
+                        "--cmd",
+                        "caret.docEnd={}",
+                        "--cmd",
+                        "insert.pageBreak={}",
+                        "--cmd",
+                        "insert.textFromFile=" + json.dumps({"path": path}, ensure_ascii=False),
+                    )
+                )
+            run(*args, "--save", output)
+            return {"warnings": "Проверьте колонтитулы, секции и разбивку страниц."}
+        if engine == "deckcraft" and op == "sample":
+            return self._warnings(run("run", "--sample", "--save", output))
+        if engine == "photocraft" and op == "compress":
+            args = ["convert", source, output]
+            if "quality" in params:
+                args.extend(("--quality", str(params["quality"])))
+            if extension in {".tif", ".tiff"}:
+                args.extend(("--tiff-compression", "zip", "--tiff-layers"))
+            return self._warnings(run(*args))
+        if engine == "pdfcraft":
+            if op == "text":
+                stdout, stderr = run("text", source)
+                Path(output).write_text(stdout, encoding="utf-8")
+                return self._warnings(("", stderr))
+            if op == "extract":
+                pages = ",".join(str(page + 1) for page in params["pages"])
+                return self._warnings(run("extract", source, "--pages", pages, "--out", output))
+            if op == "merge":
+                paths, order = params["inputs"], params.get("page_order") or []
+                with tempfile.TemporaryDirectory() as directory:
+                    if order:
+                        chunks = []
+                        for number, (source_index, page) in enumerate(order):
+                            part = str(Path(directory) / f"{number}.pdf")
+                            run("extract", paths[source_index], "--pages", page + 1, "--out", part)
+                            chunks.append(part)
+                        paths = chunks
+                    if len(paths) == 1:
+                        shutil.copyfile(paths[0], output)
+                        return {}
+                    return self._warnings(run("combine", *paths, "--out", output))
+            if op == "compress":
+                return self._compress_pdf(source, output, params.get("method", "auto"))
+        raise CraftError(f"{engine}: операция {op} не поддерживается")
+
+    @staticmethod
+    def _warnings(result):
+        stdout, stderr = result
+        try:
+            report = json.loads(stdout)
+        except (TypeError, ValueError):
+            report = None
+        warnings = [stderr.strip()] if "warning" in stderr.lower() else []
+        if isinstance(report, dict):
+            for key in ("warnings", "importWarnings", "diagnostics"):
+                value = report.get(key)
+                if value:
+                    warnings.extend(map(str, value) if isinstance(value, list) else [str(value)])
+        return {"warnings": "\n".join(warnings)} if warnings else {}
+
+    def _compress_pdf(self, source, output, method):
+        with tempfile.TemporaryDirectory() as directory:
+            if method in {"quality", "optimize"}:
+                compression = "zip" if method == "quality" else "retain"
+                options = {
+                    "doc": 1,
+                    "path": output,
+                    "color": {"downsample": False, "compression": compression},
+                    "gray": {"downsample": False, "compression": compression},
+                    "mono": {"downsample": False, "compression": "retain"},
+                    "merge_fragments": False,
+                    "discard_thumbnails": False,
+                    "discard_alternate_images": False,
+                    "remove_invalid_links": False,
+                    "remove_unreferenced_dests": False,
+                }
+                script = Path(directory) / "optimize.json"
+                script.write_text(
+                    json.dumps(
+                        [
+                            {"tool": "doc_open", "args": {"path": source}},
+                            {"tool": "doc_optimize", "args": options},
+                        ]
+                    ),
+                    encoding="utf-8",
+                )
+                return self._warnings(self._run("pdfcraft", "run", "--script", script, "--report"))
+            self._run(
+                "pdfcraft",
+                "batch",
+                source,
+                "--steps",
+                "optimize",
+                "--out-dir",
+                directory,
+                "--stop-on-error",
+                "--ppi",
+                96 if method == "max" else 150,
+                "--quality",
+                45 if method == "max" else 60,
+            )
+            files = list(Path(directory).rglob("*.pdf"))
+            if len(files) != 1:
+                raise CraftError("PdfCraft: не найден единственный результат оптимизации")
+            shutil.copyfile(files[0], output)
+            return {}
+
+
+bridge = CraftBridge()

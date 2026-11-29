@@ -677,7 +677,7 @@ class StandardPopupMenu(QMenu):
             and self.anchor is not None
             and self.anchor.rect().contains(self.anchor.mapFromGlobal(event.globalPosition().toPoint()))
         ):
-            # Qt can replay this press to the anchor after the popup closes.
+        # После закрытия меню Qt может повторно передать это нажатие кнопке, которая его открыла.
             self._anchor_press_timestamp = event.timestamp()
             event.accept()
             self.close()

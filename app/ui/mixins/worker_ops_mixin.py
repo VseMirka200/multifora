@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from app.core.app_utils import _debug_log
 from app.ui.file_table import operation_file_items, selected_file_items
-from app.ui.merge_pages import choose_merge_pages
+from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
 from core.file_models import FileItem, OperationFile, OperationSource
 from core.filesystem import normalized_path_key
 from core.operation_requests import CompressionRequest, ConversionRequest, MergeRequest, RenameRequest
@@ -46,10 +46,10 @@ class WorkerOpsMixin:
             os.path.splitext(str(getattr(file, "path", "")))[1].lower()
             for file in files
         }
-        if extensions == {".pdf"}:
-            return "pdf"
         if extensions == {".docx"}:
             return "docx"
+        if extensions and extensions <= MERGE_EXTENSIONS:
+            return "pdf"
         return None
 
     def _select_merge_output_path_for_format(
@@ -109,16 +109,17 @@ class WorkerOpsMixin:
         if panel is not None and self._active_operation_id() == "merge":
             sources = files
             panel.set_files(sources)
-            valid_files = panel.ready and panel.pages.count() >= 2 and output_format is not None
         button.setEnabled(valid_files and not self._operation_start_block_reason())
         button.setToolTip(self._operation_start_block_reason() or (
             "Объединить выбранные документы" if valid_files
-            else "Добавьте документы одного формата с двумя или более страницами"
+            else "Добавьте не менее двух документов PDF или DOCX"
         ))
 
     def _compression_files(self, candidates):
         if self.combo_compress_type.currentText() == "Изображения":
-            return [item for item in candidates if item.file_type == "image"]
+            return [
+                item for item in candidates if os.path.splitext(item.path)[1].lower() in IMAGE_COMPRESSION_EXTENSIONS
+            ]
         return [item for item in candidates if item.path.lower().endswith(".pdf")]
 
     def compress_files(self):
@@ -135,7 +136,7 @@ class WorkerOpsMixin:
 
         if not files:
             file_type = (
-                "изображения (JPG/PNG)"
+                "изображения (JPEG, PNG, WebP или TIFF)"
                 if compress_type == "Изображения"
                 else "PDF документы"
             )
@@ -250,20 +251,20 @@ class WorkerOpsMixin:
         panel = getattr(self, "merge_pages_panel", None)
         if panel is not None:
             self._update_merge_button_state()
-            if not panel.ready:
-                return
             files = list(panel.files)
-            order = panel.page_order()
+            order = panel.page_order() if panel.ready else ()
         else:
             order = ()
         kind = self._detect_merge_output_format(files)
         if len(files) < 2 or kind is None:
-            QMessageBox.warning(self, "Объединение", "Выберите минимум два PDF или два DOCX.")
+            QMessageBox.warning(self, "Объединение", "Выберите минимум два файла PDF или DOCX.")
             return
-        # Editable DOCX can be joined only as complete documents, in document order.
-        full_order = not order or (panel is not None and len(order) == panel.pages.count() and list(order) == sorted(order))
+        # Редактируемый DOCX можно собрать только из целых документов в исходном порядке.
+        full_order = not order or (len(order) == panel.pages.count() and list(order) == sorted(order))
         output_kind = kind if full_order else "pdf"
-        output = self._select_merge_output_path_for_format(output_kind, files, allow_pdf=(kind == "docx" and full_order))
+        output = self._select_merge_output_path_for_format(
+            output_kind, files, allow_pdf=(kind == "docx" and full_order)
+        )
         if not output:
             return
         if os.path.exists(output):
@@ -271,9 +272,12 @@ class WorkerOpsMixin:
             return
         output_kind = "docx" if output.lower().endswith(".docx") else "pdf"
         warning = "\nПроверьте разделы, колонтитулы и разметку после объединения." if output_kind == "docx" else ""
-        if not self.show_russian_message_box("Подтверждение", f"Объединить документы в {output_kind.upper()}?\n{output}{warning}", QMessageBox.Icon.Question, True):
+        if not self.show_russian_message_box(
+            "Подтверждение", f"Объединить документы в {output_kind.upper()}?\n{output}{warning}",
+            QMessageBox.Icon.Question, True,
+        ):
             return
-        if self._start_operation(MergeRequest(output_kind, output, () if output_kind == "docx" else order), files):
+        if self._start_operation(MergeRequest(output_kind, output, () if full_order else order), files):
             self._show_progress_dialog("Объединение документов…")
 
     def on_operation_finished(self, result):

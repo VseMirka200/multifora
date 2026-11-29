@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog
 
 from app.core.app_utils import _log_ignored_error, signals_blocked
-QUALITY_EXTENSIONS = frozenset({".jpg", ".jpe", ".jpeg", ".jfif", ".webp"})
+from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
 
 
 class OperationsCompressUiMixin:
@@ -22,7 +22,7 @@ class OperationsCompressUiMixin:
         for file_item in candidates:
             if str(getattr(file_item, "path", "")).lower().endswith(".pdf"):
                 has_pdf = True
-            elif getattr(file_item, "file_type", "") == "image":
+            elif Path(file_item.path).suffix.lower() in IMAGE_COMPRESSION_EXTENSIONS:
                 has_image = True
 
         target_text = None
@@ -47,7 +47,7 @@ class OperationsCompressUiMixin:
 
     @staticmethod
     def _image_quality_applies(files) -> bool:
-        return any(Path(file.path).suffix.lower() in QUALITY_EXTENSIONS for file in files)
+        return any(Path(file.path).suffix.lower() in IMAGE_QUALITY_EXTENSIONS for file in files)
 
     def _update_compress_button(self):
         if not hasattr(self, "btn_compress"):
@@ -70,7 +70,7 @@ class OperationsCompressUiMixin:
             can_compress = can_compress and bool(self._image_output_path())
 
         # Не импортируем библиотеки конвертации при запуске интерфейса.
-        # Наличие конкретного backend проверяется worker-ом только при старте операции.
+        # Рабочий поток проверяет наличие нужного движка при запуске операции.
         reason = self._operation_start_block_reason()
         self.btn_compress.setEnabled(can_compress and not reason)
         self.btn_compress.setToolTip(reason or (

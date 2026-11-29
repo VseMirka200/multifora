@@ -2,13 +2,32 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEasingCurve, QItemSelectionModel, QMimeData, QSize, Qt, QThread, Signal, QVariantAnimation
+from PySide6.QtCore import (
+    QByteArray,
+    QEasingCurve,
+    QItemSelectionModel,
+    QMimeData,
+    QSize,
+    Qt,
+    QThread,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QDrag, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from app.ui.ui_components import setup_standard_dialog, setup_standard_primary_button, setup_standard_secondary_button
+from core.craft_bridge import bridge
+from core.craft_routes import MERGE_EXTENSIONS
 
 
 class ThumbnailLoader(QThread):
@@ -21,7 +40,6 @@ class ThumbnailLoader(QThread):
 
     def run(self):
         import tempfile
-        from core.craft_bridge import bridge
         try:
             with tempfile.TemporaryDirectory(prefix="multifora-preview-") as temp:
                 for source, path in enumerate(self.paths):
@@ -41,14 +59,17 @@ class ThumbnailLoader(QThread):
                         image = QImage(png)
                         if image.isNull():
                             raise RuntimeError("Невозможно прочитать миниатюру")
-                        self.thumbnail.emit(source, page, image.scaled(140, 140, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                        thumbnail = image.scaled(
+                            140, 140, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                        )
+                        self.thumbnail.emit(source, page, thumbnail)
                         Path(png).unlink()
         except Exception as exc:
             self.failed.emit(str(exc))
 
 
 class PageList(QListWidget):
-    """Список страниц с предсказуемой перестановкой drag-and-drop в сетке."""
+    """Список страниц, которые можно переставлять перетаскиванием в сетке."""
 
     order_changed = Signal()
     _PAGE_MIME = "application/x-multifora-page-index"
@@ -234,7 +255,7 @@ class MergePagesPanel(QWidget):
         self.hint.hide()
         self.pages = PageList(self)
         self.pages.setStyleSheet("QListWidget { border: none; }")
-        self.pages.setToolTip("\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0442\u0440\u0430\u043d\u0438\u0446 \u0441 Ctrl \u0438\u043b\u0438 Shift, \u0447\u0442\u043e\u0431\u044b \u043e\u0431\u044a\u0435\u0434\u0438\u043d\u0438\u0442\u044c \u0442\u043e\u043b\u044c\u043a\u043e \u0438\u0445.")
+        self.pages.setToolTip("Выделите несколько страниц с Ctrl или Shift, чтобы объединить только их.")
         layout.addWidget(self.pages, 1)
         self.pages.order_changed.connect(self.renumber)
 
@@ -244,7 +265,14 @@ class MergePagesPanel(QWidget):
             self.loader.wait()
 
     def set_files(self, files):
-        signature = tuple((f.path, Path(f.path).stat().st_mtime_ns if Path(f.path).exists() else None) for f in files)
+        suffixes = {Path(file.path).suffix.lower() for file in files}
+        formats_match = bool(suffixes) and suffixes <= MERGE_EXTENSIONS
+        engines = ("pdfcraft", "wordcraft") if ".docx" in suffixes else ("pdfcraft",)
+        missing_engines = [engine for engine in engines if not bridge.available(engine)] if formats_match else []
+        files_signature = tuple(
+            (file.path, Path(file.path).stat().st_mtime_ns if Path(file.path).exists() else None) for file in files
+        )
+        signature = (files_signature, tuple(missing_engines))
         if signature == self.signature:
             return
         self.generation += 1
@@ -254,22 +282,25 @@ class MergePagesPanel(QWidget):
         self.files = list(files)
         self.pages.clear()
         self.ready = False
+        self.hint.hide()
         self.ready_changed.emit()
         if not files:
             self.hint.setText("Добавьте PDF или DOCX для объединения")
             return
 
-        # Не запускаем конвертацию для произвольных файлов из общего списка.
-        # Вкладка объединения поддерживает только однородные наборы PDF или DOCX.
-        suffixes = {Path(file.path).suffix.lower() for file in files}
-        if len(suffixes) != 1 or not suffixes.issubset({".pdf", ".docx"}):
+        if not formats_match:
             names = ", ".join(Path(file.path).name for file in files[:3])
             if len(files) > 3:
                 names += f" и ещё {len(files) - 3}"
             self.hint.setText(
-                "Для объединения выберите минимум два документа одного формата: PDF или DOCX. "
+                "Для объединения выберите файлы PDF или DOCX. "
                 f"Текущий набор не подходит: {names}."
             )
+            return
+        if missing_engines:
+            names = ", ".join(missing_engines)
+            self.hint.setText(f"Для предпросмотра нужны {names}. Можно объединить документы целиком.")
+            self.hint.show()
             return
         self.hint.setText("Загрузка всех страниц…")
         self.loader = ThumbnailLoader([f.path for f in files], self)
@@ -287,7 +318,8 @@ class MergePagesPanel(QWidget):
         def error(message):
             if generation == self.generation:
                 failed.append(message)
-                self.hint.setText(f"Не удалось загрузить страницы: {message}")
+                self.hint.setText(f"Предпросмотр недоступен. Можно объединить документы целиком. {message}")
+                self.hint.show()
 
         def finished():
             if generation != self.generation:
