@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,8 +13,9 @@ from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 
-from core.craft_install import ENGINES, EngineRelease, find_cli, install_engine
+from core.craft_install import ENGINES, VERSION, EngineRelease, find_cli, install_engine, release_version
 from core.craft_install import CraftError as CraftError
+from core.craft_releases import version_key
 
 
 class CraftBridge:
@@ -34,13 +36,51 @@ class CraftBridge:
     def _cached_directory(self, engine: str) -> Path:
         return self.cache_root / engine / self._releases[engine].sha256
 
-    def _installed_cli(self, engine: str) -> Path | None:
+    def _installation(self, engine: str) -> tuple[Path | None, str | None]:
         if engine not in ENGINES:
             raise CraftError(f"Неизвестный движок: {engine}")
+        updates = self.cache_root / engine / "releases"
+        if updates.is_dir():
+            versions = (path for path in updates.iterdir() if path.is_dir() and re.fullmatch(VERSION, path.name))
+            for directory in sorted(versions, key=lambda path: version_key(path.name), reverse=True):
+                cli = find_cli(directory, engine)
+                if cli is not None:
+                    return cli, directory.name
         existing = find_cli(self.root / engine, engine)
         if existing is not None or not (self.cache_root / engine).is_dir():
-            return existing
-        return find_cli(self._cached_directory(engine), engine)
+            return existing, None
+        cli = find_cli(self._cached_directory(engine), engine)
+        return cli, release_version(engine, self._releases[engine]) if cli else None
+
+    def _installed_cli(self, engine: str) -> Path | None:
+        return self._installation(engine)[0]
+
+    def inspect_installation(self, engine: str) -> tuple[Path | None, str | None]:
+        cli, version = self._installation(engine)
+        if cli is not None and version is None:
+            try:
+                stdout, stderr = self._execute_cli(engine, cli, "--version", timeout=5)
+            except CraftError:
+                return cli, None
+            match = re.search(rf"^{engine}-cli\s+({VERSION})(?=\s|$)", f"{stdout}\n{stderr}", re.MULTILINE)
+            version = match[1] if match else None
+        return cli, version
+
+    def install_release(
+        self, engine: str, release: EngineRelease, *, checkpoint: Callable[[], None], status: Callable[[str], None]
+    ) -> Path:
+        checkpoint()
+        if engine not in ENGINES:
+            raise CraftError(f"Неизвестный движок: {engine}")
+        version = release_version(engine, release)
+        if version is None:
+            raise CraftError(f"{engine}: неверный адрес официального выпуска.")
+        installed, current = self.inspect_installation(engine)
+        if installed is not None and current and version_key(current) >= version_key(version):
+            return installed
+        return install_engine(
+            engine, release, self.cache_root / engine / "releases" / version, checkpoint=checkpoint, status=status
+        )
 
     def exe_path(self, engine: str) -> Path:
         path = self._installed_cli(engine)
@@ -68,7 +108,10 @@ class CraftBridge:
         self.exe_path(engine)
 
     def _run(self, engine, *args):
-        exe = self.exe_path(engine)
+        return self._execute_cli(engine, self.exe_path(engine), *args)
+
+    @staticmethod
+    def _execute_cli(engine: str, exe: Path, *args: object, timeout: int = 900) -> tuple[str, str]:
         try:
             result = subprocess.run(
                 [str(exe), *map(str, args)],
@@ -77,7 +120,7 @@ class CraftBridge:
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=900,
+                timeout=timeout,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except (OSError, subprocess.TimeoutExpired) as error:

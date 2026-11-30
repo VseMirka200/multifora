@@ -42,8 +42,8 @@ class ConversionPanel(RibbonPage):
             self.row, "Тип файла", self.convert_file_type_combo
         )
 
-        self.from_convert_combo = MenuLikeComboBox()
-        self.from_convert_combo.addItem("Выберите формат")
+        self.from_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
+        self.from_convert_combo.setEnabled(False)
         setup_standard_dropdown(self.from_convert_combo)
         self.from_convert_combo.currentIndexChanged.connect(
             self.source_changed
@@ -52,8 +52,7 @@ class ConversionPanel(RibbonPage):
             self.row, "Исходный формат", self.from_convert_combo
         )
 
-        self.to_convert_combo = MenuLikeComboBox()
-        self.to_convert_combo.addItem("Выберите формат")
+        self.to_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
         setup_standard_dropdown(self.to_convert_combo)
         self.to_convert_combo.currentIndexChanged.connect(
             self.target_changed

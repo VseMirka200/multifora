@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from itertools import pairwise
+from pathlib import Path
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 from app.core.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
 from app.core.ipc_server import LocalFileServer
 from app.core.settings import _collect_settings_data
+from app.ui.craft_settings import CraftSettings
 from app.ui.ui_components import ScrollableFilterMenu
 from app.ui.ui_main import MultiforaMainWindow
 from app.ui.ui_styles import (
@@ -35,6 +37,7 @@ from app.ui.ui_styles import (
     SPACE_SM,
     build_standard_button_style,
 )
+from core.craft_install import CraftError, EngineRelease
 from core.file_models import FileItem
 from core.operation_requests import CompressionRequest
 
@@ -85,6 +88,67 @@ class MainWindowSmokeTests(unittest.TestCase):
                     client.kill()
                     client.waitForFinished(2000)
                 server.close()
+
+    def test_craft_settings_check_and_update(self):
+        cli = Path("gridcraft-cli.exe")
+        release = EngineRelease(
+            "https://github.com/storytold/gridcraft/releases/download/v0.20.0/gridcraft-0.20.0-windows-x64-portable.zip",
+            100,
+            "a" * 64,
+        )
+        wordcraft = EngineRelease(
+            "https://github.com/storytold/wordcraft/releases/download/v0.19.1/wordcraft-0.19.1-windows-x64-portable.zip",
+            100,
+            "b" * 64,
+        )
+        versions = {"gridcraft": "0.19.1"}
+        bridge = Mock()
+        bridge.root = Path("engines")
+        bridge.inspect_installation.side_effect = lambda key: (cli, versions[key]) if key in versions else (None, None)
+        bridge.install_release.side_effect = lambda key, *_args, **_kwargs: versions.update({key: "0.20.0"})
+
+        def fetch(engine):
+            if engine == "gridcraft":
+                return release
+            if engine == "wordcraft":
+                return wordcraft
+            raise CraftError("GitHub недоступен")
+
+        with patch("app.ui.craft_settings.bridge", bridge), patch("app.ui.craft_settings.fetch_latest_release", fetch):
+            widget = CraftSettings()
+            try:
+                widget.show()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertEqual(widget._labels["gridcraft"].text(), "0.19.1")
+                self.assertIn("Не установлен", widget._labels["pdfcraft"].text())
+                self.assertTrue(widget.feedback.isHidden())
+                self.assertTrue(widget._buttons["gridcraft"].isHidden())
+                widget.check_button.click()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertIn("GitHub недоступен", widget._labels["pdfcraft"].text())
+                self.assertTrue(widget._buttons["pdfcraft"].isHidden())
+                self.assertEqual(widget._labels["gridcraft"].text(), "0.19.1 · доступна 0.20.0")
+                install = widget._buttons["wordcraft"]
+                self.assertEqual(install.text(), "Установить")
+                self.assertTrue(install.isVisible())
+                update = widget._buttons["gridcraft"]
+                self.assertEqual(update.text(), "Обновить")
+                self.assertTrue(update.isEnabled())
+                self.assertTrue(update.isVisible())
+                update.click()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertFalse(update.isEnabled())
+                self.assertTrue(update.isHidden())
+                self.assertEqual(widget._labels["gridcraft"].text(), "0.20.0 · актуальна")
+                self.assertTrue(widget.feedback.isHidden())
+                self.assertEqual(bridge.install_release.call_args.args, ("gridcraft", release))
+            finally:
+                widget.stop()
+                widget.close()
+                widget.deleteLater()
 
     def test_main_window_builds_core_ui(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -340,7 +404,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(standard_buttons)
                 large_buttons = {
                     window.btn_apply_rename, window.btn_merge,
-                    window.btn_compress, window.btn_convert, window.support_page.guide,
+                    window.btn_compress, window.btn_convert,
                 }
                 for button in standard_buttons:
                     expected_height = ACTION_BUTTON_HEIGHT
@@ -348,11 +412,13 @@ class MainWindowSmokeTests(unittest.TestCase):
                         expected_height = MAIN_BUTTON_HEIGHT
                     self.assertEqual(button.height(), expected_height, button.text())
                 navigation = window.settings_nav.findChildren(QPushButton, "settings_nav_item")
-                self.assertEqual([button.text() for button in navigation], ["Основные", "Очередь файлов", "Windows"])
+                self.assertEqual(
+                    [button.text() for button in navigation], ["Основные", "Очередь файлов", "Windows", "Движки"]
+                )
                 pages = [window.settings_pages.widget(index) for index in range(window.settings_pages.count())]
                 self.assertEqual(
                     [page.findChild(QLabel, "settings_section_heading").text() for page in pages],
-                    ["Основные настройки", "Очередь файлов", "Интеграция Windows"],
+                    ["Основные настройки", "Очередь файлов", "Интеграция Windows", "Движки ArtCraft"],
                 )
                 for button, text, title in (
                     (window.desktop_shortcut_button, "Создать ярлык", "Ярлык на рабочем столе"),
@@ -382,12 +448,13 @@ class MainWindowSmokeTests(unittest.TestCase):
                     self.assertEqual(window.context_menu_button.text(), text)
                     self.assertEqual(window.context_menu_button.property("buttonVariant"), variant)
                 self.assertEqual(window.help_stack.count(), 1)
-                self.assertEqual(window.support_page.guide.accessibleName(), "Открыть руководство")
+                guide = window.support_page.commands["guide"]
+                self.assertEqual(guide.accessibleName(), "Руководство")
                 with patch(
                     "app.ui.mixins.operations_tab_layout_mixin.QDesktopServices.openUrl",
                     return_value=True,
                 ) as open_url:
-                    window.support_page.guide.click()
+                    QTest.keyClick(guide, Qt.Key.Key_Space)
                 open_url.assert_called_once()
                 self.assertEqual(
                     open_url.call_args.args[0].toString(),
@@ -433,7 +500,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 self.assertFalse(window.checkbox_replace_pdf.isChecked())
                 QTest.mouseClick(
-                    window.replace_files_label, Qt.MouseButton.LeftButton
+                    window.replace_pdf_row.findChild(QLabel), Qt.MouseButton.LeftButton
                 )
                 self.assertTrue(window.checkbox_replace_pdf.isChecked())
                 original_index = window.operations_tab_bar.currentIndex()
@@ -549,18 +616,17 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(window.settings_panel_host.isHidden())
 
                 window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
-                guide = window.support_page.guide
-                self.assertEqual(guide.text(), "Открыть")
-                self.assertTrue(guide.icon().isNull())
+                guide = window.support_page.commands["guide"]
+                updates = window.support_page.commands["updates"]
+                self.assertIs(guide.parentWidget(), updates.parentWidget())
+                self.assertTrue(guide.property("firstSupportAction"))
                 self.assertFalse(window.support_page.icons["guide"].pixmap().isNull())
                 for theme in ("light", "dark"):
                     window.apply_theme_mode(theme)
                     QApplication.processEvents()
                     self.assertTrue(guide.isVisible())
-                    option = QStyleOptionButton()
-                    guide.initStyleOption(option)
-                    content = guide.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, guide)
-                    self.assertGreaterEqual(content.width(), option.fontMetrics.horizontalAdvance(guide.text()))
+                    self.assertEqual(guide.objectName(), updates.objectName())
+                    self.assertEqual(guide.minimumHeight(), updates.minimumHeight())
                 window.hide_settings_panel()
 
                 running_worker = Mock()
@@ -848,7 +914,8 @@ class MainWindowSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             source_docx = os.path.join(tmp_dir, "source.docx")
             second_docx = os.path.join(tmp_dir, "second.docx")
-            for path in (source_docx, second_docx):
+            source_doc = os.path.join(tmp_dir, "source.doc")
+            for path in (source_docx, second_docx, source_doc):
                 with open(path, "wb") as f:
                     f.write(b"x")
 
@@ -875,33 +942,47 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window = MultiforaMainWindow()
 
             try:
-                window.files = [FileItem(source_docx), FileItem(second_docx)]
+                window.files = [FileItem(source_docx), FileItem(second_docx), FileItem(source_doc)]
                 window.update_file_list()
                 self.assertFalse(
                     window.list_files.selectionModel().hasSelection()
                 )
 
                 window.convert_file_type_combo.setCurrentText("Документы")
+                source_combo = window.from_convert_combo
+                target_combo = window.to_convert_combo
+                self.assertEqual(source_combo.currentIndex(), -1)
+                self.assertEqual(source_combo.text(), "Выберите формат")
+                self.assertFalse(target_combo.isEnabled())
+                self.assertNotIn("Выберите формат", [action.text() for action in source_combo.menu().actions()])
+                self.assertNotIn(
+                    "Любой поддерживаемый документ", [action.text() for action in source_combo.menu().actions()]
+                )
+                source_combo.menu().actions()[0].trigger()
+                self.assertEqual(source_combo.currentText(), "DOC")
+                self.assertTrue(target_combo.isEnabled())
+                self.assertEqual(target_combo.text(), "Выберите формат")
+                self.assertNotIn("Выберите формат", [action.text() for action in target_combo.menu().actions()])
+                target_combo.menu().actions()[0].trigger()
+                self.assertEqual(target_combo.currentText(), "DOCX")
+                self.assertTrue(window.btn_convert.isEnabled())
+
                 window.from_convert_combo.setCurrentText("DOCX")
                 window.to_convert_combo.setCurrentText("PDF")
 
                 self.assertTrue(window.btn_convert.isEnabled())
-                conversion_files, skipped = (
-                    window._collect_compatible_conversion_files(
-                        "Документы", "DOCX", "PDF"
-                    )
-                )
+                self.assertEqual(target_combo.findText("SVG"), -1)
+                self.assertEqual(target_combo.findText("DOCX"), -1)
+                with patch("app.ui.mixins.conversion_actions_mixin.QMessageBox.warning") as warning:
+                    self.assertFalse(window._validate_conversion_selection("Документы", "DOCX", "SVG"))
+                self.assertIn("DOCX → SVG", warning.call_args.args[-1])
+                conversion_files = window._collect_compatible_conversion_files("Документы", "DOCX", "PDF")
                 self.assertEqual(
                     [item.path for item in conversion_files],
                     [source_docx, second_docx],
                 )
-                self.assertEqual(skipped, 0)
                 window.list_files.select_paths([source_docx])
-                selected_conversion_files, _ = (
-                    window._collect_compatible_conversion_files(
-                        "Документы", "DOCX", "PDF"
-                    )
-                )
+                selected_conversion_files = window._collect_compatible_conversion_files("Документы", "DOCX", "PDF")
                 self.assertEqual(
                     [item.path for item in selected_conversion_files],
                     [source_docx],
@@ -1035,7 +1116,8 @@ class MainWindowSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             image_path = os.path.join(tmp_dir, "photo.png")
             pdf_path = os.path.join(tmp_dir, "document.pdf")
-            for path in (image_path, pdf_path):
+            presentation_path = os.path.join(tmp_dir, "slides.pptx")
+            for path in (image_path, pdf_path, presentation_path):
                 with open(path, "wb") as stream:
                     stream.write(b"test")
 
@@ -1062,12 +1144,21 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window = MultiforaMainWindow()
 
             try:
-                window.files = [FileItem(image_path), FileItem(pdf_path)]
+                presentation = FileItem(presentation_path)
+                window.files = [presentation]
                 window.update_file_list()
-                self.assertFalse(
-                    window.list_files.selectionModel().hasSelection()
-                )
+                tab = window.operations_tab_bar
+                tab.setCurrentIndex(next(index for index in range(tab.count()) if tab.tabData(index) == "compress"))
+                buttons = window.combo_compress_type.findChildren(QPushButton, "choice_button")
+                self.assertEqual([button.text() for button in buttons], ["Изображения", "PDF документы"])
+                self.assertEqual(window.compress_mode_stack.count(), 2)
+                self.assertFalse(window.btn_compress.isEnabled())
+                preview = window.list_files.model().preview_for(presentation)
+                self.assertEqual(preview.preview_name, "slides.pptx")
+                self.assertGreaterEqual(window.convert_file_type_combo.findText("Презентации"), 0)
 
+                window.files = [FileItem(image_path), FileItem(pdf_path), presentation]
+                window.update_file_list()
                 window.combo_compress_type.setCurrentText("Изображения")
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
@@ -1311,11 +1402,19 @@ class MainWindowSmokeTests(unittest.TestCase):
                 )
 
                 window.combo_templates.setCurrentText("Изменить регистр")
-                window.template_case_mode.setCurrentIndex(
-                    window.template_case_mode.findData("lower")
-                )
-                window.refresh_rename_preview()
+                case_mode = window.template_case_mode
+                self.assertEqual(case_mode.currentData(), "lower")
                 self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, "img_0042.JPG")
+                buttons = case_mode.findChildren(QPushButton, "choice_button")
+                self.assertEqual(len(buttons), 5)
+                for button, mode in zip(buttons, ("lower", "upper", "title", "sentence", "swap"), strict=True):
+                    button.click()
+                    self.assertEqual(window.get_template_session_state()["template_data"]["case_mode"], mode)
+                window.restore_template_session_state({
+                    "selected_template": "Изменить регистр", "template_data": {"case_mode": "title"},
+                })
+                self.assertEqual(window.template_case_mode.currentData(), "title")
+                self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, "Img_0042.JPG")
 
                 self.assertFalse(hasattr(window, "rename_conflict_policy"))
                 self.assertFalse(hasattr(window, "rename_folder_mode_combo"))

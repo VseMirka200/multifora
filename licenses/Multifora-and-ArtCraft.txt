@@ -1,0 +1,60 @@
+Multifora / Мультифора
+Лицензии и авторство / Licenses and credits
+
+Мультифора © 2026 VseMirka200 распространяется по лицензии MIT.
+Полный текст лицензии приведён ниже.
+
+Multifora © 2026 VseMirka200 is distributed under the MIT License.
+The full license text appears below.
+
+Движки ArtCraft / ArtCraft engines
+
+Multifora загружает официальные CLI для Windows x64 с GitHub. Каждый
+движок имеет собственную лицензию MIT или Apache License 2.0 на ваш
+выбор. Шрифты, значки, словари и другие сторонние ресурсы сохраняют
+свои лицензии. Вместе с CLI доступны оригиналы LICENSE-MIT,
+LICENSE-APACHE, NOTICE, ATTRIBUTION.md и дополнительные файлы
+выпуска, например ASSETS.md для выпусков, где он используется.
+Подробности о товарных знаках ArtCraft приведены
+в docs/brand/LICENSE-brand.txt в репозитории каждого движка.
+
+Multifora downloads the official Windows x64 command-line tools from
+GitHub. Each engine is available under the MIT License or the Apache
+License 2.0, at your option. Fonts, icons, dictionaries and other
+third-party assets retain their own licenses. The CLI installation
+contains the original LICENSE-MIT, LICENSE-APACHE, NOTICE,
+ATTRIBUTION.md and additional files such as ASSETS.md where used.
+The upstream docs/brand/LICENSE-brand.txt files cover ArtCraft trademarks.
+
+ArtCraft © 2026 ArtCraft Team and the respective project contributors
+
+PdfCraft       https://github.com/storytold/pdfcraft
+WordCraft      https://github.com/storytold/wordcraft
+DeckCraft      https://github.com/storytold/deckcraft
+GridCraft      https://github.com/storytold/gridcraft
+PhotoCraft     https://github.com/storytold/photocraft
+VectorCraft    https://github.com/storytold/vectorcraft
+
+Multifora
+
+MIT License
+
+Copyright (c) 2026 VseMirka200
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

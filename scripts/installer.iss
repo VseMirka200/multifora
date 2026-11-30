@@ -8,6 +8,7 @@ AppName=Мультифора
 AppVersion={#MyAppVersion}
 AppPublisher=VseMirka200
 AppPublisherURL=https://github.com/VseMirka200/multifora
+LicenseFile=..\licenses\Multifora-and-ArtCraft.txt
 DefaultDirName={autopf}\Multifora
 DefaultGroupName=Мультифора
 PrivilegesRequired=admin

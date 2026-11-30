@@ -30,7 +30,7 @@ from app.core.conversion_formats import (
     build_file_dialog_filter,
     category_for_file_type,
     format_for_path,
-    mixed_source_label_for_category,
+    matches_format,
     source_formats_for_category,
 )
 from app.core.ipc_server import LocalFileServer
@@ -1394,7 +1394,6 @@ class MultiforaMainWindow(
         category_label = category_combo.currentText()
 
         available_formats = source_formats_for_category(category_label)
-        mixed_label = mixed_source_label_for_category(category_label)
         category_source_formats = {
             file_format for item in selected_files
             if (file_format := format_for_path(item.path)) in available_formats
@@ -1404,19 +1403,15 @@ class MultiforaMainWindow(
         selected_source = ""
         if override is not None and override[0] == category_label:
             selected_source = override[1]
-        elif len(category_source_formats) > 1:
-            selected_source = mixed_label
         elif len(category_source_formats) == 1:
             selected_source = next(iter(category_source_formats))
 
         source_combo = self.from_convert_combo
         with signals_blocked(source_combo):
             source_combo.clear()
-            source_combo.addItem("Выберите формат")
-            if mixed_label:
-                source_combo.addItem(mixed_label)
             source_combo.addItems(available_formats)
-            source_combo.setCurrentIndex(max(0, source_combo.findText(selected_source)))
+            source_combo.setCurrentText(selected_source)
+            source_combo.setEnabled(bool(available_formats))
 
         self.update_to_combo_based_on_from()
 
@@ -1425,7 +1420,7 @@ class MultiforaMainWindow(
         source = getattr(self, "_conversion_source_override", None)
         for item in self.list_files.selected_file_items(files_only=True):
             if (category and not self._file_matches_convert_category(item, category)) or (
-                source and not self._check_file_compatibility_dual(item, source[1])
+                source and not matches_format(item.path, source[1])
             ):
                 self._conversion_category_override = None
                 self._conversion_source_override = None

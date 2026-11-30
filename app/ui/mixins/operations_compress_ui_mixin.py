@@ -3,8 +3,8 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog
 
-from app.core.app_utils import _log_ignored_error, signals_blocked
-from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
+from app.core.app_utils import _log_ignored_error
+from core.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
 
 
 class OperationsCompressUiMixin:
@@ -15,35 +15,10 @@ class OperationsCompressUiMixin:
         ):
             return
 
-        candidates = self._get_selected_or_all_file_items()
-
-        has_pdf = False
-        has_image = False
-        for file_item in candidates:
-            if str(getattr(file_item, "path", "")).lower().endswith(".pdf"):
-                has_pdf = True
-            elif Path(file_item.path).suffix.lower() in IMAGE_COMPRESSION_EXTENSIONS:
-                has_image = True
-
-        target_text = None
-        if has_pdf and not has_image:
-            target_text = "PDF документы"
-        elif has_image and not has_pdf:
-            target_text = "Изображения"
-
-        if not target_text:
-            return
-
-        try:
-            current_text = self.combo_compress_type.currentText()
-        except Exception:
-            current_text = ""
-        if current_text == target_text:
-            return
-
-        with signals_blocked(self.combo_compress_type):
-            self.combo_compress_type.setCurrentText(target_text)
-        self.on_compress_type_changed(target_text)
+        extensions = {Path(item.path).suffix.lower() for item in self._get_selected_or_all_file_items()}
+        candidates = [kind for kind, supported in COMPRESSION_EXTENSIONS.items() if extensions & supported]
+        if len(candidates) == 1:
+            self.combo_compress_type.setCurrentIndex(self.combo_compress_type.findData(candidates[0]))
 
     @staticmethod
     def _image_quality_applies(files) -> bool:
@@ -64,7 +39,7 @@ class OperationsCompressUiMixin:
 
         if (
             hasattr(self, "combo_compress_type")
-            and self.combo_compress_type.currentText() == "Изображения"
+            and self.combo_compress_type.currentData() == "image"
             and self._image_output_mode() == "custom"
         ):
             can_compress = can_compress and bool(self._image_output_path())
@@ -134,9 +109,7 @@ class OperationsCompressUiMixin:
         if select_button is not None:
             select_button.setEnabled(custom_enabled)
 
-        self._sync_compress_mode_stack_height(
-            getattr(self, "image_mode_widget", None)
-        )
+        self._sync_compress_mode_stack_height()
 
         self._update_compress_button()
         callback = getattr(self, "_schedule_settings_save", None)
@@ -171,10 +144,8 @@ class OperationsCompressUiMixin:
         if callable(callback):
             callback()
 
-    def on_compress_type_changed(self, compress_type):
+    def on_compress_type_changed(self, index: int) -> None:
         # Пустые подсказки не должны увеличивать высоту панели сжатия.
-        is_pdf_mode = "PDF" in str(compress_type)
-
         tips_text = ""
         if (
             hasattr(self, "compress_tips_label")
@@ -186,14 +157,8 @@ class OperationsCompressUiMixin:
             hasattr(self, "compress_mode_stack")
             and self.compress_mode_stack is not None
         ):
-            target = (
-                getattr(self, "pdf_mode_widget", None)
-                if is_pdf_mode
-                else getattr(self, "image_mode_widget", None)
-            )
-            if target is not None:
-                self.compress_mode_stack.setCurrentWidget(target)
-                self._sync_compress_mode_stack_height(target)
+            self.compress_mode_stack.setCurrentIndex(index)
+            self._sync_compress_mode_stack_height()
 
         if (
             hasattr(self, "compress_tips_label")

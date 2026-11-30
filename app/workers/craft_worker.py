@@ -8,9 +8,9 @@ from pathlib import Path
 
 from PySide6.QtGui import QImageReader
 
-from core.conversion_formats import suffix_for_format
+from core.conversion_formats import matches_format, suffix_for_format
 from core.craft_bridge import CraftError, bridge
-from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS, PDF_PHOTO_OUTPUTS, route_for_path
+from core.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS, PDF_PHOTO_OUTPUTS, route_for_path
 from core.file_models import FileItem
 from core.filesystem import (
     atomic_output_path,
@@ -78,9 +78,14 @@ class CraftWorker(OperationWorker):
         return FileItem(dest)
 
     def _convert_one(self, item, req, new_files):
+        source = Path(item.path)
+        if req.source_format is not None and not matches_format(item.path, req.source_format):
+            extension = source.suffix or "отсутствует"
+            raise CraftError(f"Расширение ({extension}) не соответствует исходному формату {req.source_format}")
         selected = route_for_path(item.path, req.target_format, req.conversion_type)
         if selected is None:
-            raise CraftError(f"Нет маршрута {Path(item.path).suffix} → {req.target_format}")
+            source_label = source.suffix or "файла без расширения"
+            raise CraftError(f"Конвертация {source_label} → {req.target_format} не поддерживается")
         folder = conversion_directory(item.folder, req.output_mode, req.output_dir)
         extension = suffix_for_format(req.target_format)
         if not extension:
@@ -112,23 +117,24 @@ class CraftWorker(OperationWorker):
         new_files.append(self._produce(dest, selected.engine, selected.operation, item=item, input=item.path))
 
     def _compress_one(self, item, req, new_files, updated_files):
-        is_pdf = req.compression_type == "pdf"
-        engine = "pdfcraft" if is_pdf else "photocraft"
+        compression_type = req.compression_type
         extension = Path(item.path).suffix.lower()
-        if is_pdf and extension != ".pdf":
-            raise CraftError("Ожидается PDF")
-        if not is_pdf and extension not in IMAGE_COMPRESSION_EXTENSIONS:
-            raise CraftError("Сжатие доступно для JPEG, PNG, WebP и TIFF")
-        if not is_pdf and QImageReader(item.path).imageCount() > 1:
-            self._record_warning(item, "Сжатие изображения с несколькими кадрами пропущено; оригинал сохранён.")
-            size = os.path.getsize(item.path)
-            self.compression_sizes.append(CompressionSize(item.path, size, size))
-            return
-        options = {"method": req.pdf_method} if is_pdf else {}
-        if not is_pdf and extension in IMAGE_QUALITY_EXTENSIONS:
-            options["quality"] = req.level
-        replace = req.replace_pdf if is_pdf else req.image_output_mode == "replace"
-        folder = req.image_output_dir if not is_pdf and req.image_output_mode == "custom" else item.folder
+        if extension not in COMPRESSION_EXTENSIONS.get(compression_type, ()):
+            raise CraftError(f"Формат {extension or 'без расширения'} не подходит для выбранного типа сжатия")
+        folder = item.folder
+        if compression_type == "pdf":
+            engine, options, replace = "pdfcraft", {"method": req.pdf_method}, req.replace_pdf
+        else:
+            if QImageReader(item.path).imageCount() > 1:
+                self._record_warning(item, "Сжатие изображения с несколькими кадрами пропущено; оригинал сохранён.")
+                size = os.path.getsize(item.path)
+                self.compression_sizes.append(CompressionSize(item.path, size, size))
+                return
+            engine = "photocraft"
+            options = {"quality": req.level} if extension in IMAGE_QUALITY_EXTENSIONS else {}
+            replace = req.image_output_mode == "replace"
+            if req.image_output_mode == "custom":
+                folder = req.image_output_dir
         os.makedirs(folder, exist_ok=True)
         source_stat = os.stat(item.path)
         dest = item.path if replace else get_unique_path(os.path.join(folder, compressed_name(item.name, extension)))

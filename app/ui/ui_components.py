@@ -1025,9 +1025,10 @@ class MenuLikeComboBox(QToolButton):
     currentIndexChanged = Signal(int)
     currentTextChanged = Signal(str)
 
-    def __init__(self, parent=None, *, show_value_tooltip=True):
+    def __init__(self, parent=None, *, show_value_tooltip=True, placeholder_text: str = ""):
         super().__init__(parent)
         self._show_value_tooltip = show_value_tooltip
+        self._placeholder_text = placeholder_text
         self.setObjectName("menu_like_combo")
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -1049,6 +1050,7 @@ class MenuLikeComboBox(QToolButton):
         self._menu.aboutToShow.connect(self._mark_menu_open)
         self._menu.aboutToHide.connect(self._mark_menu_closed)
         self.setMenu(self._menu)
+        self.setText(placeholder_text)
 
     def _sync_popup_width(self):
         sync_standard_menu_width(self._menu, self)
@@ -1105,7 +1107,7 @@ class MenuLikeComboBox(QToolButton):
         self._items = []
         self._current_index = -1
         self._menu.clear()
-        self.setText("")
+        self.setText(self._placeholder_text)
         self.setToolTip("")
 
     def addItem(self, text: str, user_data=None, *, icon_name: str = ""):
@@ -1117,7 +1119,7 @@ class MenuLikeComboBox(QToolButton):
         action.triggered.connect(
             lambda _checked=False, i=idx: self.setCurrentIndex(i)
         )
-        if self._current_index < 0:
+        if self._current_index < 0 and not self._placeholder_text:
             self.setCurrentIndex(0)
 
     def addItems(self, items):

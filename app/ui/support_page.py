@@ -15,8 +15,7 @@ from PySide6.QtWidgets import (
 
 from app.ui.palette import standard_palette
 from app.ui.typography import SECTION_PX, TITLE_PX
-from app.ui.ui_components import resolve_widget_theme_mode, setup_standard_primary_button
-from app.ui.ui_styles import MAIN_BUTTON_HEIGHT
+from app.ui.ui_components import resolve_widget_theme_mode
 
 
 class SettingsSwitch(QCheckBox):
@@ -53,19 +52,7 @@ class SupportPage(QScrollArea):
         self.setWidget(content)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(18)
         self.icons = {}
-
-        guide = QFrame()
-        guide.setObjectName("support_card")
-        layout.addWidget(guide)
-        guide_row = self._row(guide, "guide", "Руководство", "Настройка операций и обработка файлов.")
-        self.guide = QPushButton("Открыть")
-        setup_standard_primary_button(self.guide, expand=False)
-        self.guide.setFixedHeight(MAIN_BUTTON_HEIGHT)
-        self.guide.setAccessibleName("Открыть руководство")
-        self.guide.setObjectName("guide_action")
-        guide_row.addWidget(self.guide)
 
         card = QFrame()
         card.setObjectName("support_card")
@@ -76,6 +63,7 @@ class SupportPage(QScrollArea):
         layout.addStretch()
         self.commands = {}
         for key, title, description in (
+            ("guide", "Руководство", "Настройка операций и обработка файлов."),
             ("updates", "Проверить обновления", "Посмотреть, доступна ли новая версия."),
             ("save", "Журнал операций", "Посмотреть ход операций и сообщения об ошибках."),
             ("bug", "Сообщить об ошибке", "Описать проблему в работе приложения."),
@@ -88,7 +76,7 @@ class SupportPage(QScrollArea):
                 rows.addWidget(line)
             button = QPushButton()
             button.setObjectName("support_action")
-            button.setProperty("firstSupportAction", key == "updates")
+            button.setProperty("firstSupportAction", key == "guide")
             button.setProperty("lastSupportAction", key == "help")
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.setAccessibleName(title)

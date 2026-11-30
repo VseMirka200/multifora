@@ -32,6 +32,8 @@ for %%F in (
     "dist\Multifora\Multifora.exe"
     "dist\Multifora\_internal\engines\releases.json"
     "dist\Multifora\_internal\assets\icon.ico"
+    "dist\Multifora\_internal\licenses\LICENSE"
+    "dist\Multifora\_internal\licenses\Multifora-and-ArtCraft.txt"
 ) do if not exist "%%~F" (
     echo ERROR: Missing %%~F. Build Multifora with PyInstaller first.
     goto error

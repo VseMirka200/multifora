@@ -16,7 +16,7 @@ from core.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
 from core.craft_routes import route_for_path
 from core.file_models import FileItem, OperationFile
 from core.file_types import KNOWN_FILE_EXTENSIONS
-from core.operation_requests import CompressionRequest
+from core.operation_requests import CompressionRequest, ConversionRequest
 
 
 @pytest.mark.parametrize("category", CONVERSION_CATEGORIES)
@@ -42,10 +42,46 @@ def test_shared_formats_dispatch_to_engine_for_selected_category():
     assert route_for_path("input.json", "XLSX", "auto_document") is None
 
 
+def test_conversion_targets_distinguish_source_support_and_format_aliases():
+    assert "DOCX" not in compatible_targets_for_source("Документы", "PDF")
+    assert not compatible_targets_for_source("Документы", "XLSX")
+    assert "JPEG" not in compatible_targets_for_source("Изображения", "JPG")
+    assert "DRAWCRAFT" not in compatible_targets_for_source("Изображения", "SVG")
+    assert "VECTORCRAFT" in compatible_targets_for_source("Изображения", "DRAWCRAFT")
+    assert route_for_path("input.HTM", "DOCX", "auto_document").engine == "wordcraft"
+
+
+@pytest.mark.parametrize(
+    ("extension", "source_format", "target"),
+    [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOCX"), (".unknown", None, "PDF")],
+)
+def test_conversion_rejects_incompatible_extension_before_preparing_cli(
+    tmp_path, monkeypatch, extension, source_format, target,
+):
+    source = tmp_path / f"input{extension}"
+    source.write_bytes(b"source")
+    ensure = Mock()
+    call = Mock()
+    monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
+    monkeypatch.setattr("app.workers.craft_worker.bridge.call", call)
+    request = ConversionRequest("auto_document", target, "alongside", "", source_format=source_format)
+    worker = CraftWorker(request, [OperationFile.from_item(FileItem(str(source)))])
+    worker.run()
+
+    assert len(worker.errors) == 1
+    ensure.assert_not_called()
+    call.assert_not_called()
+    assert list(tmp_path.iterdir()) == [source]
+    assert source.read_bytes() == b"source"
+
+
 def test_compression_filters_by_supported_formats_and_merge_accepts_mixed_documents():
-    candidates = [SimpleNamespace(path=name) for name in ("first.jpe", "second.tif", "third.svg", "fourth.pdf")]
-    ui = SimpleNamespace(combo_compress_type=SimpleNamespace(currentText=lambda: "Изображения"))
+    names = ("first.jpe", "second.tif", "third.svg", "fourth.pdf", "a.PPTX")
+    candidates = [SimpleNamespace(path=name) for name in names]
+    ui = SimpleNamespace(combo_compress_type=SimpleNamespace(currentData=lambda: "image"))
     assert WorkerOpsMixin._compression_files(ui, candidates) == candidates[:2]
+    ui.combo_compress_type.currentData = lambda: "pdf"
+    assert WorkerOpsMixin._compression_files(ui, candidates) == [candidates[3]]
     files = [SimpleNamespace(path="report.docx"), SimpleNamespace(path="appendix.pdf")]
     assert WorkerOpsMixin._detect_merge_output_format(files) == "pdf"
 
@@ -66,3 +102,18 @@ def test_compression_preserves_multiple_frames(tmp_path, monkeypatch):
     assert worker.warnings
     assert len(worker.compression_sizes) == 1
     assert source.read_bytes() == original
+
+
+def test_compression_rejects_removed_presentation_mode(tmp_path, monkeypatch):
+    source = tmp_path / "slides.potx"
+    source.write_bytes(b"original slides")
+    ensure = Mock()
+    monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
+    request = CompressionRequest(85, "presentation", "auto", False, "alongside", "")
+    worker = CraftWorker(request, [OperationFile.from_item(FileItem(str(source)))])
+    worker.run()
+
+    assert len(worker.errors) == 1
+    ensure.assert_not_called()
+    assert list(tmp_path.iterdir()) == [source]
+    assert source.read_bytes() == b"original slides"

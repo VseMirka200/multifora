@@ -6,9 +6,7 @@ from PySide6.QtWidgets import QMessageBox
 from app.core.app_utils import _log_ignored_error
 from app.core.conversion_formats import (
     CONVERSION_CATEGORIES,
-    format_for_path,
-    is_mixed_source_label,
-    source_formats_for_category,
+    matches_format,
 )
 from app.core.message_boxes import show_app_choice
 from core.craft_routes import MERGE_EXTENSIONS
@@ -41,16 +39,11 @@ class FileListActionsMixin:
             if category not in CONVERSION_CATEGORIES:
                 return list(files)
             source = self.from_convert_combo.currentText()
-            exact_source = self.from_convert_combo.currentIndex() > 0 and not is_mixed_source_label(category, source)
-            supported = set(source_formats_for_category(category))
             return [
                 item for item in files
                 if item.is_file
                 and self._file_matches_convert_category(item, category)
-                and (
-                    self._check_file_compatibility_dual(item, source) if exact_source
-                    else format_for_path(item.path) in supported
-                )
+                and (not source or matches_format(item.path, source))
             ]
         if active_operation != "merge":
             return list(files)

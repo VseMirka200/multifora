@@ -28,12 +28,6 @@ CATEGORY_FILE_TYPES = {
     SPREADSHEET_CATEGORY: "spreadsheet",
 }
 _FILE_TYPE_CATEGORIES = {v: k for k, v in CATEGORY_FILE_TYPES.items()}
-MIXED_SOURCE_LABELS = {
-    DOCUMENT_CATEGORY: "Любой поддерживаемый документ",
-    IMAGE_CATEGORY: "Любое поддерживаемое изображение",
-    PRESENTATION_CATEGORY: "Любая поддерживаемая презентация",
-    SPREADSHEET_CATEGORY: "Любая поддерживаемая таблица",
-}
 CATEGORY_CONVERSION_TYPES = {
     DOCUMENT_CATEGORY: "auto_document",
     IMAGE_CATEGORY: "auto_image",
@@ -66,26 +60,16 @@ def target_formats_for_category(category: str) -> list[str]:
     return list(CATEGORY_TARGET_FORMATS.get(_normalize_label(category), ()))
 
 
-def mixed_source_label_for_category(category: str) -> str:
-    """Возвращает подпись режима смешанных исходных форматов."""
-    return MIXED_SOURCE_LABELS.get(_normalize_label(category), "")
-
-
-def is_mixed_source_label(category: str, label: str) -> bool:
-    """Проверяет, выбран ли режим смешанных исходных форматов."""
-    normalized_label = _normalize_label(label)
-    return bool(normalized_label) and normalized_label == mixed_source_label_for_category(category)
-
-
 def compatible_targets_for_source(category: str, source_label: str) -> list[str]:
-    """Возвращает доступные цели для одного источника или смешанного режима."""
+    """Возвращает доступные цели для выбранного исходного формата."""
     category = _normalize_label(category)
-    source_label = _normalize_label(source_label)
-    sources = source_formats_for_category(category) if is_mixed_source_label(category, source_label) else [source_label]
-    kind = CATEGORY_CONVERSION_TYPES.get(category)
+    source_label = _normalize_label(source_label).upper()
+    if source_label not in CATEGORY_SOURCE_FORMATS.get(category, ()):
+        return []
+    kind = CATEGORY_CONVERSION_TYPES[category]
     return [
         target for target in target_formats_for_category(category)
-        if any(route(source, target, kind) for source in sources)
+        if route(source_label, target, kind)
     ]
 
 

@@ -18,13 +18,14 @@ class RenameRequest:
 
 @dataclass(frozen=True, slots=True)
 class ConversionRequest:
-    """Формат и расположение результатов конвертации."""
+    """Выбранные форматы и расположение результатов конвертации."""
     kind: ClassVar[str] = "convert"
     conversion_type: str
     target_format: str
     output_mode: str
     output_dir: str
     sample: bool = False
+    source_format: str | None = None
 
     @property
     def worker_kind(self) -> str:
@@ -34,7 +35,7 @@ class ConversionRequest:
 
 @dataclass(frozen=True, slots=True)
 class CompressionRequest:
-    """Параметры сжатия PDF и изображений и размещения результата."""
+    """Параметры сжатия и размещения результата."""
     kind: ClassVar[str] = "compress"
     level: int
     compression_type: str

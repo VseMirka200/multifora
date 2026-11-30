@@ -265,8 +265,8 @@ class FileListPreviewMixin:
         )
 
         if (
-            from_idx <= 0
-            or to_idx <= 0
+            from_idx < 0
+            or to_idx < 0
             or (type_combo is not None and type_idx <= 0)
         ):
             self._set_preview_names_to_original()
@@ -275,7 +275,7 @@ class FileListPreviewMixin:
 
         self._set_preview_folder_header(self._SOURCE_FOLDER_HEADER)
 
-        active_files, _ = self._collect_compatible_conversion_files(category_label, from_format, to_format)
+        active_files = self._collect_compatible_conversion_files(category_label, from_format, to_format)
         active_ids = {id(item) for item in active_files}
         for file_item in self.files:
             preview = self.list_files.model().preview_for(file_item)
@@ -310,29 +310,19 @@ class FileListPreviewMixin:
             self._refresh_list_preview()
             return
 
-        compress_type = str(compress_type_combo.currentText() or "")
-        replace_pdf = bool(
-            getattr(
-                getattr(self, "checkbox_replace_pdf", None),
-                "isChecked",
-                lambda: False,
-            )()
-        )
-        replace_image = (
-            callable(getattr(self, "_image_output_mode", None))
-            and self._image_output_mode() == "replace"
-        )
-        image_output_folder = ""
-        if not replace_image and callable(
-            getattr(self, "_image_output_mode", None)
-        ) and self._image_output_mode() == "custom":
-            image_output_folder = str(
-                getattr(self, "_image_output_path", lambda: "")() or ""
-            ).strip() or "Выберите папку сохранения"
+        compress_type = compress_type_combo.currentData()
+        output_folder = ""
+        if compress_type == "image":
+            mode = self._image_output_mode()
+            replace_source = mode == "replace"
+            if mode == "custom":
+                output_folder = self._image_output_path() or "Выберите папку сохранения"
+        else:
+            replace_source = self.checkbox_replace_pdf.isChecked()
 
         self._set_preview_folder_header(self._SOURCE_FOLDER_HEADER)
 
-        active_ids = {id(item) for item in self._preview_operation_items()}
+        active_ids = {id(item) for item in self._compression_files(self._preview_operation_items())}
         for file_item in self.files:
             preview = self.list_files.model().preview_for(file_item)
             preview.preview_name = file_item.name
@@ -340,25 +330,13 @@ class FileListPreviewMixin:
                 getattr(file_item, "folder", "")
                 or os.path.dirname(str(getattr(file_item, "path", "")))
             )
-            if id(file_item) not in active_ids or not getattr(file_item, "is_file", False):
+            if replace_source or id(file_item) not in active_ids or not getattr(file_item, "is_file", False):
                 continue
 
-            if "PDF" in compress_type and str(
-                getattr(file_item, "path", "")
-            ).lower().endswith(".pdf"):
-                if not replace_pdf:
-                    preview.preview_name = compressed_name(file_item.name, ".pdf")
-                continue
-
-            if (
-                "Изображения" in compress_type
-                and getattr(file_item, "file_type", "") == "image"
-                and not replace_image
-            ):
-                _, extension = os.path.splitext(file_item.name)
-                preview.preview_name = compressed_name(file_item.name, extension)
-                if image_output_folder:
-                    preview.preview_folder = image_output_folder
+            extension = os.path.splitext(file_item.name)[1].lower()
+            preview.preview_name = compressed_name(file_item.name, extension)
+            if output_folder:
+                preview.preview_folder = output_folder
 
         self._refresh_list_preview()
 

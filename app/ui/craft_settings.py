@@ -1,0 +1,207 @@
+"""Установка и обновление Craft CLI из настроек Multifora."""
+
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Event
+
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+from app.ui.ui_components import setup_standard_secondary_button
+from app.ui.ui_styles import ACTION_BUTTON_HEIGHT, MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
+from core.craft_bridge import bridge
+from core.craft_install import CraftError, EngineRelease, release_version
+from core.craft_releases import fetch_latest_release, version_key
+
+ENGINE_NAMES = {
+    "pdfcraft": "PdfCraft",
+    "wordcraft": "WordCraft",
+    "deckcraft": "DeckCraft",
+    "gridcraft": "GridCraft",
+    "photocraft": "PhotoCraft",
+    "vectorcraft": "VectorCraft",
+}
+
+
+@dataclass(frozen=True)
+class EngineStatus:
+    path: Path | None = None
+    version: str | None = None
+    latest: EngineRelease | None = None
+    error: str = ""
+
+
+class CraftSettings(QWidget):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="craft-settings")
+        self._future: Future[dict[str, EngineStatus]] | None = None
+        self._cancel = Event()
+        self._messages: SimpleQueue[str] = SimpleQueue()
+        self._timer = QTimer(self, interval=100)
+        self._timer.timeout.connect(self._poll)
+        self._states: dict[str, EngineStatus] = {}
+        self._labels: dict[str, QLabel] = {}
+        self._buttons: dict[str, QPushButton] = {}
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(*MARGINS_NONE)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+
+        header = QHBoxLayout()
+        header.setSpacing(PAGE_SECTION_SPACING)
+        heading = QLabel("Установка и обновления")
+        heading.setObjectName("settings_group_heading")
+        heading.setWordWrap(True)
+        header.addWidget(heading, 1)
+        self.check_button = QPushButton("Проверить обновления")
+        setup_standard_secondary_button(self.check_button, expand=False)
+        self.check_button.clicked.connect(lambda: self._start(check_online=True))
+        header.addWidget(self.check_button)
+        layout.addLayout(header)
+        layout.addWidget(self._divider())
+
+        self.feedback = QLabel()
+        self.feedback.setObjectName("settings_feedback")
+        self.feedback.setWordWrap(True)
+        self.feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.feedback.hide()
+        layout.addWidget(self.feedback)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(PAGE_SECTION_SPACING)
+        grid.setVerticalSpacing(SPACE_SM)
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
+        for index, (engine, name) in enumerate(ENGINE_NAMES.items()):
+            row = index * 2
+            title = QLabel(name)
+            title.setObjectName("settings_option_label")
+            state = QLabel("—")
+            state.setObjectName("settings_description")
+            state.setTextFormat(Qt.TextFormat.PlainText)
+            state.setWordWrap(True)
+            button = QPushButton("Установить")
+            setup_standard_secondary_button(button, expand=False)
+            button.setEnabled(False)
+            button.hide()
+            button.clicked.connect(lambda _checked=False, key=engine: self._start(engine=key))
+            title.setBuddy(button)
+            grid.setRowMinimumHeight(row, ACTION_BUTTON_HEIGHT)
+            grid.addWidget(title, row, 0)
+            grid.addWidget(state, row, 1)
+            grid.addWidget(button, row, 2, Qt.AlignmentFlag.AlignRight)
+            if index < len(ENGINE_NAMES) - 1:
+                grid.addWidget(self._divider(), row + 1, 0, 1, 3)
+            self._labels[engine] = state
+            self._buttons[engine] = button
+
+        licenses = QPushButton("Лицензии и авторство")
+        setup_standard_secondary_button(licenses, expand=False)
+        license_path = bridge.root.parent / "licenses" / "Multifora-and-ArtCraft.txt"
+        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_path))))
+        layout.addWidget(licenses, alignment=Qt.AlignmentFlag.AlignLeft)
+
+    @staticmethod
+    def _divider() -> QFrame:
+        line = QFrame()
+        line.setObjectName("section_line")
+        line.setFixedHeight(1)
+        return line
+
+    def _show_feedback(self, message: str) -> None:
+        self.feedback.setText(message)
+        self.feedback.setVisible(bool(message))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._states and self._future is None:
+            self._start()
+
+    def stop(self) -> None:
+        self._cancel.set()
+        self._timer.stop()
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
+    def _checkpoint(self) -> None:
+        if self._cancel.is_set():
+            raise CraftError("Действие отменено.")
+
+    def _inspect(
+        self, engine: str, *, check_online: bool = False, install: EngineRelease | None = None
+    ) -> EngineStatus:
+        self._checkpoint()
+        path, version, latest, error = None, None, install, ""
+        try:
+            path, version = bridge.inspect_installation(engine)
+            if install is not None:
+                bridge.install_release(engine, install, checkpoint=self._checkpoint, status=self._messages.put)
+                path, version = bridge.inspect_installation(engine)
+            elif check_online:
+                latest = fetch_latest_release(engine)
+        except (CraftError, OSError) as exc:
+            error = str(exc)
+        return EngineStatus(path, version, latest, error)
+
+    def _start(self, *, check_online: bool = False, engine: str | None = None) -> None:
+        if self._future is not None or self._cancel.is_set():
+            return
+        self.check_button.setEnabled(False)
+        for button in self._buttons.values():
+            button.setEnabled(False)
+        if engine is None:
+            self._show_feedback("Проверка выпусков на GitHub…" if check_online else "Проверка установок…")
+            self._future = self._executor.submit(
+                lambda: {key: self._inspect(key, check_online=check_online) for key in ENGINE_NAMES}
+            )
+        else:
+            self._show_feedback(f"Подготовка {ENGINE_NAMES[engine]}…")
+            release = self._states[engine].latest
+            self._future = self._executor.submit(lambda: {engine: self._inspect(engine, install=release)})
+        self._timer.start()
+
+    def _poll(self) -> None:
+        try:
+            while True:
+                self._show_feedback(self._messages.get_nowait())
+        except Empty:
+            pass
+        if self._future is None or not self._future.done():
+            return
+        self._timer.stop()
+        try:
+            states = self._future.result()
+        except Exception as error:
+            self._show_feedback(str(error))
+        else:
+            self._states.update(states)
+            self._show_feedback("")
+        finally:
+            self._future = None
+            self.check_button.setEnabled(True)
+            self._render_states()
+
+    def _render_states(self) -> None:
+        for engine, state in self._states.items():
+            latest = release_version(engine, state.latest) if state.latest else None
+            can_install = latest is not None and (
+                state.version is None or version_key(latest) > version_key(state.version)
+            )
+            if state.version:
+                label = f"{state.version} · актуальна" if latest and not can_install else state.version
+            else:
+                label = "Не установлен" if state.path is None else "Установлен · версия неизвестна"
+            if can_install:
+                label += f" · доступна {latest}"
+            if state.error:
+                label += f"\n{state.error}"
+            self._labels[engine].setText(label)
+            self._labels[engine].setToolTip(str(state.path) if state.path else "")
+            button = self._buttons[engine]
+            button.setText("Обновить" if state.path else "Установить")
+            button.setAccessibleName(f"{button.text()} {ENGINE_NAMES[engine]}")
+            button.setEnabled(can_install)
+            button.setVisible(can_install)

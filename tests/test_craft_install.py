@@ -9,7 +9,8 @@ import pytest
 
 from app.workers.craft_worker import Cancelled, CraftWorker
 from core.craft_bridge import CraftBridge, CraftError
-from core.craft_install import ENGINES
+from core.craft_install import ENGINES, EngineRelease
+from core.craft_releases import fetch_latest_release
 from core.file_models import FileItem, OperationFile
 from core.operation_requests import ConversionRequest
 
@@ -22,6 +23,8 @@ def craft_package(tmp_path):
         package.writestr("portable/gridcraft.exe", b"editor")
         package.writestr("portable/runtime/helper.dll", b"runtime")
         package.writestr("portable/LICENSE-MIT", b"license")
+        package.writestr("portable/LICENSE-APACHE", b"apache")
+        package.writestr("portable/NOTICE", b"notice")
     archive = buffer.getvalue()
     manifest = {
         engine: {
@@ -85,6 +88,76 @@ def test_failed_or_cancelled_install_does_not_publish(craft_package, monkeypatch
     assert not bridge.available("gridcraft")
     assert not list((cache / "gridcraft").iterdir())
     assert bridge.ensure("gridcraft", checkpoint=Mock(), status=Mock()).is_file()
+
+
+def official_release(version: str, archive: bytes) -> EngineRelease:
+    return EngineRelease(
+        f"https://github.com/storytold/gridcraft/releases/download/v{version}/"
+        f"gridcraft-{version}-windows-x64-portable.zip",
+        len(archive),
+        hashlib.sha256(archive).hexdigest(),
+    )
+
+
+def test_update_keeps_old_cli_and_publishes_with_original_notices(craft_package, monkeypatch):
+    bridge, cache, archive = craft_package
+    old_cli = bridge.root / "gridcraft/gridcraft-cli.exe"
+    old_cli.parent.mkdir()
+    old_cli.write_bytes(b"old CLI")
+    monkeypatch.setattr(bridge, "_execute_cli", Mock(return_value=("gridcraft-cli 0.19.1 (build)", "")))
+    assert bridge.inspect_installation("gridcraft") == (old_cli, "0.19.1")
+
+    latest = official_release("0.20.0", archive)
+    credits = b"# Credits\n[Asset manifest](ASSETS.md)"
+    assets = b"# Asset attribution"
+    download = Mock(side_effect=[
+        io.BytesIO(archive), OSError("offline"), io.BytesIO(archive), io.BytesIO(credits), io.BytesIO(assets),
+    ])
+    monkeypatch.setattr("core.craft_install.urlopen", download)
+    callbacks = {"checkpoint": Mock(), "status": Mock()}
+
+    with pytest.raises(CraftError, match="offline"):
+        bridge.install_release("gridcraft", latest, **callbacks)
+    assert bridge.exe_path("gridcraft") == old_cli
+    assert not (cache / "gridcraft/releases/0.20.0").exists()
+
+    cli = bridge.install_release("gridcraft", latest, **callbacks)
+    assert cli.read_bytes() == b"CLI"
+    assert old_cli.read_bytes() == b"old CLI"
+    assert (cli.parent / "LICENSE-APACHE").read_bytes() == b"apache"
+    assert (cli.parent / "NOTICE").read_bytes() == b"notice"
+    assert (cli.parent / "ATTRIBUTION.md").read_bytes() == credits
+    assert (cli.parent / "ASSETS.md").read_bytes() == assets
+    assert [call.args[0] for call in download.call_args_list[-2:]] == [
+        "https://raw.githubusercontent.com/storytold/gridcraft/v0.20.0/ATTRIBUTION.md",
+        "https://raw.githubusercontent.com/storytold/gridcraft/v0.20.0/ASSETS.md",
+    ]
+    restarted = CraftBridge(bridge.root, cache_root=cache)
+    assert restarted.inspect_installation("gridcraft") == (cli, "0.20.0")
+    assert restarted.ensure("gridcraft", **callbacks) == cli
+    assert restarted.install_release("gridcraft", official_release("0.19.1", archive), **callbacks) == cli
+    assert download.call_count == 5
+
+
+@pytest.mark.parametrize("asset_error", [None, {"digest": None}, {"browser_download_url": "https://example.invalid/a"}])
+def test_latest_release_checks_official_windows_asset_and_digest(asset_error, monkeypatch):
+    release = official_release("0.20.0", b"zip")
+    asset = {
+        "name": "gridcraft-0.20.0-windows-x64-portable.zip",
+        "browser_download_url": release.url,
+        "size": release.size,
+        "digest": f"sha256:{release.sha256}",
+    }
+    asset.update(asset_error or {})
+    data = {"tag_name": "v0.20.0", "assets": [{"name": "gridcraft-0.20.0-windows-x64.msi"}, asset]}
+    request = Mock(return_value=io.BytesIO(json.dumps(data).encode()))
+    monkeypatch.setattr("core.craft_releases.urlopen", request)
+    if asset_error is None:
+        assert fetch_latest_release("gridcraft") == release
+    else:
+        with pytest.raises(CraftError, match="SHA-256"):
+            fetch_latest_release("gridcraft")
+    assert request.call_args.args[0].full_url == "https://api.github.com/repos/storytold/gridcraft/releases/latest"
 
 
 @pytest.mark.parametrize(

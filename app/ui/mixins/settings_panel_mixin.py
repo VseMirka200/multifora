@@ -32,6 +32,7 @@ from app.core.message_boxes import show_app_choice
 from app.core.update_checker import (
     check_for_updates,
 )
+from app.ui.craft_settings import CraftSettings
 from app.ui.support_page import SettingsSwitch
 from app.ui.typography import BODY_PX, TITLE_PX
 from app.ui.ui_components import (
@@ -404,16 +405,17 @@ class SettingsPanelMixin:
         line.setFixedHeight(1)
         layout.addWidget(line)
 
-    def _add_settings_section(self, page: QVBoxLayout, title: str) -> QVBoxLayout:
+    def _add_settings_section(self, page: QVBoxLayout, title: str = "") -> QVBoxLayout:
         section = QFrame()
         section.setObjectName("settings_section")
         layout = QVBoxLayout(section)
         layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
         layout.setSpacing(SPACE_SM)
-        heading = QLabel(title)
-        heading.setObjectName("settings_group_heading")
-        layout.addWidget(heading)
-        layout.addSpacing(SPACE_SM)
+        if title:
+            heading = QLabel(title)
+            heading.setObjectName("settings_group_heading")
+            layout.addWidget(heading)
+            layout.addSpacing(SPACE_SM)
         page.addWidget(section)
         return layout
 
@@ -460,6 +462,7 @@ class SettingsPanelMixin:
             ("Основные", "Основные настройки", self._build_general_settings),
             ("Очередь файлов", "Очередь файлов", self._build_queue_settings),
             ("Windows", "Интеграция Windows", self._build_windows_settings),
+            ("Движки", "Движки ArtCraft", self._build_craft_settings),
         )):
             button = QPushButton(name)
             button.setObjectName("settings_nav_item")
@@ -508,6 +511,11 @@ class SettingsPanelMixin:
             )
         )
         updates.addWidget(auto_update_row)
+
+    def _build_craft_settings(self, page: QVBoxLayout) -> None:
+        section = self._add_settings_section(page)
+        self.craft_settings = CraftSettings()
+        section.addWidget(self.craft_settings)
 
     def _build_queue_settings(self, page: QVBoxLayout) -> None:
         auto_clear_layout = self._add_settings_section(page, "Автоочистка")

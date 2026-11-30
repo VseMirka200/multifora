@@ -104,4 +104,7 @@ class LifecycleMixin:
         update_executor = getattr(self, "_update_executor", None)
         if update_executor is not None:
             update_executor.shutdown(wait=False, cancel_futures=True)
+        craft_settings = getattr(self, "craft_settings", None)
+        if craft_settings is not None:
+            craft_settings.stop()
         event.accept()

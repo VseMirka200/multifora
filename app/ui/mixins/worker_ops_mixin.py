@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from app.core.app_utils import _debug_log
 from app.ui.file_table import operation_file_items, selected_file_items
-from core.craft_routes import IMAGE_COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
+from core.craft_routes import COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
 from core.file_models import FileItem, OperationFile, OperationSource
 from core.filesystem import normalized_path_key
 from core.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
@@ -116,11 +116,8 @@ class WorkerOpsMixin:
         ))
 
     def _compression_files(self, candidates):
-        if self.combo_compress_type.currentText() == "Изображения":
-            return [
-                item for item in candidates if os.path.splitext(item.path)[1].lower() in IMAGE_COMPRESSION_EXTENSIONS
-            ]
-        return [item for item in candidates if item.path.lower().endswith(".pdf")]
+        extensions = COMPRESSION_EXTENSIONS[self.combo_compress_type.currentData()]
+        return [item for item in candidates if os.path.splitext(item.path)[1].lower() in extensions]
 
     def compress_files(self):
         """Сжатие файлов."""
@@ -131,17 +128,15 @@ class WorkerOpsMixin:
             QMessageBox.warning(self, "Ошибка", "Добавьте файлы для сжатия!")
             return
 
-        compress_type = self.combo_compress_type.currentText()
+        compression_type = self.combo_compress_type.currentData()
+        file_type = self.combo_compress_type.currentText().lower()
         files = self._compression_files(selected_files)
 
         if not files:
-            file_type = (
-                "изображения (JPEG, PNG, WebP или TIFF)"
-                if compress_type == "Изображения"
-                else "PDF документы"
-            )
+            extensions = COMPRESSION_EXTENSIONS[compression_type]
+            supported = ", ".join(extension[1:].upper() for extension in sorted(extensions))
             QMessageBox.warning(
-                self, "Ошибка", f"В списке нет подходящих файлов: {file_type}."
+                self, "Ошибка", f"В списке нет подходящих файлов. Поддерживаются {supported}."
             )
             return
 
@@ -150,7 +145,7 @@ class WorkerOpsMixin:
         image_output_mode = "alongside"
         image_output_dir = ""
         method_text = ""
-        if compress_type == "PDF документы":
+        if compression_type == "pdf":
             method_text = self.combo_pdf_method.currentText()
             if method_text == "Максимальное сжатие":
                 pdf_method = "max"
@@ -163,7 +158,7 @@ class WorkerOpsMixin:
                 if hasattr(self, "checkbox_replace_pdf")
                 else False
             )
-        elif compress_type == "Изображения":
+        else:
             image_output_mode = self._image_output_mode()
             if image_output_mode == "custom":
                 image_output_dir = self._image_output_path()
@@ -176,7 +171,7 @@ class WorkerOpsMixin:
                     return
 
         compression_level = 85
-        if compress_type == "Изображения" and hasattr(
+        if compression_type == "image" and hasattr(
             self, "combo_compression_level"
         ):
             try:
@@ -185,19 +180,10 @@ class WorkerOpsMixin:
                     compression_level = selected_level
             except Exception:
                 compression_level = 85
-        file_type = (
-            "изображения"
-            if compress_type == "Изображения"
-            else "PDF документы"
-        )
-        method_info = (
-            f" ({method_text})" if compress_type == "PDF документы" else ""
-        )
-
         replaces_source = replace_pdf or image_output_mode == "replace"
-        if compress_type == "PDF документы":
-            destination = "с заменой исходников" if replace_pdf else "с созданием копий"
-            details = f"{method_info} · {destination}"
+        if compression_type != "image":
+            destination = "с заменой исходников" if replaces_source else "с созданием копий"
+            details = f" ({method_text}) · {destination}"
         else:
             destination_labels = {
                 "replace": "с заменой исходников",
@@ -208,7 +194,7 @@ class WorkerOpsMixin:
             details = f" ({quality}{destination_labels[image_output_mode]})"
         reply = self.show_russian_message_box(
             "Подтверждение",
-            f"Сжать {len(files)} {file_type}{details}?",
+            f"Сжать файлы ({file_type}, {len(files)}){details}?",
             QMessageBox.Icon.Question,
             True,
             yes_text="Заменить исходники" if replaces_source else "Сжать файлы",
@@ -218,7 +204,6 @@ class WorkerOpsMixin:
         if not reply:
             return
 
-        compression_type = "image" if compress_type == "Изображения" else "pdf"
         show_starting = getattr(self, "_show_operation_starting", None)
         if callable(show_starting):
             show_starting(f"Подготовка сжатия {len(files)} файлов...")
@@ -232,12 +217,7 @@ class WorkerOpsMixin:
         )
         if not self._start_operation(request, files):
             return
-        if compress_type == "PDF документы":
-            self.log_event(
-                f"Сжатие: {len(files)} файлов ({file_type}{method_info})"
-            )
-        else:
-            self.log_event(f"Сжатие: {len(files)} файлов{details}")
+        self.log_event(f"Сжатие: {len(files)} файлов ({file_type}){details}")
         if callable(getattr(self, "_show_progress_dialog", None)):
             self._show_progress_dialog(f"Сжатие {len(files)} файлов...")
         if callable(getattr(self, "_update_compress_button", None)):

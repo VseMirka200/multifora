@@ -61,7 +61,13 @@ Get-FileHash -Algorithm SHA256 .\Multifora-Craft-Portable-Win64.zip
 .\scripts\INSTALL_ENGINES.bat pdfcraft wordcraft
 ```
 
-Multifora повторно использует распакованные движки из `engines/<имя движка>/` и пользовательского кеша `%LOCALAPPDATA%\Multifora\engines`. При первой загрузке приложение скачивает целиком только нужные Windows ZIP из манифеста и сохраняет CLI, ресурсы и лицензии. Например, DOCX → PDF использует WordCraft, а для PDF → WebP нужны PdfCraft и PhotoCraft. [Манифест движков](engines/releases.json)
+В приложении откройте **Настройки → Движки**. Раздел показывает состояние установок. Нажмите **«Проверить обновления»**, чтобы получить версии из официальных репозиториев ArtCraft, затем выберите **«Установить»** или **«Обновить»** рядом с нужным движком.
+
+Multifora использует движки из `engines/<имя движка>/` и пользовательского кеша `%LOCALAPPDATA%\Multifora\engines`. Версии, установленные через настройки, получают приоритет. При первой операции без установленного движка приложение скачивает пакет из манифеста и сохраняет CLI, ресурсы и лицензионные файлы. Например, DOCX → PDF использует WordCraft, а для PDF → WebP нужны PdfCraft и PhotoCraft. [Манифест движков](engines/releases.json)
+
+## Лицензии
+
+Multifora распространяется по лицензии [MIT](LICENSE). Сведения о лицензиях и авторстве ArtCraft приведены на странице установщика и в файле `_internal/licenses/Multifora-and-ArtCraft.txt` в Windows-сборке. Оригинальные уведомления ArtCraft и атрибуция ресурсов хранятся рядом с загруженным CLI. [Лицензии и авторство](licenses/Multifora-and-ArtCraft.txt)
 
 ## Документация
 

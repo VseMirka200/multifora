@@ -18,7 +18,12 @@ a = Analysis(
     ['multifora_start.py'],
     pathex=[],
     binaries=[],
-    datas=[('engines/releases.json', 'engines'), (asset_directory, asset_directory)],
+    datas=[
+        ('engines/releases.json', 'engines'),
+        (asset_directory, asset_directory),
+        ('LICENSE', 'licenses'),
+        ('licenses/Multifora-and-ArtCraft.txt', 'licenses'),
+    ],
     hiddenimports=['PySide6.support.deprecated'],
     hookspath=[],
     hooksconfig={},

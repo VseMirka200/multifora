@@ -11,10 +11,8 @@ from app.core.conversion_formats import (
     compatible_targets_for_source,
     conversion_type_for_formats,
     format_for_path,
-    is_mixed_source_label,
     matches_format,
     source_formats_for_category,
-    target_formats_for_category,
 )
 from app.core.message_boxes import show_app_choice
 from app.ui.file_table import operation_file_items
@@ -23,7 +21,6 @@ from core.file_models import FileItem
 from core.operation_requests import ConversionRequest
 
 _CATEGORY_PLACEHOLDER = "Выберите тип"
-_TARGET_PLACEHOLDER = "Выберите формат"
 
 class ConversionActionsMixin:
     """Содержит UI-логику запуска конвертации файлов."""
@@ -211,7 +208,7 @@ class ConversionActionsMixin:
         return format_for_path(file_item.path) in source_formats_for_category(normalized_category)
 
     def update_to_combo_based_on_from(self) -> None:
-        """Обновляет список целей для точного или смешанного источника."""
+        """Обновляет список целей для выбранного исходного формата."""
         category_label = self._selected_convert_category()
         source_combo = getattr(self, "from_convert_combo", None)
         target_combo = getattr(self, "to_convert_combo", None)
@@ -223,11 +220,10 @@ class ConversionActionsMixin:
         try:
             with signals_blocked(target_combo):
                 target_combo.clear()
-                target_combo.addItem(_TARGET_PLACEHOLDER)
 
                 valid_source = (
                     category_label in CONVERSION_CATEGORIES
-                    and source_combo.currentIndex() > 0
+                    and source_combo.currentIndex() >= 0
                     and bool(source_label)
                 )
                 if not valid_source:
@@ -267,15 +263,15 @@ class ConversionActionsMixin:
         target_combo = getattr(self, "to_convert_combo", None)
         category_selected = self._selected_convert_category()
         source_selected = (
-            source_combo is not None and source_combo.currentIndex() > 0
+            source_combo is not None and source_combo.currentIndex() >= 0
         )
         target_selected = (
-            target_combo is not None and target_combo.currentIndex() > 0
+            target_combo is not None and target_combo.currentIndex() >= 0
         )
         formats_ready = category_selected in CONVERSION_CATEGORIES and source_selected and target_selected
         files = []
         if formats_ready:
-            files, _ = self._collect_compatible_conversion_files(
+            files = self._collect_compatible_conversion_files(
                 category_selected, source_combo.currentText(), target_combo.currentText()
             )
         if target_combo is not None:
@@ -318,8 +314,8 @@ class ConversionActionsMixin:
         if (
             source_combo is None
             or target_combo is None
-            or source_combo.currentIndex() <= 0
-            or target_combo.currentIndex() <= 0
+            or source_combo.currentIndex() < 0
+            or target_combo.currentIndex() < 0
         ):
             QMessageBox.warning(
                 self,
@@ -328,67 +324,32 @@ class ConversionActionsMixin:
             )
             return False
 
-        if target_label not in target_formats_for_category(category_label):
+        if target_label not in compatible_targets_for_source(category_label, source_label):
             QMessageBox.warning(
                 self,
                 "Ошибка",
-                f"Целевой формат {target_label} не поддерживается.",
+                f"Конвертация {source_label} → {target_label} недоступна для типа «{category_label}».",
             )
             return False
 
-        return bool(source_label)
+        return True
 
     def _collect_compatible_conversion_files(
         self,
         category_label: str,
         source_label: str,
         target_label: str,
-    ) -> tuple[list[FileItem], int]:
-        files: list[FileItem] = []
-        skipped_same_target = 0
-        mixed_mode = is_mixed_source_label(category_label, source_label)
+    ) -> list[FileItem]:
         conversion_type = conversion_type_for_formats(category_label, source_label, target_label)
-
-        for file_item in self._selected_file_items():
-            if not self._file_matches_convert_category(
-                file_item, category_label
-            ):
-                continue
-            if not self._check_file_compatibility_dual(
-                file_item, source_label
-            ):
-                continue
-            if mixed_mode and matches_format(file_item.path, target_label):
-                skipped_same_target += 1
-                continue
-            if route_for_path(file_item.path, target_label, conversion_type) is not None:
-                files.append(file_item)
-
-        return files, skipped_same_target
-
-    def _show_empty_conversion_selection_message(
-        self,
-        *,
-        source_label: str,
-        target_label: str,
-        skipped_same_target: int,
-    ) -> None:
-        if skipped_same_target:
-            QMessageBox.information(
-                self,
-                "Конвертация",
-                f"Все подходящие файлы уже имеют формат {target_label}.",
-            )
-            return
-
-        QMessageBox.warning(
-            self,
-            "Ошибка",
-            f"Среди файлов для обработки нет совместимых с режимом «{source_label}».",
-        )
+        return [
+            item for item in self._selected_file_items()
+            if self._file_matches_convert_category(item, category_label)
+            and matches_format(item.path, source_label)
+            and route_for_path(item.path, target_label, conversion_type) is not None
+        ]
 
     def convert_files_dual_combo(self) -> None:
-        """Конвертирует один или несколько исходных форматов в общий целевой."""
+        """Конвертирует файлы выбранного формата."""
         if not self._ensure_operation_can_start():
             return
         source_combo = getattr(self, "from_convert_combo", None)
@@ -414,16 +375,14 @@ class ConversionActionsMixin:
             )
             return
 
-        files, skipped_same_target = self._collect_compatible_conversion_files(
+        files = self._collect_compatible_conversion_files(
             category_label,
             source_label,
             target_label,
         )
         if not files:
-            self._show_empty_conversion_selection_message(
-                source_label=source_label,
-                target_label=target_label,
-                skipped_same_target=skipped_same_target,
+            QMessageBox.warning(
+                self, "Ошибка", f"Среди файлов для обработки нет совместимых с форматом {source_label}.",
             )
             return
         accepted, output_mode, output_dir = (
@@ -449,28 +408,11 @@ class ConversionActionsMixin:
             target_label,
             output_mode=output_mode,
             output_dir=output_dir,
+            source_format=source_label,
         )
         if not self._start_operation(request, files):
             return
 
         show_progress = getattr(self, "_show_progress_dialog", None)
         if callable(show_progress):
-            skipped_suffix = (
-                f" (пропущено уже готовых: {skipped_same_target})"
-                if skipped_same_target
-                else ""
-            )
-            show_progress(
-                f"Конвертация {len(files)} файлов в {target_label}{skipped_suffix}..."
-            )
-
-    def _check_file_compatibility_dual(
-        self,
-        file_item: FileItem,
-        from_format: str,
-    ) -> bool:
-        """Проверяет файл для точного или смешанного режима источника."""
-        category_label = self._selected_convert_category()
-        if is_mixed_source_label(category_label, from_format):
-            return self._file_matches_convert_category(file_item, category_label)
-        return matches_format(file_item.path, from_format)
+            show_progress(f"Конвертация {len(files)} файлов в {target_label}...")

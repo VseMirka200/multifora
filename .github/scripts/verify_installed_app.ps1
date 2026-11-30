@@ -26,6 +26,8 @@ foreach ($file in Get-ChildItem -LiteralPath $assets -Recurse -File) {
   Assert-SameFile $file.FullName (Join-Path "$installed/_internal/assets" $relative)
 }
 Assert-SameFile 'engines/releases.json' "$installed/_internal/engines/releases.json"
+Assert-SameFile 'LICENSE' "$installed/_internal/licenses/LICENSE"
+Assert-SameFile 'licenses/Multifora-and-ArtCraft.txt' "$installed/_internal/licenses/Multifora-and-ArtCraft.txt"
 foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($bundle, $file.FullName)
   Assert-SameFile $file.FullName (Join-Path $installed $relative)

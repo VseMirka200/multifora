@@ -101,14 +101,10 @@ class OperationsTabLayoutMixin:
         )
         layout.addSpacing(SPACE_SM)
 
-        self.replace_files_label = QLabel("Заменять файлы")
-        self.replace_files_label.setFixedHeight(CONTROL_HEIGHT)
-        setup_clickable_checkbox_label(
-            self.replace_files_label, checkbox, tooltip=tooltip
-        )
-        layout.addWidget(
-            self.replace_files_label, 0, Qt.AlignmentFlag.AlignVCenter
-        )
+        label = QLabel("Заменять файлы")
+        label.setFixedHeight(CONTROL_HEIGHT)
+        setup_clickable_checkbox_label(label, checkbox, tooltip=tooltip)
+        layout.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addStretch()
         return row
 
@@ -159,7 +155,7 @@ class OperationsTabLayoutMixin:
         page.commands["save"].clicked.connect(self.show_operation_log)
         page.commands["help"].clicked.connect(self.show_help_modal)
         page.commands["bug"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_NEW_ISSUE_URL)))
-        page.guide.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
+        page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
         return page
 
     def _toggle_ribbon(self, index):
@@ -384,7 +380,7 @@ class OperationsTabLayoutMixin:
             ("Изображения", "image"),
             ("PDF документы", "pdf"),
         ))
-        self.combo_compress_type.currentTextChanged.connect(
+        self.combo_compress_type.currentIndexChanged.connect(
             self.on_compress_type_changed
         )
 
@@ -395,9 +391,8 @@ class OperationsTabLayoutMixin:
             QSizePolicy.Policy.Minimum,
         )
         image_mode = self._create_image_compression_mode()
-        pdf_mode = self._create_pdf_compression_mode()
         self.compress_mode_stack.addWidget(image_mode)
-        self.compress_mode_stack.addWidget(pdf_mode)
+        self.compress_mode_stack.addWidget(self._create_pdf_compression_mode())
         self.compress_mode_stack.setCurrentWidget(image_mode)
         self.compress_mode_stack.setFixedHeight(image_mode.sizeHint().height())
         compress_layout.addWidget(self.compress_mode_stack)
@@ -418,12 +413,13 @@ class OperationsTabLayoutMixin:
         self.compress_info_label.setMaximumHeight(0)
         compress_layout.addWidget(self.compress_info_label)
 
-        self.on_compress_type_changed(self.combo_compress_type.currentText())
+        self.on_compress_type_changed(self.combo_compress_type.currentIndex())
         page = RibbonPage("compress", with_card=True)
         add_labeled_field(page.row, "Тип файлов", self.combo_compress_type)
         page.row.setStretch(0, 1)
         page.row.setAlignment(page.row.itemAt(0).layout(), Qt.AlignmentFlag.AlignTop)
         page.row.addLayout(compress_layout, 2)
+        page.row.setAlignment(compress_layout, Qt.AlignmentFlag.AlignTop)
         self._add_operations_page(page, "Сжатие")
 
     def _add_operations_page(self, page: QWidget, label: str) -> None:

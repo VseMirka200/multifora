@@ -26,7 +26,7 @@ VECTOR_INPUTS = (
     "PXR", "JP2", "HEIC", "HEIF", "PSD", "PDD", "PSB", "JXL",
 )
 VECTOR_OUTPUTS = (
-    "VECTORCRAFT", "DRAWCRAFT", "SVG", "SVGZ", "PDF", "AI", "AIT", "PNG", "JPG", "JPEG", "GIF", "WEBP", "TIFF", "BMP",
+    "VECTORCRAFT", "SVG", "SVGZ", "PDF", "AI", "AIT", "PNG", "JPG", "JPEG", "GIF", "WEBP", "TIFF", "BMP",
     "VCTEMPLATE", "TXT", "DXF", "EPS", "EMF", "WMF", "TGA", "PSD",
 )
 PDF_IMAGE_OUTPUTS = ("PNG", "JPG", "JPEG", "TIFF", "PAM", "WEBP", "BMP")
@@ -35,6 +35,10 @@ PDF_PHOTO_OUTPUTS = frozenset({".webp", ".bmp"})
 JPEG_EXTENSIONS = frozenset((*FORMAT_EXTENSIONS["JPG"], *FORMAT_EXTENSIONS["JPEG"]))
 IMAGE_QUALITY_EXTENSIONS = JPEG_EXTENSIONS | {".webp"}
 IMAGE_COMPRESSION_EXTENSIONS = IMAGE_QUALITY_EXTENSIONS | {".png", *FORMAT_EXTENSIONS["TIFF"]}
+COMPRESSION_EXTENSIONS = {
+    "image": IMAGE_COMPRESSION_EXTENSIONS,
+    "pdf": frozenset({".pdf"}),
+}
 MERGE_EXTENSIONS = frozenset({".pdf", ".docx"})
 
 SOURCES = {

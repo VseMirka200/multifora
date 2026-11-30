@@ -7,8 +7,6 @@ from PySide6.QtWidgets import (
 
 from app.ui.ui_components import (
     ChoiceButtons,
-    MenuLikeComboBox,
-    setup_standard_dropdown,
     setup_standard_line_input,
     setup_standard_spin_input,
 )
@@ -18,12 +16,6 @@ from app.ui.ui_styles import MARGINS_NONE, PAGE_SECTION_SPACING
 
 class TemplateParamsTextMixin:
     # Настраивает текстовые части имени: замену, префикс, суффикс и расширение.
-    def _setup_text_rule_dropdown(self, selector: MenuLikeComboBox, label: str) -> None:
-        selector.setAccessibleName(label)
-        setup_standard_dropdown(selector)
-        selector.currentIndexChanged.connect(lambda _index: self.refresh_rename_preview())
-        selector.currentIndexChanged.connect(self._schedule_settings_save)
-
     def _create_text_position_selector(self, start_label: str, end_label: str) -> ChoiceButtons:
         selector = ChoiceButtons(((start_label, "start"), (end_label, "end")), accessible_name="Позиция")
         selector.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
@@ -97,16 +89,15 @@ class TemplateParamsTextMixin:
 
     def create_case_params(self):
         """Создаёт выбор преобразования регистра имени файла."""
-        self.template_case_mode = MenuLikeComboBox()
-        for mode, label in (
-            ("lower", "нижний регистр"),
-            ("upper", "ВЕРХНИЙ РЕГИСТР"),
-            ("title", "Каждое Слово С Заглавной"),
-            ("sentence", "Первая буква заглавная"),
-            ("swap", "иНВЕРТИРОВАТЬ РЕГИСТР"),
-        ):
-            self.template_case_mode.addItem(label, mode)
-        self._setup_text_rule_dropdown(self.template_case_mode, "Преобразование")
+        self.template_case_mode = ChoiceButtons((
+            ("нижний", "lower"),
+            ("ВЕРХНИЙ", "upper"),
+            ("Каждое Слово", "title"),
+            ("С заглавной", "sentence"),
+            ("иНВЕРСИЯ", "swap"),
+        ), accessible_name="Преобразование регистра")
+        self.template_case_mode.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
+        self.template_case_mode.currentIndexChanged.connect(self._schedule_settings_save)
         self.template_params_layout.addWidget(
             create_param_block("Преобразование:", self.template_case_mode)
         )
