@@ -9,7 +9,7 @@ RELEASES_LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 TAGS_API = f"https://api.github.com/repos/{REPO}/tags"
 REPO_PAGE = f"https://github.com/{REPO}"
 
-PROJECT_CONTRIBUTING_URL = f"{REPO_PAGE}/blob/main/docs/CONTRIBUTING.md"
-GUIDE_URL = f"{REPO_PAGE}/blob/main/docs/USAGE.md"
+PROJECT_CONTRIBUTING_URL = f"{REPO_PAGE}/blob/main/docs/development/contributing.md"
+GUIDE_URL = f"{REPO_PAGE}/blob/main/docs/user/usage.md"
 # Страница выбора шаблона обращения GitHub Issues.
 GITHUB_NEW_ISSUE_URL = f"{REPO_PAGE}/issues/new/choose"

@@ -1,12 +1,15 @@
 """Проверяет принадлежность коммита релизного тега истории ветки."""
 
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.tag.verify_release_commit import verify_release_commit
+GITHUB_DIR = Path(__file__).resolve().parents[1] / ".github"
+GATE_SCRIPT = GITHUB_DIR / "scripts" / "verify_release_commit.py"
+verify_release_commit = runpy.run_path(str(GATE_SCRIPT))["verify_release_commit"]
 
 
 def _git(cwd: Path, *arguments: str) -> str:
@@ -101,13 +104,9 @@ class ReleaseCommitTests(unittest.TestCase):
 
 class ReleaseWorkflowTests(unittest.TestCase):
     def test_ancestry_gate_runs_before_windows_build(self) -> None:
-        workflow = (
-            Path(__file__).resolve().parents[1]
-            / ".github"
-            / "workflows"
-            / "release.yml"
-        ).read_text(encoding="utf-8")
-        gate = 'python scripts/tag/verify_release_commit.py --tag "$GITHUB_REF_NAME"'
+        workflow = (GITHUB_DIR / "workflows" / "release.yml").read_text(encoding="utf-8")
+        script_path = GATE_SCRIPT.relative_to(GITHUB_DIR.parent).as_posix()
+        gate = f'python {script_path} --tag "$GITHUB_REF_NAME"'
         self.assertIn(gate, workflow)
         self.assertLess(workflow.index(gate), workflow.index("  build-windows:"))
         self.assertIn("needs: prepare-release", workflow)

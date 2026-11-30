@@ -1,14 +1,20 @@
 # Multifora — пакетная обработка файлов в Windows
 
-Multifora работает в Windows x64 и переименовывает, конвертирует, объединяет и сжимает файлы. Для обработки документов, изображений, презентаций и таблиц приложение использует шесть движков ArtCraft.
+Multifora переименовывает, конвертирует, объединяет и сжимает файлы в Windows x64. Документы, изображения, презентации и таблицы обрабатываются локально с помощью движков ArtCraft.
 
-[Руководство пользователя](docs/USAGE.md) · [Форматы конвертации](docs/USAGE.md#форматы-конвертации) · [Поддержка](docs/SUPPORT.md) · [Участие в разработке](docs/CONTRIBUTING.md) · [Журнал изменений](docs/CHANGELOG.md)
+[Скачать](https://github.com/VseMirka200/multifora/releases/latest) · [Руководство пользователя](docs/user/usage.md) · [Форматы конвертации](docs/user/usage.md#форматы-конвертации) · [Поддержка](docs/user/support.md) · [Журнал изменений](docs/project/changelog.md)
 
 ## Установка
 
-Для обычной установки запустите `Multifora-Setup-<версия>.exe`, если он есть в выбранном релизе. Установщик добавит ярлык в меню «Пуск» и предложит создать ярлык на рабочем столе.
+Скачайте нужный файл со страницы выбранного выпуска. [Все релизы Multifora](https://github.com/VseMirka200/multifora/releases)
 
-Для переносной версии скачайте ZIP Windows x64 из нужного релиза или из артефактов сборки. Распакуйте архив целиком, сохраните папку `_internal` рядом с `Multifora.exe` и запустите EXE. Для проверки загруженного ZIP сравните его хеш с опубликованным `.sha256`, если он предоставлен. [Релизы Multifora](https://github.com/VseMirka200/multifora/releases) · [Сборка portable-версии](#облачная-сборка)
+| Файл | Как запустить |
+| --- | --- |
+| `Multifora-Setup-<версия>.exe` | Запустите установщик. Он добавит ярлык в меню «Пуск» и предложит создать ярлык на рабочем столе. |
+| `Multifora-v<версия>-windows-x64.zip` | Распакуйте архив целиком и запустите `Multifora.exe` из папки с `_internal`. |
+| `Multifora-Silent-Install-<версия>.bat` | Положите батник рядом с установщиком той же версии и запустите. Windows может запросить права администратора. |
+
+Если к скачанному файлу приложена контрольная сумма, сравните её с результатом `Get-FileHash`. Подставьте имя своего файла.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Multifora-Craft-Portable-Win64.zip
@@ -18,18 +24,50 @@ Get-FileHash -Algorithm SHA256 .\Multifora-Craft-Portable-Win64.zip
 
 ## Облачная сборка
 
-`craft-portable.yml` собирает приложение через PyInstaller при отправке изменений в `craft-portable` и при ручном запуске. `windows-build.yml` использует ту же сборку для запросов на слияние в `main`. Артефакт `Multifora-Craft-Portable-Win64` содержит ZIP приложения с манифестом движков и отдельный файл SHA-256. [Сценарий portable-сборки](.github/workflows/craft-portable.yml) · [Сценарий сборки для Windows](.github/workflows/windows-build.yml)
+- **Переносная сборка.** Запускается вручную и при отправке изменений в `craft-portable`. Для Pull Request в `main` её вызывает Windows workflow. Артефакт `Multifora-Craft-Portable-Win64` содержит ZIP и файл SHA-256. [Переносная сборка](.github/workflows/craft-portable.yml) · [Сборка для Pull Request](.github/workflows/windows-build.yml)
+- **Релиз.** Запускается по тегу `v*`. CI проверяет тег и версию приложения, тестирует и собирает программу, проверяет установленную сборку и публикует файлы с контрольными суммами. [Workflow релиза](.github/workflows/release.yml) · [Порядок выпуска](docs/development/contributing.md#выпуск-версии)
 
 ## Локальный запуск исходников
 
-Запустите `start_multifora.bat` в Windows с Python 3.15 x64. Батник при необходимости создаёт `.venv` и устанавливает пакеты из `requirements/runtime.txt`. Из уже настроенной `.venv` можно запустить приложение напрямую командой `.\.venv\Scripts\python.exe multifora_start.py`.
+В Windows с Python 3.15 x64 запустите из корня репозитория:
+
+```powershell
+.\start_multifora.bat
+```
+
+Батник создаёт `.venv` и устанавливает зависимости запуска при необходимости. Из готовой `.venv` приложение также запускается командой `.\.venv\Scripts\python.exe multifora_start.py`.
+
+## Локальная сборка
+
+Подготовьте `.venv` с зависимостями сборки. Для упаковки установщика нужен Inno Setup 6. [Настройка окружения](docs/development/contributing.md#установка-и-запуск-из-исходников)
+
+| Команда PowerShell | Результат |
+| --- | --- |
+| `.\scripts\build_installer.bat --app-only` | Программа в `dist/Multifora/`. |
+| `.\scripts\build_installer.bat` | Программа и установщик с батником тихой установки в `dist/installer/`. |
+| `.\scripts\build_installer.bat --skip-app-build` | Установщик и батник тихой установки из готовой сборки в `dist/Multifora/`. |
 
 ## Локальные движки
 
-Для работы без сети или для предпросмотра страниц при первом объединении заранее установите нужные CLI. Команда ниже устанавливает PdfCraft и WordCraft для работы с PDF и DOCX. Запустите её из корня исходного проекта.
+Дважды щёлкните `scripts\INSTALL_ENGINES.bat`, чтобы установить все шесть движков. Та же команда в PowerShell запускается без аргументов:
+
+```powershell
+.\scripts\INSTALL_ENGINES.bat
+```
+
+Для установки отдельных движков укажите их имена. Например, для работы с PDF и DOCX:
 
 ```powershell
 .\scripts\INSTALL_ENGINES.bat pdfcraft wordcraft
 ```
 
 Multifora повторно использует распакованные движки из `engines/<имя движка>/` и пользовательского кеша `%LOCALAPPDATA%\Multifora\engines`. При первой загрузке приложение скачивает целиком только нужные Windows ZIP из манифеста и сохраняет CLI, ресурсы и лицензии. Например, DOCX → PDF использует WordCraft, а для PDF → WebP нужны PdfCraft и PhotoCraft. [Манифест движков](engines/releases.json)
+
+## Документация
+
+| Раздел | Материалы |
+| --- | --- |
+| Пользователям | [Руководство](docs/user/usage.md) и [решение проблем](docs/user/support.md). |
+| Разработчикам | [Участие в разработке](docs/development/contributing.md), [структура репозитория](docs/development/contributing.md#организация-исходного-кода) и [стандарт кодирования](docs/development/coding-standard.md). |
+| Проект | [Журнал изменений](docs/project/changelog.md), [кодекс поведения](docs/project/code-of-conduct.md) и [политика безопасности](docs/project/security.md). |
+| Исходники сайта | [Главная страница](docs/index.html), [HTML-руководство](docs/guide/index.html) и [справочные страницы](docs/reference/). |

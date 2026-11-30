@@ -1,10 +1,18 @@
 @echo off
-setlocal EnableExtensions
-pushd "%~dp0.." || exit /b 1
+setlocal EnableExtensions DisableDelayedExpansion
 
+rem Копия в релизе запускает установщик той же версии.
+set "script_name=%~n0"
+if /i "%script_name:~0,25%"=="Multifora-Silent-Install-" goto install_release
+
+pushd "%~dp0.." || exit /b 1
+if not "%~2"=="" goto usage
 if "%~1"=="" goto build_app
-if /i "%~1"=="--skip-app-build" if "%~2"=="" goto app_ready
-echo Usage: %~nx0 [--skip-app-build]
+if /i "%~1"=="--app-only" goto build_app
+if /i "%~1"=="--skip-app-build" goto app_ready
+
+:usage
+echo Usage: %~nx0 [--app-only ^| --skip-app-build]
 popd
 exit /b 2
 
@@ -12,7 +20,12 @@ exit /b 2
 set "BUILD_PYTHON=python"
 if exist ".venv\Scripts\python.exe" set "BUILD_PYTHON=.venv\Scripts\python.exe"
 "%BUILD_PYTHON%" -m PyInstaller --noconfirm Multifora.spec
-if errorlevel 1 goto error
+if not "%errorlevel%"=="0" goto error
+if /i "%~1"=="--app-only" (
+    echo Application: dist\Multifora\Multifora.exe
+    popd
+    exit /b 0
+)
 
 :app_ready
 for %%F in (
@@ -44,9 +57,9 @@ if not defined APP_VERSION (
 )
 
 "%ISCC_EXE%" /Qp "/DMyAppVersion=%APP_VERSION%" "scripts\installer.iss"
-if errorlevel 1 goto error
-copy /y "scripts\install_silently.bat" "dist\installer\Multifora-Silent-Install-%APP_VERSION%.bat" >nul
-if errorlevel 1 goto error
+if not "%errorlevel%"=="0" goto error
+copy /y "%~f0" "dist\installer\Multifora-Silent-Install-%APP_VERSION%.bat" >nul
+if not "%errorlevel%"=="0" goto error
 
 echo Installer: dist\installer\Multifora-Setup-%APP_VERSION%.exe
 popd
@@ -55,3 +68,12 @@ exit /b 0
 :error
 popd
 exit /b 1
+
+:install_release
+set "installer=%~dp0Multifora-Setup-%script_name:~25%.exe"
+if not exist "%installer%" (
+    echo ERROR: Installer "%installer%" was not found next to this script.
+    exit /b 1
+)
+start "" /wait "%installer%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS
+exit /b %errorlevel%

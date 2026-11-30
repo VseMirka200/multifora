@@ -13,9 +13,10 @@ from app.core.app_identity import (
 
 class GitHubLinksTests(unittest.TestCase):
     def test_project_contribution_link_points_to_github(self):
-        self.assertTrue(
-            PROJECT_CONTRIBUTING_URL.startswith(REPO_PAGE + "/blob/")
+        self.assertEqual(
+            PROJECT_CONTRIBUTING_URL, f"{REPO_PAGE}/blob/main/docs/development/contributing.md"
         )
+        self.assertTrue(Path("docs/development/contributing.md").is_file())
 
     def test_reporting_opens_template_chooser(self):
         self.assertEqual(
@@ -24,9 +25,9 @@ class GitHubLinksTests(unittest.TestCase):
 
     def test_documentation_links_to_the_repository_guide(self):
         self.assertEqual(
-            GUIDE_URL, f"{REPO_PAGE}/blob/main/docs/USAGE.md"
+            GUIDE_URL, f"{REPO_PAGE}/blob/main/docs/user/usage.md"
         )
-        self.assertTrue(Path("docs/USAGE.md").is_file())
+        self.assertTrue(Path("docs/user/usage.md").is_file())
 
     def test_five_russian_issue_templates_exist(self):
         directory = (
