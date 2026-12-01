@@ -70,7 +70,7 @@ if not exist "%VENV_PY%" (
 set "PYTHONNOUSERSITE=1"
 
 echo Checking required packages...
-"%VENV_PY%" -c "from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets" >nul 2>nul
+"%VENV_PY%" -c "from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets; from PIL import Image" >nul 2>nul
 if errorlevel 1 goto install_packages
 
 "%VENV_PY%" -m pip check >nul 2>nul

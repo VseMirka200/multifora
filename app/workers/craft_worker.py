@@ -8,11 +8,12 @@ from pathlib import Path
 
 from PySide6.QtGui import QImageReader
 
-from core.conversion_formats import matches_format, suffix_for_format
-from core.craft_bridge import CraftError, bridge
-from core.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS, PDF_PHOTO_OUTPUTS, route_for_path
-from core.file_models import FileItem
-from core.filesystem import (
+from app.domain.conversion_formats import matches_format, suffix_for_format
+from app.domain.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS, PDF_PHOTO_OUTPUTS, route_for_path
+from app.domain.file_models import FileItem
+from app.domain.operation_requests import ConversionRequest, FileStamp, PageExportProgress
+from app.domain.operation_result import CompressionSize
+from app.infrastructure.filesystem import (
     atomic_output_path,
     compressed_name,
     conversion_directory,
@@ -20,8 +21,7 @@ from core.filesystem import (
     get_unique_path,
     normalized_path_key,
 )
-from core.operation_requests import ConversionRequest
-from core.operation_result import CompressionSize
+from app.integrations.craft_bridge import CraftError, bridge
 
 from .operation_worker import OperationWorker
 
@@ -30,11 +30,18 @@ class Cancelled(Exception):
     pass
 
 
+def _file_stamp(path: str) -> FileStamp:
+    info = os.stat(path)
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 class CraftWorker(OperationWorker):
     def __init__(self, request, sources):
         super().__init__()
         self.request = request
         self._prepared_engines: dict[str, str | None] = {}
+        exports = request.page_exports if isinstance(request, ConversionRequest) else ()
+        self._page_exports = {export.source: export for export in exports}
         self._prepare_operation(request.kind, sources)
 
     def _operation_handlers(self):
@@ -48,7 +55,7 @@ class CraftWorker(OperationWorker):
         self._check_cancel()
         self._prepare_engine(engine)
         self._check_cancel()
-        result = bridge.call(engine, op, **kwargs)
+        result = bridge.call(engine, op, checkpoint=self._check_cancel, **kwargs)
         self._check_cancel()
         return result
 
@@ -77,6 +84,51 @@ class CraftWorker(OperationWorker):
                     self._record_warning(item, str(warnings))
         return FileItem(dest)
 
+    def _render_pages(self, item, req, new_files, *, engine, folder, extension):
+        source = item.path
+        stem = Path(item.name).stem
+        previous = self._page_exports.pop(source, None)
+        stamp = _file_stamp(source)
+        completed: dict[int, tuple[str, FileStamp]] = {}
+        if previous is not None and previous.source_stamp == stamp:
+            for index, path, output_stamp in previous.pages:
+                try:
+                    if _file_stamp(path) == output_stamp:
+                        completed[index] = (path, output_stamp)
+                except OSError:
+                    continue
+
+        try:
+            count = self._call(engine, "page_count", input=source)["pages"]
+            if not isinstance(count, int) or count <= 0:
+                raise CraftError("Нет страниц для экспорта")
+            convert_rendered_pdf = engine == "pdfcraft" and extension in PDF_PHOTO_OUTPUTS
+            for index in range(1 if req.sample else count):
+                self._check_cancel()
+                if index in completed:
+                    continue
+                if _file_stamp(source) != stamp:
+                    raise CraftError("Исходник изменился во время экспорта страниц")
+                name = f"{stem}_{index + 1:04d}{extension}" if count > 1 else stem + extension
+                dest = get_unique_path(os.path.join(folder, name))
+                self.status.emit(f"{item.name}: {index + 1}/{count}")
+                if convert_rendered_pdf:
+                    self._prepare_engine("photocraft")
+                    with tempfile.TemporaryDirectory(prefix="multifora-page-") as temp:
+                        png = os.path.join(temp, "page.png")
+                        self._call("pdfcraft", "render", input=source, output=png, page=index)
+                        result = self._produce(dest, "photocraft", "convert", item=item, input=png)
+                else:
+                    result = self._produce(dest, engine, "render", item=item, input=source, page=index)
+                new_files.append(result)
+                if _file_stamp(source) != stamp:
+                    raise CraftError("Исходник изменился во время экспорта страниц")
+                completed[index] = (result.path, _file_stamp(result.path))
+        finally:
+            if completed:
+                pages = tuple((index, path, output_stamp) for index, (path, output_stamp) in completed.items())
+                self._page_exports[source] = PageExportProgress(source, stamp, pages)
+
     def _convert_one(self, item, req, new_files):
         source = Path(item.path)
         if req.source_format is not None and not matches_format(item.path, req.source_format):
@@ -90,28 +142,8 @@ class CraftWorker(OperationWorker):
         extension = suffix_for_format(req.target_format)
         if not extension:
             raise CraftError("Неизвестный выходной формат")
-        convert_rendered_pdf = selected.engine == "pdfcraft" and extension in PDF_PHOTO_OUTPUTS
         if selected.operation == "render_pages":
-            count = self._call(selected.engine, "page_count", input=item.path)["pages"]
-            if not isinstance(count, int) or count <= 0:
-                raise CraftError("Нет страниц для экспорта")
-            if convert_rendered_pdf:
-                self._prepare_engine("photocraft")
-            for i in range(count):
-                self._check_cancel()
-                stem = Path(item.name).stem
-                name = f"{stem}_{i + 1:04d}{extension}" if count > 1 else stem + extension
-                dest = get_unique_path(os.path.join(folder, name))
-                self.status.emit(f"{item.name}: {i + 1}/{count}")
-                if convert_rendered_pdf:
-                    with tempfile.TemporaryDirectory(prefix="multifora-page-") as temp:
-                        png = os.path.join(temp, "page.png")
-                        self._call("pdfcraft", "render", input=item.path, output=png, page=i)
-                        new_files.append(self._produce(dest, "photocraft", "convert", item=item, input=png))
-                else:
-                    new_files.append(self._produce(dest, selected.engine, "render", item=item, input=item.path, page=i))
-                if req.sample:
-                    break
+            self._render_pages(item, req, new_files, engine=selected.engine, folder=folder, extension=extension)
             return
         dest = get_unique_path(os.path.join(folder, converted_name(item.name, extension)))
         new_files.append(self._produce(dest, selected.engine, selected.operation, item=item, input=item.path))
@@ -162,7 +194,7 @@ class CraftWorker(OperationWorker):
                 os.replace(candidate, item.path)
                 updated_files.append((item, item.path))
             else:
-                from core.filesystem import publish_new_file
+                from app.infrastructure.filesystem import publish_new_file
 
                 publish_new_file(candidate, dest)
                 new_files.append(FileItem(dest))
@@ -185,6 +217,8 @@ class CraftWorker(OperationWorker):
                 break
             except Exception as exc:
                 self._record_error(item, str(exc), cause=exc)
+                if (export := self._page_exports.get(item.path)) is not None:
+                    self.errors[-1].update(retryable=True, page_export=export)
             self.progress.emit(int((i + 1) * 100 / max(1, len(self.files))))
             if getattr(self.request, "sample", False):
                 break

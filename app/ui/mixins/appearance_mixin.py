@@ -6,18 +6,16 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from app.core.app_utils import _log_ignored_error, signals_blocked
-from app.core.assets import asset_path
-from app.core.message_boxes import show_app_confirmation
+from app.infrastructure.app_data import _log_ignored_error
+from app.infrastructure.assets import asset_path
 from app.ui.checkbox_style import install_checkbox_style
+from app.ui.message_boxes import show_app_confirmation
 from app.ui.palette import standard_palette
+from app.ui.qt_utils import signals_blocked
 from app.ui.theme_styles import APPLICATION_STYLES
-from app.ui.ui_components import (
-    refresh_standard_button_styles,
-    refresh_standard_field_styles,
-    setup_standard_dropdown,
-)
 from app.ui.ui_styles import build_settings_navigation_style, build_tab_content_style_block
+from app.ui.widgets.buttons import refresh_standard_button_styles
+from app.ui.widgets.fields import refresh_standard_field_styles, setup_standard_dropdown
 
 
 class AppearanceMixin:

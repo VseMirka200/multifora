@@ -1,5 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from PyInstaller.utils.hooks import copy_metadata
+
 asset_directory = 'assets'
 
 excluded_qt_runtime_binaries = {
@@ -23,7 +25,8 @@ a = Analysis(
         (asset_directory, asset_directory),
         ('LICENSE', 'licenses'),
         ('licenses/Multifora-and-ArtCraft.txt', 'licenses'),
-    ],
+        ('licenses/craft', 'licenses/craft'),
+    ] + copy_metadata('Pillow'),
     hiddenimports=['PySide6.support.deprecated'],
     hookspath=[],
     hooksconfig={},

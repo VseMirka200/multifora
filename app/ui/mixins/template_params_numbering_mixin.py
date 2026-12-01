@@ -8,18 +8,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.app_utils import signals_blocked
-from app.ui.ui_components import (
+from app.ui.qt_utils import signals_blocked
+from app.ui.ui_helpers import create_param_block
+from app.ui.ui_styles import (
+    MARGINS_NONE,
+    SPACE_MD,
+    SPACE_SM,
+)
+from app.ui.widgets.fields import (
     ChoiceButtons,
     setup_standard_form_label,
     setup_standard_line_input,
     setup_standard_spin_input,
-)
-from app.ui.ui_helpers import create_param_block
-from app.ui.ui_styles import (
-    MARGINS_NONE,
-    PAGE_SECTION_SPACING,
-    SPACE_SM,
 )
 
 
@@ -58,7 +58,7 @@ class TemplateParamsNumberingMixin:
         container = QWidget()
         layout = QGridLayout(container)
         layout.setSpacing(SPACE_SM)
-        layout.setHorizontalSpacing(PAGE_SECTION_SPACING)
+        layout.setHorizontalSpacing(SPACE_MD)
         layout.setContentsMargins(*MARGINS_NONE)
         for column, (text, field) in enumerate(fields):
             label = setup_standard_form_label(QLabel(text))
@@ -74,7 +74,7 @@ class TemplateParamsNumberingMixin:
             ("Простая", "Простая нумерация"),
             ("С префиксом", "Нумерация с префиксом"),
             ("С датой", "Нумерация с датой"),
-        ), accessible_name="Режим нумерации")
+        ), accessible_name="Режим нумерации", spacing=SPACE_MD)
         field.hide()
         field.currentIndexChanged.connect(self._on_numbering_mode_changed)
         return field
@@ -150,7 +150,7 @@ class TemplateParamsNumberingMixin:
         self.template_date_format = ChoiceButtons((
             ("2024-01-15", "2024-01-15"),
             ("15-01-2024", "15-01-2024"),
-        ), accessible_name="Формат даты")
+        ), accessible_name="Формат даты", spacing=SPACE_MD)
         self.template_date_format.currentIndexChanged.connect(self._on_numbering_mode_changed)
         self.template_date_field = create_param_block("Формат даты:", self.template_date_format)
         layout.addWidget(self.template_date_field)
@@ -193,7 +193,7 @@ class TemplateParamsNumberingMixin:
         self.template_original_date_format = ChoiceButtons((
             ("2024-01-15_название", "2024-01-15_название"),
             ("15-01-2024_название", "15-01-2024_название"),
-        ), accessible_name="Дата в начале названия")
+        ), accessible_name="Дата в начале названия", spacing=SPACE_MD)
         self.template_original_date_format.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         self.template_original_date_format.currentIndexChanged.connect(self._schedule_settings_save)
         layout.addWidget(

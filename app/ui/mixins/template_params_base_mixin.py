@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QMessageBox
 
-from app.core.app_utils import _log_ignored_error
+from app.domain.rename_templates import CUSTOM_RENAME_RULE, RENAME_RULES, migrate_rename_rule
 
 
 class TemplateParamsBaseMixin:
@@ -8,19 +8,9 @@ class TemplateParamsBaseMixin:
         """Заполняет список правил переименования."""
         self.combo_templates.clear()
 
-        standard_templates = [
-            "Добавить текст",
-            "Удалить символы",
-            "Удалить определенный текст",
-            "Заменить текст другим",
-            "Изменить регистр",
-            "Нумерация",
-            "Дата в начале названия",
-        ]
-
-        self.combo_templates.addItems(standard_templates)
+        self.combo_templates.addItems(RENAME_RULES)
         metrics = self.combo_templates.menu().fontMetrics()
-        self.combo_templates.setMinimumWidth(max(metrics.horizontalAdvance(name) for name in standard_templates) + 64)
+        self.combo_templates.setMinimumWidth(max(metrics.horizontalAdvance(name) for name in RENAME_RULES) + 64)
 
     def get_template_session_state(self):
         """Возвращает текущее состояние выбранного шаблона для восстановления сессии."""
@@ -60,30 +50,8 @@ class TemplateParamsBaseMixin:
         if not isinstance(template_data, dict):
             template_data = {}
 
-        legacy_rule = {
-            "добавить текст в начало": ("Добавить текст", "start", "text", "prefix", "префикс_"),
-            "добавить текст в конец": ("Добавить текст", "end", "text", "suffix", "_суффикс"),
-            "удалить символы с начала": ("Удалить символы", "start", "count", "remove_start", 1),
-            "удалить символы с конца": ("Удалить символы", "end", "count", "remove_end", 1),
-        }.get(template_name.casefold())
-        if legacy_rule is not None:
-            template_name, position, field, old_field, default = legacy_rule
-            template_data = {"position": position, field: template_data.get(old_field, default)}
-
+        template_name, template_data = migrate_rename_rule(template_name, template_data)
         index = self.combo_templates.findText(template_name)
-        if index < 0:
-            try:
-                normalized_name = template_name.strip().casefold()
-                for idx, (item_text, _item_data) in enumerate(
-                    getattr(self.combo_templates, "_items", [])
-                ):
-                    if str(item_text).strip().casefold() == normalized_name:
-                        index = idx
-                        break
-            except Exception as error:
-                _log_ignored_error(
-                    "TemplateParamsBaseMixin.restore_template_session_state", error
-                )
         if index < 0:
             return
 
@@ -178,6 +146,9 @@ class TemplateParamsBaseMixin:
             else:
                 return None
 
+        elif self.current_template == CUSTOM_RENAME_RULE:
+            template_data["template"] = self.template_custom.text()
+
         return template_data
 
     def apply_template_data(self, template_type, data):
@@ -261,6 +232,11 @@ class TemplateParamsBaseMixin:
                     self.template_date_start.setValue(data.get("start", 1))
                     self.template_date_step.setValue(data.get("step", 1))
                     self.template_date_digits.setValue(data.get("digits", 3))
+
+            elif template_type == CUSTOM_RENAME_RULE:
+                pattern = data.get("template")
+                if isinstance(pattern, str):
+                    self.template_custom.setText(pattern)
 
             elif template_type == "Дата в начале названия" and hasattr(
                 self, "template_original_date_format"

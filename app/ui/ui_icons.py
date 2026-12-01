@@ -4,7 +4,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractButton
 
-from app.core.assets import asset_path
+from app.infrastructure.assets import asset_path
 
 UI_ICON_SIZE = QSize(22, 22)
 SUPPORT_ICON_SIZE = QSize(34, 34)

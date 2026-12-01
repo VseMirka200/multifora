@@ -5,9 +5,19 @@ from string import Template
 from app.ui.palette import standard_palette
 from app.ui.typography import BODY_PX, CAPTION_PX, FONT_FAMILY, SECTION_PX
 
+_TEXT_SELECTION_STYLE = """
+QLineEdit,
+QPlainTextEdit,
+QTextEdit,
+QAbstractSpinBox {
+    selection-background-color: $accent;
+    selection-color: $on_accent;
+}
+"""
+
 
 def _theme_style(theme: str, qss: str) -> str:
-    return Template(qss).substitute(
+    return Template(qss + _TEXT_SELECTION_STYLE).substitute(
         family=FONT_FAMILY, caption=CAPTION_PX, body=BODY_PX, section=SECTION_PX, **standard_palette(theme)
     )
 

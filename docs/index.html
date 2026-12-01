@@ -49,9 +49,6 @@
       .steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
       .step { padding:16px; border:1px solid var(--line); border-radius:12px; background:#141a25; }
       .step b { display:block; color:var(--blue); margin-bottom:6px; }
-      .support { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:23px; border-radius:var(--radius); background:linear-gradient(115deg,#1c3760,#18233a 65%); border:1px solid #355b91; }
-      .support h2 { margin:0 0 4px; }
-      .support p { margin:0; color:#c1d0e5; }
       footer { padding-top:28px; color:#8290a5; font-size:13px; }
       dialog { width:min(620px,calc(100vw - 32px)); padding:0; border:1px solid #3c4a62; border-radius:14px; background:#171d29; color:var(--text); box-shadow:0 24px 80px #000b; }
       dialog::backdrop { background:#05080dcc; }
@@ -61,7 +58,7 @@
       #results { display:grid; gap:4px; padding:0 18px 18px; }
       #results a { padding:9px; border-radius:7px; color:var(--muted); }
       #results a:hover { background:#25314a; color:white; }
-      @media (max-width:780px) { .shell { display:block; } aside { position:static; height:auto; padding:14px; border-right:0; border-bottom:1px solid var(--line); } nav { display:none; } .brand { padding:0; } .search { margin-top:10px; } main { padding-top:22px; } .hero { padding-top:42px; } .grid, .steps { grid-template-columns:1fr; } .support { align-items:flex-start; flex-direction:column; } .topbar { display:none; } }
+      @media (max-width:780px) { .shell { display:block; } aside { position:static; height:auto; padding:14px; border-right:0; border-bottom:1px solid var(--line); } nav { display:none; } .brand { padding:0; } .search { margin-top:10px; } main { padding-top:22px; } .hero { padding-top:42px; } .grid, .steps { grid-template-columns:1fr; } .topbar { display:none; } }
     </style>
       <script src="assets/scripts/navigation.js" defer></script>
   </head>
@@ -81,12 +78,10 @@
           <p class="nav-label">Помощь</p>
           <a href="reference/settings.html">Настройки</a>
           <a href="reference/troubleshooting.html">Проблемы и решения</a>
-          <a href="https://github.com/VseMirka200/multifora/issues/new/choose">Сообщить об ошибке</a>
           <p class="nav-label">Проект</p>
           <a href="https://github.com/VseMirka200/multifora/blob/main/docs/development/contributing.md">Участие в разработке</a>
           <a href="https://github.com/VseMirka200/multifora/blob/main/docs/project/code-of-conduct.md">Кодекс поведения</a>
           <a href="https://github.com/VseMirka200/multifora/blob/main/docs/project/security.md">Безопасность</a>
-          <a href="https://github.com/VseMirka200/multifora/blob/main/docs/user/support.md">Поддержка</a>
         </nav>
       </aside>
       <main id="top">
@@ -130,14 +125,7 @@
           </div>
         </section>
         <section id="help">
-          <h2>Нужна помощь?</h2>
-          <p>Проверьте настройки и советы по решению проблем. При ошибке приложите обезличенный журнал из пункта «Справка → Скачать логи».</p>
-          <p>Контакт для связи: <a href="mailto:vsemirka200@bk.ru">vsemirka200@bk.ru</a>. Сообщения об уязвимостях отправляйте через приватный GitHub Security Advisory.</p>
-          <div class="actions">
-            <a class="button" href="reference/troubleshooting.html">Проблемы и решения</a>
-            <a class="button" href="https://github.com/VseMirka200/multifora/issues/new/choose">Сообщить об ошибке</a>
-            <a class="button" href="mailto:vsemirka200@bk.ru">Написать на почту</a>
-          </div>
+          <h2>Обратная связь</h2>
         </section>
         <section id="project">
           <h2>Проект и участие</h2>
@@ -146,20 +134,12 @@
             <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/development/contributing.md">Участие в разработке</a>
             <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/project/code-of-conduct.md">Кодекс поведения</a>
             <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/project/security.md">Безопасность</a>
-            <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/user/support.md">Поддержка</a>
             <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/development/contributing.md#выпуск-версии">Выпуск версии</a>
             <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/project/changelog.md">Журнал изменений</a>
           </div>
         </section>
-        <section id="support" class="support">
-          <div>
-            <h2>Поддержать проект</h2>
-            <p>Поставьте звезду на GitHub, подключитесь к разработке, предложите улучшение или сообщите об ошибке.</p>
-          </div>
-          <div class="actions">
-            <a class="button primary" href="https://github.com/VseMirka200/multifora" target="_blank" rel="noreferrer">Поставить звезду на GitHub</a>
-            <a class="button" href="https://github.com/VseMirka200/multifora/blob/main/docs/development/contributing.md" target="_blank" rel="noreferrer">Участвовать в разработке</a>
-          </div>
+        <section id="support">
+          <h2>Поддержать проект</h2>
         </section>
       </main>
     </div>

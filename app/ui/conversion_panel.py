@@ -3,18 +3,12 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from app.core.conversion_formats import CONVERSION_CATEGORIES
+from app.ui.conversion_formats import CONVERSION_CATEGORIES
 from app.ui.operation_layout import add_labeled_field, create_operation_label
 from app.ui.ribbon import RibbonPage
-from app.ui.ui_components import (
-    IconButton,
-    MenuLikeComboBox,
-    setup_standard_dropdown,
-    setup_standard_line_input,
-    setup_standard_primary_button,
-    setup_standard_secondary_button,
-)
-from app.ui.ui_styles import MARGINS_NONE, SPACE_SM
+from app.ui.ui_styles import MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
+from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.widgets.fields import MenuLikeComboBox, setup_standard_dropdown, setup_standard_line_input
 
 
 class ConversionPanel(RibbonPage):
@@ -67,6 +61,7 @@ class ConversionPanel(RibbonPage):
         output_options.hide()
         output_layout = QVBoxLayout(output_options)
         output_layout.setContentsMargins(*MARGINS_NONE)
+        output_layout.setSpacing(PAGE_SECTION_SPACING)
 
         self.combo_conversion_output_mode = MenuLikeComboBox()
         self.combo_conversion_output_mode.addItem(

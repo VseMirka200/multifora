@@ -1,9 +1,13 @@
 from unittest.mock import Mock, patch
 
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QFrame
 
 from app.core.ipc_server import LocalFileServer
+from app.domain.file_models import FileItem
 from app.ui.conversion_panel import ConversionPanel
+from app.ui.merge_pages import MergePagesPanel
 from app.ui.operation_progress import OperationProgressDialog
 from app.workers.operation_worker import OperationWorker
 
@@ -82,6 +86,50 @@ def test_conversion_panel_emits_changes_without_main_window():
     assert not panel.findChildren(QFrame, "card")
     panel.deleteLater()
     assert app is not None
+
+
+def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypatch):
+    class Loader(QObject):
+        thumbnail = Signal(int, int, QImage)
+        failed = Signal(str)
+        finished = Signal()
+
+        def __init__(self, paths, parent):
+            super().__init__(parent)
+            self.paths = paths
+            self.start = Mock()
+            self.requestInterruption = Mock()
+            self.wait = Mock()
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("app.ui.merge_pages.ThumbnailLoader", Loader)
+    monkeypatch.setattr("app.ui.merge_pages.bridge.available", Mock(return_value=True))
+    panel = MergePagesPanel()
+    panel.set_files([FileItem(str(tmp_path / "old.pdf"))])
+    obsolete = panel.loader
+    panel.set_files([FileItem(str(tmp_path / "discarded.pdf"))])
+    latest = str(tmp_path / "latest.pdf")
+    panel.set_files([FileItem(latest)])
+    assert panel.loader is obsolete
+    obsolete.requestInterruption.assert_called()
+    obsolete.wait.assert_not_called()
+    obsolete.thumbnail.emit(0, 0, QImage())
+    obsolete.finished.emit()
+    app.processEvents()
+    assert panel.pages.count() == 0
+    loader = panel.loader
+    assert loader.paths == [latest]
+
+    with patch.object(panel, "renumber", wraps=panel.renumber) as renumber:
+        loader.thumbnail.emit(0, 0, QImage())
+        loader.thumbnail.emit(0, 1, QImage())
+        loader.finished.emit()
+        app.processEvents()
+        renumber.assert_not_called()
+    assert panel.ready
+    assert panel.loader is None
+    assert panel.pages.item(1).text() == "2. latest.pdf\nСтраница 2"
+    panel.deleteLater()
 
 
 def test_worker_unhandled_error_emits_one_result():

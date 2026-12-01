@@ -241,8 +241,8 @@ class ThemeStyleAuditTests(unittest.TestCase):
         self.assertIn(f"background-color: {standard_palette('light')['bg']}", LIGHT_APPLICATION_STYLE)
 
     def test_dropdown_styles_are_global_instead_of_assigned_to_each_menu(self):
-        components = Path("app/ui/ui_components.py").read_text(
-            encoding="utf-8"
+        components = "\n".join(
+            Path(f"app/ui/widgets/{module}.py").read_text(encoding="utf-8") for module in ("fields", "menus")
         )
         theme_source = Path("app/ui/theme_styles.py").read_text(
             encoding="utf-8"

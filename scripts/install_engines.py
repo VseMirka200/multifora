@@ -3,8 +3,8 @@
 import argparse
 import sys
 
-from core.craft_bridge import CraftError, bridge
-from core.craft_install import ENGINES
+from app.integrations.craft_bridge import CraftError, bridge
+from app.integrations.craft_install import ENGINES
 
 
 def main() -> int:

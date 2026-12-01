@@ -14,8 +14,9 @@ from PySide6.QtWidgets import (
 )
 
 from app.ui.palette import standard_palette
-from app.ui.typography import SECTION_PX, TITLE_PX
-from app.ui.ui_components import resolve_widget_theme_mode
+from app.ui.typography import SECTION_PX
+from app.ui.ui_styles import SPACE_LG, SPACE_SM, SPACE_XS
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 
 class SettingsSwitch(QCheckBox):
@@ -52,61 +53,67 @@ class SupportPage(QScrollArea):
         self.setWidget(content)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(SPACE_LG)
         self.icons = {}
+        self.commands = {}
 
+        layout.addWidget(self._create_card((
+            ("guide", "Руководство", "Настройка операций и обработка файлов."),
+        )))
+        layout.addWidget(self._create_card((
+            ("updates", "Проверить обновления", "Посмотреть, доступна ли новая версия."),
+            ("save", "Журнал операций", "Посмотреть ход операций и сообщения об ошибках."),
+            ("bug", "Сообщить об ошибке", "Описать проблему в работе приложения."),
+            ("help", "О программе", "Версия и сведения о проекте."),
+        )))
+        layout.addStretch()
+
+    def _create_card(self, commands: tuple[tuple[str, str, str], ...]) -> QFrame:
         card = QFrame()
         card.setObjectName("support_card")
         rows = QVBoxLayout(card)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
-        layout.addWidget(card)
-        layout.addStretch()
-        self.commands = {}
-        for key, title, description in (
-            ("guide", "Руководство", "Настройка операций и обработка файлов."),
-            ("updates", "Проверить обновления", "Посмотреть, доступна ли новая версия."),
-            ("save", "Журнал операций", "Посмотреть ход операций и сообщения об ошибках."),
-            ("bug", "Сообщить об ошибке", "Описать проблему в работе приложения."),
-            ("help", "О программе", "Версия и сведения о проекте."),
-        ):
-            if rows.count():
+        for index, (key, title, description) in enumerate(commands):
+            if index:
                 line = QFrame()
                 line.setObjectName("section_line")
                 line.setFixedHeight(1)
                 rows.addWidget(line)
             button = QPushButton()
             button.setObjectName("support_action")
-            button.setProperty("firstSupportAction", key == "guide")
-            button.setProperty("lastSupportAction", key == "help")
+            button.setProperty("firstSupportAction", index == 0)
+            button.setProperty("lastSupportAction", index == len(commands) - 1)
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.setAccessibleName(title)
             button.setAccessibleDescription(description)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             row = self._row(button, key, title, description)
             arrow = QLabel("›")
-            arrow.setStyleSheet(f"font-size: {TITLE_PX}px;")
+            arrow.setStyleSheet(f"font-size: {SECTION_PX}px;")
             row.addWidget(arrow)
             for child in button.findChildren(QWidget):
                 child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             rows.addWidget(button)
             self.commands[key] = button
+        return card
 
     def _row(self, widget, key, title, description):
         row = QHBoxLayout(widget)
-        row.setContentsMargins(18, 7, 18, 7)
-        row.setSpacing(20)
-        widget.setMinimumHeight(64)
+        row.setContentsMargins(SPACE_LG, SPACE_SM, SPACE_LG, SPACE_SM)
+        row.setSpacing(SPACE_LG)
+        widget.setMinimumHeight(52)
         icon = QLabel()
-        icon.setFixedWidth(54)
+        icon.setFixedWidth(42)
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icons[key] = icon
         row.addWidget(icon)
         divider = QFrame()
         divider.setObjectName("section_line")
-        divider.setFixedSize(1, 38)
+        divider.setFixedSize(1, 30)
         row.addWidget(divider)
         labels = QVBoxLayout()
-        labels.setSpacing(2)
+        labels.setSpacing(SPACE_XS)
         heading = QLabel(title)
         heading.setStyleSheet(f"font-size: {SECTION_PX}px; font-weight: 600;")
         labels.addWidget(heading)

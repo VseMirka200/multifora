@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.app_identity import (
+from app.config.app_identity import (
     GITHUB_NEW_ISSUE_URL,
     GUIDE_URL,
 )
@@ -22,29 +22,29 @@ from app.ui.conversion_panel import ConversionPanel
 from app.ui.operation_layout import add_labeled_field, create_operation_label
 from app.ui.ribbon import RibbonNavigation, RibbonPage, RibbonStack
 from app.ui.support_page import SupportPage
-from app.ui.ui_components import (
-    ChoiceButtons,
-    IconButton,
-    MenuLikeComboBox,
-    resolve_widget_theme_mode,
-    setup_clickable_checkbox_label,
-    setup_standard_dropdown,
-    setup_standard_form_label,
-    setup_standard_line_input,
-    setup_standard_primary_button,
-    setup_standard_secondary_button,
-)
 from app.ui.ui_styles import (
+    APP_MARGINS,
     CHECKBOX_SIZE,
     CONTROL_HEIGHT,
     MAIN_BUTTON_HEIGHT,
     MARGINS_NONE,
     PAGE_SECTION_SPACING,
+    SPACE_MD,
     SPACE_NONE,
     SPACE_SM,
     TAB_BAR_HEIGHT,
     build_operations_tab_bar_style,
 )
+from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.widgets.fields import (
+    ChoiceButtons,
+    MenuLikeComboBox,
+    setup_clickable_checkbox_label,
+    setup_standard_dropdown,
+    setup_standard_form_label,
+    setup_standard_line_input,
+)
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 
 class OperationsTabLayoutMixin:
@@ -121,7 +121,7 @@ class OperationsTabLayoutMixin:
             QSizePolicy.Policy.Fixed,
         )
         header = QHBoxLayout(self.operations_header_widget)
-        header.setContentsMargins(20, 0, 20, 0)
+        header.setContentsMargins(APP_MARGINS[0], 0, APP_MARGINS[2], 0)
         header.setSpacing(0)
         header.addWidget(self.operations_tab_bar)
 
@@ -171,7 +171,6 @@ class OperationsTabLayoutMixin:
     def _create_rename_operation_page(self) -> None:
         """Создаёт страницу переименования."""
         self.combo_templates = MenuLikeComboBox()
-        self.combo_templates.setProperty("ruleSelector", True)
         self.combo_templates.currentTextChanged.connect(
             self.on_template_selected
         )
@@ -194,6 +193,7 @@ class OperationsTabLayoutMixin:
         page = RibbonPage("rename", with_card=True)
 
         row = page.row
+        row.setSpacing(SPACE_MD)
         rule_column = QVBoxLayout()
         rule_column.setSpacing(SPACE_SM)
         add_labeled_field(rule_column, "Правило", self.combo_templates)

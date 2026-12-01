@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 
-from core.filesystem import get_unique_path as get_unique_path
+from app.infrastructure.filesystem import get_unique_path as get_unique_path
 
 CANCELLED_STATUS = "Операция отменена пользователем"
 

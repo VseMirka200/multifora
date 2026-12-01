@@ -13,6 +13,9 @@
 *.js text eol=lf
 .json text eol=lf
 
+# Оригинальные уведомления из тегов ArtCraft сохраняются побайтово.
+licenses/craft/** -text
+
 # Бинарные файлы
 *.png binary
 *.jpg binary

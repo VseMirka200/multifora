@@ -2,12 +2,12 @@ import os
 
 from PySide6.QtWidgets import QMessageBox
 
-from app.core.conversion_formats import suffix_for_format
+from app.domain.operation_requests import RenameRequest
+from app.infrastructure.filesystem import compressed_name, conversion_directory, converted_name
+from app.services.rename_plan import resolve_rename_targets
+from app.services.rename_validation import analyze_rename_plan, format_rename_plan_issues
+from app.ui.conversion_formats import suffix_for_format
 from app.ui.file_table import operation_file_items
-from core.filesystem import compressed_name, conversion_directory, converted_name
-from core.operation_requests import RenameRequest
-from core.rename_plan import resolve_rename_targets
-from core.rename_validation import analyze_rename_plan, format_rename_plan_issues
 
 
 class FileListPreviewMixin:
@@ -471,6 +471,10 @@ class FileListPreviewMixin:
         )
         if self.list_files.model().files() != filtered_files:
             self.list_files.set_files(filtered_files)
+        elif not filtered_files:
+            update_drop_zone = getattr(self, "_update_drop_zone_controls", None)
+            if callable(update_drop_zone):
+                update_drop_zone()
         if callable(getattr(self, "on_file_selection_changed", None)):
             self.on_file_selection_changed()
             return

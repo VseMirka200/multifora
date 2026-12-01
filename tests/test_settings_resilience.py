@@ -72,7 +72,7 @@ class SettingsResilienceTests(unittest.TestCase):
             "theme_mode": "light",
         })
 
-        self.assertFalse(hasattr(window, "custom_templates"))
+        self.assertEqual(window.custom_templates, {})
         self.assertIsNone(window._pending_window_pos)
         self.assertIsNone(window._pending_window_size)
         self.assertEqual(window.conversion_output_mode, "ask")

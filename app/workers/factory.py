@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from core.file_models import OperationFile
-from core.operation_requests import OperationRequest, RenameRequest
+from app.domain.file_models import OperationFile
+from app.domain.operation_requests import OperationRequest, RenameRequest
 
 from .operation_worker import OperationWorker
 

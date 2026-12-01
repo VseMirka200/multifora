@@ -13,25 +13,26 @@ Multifora — приложение Windows x64 на Python 3.15 и PySide6 дл�
 
 | Путь | Назначение |
 | --- | --- |
-| `multifora_start.py` | Точка входа, настройка Qt, запуск окна и передача аргументов существующему экземпляру через IPC. |
+| `app/main.py`, `multifora_start.py` | Точка входа, настройка Qt, запуск окна и передача аргументов существующему экземпляру через IPC. |
 | `app/ui/ui_main.py`, `app/ui/mixins/`, `app/ui/operation_controller.py` | Главное окно, очередь файлов, параметры операций, прогресс и отображение результатов. |
 | `app/ui/ui_components.py`, `app/ui/palette.py`, `app/ui/theme_styles.py`, `app/ui/typography.py` | Общие виджеты, палитра, стили и типографика. |
-| `app/core/` | Настройки, IPC, журналы, обновления, шаблоны переименования и представление форматов для UI. Версия приложения — `app/core/app_identity.py` (`APP_VERSION`). |
+| `app/config/`, `app/infrastructure/`, `app/integrations/` | Настройки, локальные ресурсы, IPC, журналы, Craft CLI и обновления. Версия приложения — `app/config/app_identity.py` (`APP_VERSION`). |
 | `app/workers/factory.py`, `app/workers/rename_worker.py`, `app/workers/craft_worker.py` | Выбор worker по типизированному запросу, выполнение и сигналы Qt. |
-| `core/operation_requests.py`, `core/operation_result.py`, `core/file_models.py` | Контракты запросов, результатов и файлов. |
-| `core/rename_plan.py`, `core/rename_validation.py`, `core/rename_transaction.py`, `core/filesystem.py` | Подготовка и проверка переименования, файловые транзакции и публикация результатов. |
-| `core/craft_routes.py`, `core/conversion_formats.py`, `core/craft_bridge.py`, `core/craft_install.py` | Маршруты и форматы конвертации, установка, поиск и запуск Craft CLI. |
+| `app/domain/` | Контракты запросов, результатов и файлов, форматы, маршруты и шаблоны переименования. |
+| `app/services/`, `app/infrastructure/filesystem.py` | Подготовка и проверка переименования, файловые транзакции и публикация результатов. |
 | `engines/releases.json`, `Multifora.spec`, `.github/workflows/` | Манифест движков, конфигурация PyInstaller и CI. |
 | `requirements.txt`, `requirements/` | Полное окружение разработки и отдельные списки зависимостей для запуска, сборки и проверок. |
 | `tests/`, `assets/`, `docs/` | Тесты, ресурсы приложения и документация. |
+
+Подробное назначение модулей и направление зависимостей описаны в [архитектуре](architecture.md).
 
 ## Соглашения по коду
 
 - Используй UTF-8 и окончания строк из `.editorconfig` и `.gitattributes`. В Python используй четыре пробела и правила Ruff из `pyproject.toml` (длина строки 120). `target-version = "py312"` задаёт цель анализа Ruff, а среда проекта и CI использует Python 3.15 x64.
 - Пиши пояснения разработчика на русском языке. Для имён используй `snake_case` и `PascalCase` по соглашениям Python. Добавляй аннотации типов на границах компонентов, а в комментариях объясняй причины и ограничения.
-- Собирай параметры и отображай результаты в UI, управляй выполнением и сигналами в worker, размещай файловую логику в `core/`. При изменении формата или маршрута проверь цепочку от доступности действия в UI через запрос и worker до Craft CLI.
+- Собирай параметры и отображай результаты в UI, управляй выполнением и сигналами в worker, размещай сценарии в `app/services/`, а файловый ввод-вывод в `app/infrastructure/`. При изменении формата или маршрута проверь цепочку от доступности действия в UI через запрос и worker до Craft CLI.
 - Переиспользуй общие компоненты Qt и стили. Для изменений интерфейса учитывай светлую и тёмную темы, доступность элементов и клавиатурное управление в затронутом сценарии.
-- Сохраняй исходники по умолчанию. При явно запрошенной замене, коллизии имён, отмене и ошибке сохраняй действующие гарантии операции. Используй существующие средства временной записи и публикации результата из `core/filesystem.py`, если их контракт подходит.
+- Сохраняй исходники по умолчанию. При явно запрошенной замене, коллизии имён, отмене и ошибке сохраняй действующие гарантии операции. Используй существующие средства временной записи и публикации результата из `app/infrastructure/filesystem.py`, если их контракт подходит.
 - Сохраняй полезный контекст ошибок на границе worker и внешнего процесса. Проверяй изменённое поведение через штатную точку входа и существующие тесты. Добавляй тест, когда существующие проверки не покрывают изменённый контракт или регрессию.
 
 ## Окружение и запуск из исходников
@@ -50,7 +51,7 @@ Craft-мост сначала ищет CLI рядом с манифестом `e
 
 $env:QT_QPA_PLATFORM = 'offscreen'
 .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_rename_templates.py tests/test_checkbox_style.py
-.\.venv\Scripts\python.exe -m ruff check core/rename_validation.py tests/test_rename_validation.py tests/test_rename_templates.py
+.\.venv\Scripts\python.exe -m ruff check app/services/rename_validation.py tests/test_rename_validation.py tests/test_rename_templates.py
 ```
 
 Выборочный pytest дал `9 passed, 12 subtests passed`. Для своей задачи подставляй относящиеся к ней файлы и тесты. В `tests/conftest.py` есть очистка отложенного удаления Qt-объектов между тестами.

@@ -4,9 +4,9 @@ import os
 
 from PySide6.QtCore import QThread, Signal
 
-from core.file_models import FileItem
-from core.file_types import KNOWN_FILE_EXTENSIONS
-from core.filesystem import normalized_path_key
+from app.domain.file_models import FileItem
+from app.domain.file_types import KNOWN_FILE_EXTENSIONS
+from app.infrastructure.filesystem import normalized_path_key
 
 
 class FileMetadataWorker(QThread):

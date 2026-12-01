@@ -3,8 +3,9 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QDialog, QFrame, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout
 
-from app.ui.ui_components import setup_standard_dialog, setup_standard_secondary_button
 from app.ui.ui_styles import DIALOG_MARGINS, PROGRESS_HEIGHT, SPACE_LG
+from app.ui.widgets.buttons import setup_standard_secondary_button
+from app.ui.widgets.dialogs import setup_standard_dialog
 
 _DEFAULT_STATUS = "Выполняется операция..."
 

@@ -3,8 +3,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from app.ui.ui_components import setup_standard_form_label
 from app.ui.ui_styles import MARGINS_NONE, SPACE_SM
+from app.ui.widgets.fields import setup_standard_form_label
 
 
 def create_operation_label(text: str) -> QLabel:

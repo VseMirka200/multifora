@@ -25,10 +25,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.ui_components import setup_standard_dialog, setup_standard_primary_button, setup_standard_secondary_button
+from app.domain.craft_routes import MERGE_EXTENSIONS
+from app.integrations.craft_bridge import bridge
 from app.ui.ui_styles import FILE_LIST_HEADER_HEIGHT, MARGINS_NONE, SPACE_NONE
-from core.craft_bridge import bridge
-from core.craft_routes import MERGE_EXTENSIONS
+from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.widgets.dialogs import setup_standard_dialog
+
+
+class _PreviewCancelled(Exception):
+    pass
 
 
 class ThumbnailLoader(QThread):
@@ -39,24 +44,27 @@ class ThumbnailLoader(QThread):
         super().__init__(parent)
         self.paths = paths
 
+    def _checkpoint(self) -> None:
+        if self.isInterruptionRequested():
+            raise _PreviewCancelled
+
     def run(self):
         import tempfile
         try:
             with tempfile.TemporaryDirectory(prefix="multifora-preview-") as temp:
                 for source, path in enumerate(self.paths):
-                    if self.isInterruptionRequested():
-                        return
+                    self._checkpoint()
                     if Path(path).suffix.lower() == ".docx":
                         pdf = str(Path(temp) / f"source-{source}.pdf")
-                        bridge.call("wordcraft", "convert", input=path, output=pdf)
+                        bridge.call("wordcraft", "convert", input=path, output=pdf, checkpoint=self._checkpoint)
                     else:
                         pdf = path
-                    count = bridge.call("pdfcraft", "page_count", input=pdf)["pages"]
+                    count = bridge.call("pdfcraft", "page_count", input=pdf, checkpoint=self._checkpoint)["pages"]
                     for page in range(count):
-                        if self.isInterruptionRequested():
-                            return
                         png = str(Path(temp) / f"preview-{source}-{page}.png")
-                        bridge.call("pdfcraft", "render", input=pdf, output=png, page=page, dpi=36)
+                        bridge.call(
+                            "pdfcraft", "render", input=pdf, output=png, page=page, dpi=36, checkpoint=self._checkpoint,
+                        )
                         image = QImage(png)
                         if image.isNull():
                             raise RuntimeError("Невозможно прочитать миниатюру")
@@ -65,6 +73,8 @@ class ThumbnailLoader(QThread):
                         )
                         self.thumbnail.emit(source, page, thumbnail)
                         Path(png).unlink()
+        except _PreviewCancelled:
+            return
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -91,7 +101,7 @@ class PageList(QListWidget):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setDragDropOverwriteMode(False)
         self.setIconSize(QSize(140, 140))
-        self.setGridSize(QSize(158, 172))
+        self.setGridSize(QSize(152, 162))
         self._move_animation = None
 
     def clear(self):
@@ -241,18 +251,20 @@ class PageList(QListWidget):
 
 class MergePagesPanel(QWidget):
     ready_changed = Signal()
+    preview_idle = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.files = []
         self.signature = None
         self.loader = None
+        self._preview_pending = False
         self.ready = False
         self.generation = 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*MARGINS_NONE)
         layout.setSpacing(SPACE_NONE)
-        header = QLabel("Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX")
+        header = QLabel("PDF и DOCX можно объединить в PDF. Для вывода в DOCX нужны целые документы DOCX.")
         header.setObjectName("merge_pages_header")
         header.setWordWrap(True)
         header.setMinimumHeight(FILE_LIST_HEADER_HEIGHT)
@@ -273,9 +285,16 @@ class MergePagesPanel(QWidget):
         body.addWidget(self.pages, 1)
         self.pages.order_changed.connect(self.renumber)
 
-    def stop(self):
-        if self.loader is not None:
-            self.loader.requestInterruption()
+    def stop(self) -> bool:
+        self.generation += 1
+        self._preview_pending = False
+        if self.loader is None:
+            return True
+        self.loader.requestInterruption()
+        return False
+
+    def wait_for_shutdown(self) -> None:
+        if not self.stop():
             self.loader.wait()
 
     def set_files(self, files):
@@ -289,8 +308,6 @@ class MergePagesPanel(QWidget):
         signature = (files_signature, tuple(missing_engines))
         if signature == self.signature:
             return
-        self.generation += 1
-        generation = self.generation
         self.stop()
         self.signature = signature
         self.files = list(files)
@@ -317,17 +334,27 @@ class MergePagesPanel(QWidget):
             self.hint.show()
             return
         self.hint.setText("Загрузка всех страниц…")
-        self.loader = ThumbnailLoader([f.path for f in files], self)
+        self._preview_pending = True
+        self._start_preview()
+
+    def _start_preview(self) -> None:
+        if self.loader is not None or not self._preview_pending:
+            return
+        self._preview_pending = False
+        generation = self.generation
+        loader = self.loader = ThumbnailLoader([f.path for f in self.files], self)
         failed = []
 
         def append(source, page, image):
             if generation != self.generation:
                 return
-            item = QListWidgetItem(QIcon(QPixmap.fromImage(image)), "")
+            position = self.pages.count() + 1
+            item = QListWidgetItem(
+                QIcon(QPixmap.fromImage(image)), f"{position}. {self.files[source].name}\nСтраница {page + 1}"
+            )
             item.setData(Qt.ItemDataRole.UserRole, (source, page))
             item.setToolTip(f"{self.files[source].path}\nСтраница {page + 1}")
             self.pages.addItem(item)
-            self.renumber()
 
         def error(message):
             if generation == self.generation:
@@ -336,17 +363,21 @@ class MergePagesPanel(QWidget):
                 self.hint.show()
 
         def finished():
-            if generation != self.generation:
-                return
-            self.ready = not failed and self.pages.count() > 0
-            if self.ready:
-                self.hint.hide()
-            self.ready_changed.emit()
+            self.loader = None
+            loader.deleteLater()
+            if generation == self.generation:
+                self.ready = not failed and self.pages.count() > 0
+                if self.ready:
+                    self.hint.hide()
+                self.ready_changed.emit()
+            self._start_preview()
+            if self.loader is None:
+                self.preview_idle.emit()
 
-        self.loader.thumbnail.connect(append, Qt.ConnectionType.QueuedConnection)
-        self.loader.failed.connect(error, Qt.ConnectionType.QueuedConnection)
-        self.loader.finished.connect(finished, Qt.ConnectionType.QueuedConnection)
-        self.loader.start()
+        loader.thumbnail.connect(append, Qt.ConnectionType.QueuedConnection)
+        loader.failed.connect(error, Qt.ConnectionType.QueuedConnection)
+        loader.finished.connect(finished, Qt.ConnectionType.QueuedConnection)
+        loader.start()
 
     def renumber(self):
         for i in range(self.pages.count()):
@@ -405,11 +436,11 @@ def choose_merge_pages(parent, files, source_format):
     def append(source, page, image):
         key = (source, page)
         original.append(key)
-        item = QListWidgetItem(QIcon(QPixmap.fromImage(image)), f"{Path(paths[source]).name} · {page + 1}")
+        text = f"{pages.count() + 1}. {Path(paths[source]).name}\nСтраница {page + 1}"
+        item = QListWidgetItem(QIcon(QPixmap.fromImage(image)), text)
         item.setToolTip(f"{paths[source]}\nСтраница {page + 1}")
         item.setData(Qt.ItemDataRole.UserRole, key)
         pages.addItem(item)
-        renumber()
 
     def ready():
         if pages.isEnabled():
@@ -433,5 +464,6 @@ def choose_merge_pages(parent, files, source_format):
         return order if order != tuple(original) else ()
     finally:
         loader.requestInterruption()
-        loader.wait()
-        dialog.deleteLater()
+        loader.finished.connect(dialog.deleteLater, Qt.ConnectionType.QueuedConnection)
+        if loader.isFinished():
+            dialog.deleteLater()

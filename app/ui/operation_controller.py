@@ -2,11 +2,11 @@
 
 from collections.abc import Callable, Sequence
 
-from app.core.app_utils import _debug_log
+from app.domain.file_models import FileItem, OperationFile
+from app.domain.operation_requests import OperationRequest
+from app.infrastructure.app_data import _debug_log
 from app.workers.factory import create_worker_for_request
 from app.workers.operation_worker import OperationWorker
-from core.file_models import FileItem, OperationFile
-from core.operation_requests import OperationRequest
 
 
 def _disconnect_operation_worker(worker: OperationWorker | None) -> None:

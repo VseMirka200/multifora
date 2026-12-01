@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QLabel,
+    QListWidget,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -26,7 +27,9 @@ from PySide6.QtWidgets import (
 from app.core.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
 from app.core.ipc_server import LocalFileServer
 from app.core.settings import _collect_settings_data
+from app.domain.rename_templates import CUSTOM_RENAME_RULE, RENAME_RULES
 from app.ui.craft_settings import CraftSettings
+from app.ui.typography import BODY_PX
 from app.ui.ui_components import ScrollableFilterMenu
 from app.ui.ui_main import MultiforaMainWindow
 from app.ui.ui_styles import (
@@ -34,10 +37,12 @@ from app.ui.ui_styles import (
     DIALOG_MARGINS,
     FIELD_HEIGHT,
     MAIN_BUTTON_HEIGHT,
-    SPACE_SM,
+    SPACE_MD,
+    TAB_BAR_HEIGHT,
     build_standard_button_style,
 )
 from core.craft_install import CraftError, EngineRelease
+from core.craft_releases import ReleaseRateLimitError
 from core.file_models import FileItem
 from core.operation_requests import CompressionRequest
 
@@ -114,7 +119,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 return wordcraft
             raise CraftError("GitHub недоступен")
 
-        with patch("app.ui.craft_settings.bridge", bridge), patch("app.ui.craft_settings.fetch_latest_release", fetch):
+        with (
+            patch("app.ui.craft_settings.bridge", bridge),
+            patch("app.ui.craft_settings.fetch_latest_release", side_effect=fetch) as check_release,
+        ):
             widget = CraftSettings()
             try:
                 widget.show()
@@ -147,6 +155,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(widget._labels["gridcraft"].text(), "0.20.0 · актуальна")
                 self.assertIn("PdfCraft: GitHub недоступен", widget.feedback.text())
                 self.assertEqual(bridge.install_release.call_args.args, ("gridcraft", release))
+
+                check_release.side_effect = ReleaseRateLimitError
+                widget.check_button.click()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertEqual(widget.feedback.text(), str(ReleaseRateLimitError()))
+                self.assertEqual(widget._labels["gridcraft"].text(), "0.20.0")
+                self.assertTrue(install.isEnabled())
+                self.assertTrue(install.isVisible())
             finally:
                 widget.stop()
                 widget.close()
@@ -254,7 +271,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 for index in range(bar.count()):
                     button = bar.group.button(index)
                     self.assertTrue(button.icon().isNull())
-                    self.assertEqual(button.height(), 40)
+                    self.assertEqual(button.height(), TAB_BAR_HEIGHT)
                 self.assertEqual(window.operations_stack.currentWidget().objectName(), "rename_page")
                 self.assertFalse(hasattr(window, "combo_merge_format"))
                 self.assertFalse(hasattr(window, "checkbox_replace_image"))
@@ -431,6 +448,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                     label.text() for label in about_page.findChildren(QLabel)
                 ]
                 self.assertIn(f"Версия: {APP_VERSION}", about_texts)
+                credits = next(
+                    label for label in about_page.findChildren(QLabel) if "командой ArtCraft" in label.text()
+                )
+                with patch("app.ui.mixins.settings_panel_mixin.QDesktopServices.openUrl") as open_notice:
+                    credits.linkActivated.emit("licenses")
+                self.assertTrue(Path(open_notice.call_args.args[0].toLocalFile()).is_file())
                 self.assertEqual(
                     window.about_icon_label.alignment(),
                     Qt.AlignmentFlag.AlignCenter,
@@ -678,13 +701,19 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
                 guide = window.support_page.commands["guide"]
                 updates = window.support_page.commands["updates"]
-                self.assertIs(guide.parentWidget(), updates.parentWidget())
+                guide_card = guide.parentWidget()
+                other_card = updates.parentWidget()
+                self.assertIsNot(guide_card, other_card)
+                self.assertIs(window.support_page.commands["help"].parentWidget(), other_card)
                 self.assertTrue(guide.property("firstSupportAction"))
+                self.assertTrue(guide.property("lastSupportAction"))
+                self.assertTrue(updates.property("firstSupportAction"))
                 self.assertFalse(window.support_page.icons["guide"].pixmap().isNull())
                 for theme in ("light", "dark"):
                     window.apply_theme_mode(theme)
                     QApplication.processEvents()
                     self.assertTrue(guide.isVisible())
+                    self.assertGreater(other_card.y(), guide_card.y() + guide_card.height())
                     self.assertEqual(guide.objectName(), updates.objectName())
                     self.assertEqual(guide.minimumHeight(), updates.minimumHeight())
                 window.hide_settings_panel()
@@ -1079,6 +1108,23 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.conversion_output_path = tmp_dir
                 window.update_convert_button_state()
                 self.assertTrue(window.btn_convert.isEnabled())
+
+                window.from_convert_combo.setCurrentText("PDF")
+                self.assertEqual(window.from_convert_combo.currentText(), "PDF")
+                self.assertEqual(window.list_files.model().rowCount(), 0)
+                self.assertFalse(window.list_files.isHidden())
+                self.assertTrue(window.list_files.viewport().acceptDrops())
+                self.assertTrue(window.drop_zone_controls.isHidden())
+                self.assertFalse(window.btn_convert.isEnabled())
+
+                window.input_search.setText("нет такого файла")
+                window.from_convert_combo.setCurrentText("DOCX")
+                self.assertEqual(window.list_files.model().rowCount(), 0)
+                self.assertFalse(window.drop_zone_controls.isHidden())
+                self.assertEqual(window.drop_zone_hint_label.text(), "Ничего не найдено")
+                window.input_search.clear()
+                window.operations_tab_bar.setCurrentIndex(0)
+                self.assertEqual(window.list_files.model().rowCount(), 3)
             finally:
                 if hasattr(window, "queue_timer"):
                     window.queue_timer.stop()
@@ -1131,7 +1177,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 QApplication.processEvents()
                 panel = window.merge_pages_panel
                 header = panel.findChild(QLabel, "merge_pages_header")
-                self.assertEqual(header.text(), "Объединяйте файлы одного формата: PDF с PDF или DOCX с DOCX")
+                self.assertIn("PDF и DOCX можно объединить в PDF", header.text())
                 self.assertTrue(header.isVisible())
                 self.assertTrue(window.ribbon_panel.isHidden())
                 self.assertFalse(window.list_files.isVisible())
@@ -1354,7 +1400,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertLessEqual(max(b.width() for b in buttons) - min(b.width() for b in buttons), 1)
                 self.assertEqual(
                     [right.x() - left.x() - left.width() for left, right in pairwise(buttons)],
-                    [SPACE_SM, SPACE_SM],
+                    [SPACE_MD, SPACE_MD],
                 )
                 self.assertTrue(buttons[0].isChecked())
                 start = window.template_num_start
@@ -1381,6 +1427,19 @@ class MainWindowSmokeTests(unittest.TestCase):
                 end = window.template_add_position.findChildren(QPushButton, "choice_button")[1]
                 QTest.mouseClick(end, Qt.MouseButton.LeftButton)
                 self.assertEqual(window.get_current_template_data()["position"], "end")
+
+                window.combo_templates.setCurrentText("Удалить символы")
+                QApplication.processEvents()
+                positions = window.template_remove_position.findChildren(QPushButton, "choice_button")
+                controls = [rule, *positions, window.template_remove_count]
+                rects = [
+                    control.rect().translated(control.mapTo(page, control.rect().topLeft())) for control in controls
+                ]
+                self.assertEqual(
+                    [right.x() - left.x() - left.width() for left, right in pairwise(rects)],
+                    [SPACE_MD] * 3,
+                )
+
                 window.combo_templates.setCurrentText("Нумерация")
                 self.assertTrue(mode.isVisible())
                 self.assertEqual(window.get_numbering_mode(), "Простая нумерация")
@@ -1393,15 +1452,21 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window._settings_save_timer.stop()
                 window.deleteLater()
 
-    def test_removed_rules_and_remaining_case_controls(
+    def test_template_library_and_current_rules(
         self,
     ):
         with tempfile.TemporaryDirectory() as tmp_dir:
             settings_path = os.path.join(tmp_dir, "settings.json")
             with open(settings_path, "w", encoding="utf-8") as stream:
                 json.dump({
-                    "template_session": {"selected_template": "Пользовательский шаблон"},
-                    "custom_templates": {"Старый шаблон": {"data": {"template": "{name}"}}},
+                    "template_session": {
+                        "selected_template": "Пользовательский шаблон",
+                        "template_data": {"template": "черновик_{name}"},
+                    },
+                    "custom_templates": {
+                        "Старый шаблон": {"data": {"template": "кадр_{num:04d,start=10}_{name}.{ext}"}},
+                        "Старый суффикс": {"type": "Добавить текст в конец", "data": {"suffix": "_готово"}},
+                    },
                 }, stream, ensure_ascii=False)
             with (
                 patch(
@@ -1425,17 +1490,88 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window = MultiforaMainWindow()
 
             try:
-                self.assertEqual(window.combo_templates.currentText(), "Добавить текст")
-                self.assertFalse(window.template_add_text.isHidden())
+                self.assertEqual(window.combo_templates.currentText(), "Пользовательский шаблон")
+                self.assertEqual(window.template_custom.text(), "черновик_{name}")
                 self.assertFalse(window.btn_apply_rename.isEnabled())
                 source = os.path.join(tmp_dir, "IMG_0042.JPG")
                 with open(source, "wb") as stream:
                     stream.write(b"not-an-image")
                 window.files = [FileItem(source)]
                 window.update_file_list()
+                preview = window.list_files.model().preview_for(window.files[0])
+                self.assertEqual(preview.preview_name, "черновик_IMG_0042.JPG")
+                self.assertTrue(window.load_template("Старый шаблон"))
+                self.assertEqual(preview.preview_name, "кадр_0010_IMG_0042.JPG")
+                editor = window.template_params_layout.itemAt(0).widget()
+                self.assertTrue(editor.layout().itemAt(0).widget().isAncestorOf(window.template_custom))
+                actions = editor.layout().itemAt(1).layout()
+                self.assertIs(actions.itemAt(0).widget(), window.btn_save_template)
+                self.assertIs(actions.itemAt(1).widget(), window.btn_manage_templates)
+                insert = actions.itemAt(2).widget()
+                self.assertEqual(insert.text(), "Вставить поле")
+                menu = insert.menu()
+                menu.popup(insert.mapToGlobal(insert.rect().bottomLeft()))
+                commands = [action for action in menu.actions() if not action.isSeparator()]
+                self.assertTrue(all(not action.icon().isNull() for action in commands))
+                menu.close()
+                window.template_custom.clear()
+                commands[0].trigger()
+                self.assertEqual(window.template_custom.text(), "{name}")
+                window.template_custom.selectAll()
+                next(action for action in commands if action.text().endswith("{name:lower}")).trigger()
+                self.assertEqual(window.template_custom.text(), "{name:lower}")
+                self.assertEqual(preview.preview_name, "img_0042.JPG")
+                window.template_custom.setText("{unknown}")
+                self.assertFalse(window.btn_apply_rename.isEnabled())
+                self.assertEqual(preview.preview_name, "IMG_0042.JPG")
+                window.template_custom.setText("архив_{name:lower}")
+                with (
+                    patch("app.core.settings.get_settings_file_path", return_value=settings_path),
+                    patch(
+                        "app.ui.mixins.template_library_mixin.get_russian_text_input", return_value=("Архив", True),
+                    ),
+                ):
+                    window.btn_save_template.click()
+                saved = json.loads(Path(settings_path).read_text(encoding="utf-8"))
+                self.assertEqual(saved["custom_templates"]["Архив"]["data"], {"template": "архив_{name:lower}"})
+                self.assertIn("Старый шаблон", saved["custom_templates"])
+                self.assertTrue(window.load_template("Старый суффикс"))
+                self.assertEqual(preview.preview_name, "IMG_0042_готово.JPG")
+
+                def apply_saved_template(dialog):
+                    listing = dialog.findChild(QListWidget)
+                    selected = listing.findItems("Архив", Qt.MatchFlag.MatchExactly)[0]
+                    listing.setCurrentItem(selected)
+                    button = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Применить")
+                    button.click()
+                    return dialog.result()
+
+                with patch.object(QDialog, "exec", new=apply_saved_template):
+                    window.btn_manage_templates.click()
+                self.assertEqual(preview.preview_name, "архив_img_0042.JPG")
+
+                export_path = str(Path(tmp_dir) / "templates.json")
+                with (
+                    patch("app.core.settings.get_settings_file_path", return_value=settings_path),
+                    patch(
+                        "app.ui.mixins.template_library_mixin.QFileDialog.getSaveFileName",
+                        return_value=(export_path, ""),
+                    ),
+                    patch(
+                        "app.ui.mixins.template_library_mixin.QFileDialog.getOpenFileName",
+                        return_value=(export_path, ""),
+                    ),
+                ):
+                    window.export_templates(window)
+                    self.assertTrue(window.import_templates(window))
+                    window.custom_templates.clear()
+                    window.load_settings()
+                reloaded = json.loads(Path(settings_path).read_text(encoding="utf-8"))["custom_templates"]
+                self.assertEqual(reloaded["Архив"], reloaded["Архив (2)"])
+                self.assertEqual(window.custom_templates, reloaded)
 
                 previous_rule = window.combo_templates.currentText()
-                for removed_rule in ("Выбрать правило", "Регулярное выражение", "Пользовательский шаблон"):
+                for removed_rule in ("Выбрать правило", "Регулярное выражение"):
                     with self.subTest(rule=removed_rule):
                         self.assertEqual(window.combo_templates.findText(removed_rule), -1)
                         window.restore_template_session_state({"selected_template": removed_rule})
@@ -1467,7 +1603,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, "img_0042.JPG")
                 buttons = case_mode.findChildren(QPushButton, "choice_button")
                 self.assertEqual(len(buttons), 5)
+                self.assertEqual(window.combo_templates.font().pixelSize(), BODY_PX)
                 for button, mode in zip(buttons, ("lower", "upper", "title", "sentence", "swap"), strict=True):
+                    button.ensurePolished()
+                    self.assertEqual(button.font().pixelSize(), BODY_PX)
                     button.click()
                     self.assertEqual(window.get_template_session_state()["template_data"]["case_mode"], mode)
                 window.restore_template_session_state({
@@ -1475,6 +1614,14 @@ class MainWindowSmokeTests(unittest.TestCase):
                 })
                 self.assertEqual(window.template_case_mode.currentData(), "title")
                 self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, "Img_0042.JPG")
+
+                for rule in RENAME_RULES:
+                    with self.subTest(rule=rule):
+                        window.combo_templates.setCurrentText(rule)
+                        editor = window.template_params_layout.itemAt(0).widget()
+                        labels = {button.text() for button in editor.findChildren(QPushButton)}
+                        for label in ("Сохранить", "Шаблоны", "Вставить поле"):
+                            self.assertEqual(label in labels, rule == CUSTOM_RENAME_RULE)
 
                 self.assertFalse(hasattr(window, "rename_conflict_policy"))
                 self.assertFalse(hasattr(window, "rename_folder_mode_combo"))

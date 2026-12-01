@@ -1,18 +1,29 @@
 import hashlib
 import io
 import json
+import subprocess
+import sys
+from email.message import Message
 from pathlib import Path
 from unittest.mock import Mock
+from urllib.error import HTTPError
 from zipfile import ZipFile
 
 import pytest
 
+from app.ui.mixins.operation_lifecycle_mixin import OperationLifecycleMixin
 from app.workers.craft_worker import Cancelled, CraftWorker
 from core.craft_bridge import CraftBridge, CraftError
 from core.craft_install import ENGINES, EngineRelease
-from core.craft_releases import fetch_latest_release
+from core.craft_releases import ReleaseRateLimitError, fetch_latest_release
 from core.file_models import FileItem, OperationFile
 from core.operation_requests import ConversionRequest
+
+
+def test_manifest_only_lists_supported_engines():
+    manifest = CraftBridge().root / "releases.json"
+    assert set(json.loads(manifest.read_text(encoding="utf-8"))) == set(ENGINES)
+    assert "vectorcraft" not in ENGINES
 
 
 @pytest.fixture
@@ -71,6 +82,65 @@ def test_bundled_cli_skips_download(craft_package, monkeypatch, tmp_path):
     assert bridge.ensure("gridcraft", checkpoint=Mock(), status=Mock()) == cli
     assert not cache.exists()
     download.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("engine", "version", "in_cache"),
+    [("pdfcraft", "0.22.0", False), ("deckcraft", "0.19.1", False), ("pdfcraft", "0.23.1", True)],
+)
+def test_repairs_existing_cli_with_offline_notices(engine, version, in_cache, craft_package, monkeypatch):
+    bridge, cache, _ = craft_package
+    directory = cache / engine / "releases" / version if in_cache else bridge.root / engine
+    directory.mkdir(parents=True)
+    cli = directory / f"{engine}-cli.exe"
+    cli.write_bytes(b"existing CLI")
+    (directory / "LICENSE-MIT").write_bytes(b"original MIT")
+    (directory / "LICENSE-APACHE").write_bytes(b"original Apache")
+    foxit = "licenses/pdf-backend/hayro-interpret/assets/LICENSE_FOXIT"
+    (directory / "NOTICE").write_text(foxit if engine == "pdfcraft" else "DeckCraft", encoding="utf-8")
+    attribution = directory / "ATTRIBUTION.md"
+    attribution.write_bytes(b"original attribution" if in_cache else b"")
+    upstream = Path(__file__).resolve().parents[1] / "licenses" / "craft" / engine / version
+    probe = Mock(return_value=(f"{engine}-cli {version}", ""))
+    network = Mock(side_effect=OSError("offline"))
+    monkeypatch.setattr(bridge, "_execute_cli", probe)
+    monkeypatch.setattr("core.craft_install.urlopen", network)
+
+    for _ in range(2):
+        assert bridge.ensure(engine, checkpoint=Mock(), status=Mock()) == cli
+
+    assert cli.read_bytes() == b"existing CLI"
+    assert (directory / "LICENSE-MIT").read_bytes() == b"original MIT"
+    assert (directory / "LICENSE-APACHE").read_bytes() == b"original Apache"
+    expected_attribution = b"original attribution" if in_cache else (upstream / "ATTRIBUTION.md").read_bytes()
+    assert attribution.read_bytes() == expected_attribution
+    if engine == "pdfcraft":
+        assert (directory / foxit).read_bytes() == (upstream / foxit).read_bytes()
+    assert probe.call_count == (0 if in_cache else 1)
+    assert not list(directory.rglob(".license-*"))
+    network.assert_not_called()
+
+
+def test_retries_missing_license_after_network_failure(craft_package, monkeypatch):
+    bridge, cache, archive = craft_package
+    directory = cache / "gridcraft" / "releases" / "0.20.0"
+    directory.mkdir(parents=True)
+    with ZipFile(io.BytesIO(archive)) as package:
+        for file in ("gridcraft-cli.exe", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE"):
+            (directory / file).write_bytes(package.read(f"portable/{file}"))
+    attribution = directory / "ATTRIBUTION.md"
+    network = Mock(side_effect=[OSError("offline"), io.BytesIO(b"credits")])
+    log = Mock()
+    monkeypatch.setattr("core.craft_install.urlopen", network)
+    monkeypatch.setattr("app.integrations.craft_bridge._log_ignored_error", log)
+
+    args = {"checkpoint": Mock(), "status": Mock()}
+    assert bridge.ensure("gridcraft", **args) == directory / "gridcraft-cli.exe"
+    assert not attribution.exists()
+    log.assert_called_once()
+    assert bridge.install_release("gridcraft", official_release("0.20.0", archive), **args).is_file()
+    assert attribution.read_bytes() == b"credits"
+    assert network.call_count == 2
 
 
 def test_failed_or_cancelled_install_does_not_publish(craft_package, monkeypatch):
@@ -158,6 +228,119 @@ def test_latest_release_checks_official_windows_asset_and_digest(asset_error, mo
         with pytest.raises(CraftError, match="SHA-256"):
             fetch_latest_release("gridcraft")
     assert request.call_args.args[0].full_url == "https://api.github.com/repos/storytold/gridcraft/releases/latest"
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "headers", "body", "wait"),
+    [
+        (403, "rate limit exceeded", {}, b"", 60),
+        (403, "Forbidden", {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1120"}, b"", 120),
+        (403, "Forbidden", {}, b'{"message":"You exceeded a secondary rate limit."}', 60),
+        (429, "Too Many Requests", {"Retry-After": "90"}, b"", 90),
+    ],
+)
+def test_github_rate_limit_pauses_requests_for_all_engines(code, reason, headers, body, wait, monkeypatch):
+    response_headers = Message()
+    for name, value in headers.items():
+        response_headers[name] = value
+    error = HTTPError("https://api.github.com", code, reason, response_headers, io.BytesIO(body))
+    request = Mock(side_effect=[error, HTTPError("https://api.github.com", 404, "Not Found", None, None)])
+    now = Mock(return_value=1000)
+    monkeypatch.setattr("core.craft_releases.urlopen", request)
+    monkeypatch.setattr("core.craft_releases.time", now)
+    monkeypatch.setattr("core.craft_releases._retry_at", 0)
+
+    with pytest.raises(ReleaseRateLimitError, match="временно ограничил"):
+        fetch_latest_release("gridcraft")
+    now.return_value += wait - 1
+    with pytest.raises(ReleaseRateLimitError):
+        fetch_latest_release("pdfcraft")
+    request.assert_called_once()
+
+    now.return_value += 1
+    with pytest.raises(CraftError, match="404"):
+        fetch_latest_release("pdfcraft")
+    assert request.call_count == 2
+
+
+def test_github_forbidden_without_rate_limit_does_not_pause_other_releases(monkeypatch):
+    error = HTTPError("https://api.github.com", 403, "Forbidden", Message(), None)
+    request = Mock(side_effect=[error, OSError("offline")])
+    monkeypatch.setattr("core.craft_releases.urlopen", request)
+    monkeypatch.setattr("core.craft_releases._retry_at", 0)
+
+    with pytest.raises(CraftError, match="HTTP Error 403"):
+        fetch_latest_release("gridcraft")
+    with pytest.raises(CraftError, match="offline"):
+        fetch_latest_release("pdfcraft")
+
+
+def test_craft_cli_cancellation_stops_running_process(tmp_path, monkeypatch):
+    marker = tmp_path / "started"
+    processes = []
+    popen = subprocess.Popen
+
+    def launch(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    def checkpoint():
+        if marker.is_file():
+            raise Cancelled
+
+    monkeypatch.setattr("app.integrations.craft_bridge.subprocess.Popen", launch)
+    child_script = "import sys, time; from pathlib import Path; Path(sys.argv[1]).touch(); time.sleep(30)"
+    with pytest.raises(Cancelled):
+        CraftBridge._execute_cli(
+            "pdfcraft", Path(sys.executable), "-c", child_script, marker, timeout=5, checkpoint=checkpoint
+        )
+    assert marker.is_file()
+    assert len(processes) == 1 and processes[0].poll() is not None
+
+
+@pytest.mark.parametrize("remove_first_page", [False, True])
+def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch, remove_first_page):
+    source = tmp_path / "report.pdf"
+    source.write_bytes(b"fixture")
+    item = FileItem(str(source))
+    request = ConversionRequest("auto_document", "PNG", "alongside", "")
+    attempts = []
+
+    def render(_engine, operation, **params):
+        if operation == "page_count":
+            return {"pages": 2}
+        page = params["page"]
+        attempts.append(page)
+        if attempts == [0, 1]:
+            raise CraftError("render failed")
+        Path(params["output"]).write_bytes(b"image")
+        return {}
+
+    monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", Mock())
+    monkeypatch.setattr("app.workers.craft_worker.bridge.call", render)
+    worker = CraftWorker(request, [OperationFile.from_item(item)])
+    worker.run()
+    assert attempts == [0, 1]
+    assert worker.errors[0]["retryable"]
+    first_page = tmp_path / "report_0001.png"
+    assert first_page.is_file()
+    if remove_first_page:
+        first_page.unlink()
+
+    host = OperationLifecycleMixin()
+    host._operations = Mock(last_request=request)
+    host._collect_file_items_by_paths = Mock(return_value=[item])
+    host._show_operation_starting = Mock()
+    host._start_operation = Mock(return_value=False)
+    host._retry_failed_operation(worker.errors)
+    retry_request = host._start_operation.call_args.args[0]
+    retry = CraftWorker(retry_request, [OperationFile.from_item(item)])
+    retry.run()
+
+    assert not retry.errors
+    assert attempts[2:] == ([0, 1] if remove_first_page else [1])
+    assert sorted(path.name for path in tmp_path.glob("*.png")) == ["report_0001.png", "report_0002.png"]
 
 
 @pytest.mark.parametrize(

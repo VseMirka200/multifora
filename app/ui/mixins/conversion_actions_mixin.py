@@ -4,8 +4,10 @@ import os
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from app.core.app_utils import signals_blocked
-from app.core.conversion_formats import (
+from app.domain.craft_routes import route_for_path
+from app.domain.file_models import FileItem
+from app.domain.operation_requests import ConversionRequest
+from app.ui.conversion_formats import (
     CONVERSION_CATEGORIES,
     PRESENTATION_CATEGORY,
     compatible_targets_for_source,
@@ -14,11 +16,9 @@ from app.core.conversion_formats import (
     matches_format,
     source_formats_for_category,
 )
-from app.core.message_boxes import show_app_choice
 from app.ui.file_table import operation_file_items
-from core.craft_routes import route_for_path
-from core.file_models import FileItem
-from core.operation_requests import ConversionRequest
+from app.ui.message_boxes import show_app_choice
+from app.ui.qt_utils import signals_blocked
 
 _CATEGORY_PLACEHOLDER = "Выберите тип"
 

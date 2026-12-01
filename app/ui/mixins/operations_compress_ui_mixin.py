@@ -3,8 +3,8 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog
 
-from app.core.app_utils import _log_ignored_error
-from core.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
+from app.domain.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
+from app.infrastructure.app_data import _log_ignored_error
 
 
 class OperationsCompressUiMixin:

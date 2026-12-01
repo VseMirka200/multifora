@@ -10,26 +10,26 @@ SPACE_LG = 8
 SPACE_XL = 10
 
 MARGINS_NONE = (0, 0, 0, 0)
-APP_MARGINS = (20, 0, 20, 16)
-DIALOG_MARGINS = (12, 12, 12, 12)
+APP_MARGINS = (12, 0, 12, SPACE_LG)
+DIALOG_MARGINS = (SPACE_XL, SPACE_XL, SPACE_XL, SPACE_XL)
 DROP_ZONE_MARGINS = (0, 8, 0, 8)
 SETTINGS_PANEL_MARGINS = (0, SPACE_LG, 0, 0)
 SETTINGS_PANEL_COLUMN_GAP = SPACE_SM
 SETTINGS_ACTION_BUTTON_MIN_WIDTH = 128
-PAGE_CONTENT_MARGINS = (16, 16, 16, 16)
-PAGE_SECTION_SPACING = 12
+PAGE_CONTENT_MARGINS = (SPACE_XL, SPACE_XL, SPACE_XL, SPACE_XL)
+PAGE_SECTION_SPACING = SPACE_LG
 
 CONTROL_HEIGHT = 28
 FILE_PANEL_RADIUS = 7
-FILE_LIST_HEADER_HEIGHT = 32
+FILE_LIST_HEADER_HEIGHT = 30
 FIELD_HEIGHT = CONTROL_HEIGHT
-DROPDOWN_HEIGHT = CONTROL_HEIGHT + 4
+DROPDOWN_HEIGHT = CONTROL_HEIGHT + 2
 HEADER_FIELD_HEIGHT = DROPDOWN_HEIGHT
 COMPACT_BUTTON_HEIGHT = CONTROL_HEIGHT
-MAIN_BUTTON_HEIGHT = 36
+MAIN_BUTTON_HEIGHT = 32
 ACTION_BUTTON_HEIGHT = COMPACT_BUTTON_HEIGHT
 PROGRESS_HEIGHT = 22
-TAB_BAR_HEIGHT = 40
+TAB_BAR_HEIGHT = 34
 CHECKBOX_SIZE = 16
 
 STANDARD_RADIUS = 4
@@ -111,7 +111,7 @@ def build_workspace_style(theme: str) -> str:
             border: 1px solid {border};
             border-radius: 5px;
             padding: 0 6px;
-            font-size: {CAPTION_PX}px;
+            font-size: {BODY_PX}px;
         }}
         QPushButton#choice_button:hover:enabled {{ background: {p["hover_bg"]}; }}
         QPushButton#choice_button:checked {{
@@ -401,17 +401,6 @@ def build_standard_field_style(theme: str, kind: str) -> str:
                 text-align: left;
                 padding-left: 6px;
             }}
-            QToolButton#menu_like_combo[ruleSelector="true"] {{
-                background-color: {p["hover_bg"]};
-                border-color: {p["command_hover"]};
-                border-radius: 6px;
-            }}
-            QToolButton#menu_like_combo[ruleSelector="true"]:focus {{
-                border-color: {p["accent"]};
-            }}
-            QToolButton#menu_like_combo[menuOpen="true"] {{
-                border-color: {p["accent"]};
-            }}
             QToolButton#menu_like_combo::menu-indicator {{
                 image: none;
                 width: 0px;
@@ -419,6 +408,9 @@ def build_standard_field_style(theme: str, kind: str) -> str:
             QToolButton#menu_like_combo:hover:enabled {{
                 border: 1px solid {p["hover_border"]};
                 background-color: {p["hover_bg"]};
+            }}
+            QToolButton#menu_like_combo[menuOpen="true"]:enabled {{
+                border-color: {p["accent"]};
             }}
             QToolButton#menu_like_combo:disabled {{
                 color: {p["disabled_fg"]};
@@ -540,7 +532,7 @@ def build_operations_tab_bar_style(theme: str) -> str:
     return f"""
         QToolButton#navigation_tab {{
             background: transparent; color: {foreground}; border: none;
-            padding: 0px 8px; border-bottom: 3px solid transparent;
+            padding: 0px 6px; border-bottom: 3px solid transparent;
             font-size: {BODY_PX}px; font-weight: 400;
         }}
         QToolButton#navigation_tab:hover {{ color: {active_text}; }}
@@ -559,7 +551,7 @@ def build_settings_navigation_style(theme: str) -> str:
             border: none;
         }}
         QPushButton#settings_nav_item {{
-            padding: 0px 12px;
+            padding: 0px 8px;
             font-size: {BODY_PX}px;
             font-weight: 600;
             color: {palette["fg"]};
@@ -594,7 +586,7 @@ def build_settings_navigation_style(theme: str) -> str:
             background-color: {palette["inactive_accent"]};
             border: 1px solid {palette["border"]};
             border-radius: 6px;
-            padding: 8px 12px;
+            padding: 6px 8px;
             color: {palette["fg"]};
         }}
     """

@@ -9,10 +9,11 @@ from PySide6.QtCore import (
 )
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from app.core.message_boxes import show_app_confirmation_with_checkbox
+from app.infrastructure.filesystem import normalized_path_key
 from app.ui.file_table import selected_file_items
-from app.ui.ui_components import StandardPopupMenu, get_russian_text_input
-from core.filesystem import normalized_path_key
+from app.ui.message_boxes import show_app_confirmation_with_checkbox
+from app.ui.widgets.dialogs import get_russian_text_input
+from app.ui.widgets.menus import StandardPopupMenu
 
 
 class FileListContextMixin:
@@ -39,7 +40,7 @@ class FileListContextMixin:
         action_copy = menu.add_command("Скопировать\tCtrl+C", icon_name="copy")
         action_rename = menu.add_command("Переименовать\tF2", icon_name="rename")
         menu.addSeparator()
-        action_remove = menu.add_command("Удалить из списка\tDelete", icon_name="remove")
+        action_remove = menu.add_command("Удалить\tDelete", icon_name="remove")
 
         if len(selected_items) != 1:
             action_rename.setEnabled(False)

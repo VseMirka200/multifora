@@ -22,16 +22,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from app.ui.ui_components import (
-    IconButton,
-    StandardPopupMenu,
-    setup_standard_action_button,
-    setup_standard_dialog,
-    setup_standard_popup_menu,
-    setup_standard_secondary_button,
-)
-from app.ui.ui_styles import MAIN_BUTTON_HEIGHT, MARGINS_NONE, SPACE_SM
-from core.operation_result import OperationResult
+from app.domain.operation_result import OperationResult
+from app.ui.ui_styles import MAIN_BUTTON_HEIGHT, MARGINS_NONE, SPACE_MD, SPACE_SM
+from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
+from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.menus import StandardPopupMenu, setup_standard_popup_menu
 
 _TITLES = {
     "warning": "Завершено с замечаниями",
@@ -57,7 +52,7 @@ class OperationResultPanel(QFrame):
         layout.addWidget(self.summary)
 
         actions = QHBoxLayout()
-        actions.setSpacing(10)
+        actions.setSpacing(SPACE_MD)
         self.open_result = IconButton("Открыть")
         self.open_folder = IconButton("Папка результата")
         for button in (self.open_result, self.open_folder):

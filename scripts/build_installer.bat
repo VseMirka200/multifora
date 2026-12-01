@@ -7,25 +7,27 @@ if /i "%script_name:~0,25%"=="Multifora-Silent-Install-" goto install_release
 
 pushd "%~dp0.." || exit /b 1
 if not "%~2"=="" goto usage
-if "%~1"=="" goto build_app
-if /i "%~1"=="--app-only" goto build_app
+if "%~1"=="" goto app_ready
 if /i "%~1"=="--skip-app-build" goto app_ready
+if /i "%~1"=="--build-app" goto build_app
+if /i "%~1"=="--app-only" goto build_app_only
 
 :usage
-echo Usage: %~nx0 [--app-only ^| --skip-app-build]
+echo Usage: %~nx0 [--build-app ^| --skip-app-build ^| --app-only]
+echo Without arguments, packages the existing application in dist\Multifora.
 popd
 exit /b 2
 
 :build_app
-set "BUILD_PYTHON=python"
-if exist ".venv\Scripts\python.exe" set "BUILD_PYTHON=.venv\Scripts\python.exe"
-"%BUILD_PYTHON%" -m PyInstaller --noconfirm Multifora.spec
-if not "%errorlevel%"=="0" goto error
-if /i "%~1"=="--app-only" (
-    echo Application: dist\Multifora\Multifora.exe
-    popd
-    exit /b 0
-)
+call "%~dp0build_app.bat"
+if errorlevel 1 goto error
+goto app_ready
+
+:build_app_only
+call "%~dp0build_app.bat"
+set "BUILD_EXIT=%errorlevel%"
+popd
+exit /b %BUILD_EXIT%
 
 :app_ready
 for %%F in (
@@ -35,7 +37,7 @@ for %%F in (
     "dist\Multifora\_internal\licenses\LICENSE"
     "dist\Multifora\_internal\licenses\Multifora-and-ArtCraft.txt"
 ) do if not exist "%%~F" (
-    echo ERROR: Missing %%~F. Build Multifora with PyInstaller first.
+    echo ERROR: Missing %%~F. Run scripts\build_app.bat first.
     goto error
 )
 
@@ -52,9 +54,9 @@ if not defined ISCC_EXE (
 )
 
 set "APP_VERSION="
-for /f "tokens=3" %%V in ('findstr /b /c:"APP_VERSION = " "app\core\app_identity.py"') do set "APP_VERSION=%%~V"
+for /f "tokens=3" %%V in ('findstr /b /c:"APP_VERSION = " "app\config\app_identity.py"') do set "APP_VERSION=%%~V"
 if not defined APP_VERSION (
-    echo ERROR: Could not read APP_VERSION from app\core\app_identity.py.
+    echo ERROR: Could not read APP_VERSION from app\config\app_identity.py.
     goto error
 )
 
@@ -64,6 +66,7 @@ copy /y "%~f0" "dist\installer\Multifora-Silent-Install-%APP_VERSION%.bat" >nul
 if not "%errorlevel%"=="0" goto error
 
 echo Installer: dist\installer\Multifora-Setup-%APP_VERSION%.exe
+echo Silent installation script: dist\installer\Multifora-Silent-Install-%APP_VERSION%.bat
 popd
 exit /b 0
 

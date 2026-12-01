@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from core.file_models import OperationSource
-from core.rename_plan import resolve_rename_targets
-from core.rename_transaction import rename_batch
+from app.domain.file_models import OperationSource
+from app.services.rename_plan import resolve_rename_targets
+from app.services.rename_transaction import rename_batch
 
 from .common import emit_progress, record_file_error
 from .operation_worker import OperationWorker

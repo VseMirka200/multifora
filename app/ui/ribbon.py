@@ -15,8 +15,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.ui_components import IconButton, setup_standard_action_button, setup_standard_dialog
-from app.ui.ui_styles import PAGE_SECTION_SPACING, TAB_BAR_HEIGHT
+from app.ui.ui_styles import PAGE_SECTION_SPACING, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, TAB_BAR_HEIGHT
+from app.ui.widgets.buttons import IconButton, setup_standard_action_button
+from app.ui.widgets.dialogs import setup_standard_dialog
 
 
 class RibbonNavigation(QWidget):
@@ -30,7 +31,7 @@ class RibbonNavigation(QWidget):
         self.group.idToggled.connect(self._selection_changed)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        row.setSpacing(SPACE_SM)
 
     def _selection_changed(self, index, checked):
         if checked:
@@ -118,14 +119,14 @@ class RibbonPage(QWidget):
         self.setObjectName(f"{operation}_page")
         if not with_card:
             self.row = QHBoxLayout(self)
-            self.row.setContentsMargins(8, 2, 8, 4)
+            self.row.setContentsMargins(SPACE_MD, SPACE_XS, SPACE_MD, SPACE_XS)
         else:
             layout = QVBoxLayout(self)
             layout.setContentsMargins(0, 0, 0, 0)
             card = QFrame()
             card.setObjectName("operation_options")
             body = QVBoxLayout(card)
-            body.setContentsMargins(12, 12, 12, 12)
+            body.setContentsMargins(SPACE_LG, SPACE_LG, SPACE_LG, SPACE_LG)
             body.setSpacing(0)
             self.row = QHBoxLayout()
             body.addLayout(self.row, 1)

@@ -1,9 +1,10 @@
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
-import app.core.settings as app_settings
-from app.core.app_ipc import _delete_ipc_token
-from app.core.app_utils import _log_ignored_error
-from app.core.message_boxes import show_app_choice
+import app.ui.settings as app_settings
+from app.infrastructure.app_data import _log_ignored_error
+from app.infrastructure.app_ipc import _delete_ipc_token
+from app.ui.message_boxes import show_app_choice
 
 
 class LifecycleMixin:
@@ -28,9 +29,9 @@ class LifecycleMixin:
         app_settings.load_settings(self)
         self.apply_shortcut_settings(silent=True)
 
-    def save_settings(self):
+    def save_settings(self, *, force: bool = False) -> bool:
         """Сохранение настроек в файл."""
-        app_settings.save_settings(self)
+        return app_settings.save_settings(self, force=force)
 
     def closeEvent(self, event):
         """Обработчик закрытия окна."""
@@ -74,8 +75,13 @@ class LifecycleMixin:
             return
 
         panel = getattr(self, "merge_pages_panel", None)
-        if panel is not None:
-            panel.stop()
+        if panel is not None and not panel.stop():
+            if not self._pending_preview_close:
+                self._pending_preview_close = True
+                panel.preview_idle.connect(self.close, Qt.ConnectionType.SingleShotConnection)
+            event.ignore()
+            return
+        self._pending_preview_close = False
         _delete_ipc_token()
         if (
             hasattr(self, "_settings_save_timer")

@@ -8,10 +8,11 @@ from PySide6.QtWidgets import (
     QSpinBox,
 )
 
-import app.core.rename_templates as rt
-from app.core.app_utils import _log_ignored_error
-from app.ui.ui_components import setup_standard_dropdown
+import app.domain.rename_templates as rt
+from app.infrastructure.app_data import _log_ignored_error
+from app.infrastructure.rename_metadata import rename_metadata
 from app.ui.ui_styles import DROPDOWN_HEIGHT
+from app.ui.widgets.fields import setup_standard_dropdown
 
 
 class TemplateApplyMixin:
@@ -19,6 +20,7 @@ class TemplateApplyMixin:
     def on_template_selected(self, template_name):
         """Обработчик выбора шаблона"""
         self.current_template = template_name
+        self._loaded_template_name = None
 
         self.clear_template_params_container()
         self.template_numbering_mode_field.setVisible(template_name == "Нумерация")
@@ -37,6 +39,8 @@ class TemplateApplyMixin:
             self.create_numbering_params()
         elif template_name == "Дата в начале названия":
             self.create_date_original_params()
+        elif template_name == rt.CUSTOM_RENAME_RULE:
+            self.create_custom_template_params()
 
         for spinbox in self.template_params_widget.findChildren(QSpinBox):
             spinbox.setFixedHeight(DROPDOWN_HEIGHT)
@@ -120,6 +124,15 @@ class TemplateApplyMixin:
             )
         for file_item in self.files:
             self.list_files.model().preview_for(file_item).preview_name = file_item.name
+        custom = None
+        if self.current_template == rt.CUSTOM_RENAME_RULE:
+            try:
+                custom = rt.parse_custom_template(self.template_custom.text())
+            except ValueError as error:
+                self._rename_template_error = str(error)
+                return
+            current_num = custom.start
+            date = datetime.now().date().isoformat()
         resolver = getattr(self, "_preview_operation_items", None)
         files = resolver() if callable(resolver) else self.files
         for file_item in files:
@@ -127,7 +140,18 @@ class TemplateApplyMixin:
             name_without_ext, ext = os.path.splitext(old_name)
             new_name = old_name
 
-            if self.current_template == "Добавить текст":
+            if custom is not None:
+                stem, extension = (name_without_ext, ext) if file_item.is_file else (old_name, "")
+                metadata = rename_metadata(file_item.path, custom.metadata_fields, is_file=file_item.is_file)
+                try:
+                    new_name = custom.render(stem, extension, current_num, date, metadata)
+                except ValueError as error:
+                    self._rename_template_error = f"{old_name}: {error}"
+                    self._set_preview_names_to_original()
+                    return
+                current_num += custom.step
+
+            elif self.current_template == "Добавить текст":
                 text = self.template_add_text.text()
                 if self.template_add_position.currentData() == "end":
                     new_name = f"{name_without_ext}{text}{ext}"

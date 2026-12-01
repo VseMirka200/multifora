@@ -1,15 +1,7 @@
-"""Название, версия и публичные ссылки Мультифоры."""
+"""????????????? ? ???????? app.core.app_identity."""
 
-APP_DISPLAY_NAME = "Мультифора"
-APP_VERSION = "2.0.0"
-APP_WINDOW_TITLE = APP_DISPLAY_NAME
+import sys
 
-REPO = "VseMirka200/multifora"
-RELEASES_LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
-TAGS_API = f"https://api.github.com/repos/{REPO}/tags"
-REPO_PAGE = f"https://github.com/{REPO}"
+from app.config import app_identity
 
-PROJECT_CONTRIBUTING_URL = f"{REPO_PAGE}/blob/main/docs/development/contributing.md"
-GUIDE_URL = f"{REPO_PAGE}/blob/main/docs/user/usage.md"
-# Страница выбора шаблона обращения GitHub Issues.
-GITHUB_NEW_ISSUE_URL = f"{REPO_PAGE}/issues/new/choose"
+sys.modules[__name__] = app_identity

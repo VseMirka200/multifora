@@ -3,13 +3,13 @@ import os
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from app.core.app_utils import _debug_log
+from app.domain.craft_routes import COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
+from app.domain.file_models import FileItem, OperationFile, OperationSource
+from app.domain.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
+from app.domain.operation_result import OperationResult
+from app.infrastructure.app_data import _debug_log
+from app.infrastructure.filesystem import normalized_path_key
 from app.ui.file_table import operation_file_items, selected_file_items
-from core.craft_routes import COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
-from core.file_models import FileItem, OperationFile, OperationSource
-from core.filesystem import normalized_path_key
-from core.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
-from core.operation_result import OperationResult
 
 
 class WorkerOpsMixin:

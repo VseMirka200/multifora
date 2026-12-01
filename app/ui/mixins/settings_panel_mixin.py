@@ -21,26 +21,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.app_icons import _get_app_icon_qt_path
-from app.core.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, REPO_PAGE
-from app.core.app_utils import _log_ignored_error
-from app.core.auto_updater import (
+from app.config.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, REPO_PAGE
+from app.infrastructure.app_data import _log_ignored_error
+from app.infrastructure.app_icons import _get_app_icon_qt_path
+from app.infrastructure.assets import license_notice_path
+from app.integrations.auto_updater import (
     automatic_updates_supported,
     download_and_launch_latest_installer,
 )
-from app.core.message_boxes import show_app_choice
-from app.core.update_checker import (
+from app.integrations.update_checker import (
     check_for_updates,
 )
 from app.ui.craft_settings import CraftSettings
+from app.ui.message_boxes import show_app_choice
 from app.ui.support_page import SettingsSwitch
-from app.ui.typography import BODY_PX, TITLE_PX
-from app.ui.ui_components import (
-    ChoiceButtons,
-    setup_clickable_checkbox_label,
-    setup_standard_dialog,
-    setup_standard_secondary_button,
-)
+from app.ui.typography import BODY_PX, SECTION_PX
 from app.ui.ui_styles import (
     DIALOG_MARGINS,
     MAIN_BUTTON_HEIGHT,
@@ -50,10 +45,12 @@ from app.ui.ui_styles import (
     SETTINGS_ACTION_BUTTON_MIN_WIDTH,
     SETTINGS_PANEL_MARGINS,
     SPACE_LG,
-    SPACE_MD,
     SPACE_NONE,
     SPACE_SM,
 )
+from app.ui.widgets.buttons import setup_standard_secondary_button
+from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.fields import ChoiceButtons, setup_clickable_checkbox_label
 
 
 class SettingsPanelMixin:
@@ -61,7 +58,7 @@ class SettingsPanelMixin:
         row = QWidget()
         row.setObjectName("settings_row")
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, SPACE_MD, 0, SPACE_MD)
+        layout.setContentsMargins(0, SPACE_SM, 0, SPACE_SM)
         layout.setSpacing(PAGE_SECTION_SPACING)
 
         label = QLabel(title)
@@ -382,6 +379,19 @@ class SettingsPanelMixin:
         )
         layout.addWidget(capabilities)
 
+        credits = QLabel(
+            "Конвертация, объединение и сжатие используют CLI, разработанные командой ArtCraft. "
+            '<a href="licenses">Лицензии и авторство</a>'
+        )
+        credits.setTextFormat(Qt.TextFormat.RichText)
+        credits.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        credits.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        credits.setWordWrap(True)
+        credits.linkActivated.connect(
+            lambda _: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_notice_path())))
+        )
+        layout.addWidget(credits)
+
         links = QHBoxLayout()
         self.about_github_button = QPushButton("GitHub")
         self.about_github_button.clicked.connect(
@@ -415,7 +425,6 @@ class SettingsPanelMixin:
             heading = QLabel(title)
             heading.setObjectName("settings_group_heading")
             layout.addWidget(heading)
-            layout.addSpacing(SPACE_SM)
         page.addWidget(section)
         return layout
 
@@ -433,7 +442,7 @@ class SettingsPanelMixin:
         layout.setSpacing(PAGE_SECTION_SPACING)
         heading = QLabel(title)
         heading.setObjectName("settings_section_heading")
-        heading.setStyleSheet(f"font-size: {TITLE_PX}px; font-weight: 600;")
+        heading.setStyleSheet(f"font-size: {SECTION_PX}px; font-weight: 600;")
         layout.addWidget(heading)
         scroll.setWidget(content)
         self.settings_pages.addWidget(scroll)
@@ -449,7 +458,7 @@ class SettingsPanelMixin:
         self.settings_nav = QWidget()
         self.settings_nav.setObjectName("settings_nav")
         self.settings_nav.setAccessibleName("Разделы настроек")
-        self.settings_nav.setMinimumWidth(164)
+        self.settings_nav.setMinimumWidth(144)
         navigation = QVBoxLayout(self.settings_nav)
         navigation.setContentsMargins(*MARGINS_NONE)
         navigation.setSpacing(SPACE_SM)
@@ -516,6 +525,7 @@ class SettingsPanelMixin:
         section = self._add_settings_section(page)
         self.craft_settings = CraftSettings()
         section.addWidget(self.craft_settings)
+        page.addWidget(self.craft_settings.feedback)
 
     def _build_queue_settings(self, page: QVBoxLayout) -> None:
         auto_clear_layout = self._add_settings_section(page, "Автоочистка")

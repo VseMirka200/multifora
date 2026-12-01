@@ -35,14 +35,14 @@ from PySide6.QtWidgets import (
     QTableView,
 )
 
+from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
 from app.ui.checkbox_style import paint_checkbox
-from app.ui.ui_components import apply_standard_field_style
 from app.ui.ui_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
     FILE_LIST_HEADER_STYLE,
     FILE_PANEL_RADIUS,
 )
-from core.file_models import FileItem, file_item_source_folder, file_item_type_label
+from app.ui.widgets.fields import apply_standard_field_style
 
 
 class FileListItemAdapter:

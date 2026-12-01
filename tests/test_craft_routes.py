@@ -13,7 +13,7 @@ from app.core.conversion_formats import (
 from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
 from app.workers.craft_worker import CraftWorker
 from core.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
-from core.craft_routes import route_for_path
+from core.craft_routes import route, route_for_path
 from core.file_models import FileItem, OperationFile
 from core.file_types import KNOWN_FILE_EXTENSIONS
 from core.operation_requests import CompressionRequest, ConversionRequest
@@ -38,7 +38,8 @@ def test_every_conversion_format_is_wired_from_queue_to_route(category):
 def test_shared_formats_dispatch_to_engine_for_selected_category():
     assert route_for_path("input.html", "PDF", "spreadsheet").engine == "gridcraft"
     assert route_for_path("input.html", "PDF", "auto_document").engine == "wordcraft"
-    assert route_for_path("input.json", "XLSX", "spreadsheet").engine == "gridcraft"
+    assert route_for_path("input.csv", "XLSX", "spreadsheet").engine == "gridcraft"
+    assert route_for_path("input.json", "XLSX", "spreadsheet") is None
     assert route_for_path("input.json", "XLSX", "auto_document") is None
 
 
@@ -46,14 +47,38 @@ def test_conversion_targets_distinguish_source_support_and_format_aliases():
     assert "DOCX" not in compatible_targets_for_source("Документы", "PDF")
     assert not compatible_targets_for_source("Документы", "XLSX")
     assert "JPEG" not in compatible_targets_for_source("Изображения", "JPG")
-    assert "DRAWCRAFT" not in compatible_targets_for_source("Изображения", "SVG")
-    assert "VECTORCRAFT" in compatible_targets_for_source("Изображения", "DRAWCRAFT")
     assert route_for_path("input.HTM", "DOCX", "auto_document").engine == "wordcraft"
 
 
 @pytest.mark.parametrize(
+    ("label", "extension", "category", "target"),
+    [
+        ("SVG", ".svg", "Изображения", "PNG"),
+        ("AI", ".ai", "Изображения", "PNG"),
+        ("PSD", ".psd", "Изображения", "PNG"),
+        ("PPSX", ".ppsx", "Презентации", "PDF"),
+        ("XLSB", ".xlsb", "Таблицы", "XLSX"),
+        ("XML", ".xml", "Документы", "DOCX"),
+    ],
+)
+def test_removed_conversion_formats_remain_available_for_queue(label, extension, category, target):
+    kind = CATEGORY_CONVERSION_TYPES[category]
+    assert extension in KNOWN_FILE_EXTENSIONS
+    assert label not in source_formats_for_category(category)
+    assert label not in target_formats_for_category(category)
+    assert route(label, target, kind) is None
+    assert route_for_path("input" + extension, target, kind) is None
+
+
+def test_pdf_and_raster_files_cannot_be_converted_to_vector_formats():
+    for vector_format in ("SVG", "DXF", "EPS", "AI"):
+        assert route("PDF", vector_format, "auto_document") is None
+        assert route("PNG", vector_format, "auto_image") is None
+
+
+@pytest.mark.parametrize(
     ("extension", "source_format", "target"),
-    [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOCX"), (".unknown", None, "PDF")],
+    [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOCX"), (".SVG", None, "PNG"), (".unknown", None, "PDF")],
 )
 def test_conversion_rejects_incompatible_extension_before_preparing_cli(
     tmp_path, monkeypatch, extension, source_format, target,

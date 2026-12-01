@@ -1,41 +1,40 @@
 import os
 
-from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer
-from PySide6.QtGui import QAction, QIcon, QKeySequence
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMainWindow,
-    QMessageBox,
     QSizePolicy,
     QStyle,
     QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
+from PySide6.QtWidgets import (
+    QMessageBox as QMessageBox,
+)
 from shiboken6 import isValid
 
-from app.core.app_icons import _get_app_icon_qt_path
-from app.core.app_identity import APP_WINDOW_TITLE
-from app.core.app_ipc import _drain_queued_files
-from app.core.app_utils import _debug_log, _log_ignored_error, signals_blocked
-from app.core.conversion_formats import (
-    KNOWN_FILE_EXTENSIONS,
+from app.config.app_identity import APP_WINDOW_TITLE
+from app.infrastructure.app_data import _debug_log, _log_ignored_error
+from app.infrastructure.app_icons import _get_app_icon_qt_path
+from app.infrastructure.app_ipc import _drain_queued_files
+from app.infrastructure.ipc_server import LocalFileServer
+from app.ui.conversion_formats import (
     build_file_dialog_filter,
     category_for_file_type,
     format_for_path,
     matches_format,
     source_formats_for_category,
 )
-from app.core.ipc_server import LocalFileServer
-from app.core.message_boxes import install_warning_suppression_hook
 from app.ui.file_table import FileListWidget, operation_file_items
+from app.ui.message_boxes import install_warning_suppression_hook
 from app.ui.mixins import (
     AppearanceMixin,
     ConversionActionsMixin,
@@ -44,40 +43,31 @@ from app.ui.mixins import (
     FileListPreviewMixin,
     LifecycleMixin,
     LoggingMixin,
+    OperationLifecycleMixin,
     OperationsCompressUiMixin,
     OperationsTabLayoutMixin,
+    QueueFiltersMixin,
     SettingsPanelMixin,
     TemplateApplyMixin,
+    TemplateLibraryMixin,
     TemplateParamsBaseMixin,
     TemplateParamsNumberingMixin,
     TemplateParamsTextMixin,
     WindowsIntegrationMixin,
     WorkerOpsMixin,
 )
-from app.ui.operation_controller import OperationController, bind_operation_worker, connect_operation_worker
-from app.ui.operation_progress import OperationProgressDialog
+from app.ui.operation_controller import OperationController
 from app.ui.operation_result_panel import OperationResultPanel
-from app.ui.ui_components import (
-    DropZoneOverlay,
-    FilterToolButton,
-    IconButton,
-    LoggingStatusBar,
-    ScrollableFilterMenu,
-    apply_standard_field_style,
-    refresh_standard_button_styles,
-    refresh_standard_field_styles,
-    setup_standard_header_dropdown,
-    setup_standard_line_input,
-    setup_standard_primary_button,
-    setup_standard_secondary_button,
-    sync_standard_menu_width,
-)
+from app.ui.qt_utils import signals_blocked
 from app.ui.ui_icons import apply_window_icons, ui_icon
 from app.ui.ui_styles import (
     APP_MARGINS,
     FILE_INFO_LABEL_STYLE,
     FILE_LIST_HEADER_HEIGHT,
     MARGINS_NONE,
+    PAGE_SECTION_SPACING,
+    SPACE_LG,
+    SPACE_MD,
     SPACE_NONE,
     SPACE_SM,
     SPLITTER_GRIP_LABEL_STYLE,
@@ -87,8 +77,14 @@ from app.ui.ui_styles import (
     build_file_info_separator_style,
     build_workspace_style,
 )
-from core.file_models import FileItem
-from core.operation_requests import MergeRequest, OperationRequest, RenameRequest
+from app.ui.widgets.buttons import (
+    IconButton,
+    refresh_standard_button_styles,
+    setup_standard_primary_button,
+    setup_standard_secondary_button,
+)
+from app.ui.widgets.fields import apply_standard_field_style, refresh_standard_field_styles
+from app.ui.widgets.workspace import DropZoneOverlay, LoggingStatusBar
 
 
 class MultiforaMainWindow(
@@ -100,6 +96,7 @@ class MultiforaMainWindow(
     TemplateParamsTextMixin,
     TemplateParamsNumberingMixin,
     TemplateApplyMixin,
+    TemplateLibraryMixin,
     FileListActionsMixin,
     FileListContextMixin,
     FileListPreviewMixin,
@@ -108,6 +105,8 @@ class MultiforaMainWindow(
     OperationsTabLayoutMixin,
     OperationsCompressUiMixin,
     ConversionActionsMixin,
+    OperationLifecycleMixin,
+    QueueFiltersMixin,
     QMainWindow,
 ):
     """Главное окно Мультифора"""
@@ -133,6 +132,7 @@ class MultiforaMainWindow(
         self.max_log_lines = 1000
         self._log_file_path = None
         self._pending_close = False
+        self._pending_preview_close = False
         self._operation_errors = []
         self._pending_window_geometry = None
         self._pending_window_pos = None
@@ -181,11 +181,6 @@ class MultiforaMainWindow(
         self._queue_paths_refresh_timer.start()
 
         QTimer.singleShot(1500, self.check_updates_on_startup)
-        QTimer.singleShot(0, self._preload_file_worker_async)
-
-    def _preload_file_worker_async(self) -> None:
-        """CLI-движки запускаются по требованию."""
-        return
 
     def create_ipc_server(self):
         self._ipc_file_server = LocalFileServer(self.log_event, self)
@@ -238,167 +233,6 @@ class MultiforaMainWindow(
         else:
             word = "файлов"
         return f"{count} {word}"
-
-    @property
-    def file_worker(self):
-        return self._operations.worker
-
-    @file_worker.setter
-    def file_worker(self, worker):
-        self._operations.worker = worker
-
-    @property
-    def _last_operation_request(self) -> OperationRequest | None:
-        return self._operations.last_request
-
-    def create_file_worker(self, operation=None):
-        """Создаёт обработчик операции и подключает сигналы."""
-        if not self._ensure_operation_can_start():
-            return False
-        from app.workers.factory import create_operation_worker
-
-        bind_operation_worker(self, create_operation_worker(operation))
-        return True
-
-    def _start_operation(self, request: OperationRequest, files: list[FileItem]) -> bool:
-        started = self._operations.start(
-            request,
-            files,
-            can_start=self._ensure_operation_can_start,
-            connect=lambda worker: connect_operation_worker(self, worker),
-        )
-        if not started:
-            self._hide_progress_dialog()
-        else:
-            self.operation_result_panel.set_pending("Выполняется операция…")
-            self._refresh_launch_button_states()
-        return started
-
-    def _operation_start_block_reason(self) -> str:
-        metadata = getattr(self, "_file_metadata_worker", None)
-        if metadata is not None and metadata.isRunning():
-            return "Дождитесь завершения чтения метаданных файлов"
-        if self._operation_is_running():
-            return "Дождитесь завершения текущей операции"
-        return ""
-
-    def _refresh_launch_button_states(self) -> None:
-        reason = self._operation_start_block_reason()
-        if reason:
-            for button in (self.btn_apply_rename, self.btn_convert, self.btn_compress, self.btn_merge):
-                button.setEnabled(False)
-                button.setToolTip(reason)
-            if not getattr(self, "_launch_refresh_pending", False):
-                self._launch_refresh_pending = True
-                QTimer.singleShot(100, self, self._poll_launch_button_states)
-            return
-        self.refresh_rename_preview()
-        self.update_convert_button_state()
-        self._update_compress_button()
-        self._update_merge_button_state()
-        self.refresh_active_file_preview()
-
-    def _poll_launch_button_states(self) -> None:
-        self._launch_refresh_pending = False
-        self._refresh_launch_button_states()
-
-    def _operation_is_running(self) -> bool:
-        worker = getattr(self, "file_worker", None)
-        is_running = getattr(worker, "isRunning", None)
-        return bool(
-            worker is not None and callable(is_running) and is_running()
-        )
-
-    def _ensure_operation_can_start(self) -> bool:
-        metadata_worker = getattr(self, "_file_metadata_worker", None)
-        if metadata_worker is not None and metadata_worker.isRunning():
-            QMessageBox.warning(
-                self,
-                "Добавление файлов выполняется",
-                "Дождитесь завершения чтения метаданных файлов.",
-            )
-            return False
-        if not self._operation_is_running():
-            return True
-        QMessageBox.warning(
-            self,
-            "Операция уже выполняется",
-            "Дождитесь завершения текущей операции, прежде чем запускать другую.",
-        )
-        return False
-
-    def cancel_operation(self):
-        """Запрашивает отмену текущей операции."""
-        if self.file_worker and self.file_worker.isRunning():
-            self.file_worker.request_cancel()
-            self.progress_dialog.cancel_button.setEnabled(False)
-            self._set_progress_status_text("Отмена операции...")
-            self.status_bar.showMessage("Отмена операции...")
-
-    def _set_progress_status_text(self, text: str) -> None:
-        self.progress_dialog.set_status(text)
-
-    def _create_progress_dialog(self) -> None:
-        self.progress_dialog = OperationProgressDialog(
-            self, getattr(self, "_effective_theme_mode", "dark")
-        )
-        self.progress_dialog.cancel_requested.connect(self.cancel_operation)
-        self.progress_bar = self.progress_dialog.progress_bar
-
-    def _show_progress_dialog(
-        self,
-        status_text: str = "Выполняется операция...",
-        *,
-        indeterminate: bool = False,
-    ) -> None:
-        self.progress_dialog.show_progress(status_text, indeterminate=indeterminate)
-
-    def _show_operation_starting(self, status_text: str) -> None:
-        """Сразу показывает запуск подтверждённой операции до подготовки.
-
-        Загрузка необязательных библиотек может занять время. Предварительный
-        показ индикатора сообщает пользователю, что нажатие обработано.
-        """
-        self._show_progress_dialog(status_text, indeterminate=True)
-        self.status_bar.showMessage(status_text)
-        QApplication.processEvents(
-            QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents
-        )
-
-    def _hide_progress_dialog(self):
-        if (
-            hasattr(self, "progress_dialog")
-            and self.progress_dialog is not None
-        ):
-            self.progress_dialog.hide()
-
-    def _collect_file_items_by_paths(self, paths: list[str]) -> list[FileItem]:
-        items = []
-        by_path = {getattr(f, "path", None): f for f in self.files}
-        for path in paths:
-            if path in by_path and by_path[path] is not None:
-                items.append(by_path[path])
-            else:
-                try:
-                    items.append(FileItem(path))
-                except Exception as e:
-                    _debug_log(f"Не удалось создать FileItem для {path}: {e}")
-        return items
-
-    def _retry_failed_operation(self, errors: list[dict]) -> None:
-        request = self._last_operation_request
-        if request is None or isinstance(request, MergeRequest):
-            return
-        failed_paths = [path for error in errors if (path := error.get("path"))]
-        if isinstance(request, RenameRequest):
-            request = request.for_retry(failed_paths)
-            failed_paths = [path for path, _ in request.pairs]
-        if not failed_paths:
-            return
-        files = self._collect_file_items_by_paths(failed_paths)
-        self._show_operation_starting("Подготовка повторного выполнения операции...")
-        if self._start_operation(request, files):
-            self._show_progress_dialog("Повторное выполнение операции...")
 
     def refresh_preview_panel(self):
         if not hasattr(self, "list_files") or self.list_files is None:
@@ -470,220 +304,6 @@ class MultiforaMainWindow(
 
         content_layout.addWidget(self.settings_panel_host)
 
-    @staticmethod
-    def _set_header_menu_open_state(button, is_open: bool) -> None:
-        try:
-            button.setProperty("menuOpen", bool(is_open))
-            button.style().unpolish(button)
-            button.style().polish(button)
-            button.update()
-        except RuntimeError as error:
-            _log_ignored_error(
-                "MultiforaMainWindow._set_header_menu_open_state", error
-            )
-
-    def _bind_header_menu_state(self, button, menu) -> None:
-        menu.aboutToShow.connect(
-            lambda: self._set_header_menu_open_state(button, True)
-        )
-        menu.aboutToHide.connect(
-            lambda: self._set_header_menu_open_state(button, False)
-        )
-
-    @staticmethod
-    def _set_filter_actions_checked(
-        menu, actions: dict, checked: bool, changed_callback
-    ) -> None:
-        for action in actions.values():
-            with signals_blocked(action):
-                action.setChecked(checked)
-        if callable(getattr(menu, "sync_filter_items", None)):
-            menu.sync_filter_items()
-        changed_callback(False)
-
-    def _add_filter_selection_actions(
-        self, menu, actions: dict, changed_callback
-    ):
-        clear_action = QAction("Снять все отметки", menu)
-        clear_action.setProperty("keepOpen", True)
-        clear_action.setProperty("menuIconName", "clear-selection")
-        clear_action.triggered.connect(
-            lambda _checked=False: self._set_filter_actions_checked(
-                menu,
-                actions,
-                False,
-                changed_callback,
-            )
-        )
-        menu.addAction(clear_action)
-
-        select_all_action = QAction("Вернуть все отметки", menu)
-        select_all_action.setProperty("keepOpen", True)
-        select_all_action.setProperty("menuIconName", "select-all")
-        select_all_action.triggered.connect(
-            lambda _checked=False: self._set_filter_actions_checked(
-                menu,
-                actions,
-                True,
-                changed_callback,
-            )
-        )
-        menu.addAction(select_all_action)
-        menu.addSeparator()
-        return clear_action, select_all_action
-
-    def _create_extension_filter(self) -> None:
-        self._list_header_ext_label = QLabel("Расширения:")
-        self._list_header_ext_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        self._list_header_ext_label.setFixedWidth(90)
-        self._list_header_ext_label.setVisible(False)
-
-        self.btn_ext_filter = FilterToolButton()
-        self.btn_ext_filter.setObjectName("header_cell_tl")
-        setup_standard_header_dropdown(self.btn_ext_filter)
-        self._ext_filter_menu = ScrollableFilterMenu(self.btn_ext_filter)
-        self._ext_filter_menu.setObjectName("header_dropdown_popup")
-        self._ext_filter_actions = {}
-        (
-            self._clear_ext_filter_action,
-            self._select_all_ext_filter_action,
-        ) = self._add_filter_selection_actions(
-            self._ext_filter_menu,
-            self._ext_filter_actions,
-            self.on_extension_filter_changed,
-        )
-
-        options = (
-            *((extension[1:].upper(), extension) for extension in sorted(KNOWN_FILE_EXTENSIONS)),
-            ("Папки", "__folder__"),
-            ("Другое", "__otherext__"),
-        )
-        for label, value in options:
-            action = QAction(label, self._ext_filter_menu)
-            action.setCheckable(True)
-            action.setChecked(True)
-            action.toggled.connect(self.on_extension_filter_changed)
-            self._ext_filter_menu.add_filter_action(action)
-            self._ext_filter_actions[value] = action
-
-        self.btn_ext_filter.setMenu(self._ext_filter_menu)
-        self._ext_filter_menu.aboutToShow.connect(
-            lambda: sync_standard_menu_width(
-                self._ext_filter_menu,
-                self.btn_ext_filter,
-            )
-        )
-        self._bind_header_menu_state(
-            self.btn_ext_filter, self._ext_filter_menu
-        )
-        self._update_ext_filter_button_text()
-
-    def _create_type_filter(self) -> None:
-        self._list_header_type_label = QLabel("Тип:")
-        self._list_header_type_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        self._list_header_type_label.setFixedWidth(90)
-        self._list_header_type_label.setVisible(False)
-
-        self.btn_type_filter = FilterToolButton()
-        self.btn_type_filter.setObjectName("header_cell_tr")
-        setup_standard_header_dropdown(self.btn_type_filter)
-        self._type_filter_menu = ScrollableFilterMenu(self.btn_type_filter)
-        self._type_filter_menu.setObjectName("header_dropdown_popup")
-        self._type_filter_actions = {}
-        (
-            self._clear_type_filter_action,
-            self._select_all_type_filter_action,
-        ) = self._add_filter_selection_actions(
-            self._type_filter_menu,
-            self._type_filter_actions,
-            self.on_file_type_filter_changed,
-        )
-
-        options = (
-            ("Документы", "document"),
-            ("Презентации", "presentation"),
-            ("Таблицы", "spreadsheet"),
-            ("Изображения", "image"),
-            ("Архивы", "archive"),
-            ("Папки", "folder"),
-            ("Другое", "other"),
-        )
-        for label, value in options:
-            action = QAction(label, self._type_filter_menu)
-            action.setCheckable(True)
-            action.setChecked(True)
-            action.toggled.connect(self.on_file_type_filter_changed)
-            self._type_filter_menu.add_filter_action(action)
-            self._type_filter_actions[value] = action
-
-        self.btn_type_filter.setMenu(self._type_filter_menu)
-        self._type_filter_menu.aboutToShow.connect(
-            lambda: sync_standard_menu_width(
-                self._type_filter_menu,
-                self.btn_type_filter,
-            )
-        )
-        self._bind_header_menu_state(
-            self.btn_type_filter, self._type_filter_menu
-        )
-        self._update_type_filter_button_text()
-
-    def _create_list_header(self) -> QGridLayout:
-        """Создаёт поиск и фильтры списка файлов без отдельного поля сортировки."""
-        list_header = QGridLayout()
-        self._list_header_layout = list_header
-        list_header.setContentsMargins(*MARGINS_NONE)
-        list_header.setHorizontalSpacing(12)
-        list_header.setVerticalSpacing(SPACE_SM)
-
-        self._create_extension_filter()
-        self._create_type_filter()
-
-        self._list_header_search_label = QLabel("Поиск:")
-        self._list_header_search_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        self._list_header_search_label.setFixedWidth(90)
-        self._list_header_search_label.setVisible(False)
-        self.input_search = QLineEdit()
-        self.input_search.setObjectName("header_cell_br")
-        self.input_search.setPlaceholderText("Поиск")
-        self.input_search.setClearButtonEnabled(True)
-        self.search_icon_action = self.input_search.addAction(
-            QIcon(), QLineEdit.ActionPosition.LeadingPosition
-        )
-        setup_standard_line_input(self.input_search)
-        self.input_search.setMinimumWidth(0)
-        self.input_search.textChanged.connect(self.on_search_text_changed)
-
-        list_header.addWidget(self.btn_ext_filter, 0, 0)
-        list_header.addWidget(self.btn_type_filter, 0, 1)
-        list_header.addWidget(self.input_search, 0, 2)
-        self.input_search.setAccessibleName("Поиск по имени файла")
-        self.input_search.setToolTip("Поиск по имени файла (Ctrl+F)")
-        self.btn_ext_filter.setAccessibleName("Фильтр по расширениям")
-        self.btn_type_filter.setAccessibleName("Фильтр по типам")
-        for label, shortcut, callback in (
-            ("Добавить файлы…", QKeySequence.StandardKey.Open, self.select_files),
-            ("Добавить папку…", QKeySequence("Ctrl+Shift+O"), self.select_folder),
-        ):
-            action = QAction(label, self)
-            action.setShortcut(shortcut)
-            action.triggered.connect(callback)
-            self.addAction(action)
-        find_action = QAction("Поиск", self)
-        find_action.setShortcut(QKeySequence.StandardKey.Find)
-        find_action.triggered.connect(self.input_search.setFocus)
-        self.addAction(find_action)
-        list_header.setColumnStretch(0, 0)
-        list_header.setColumnStretch(1, 0)
-        list_header.setColumnStretch(2, 1)
-        return list_header
-
     def _create_file_list_widget(
         self, files_panel_layout: QVBoxLayout
     ) -> None:
@@ -730,7 +350,7 @@ class MultiforaMainWindow(
         self.merge_pages_panel = MergePagesPanel(self)
         self.merge_pages_panel.hide()
         self.merge_pages_panel.ready_changed.connect(self._update_merge_button_state)
-        QApplication.instance().aboutToQuit.connect(self.merge_pages_panel.stop)
+        QApplication.instance().aboutToQuit.connect(self.merge_pages_panel.wait_for_shutdown)
         files_panel_layout.addWidget(self.merge_pages_panel, 1)
 
     def _create_drop_zone(self, files_panel: QWidget) -> None:
@@ -742,18 +362,19 @@ class MultiforaMainWindow(
             build_drop_zone_overlay_style("dark")
         )
         drop_zone_layout = QVBoxLayout(self.drop_zone_controls)
-        drop_zone_layout.setContentsMargins(10, 8, 10, 8)
-        drop_zone_layout.setSpacing(10)
+        drop_zone_layout.setContentsMargins(SPACE_LG, SPACE_MD, SPACE_LG, SPACE_MD)
+        drop_zone_layout.setSpacing(SPACE_LG)
         drop_zone_layout.addStretch()
         self.drop_document = QLabel()
         self.drop_document.setAlignment(Qt.AlignmentFlag.AlignCenter)
         drop_zone_layout.addWidget(self.drop_document)
         self.drop_zone_hint_label = QLabel("Перетащите файлы или папки сюда")
         self.drop_zone_hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.drop_zone_hint_label.setWordWrap(True)
         drop_zone_layout.addWidget(self.drop_zone_hint_label)
         drop_buttons_row = QHBoxLayout()
         self.drop_buttons_layout = drop_buttons_row
-        drop_buttons_row.setSpacing(12)
+        drop_buttons_row.setSpacing(SPACE_LG)
         drop_buttons_row.addStretch()
         self.btn_add_files = IconButton("Добавить файлы")
         setup_standard_primary_button(self.btn_add_files, expand=False)
@@ -890,7 +511,7 @@ class MultiforaMainWindow(
         right_widget = QWidget()
         right_layout = QVBoxLayout(right_widget)
         right_layout.setContentsMargins(*MARGINS_NONE)
-        right_layout.setSpacing(12)
+        right_layout.setSpacing(PAGE_SECTION_SPACING)
 
         list_header = self._create_list_header()
         right_layout.addLayout(list_header)
@@ -900,7 +521,7 @@ class MultiforaMainWindow(
         info_panel.setObjectName("file_info_panel")
         summary_layout = QVBoxLayout(info_panel)
         summary_layout.setContentsMargins(0, 0, 0, 0)
-        summary_layout.setSpacing(12)
+        summary_layout.setSpacing(SPACE_MD)
         info_row = self._create_file_info_layout()
         self.btn_clear_active_filters = IconButton("Сбросить фильтры")
         setup_standard_secondary_button(self.btn_clear_active_filters, expand=False)
@@ -947,13 +568,13 @@ class MultiforaMainWindow(
         self.setCentralWidget(central)
         main_layout = QVBoxLayout(central)
         main_layout.setContentsMargins(0, APP_MARGINS[1], 0, APP_MARGINS[3])
-        main_layout.setSpacing(14)
+        main_layout.setSpacing(PAGE_SECTION_SPACING)
 
         self._create_settings_panel_host()
         content_widget = QWidget()
         content_layout = QVBoxLayout(content_widget)
         content_layout.setContentsMargins(APP_MARGINS[0], 0, APP_MARGINS[2], 0)
-        content_layout.setSpacing(14)
+        content_layout.setSpacing(PAGE_SECTION_SPACING)
         self._create_ribbon(main_layout, content_layout)
         self.queue_panel = self._create_right_panel()
         content_layout.addWidget(self.queue_panel, 1)
@@ -1137,44 +758,6 @@ class MultiforaMainWindow(
         except Exception as e:
             _debug_log(f"Ошибка автосохранения настроек: {e}")
 
-    def _update_type_filter_button_text(self):
-        if (
-            not hasattr(self, "_type_filter_actions")
-            or not self._type_filter_actions
-        ):
-            return
-        total = len(self._type_filter_actions)
-        checked = sum(
-            1 for a in self._type_filter_actions.values() if a.isChecked()
-        )
-        if hasattr(self, "_clear_type_filter_action"):
-            self._clear_type_filter_action.setEnabled(checked > 0)
-        if hasattr(self, "_select_all_type_filter_action"):
-            self._select_all_type_filter_action.setEnabled(checked < total)
-        if checked == total:
-            self.btn_type_filter.setText("Все типы")
-        else:
-            self.btn_type_filter.setText(f"Типы: {checked}")
-
-    def _update_ext_filter_button_text(self):
-        if (
-            not hasattr(self, "_ext_filter_actions")
-            or not self._ext_filter_actions
-        ):
-            return
-        total = len(self._ext_filter_actions)
-        checked = sum(
-            1 for a in self._ext_filter_actions.values() if a.isChecked()
-        )
-        if hasattr(self, "_clear_ext_filter_action"):
-            self._clear_ext_filter_action.setEnabled(checked > 0)
-        if hasattr(self, "_select_all_ext_filter_action"):
-            self._select_all_ext_filter_action.setEnabled(checked < total)
-        if checked == total:
-            self.btn_ext_filter.setText("Расширения")
-        else:
-            self.btn_ext_filter.setText(f"Расширения: {checked}")
-
     def _update_header_compact_mode(self):
         self._resize_queue_columns()
         compact = self.width() < 1080
@@ -1207,62 +790,46 @@ class MultiforaMainWindow(
             if table.isColumnHidden(column) != hide_path:
                 table.setColumnHidden(column, hide_path)
 
-    def _reset_queue_filters(self):
-        with signals_blocked(self.input_search):
-            self.input_search.clear()
-        for menu, actions, update in (
-            (self._ext_filter_menu, self._ext_filter_actions, self._update_ext_filter_button_text),
-            (self._type_filter_menu, self._type_filter_actions, self._update_type_filter_button_text),
-        ):
-            self._set_filter_actions_checked(menu, actions, True, lambda _checked, callback=update: callback())
-        self.update_file_list()
-        self.input_search.setFocus()
-
-    def _schedule_filter_button_refresh(self):
-        timer = getattr(self, "_filter_button_timer", None)
-        if timer is not None and isValid(timer):
-            timer.start(0)
-
-    def _refresh_filter_button(self):
-        visible = self.list_files.model().rowCount()
-        self.btn_clear_active_filters.setVisible(bool(visible) and self._is_any_filter_active())
-
     def _update_drop_zone_controls(self):
         overlay = getattr(self, "drop_zone_controls", None)
         host = getattr(self, "files_panel", None)
         if host is None or overlay is None or not isValid(host) or not isValid(overlay):
             return
         empty_view = not self.list_files.model().files()
-        if self._active_operation_id() == "merge" and hasattr(self, "merge_pages_panel"):
+        operation = self._active_operation_id()
+        if operation == "merge" and hasattr(self, "merge_pages_panel"):
             self.merge_pages_panel.pages.setVisible(not empty_view)
             # Центрируем область добавления под заголовком предпросмотра.
             active_surface = self.merge_pages_panel.preview_body
         else:
             active_surface = self.list_files.viewport()
+        if not empty_view:
+            overlay.hide()
+            return
+        empty_queue = not self.files        unsupported = not empty_queue and not self._files_visible_for_active_operation(self.files)
+        if operation == "convert" and unsupported:
+            overlay.hide()
+            return
         field_rect = active_surface.rect()
         field_rect.moveTopLeft(active_surface.mapTo(host, field_rect.topLeft()))
         card = field_rect.adjusted(8, 6, -8, -6)
+        margins = overlay.layout().contentsMargins()
         buttons_width = (
             self.btn_add_files.sizeHint().width()
             + self.btn_add_folder.sizeHint().width()
             + self.drop_buttons_layout.spacing()
-            + 20
+            + margins.left()
+            + margins.right()
         )
-        card.setWidth(min(card.width(), max(510, buttons_width)))
+        card.setWidth(min(card.width(), max(420, buttons_width)))
         self.drop_buttons_layout.setDirection(
             QHBoxLayout.Direction.TopToBottom
             if card.width() < buttons_width
             else QHBoxLayout.Direction.LeftToRight
         )
-        card.setHeight(min(card.height(), 196))
+        card.setHeight(min(card.height(), 150))
         card.moveCenter(field_rect.center())
         overlay.setGeometry(card)
-        overlay.setVisible(empty_view)
-        if not empty_view:
-            return
-        empty_queue = not self.files
-        operation = self._active_operation_id()
-        unsupported = not empty_queue and not self._files_visible_for_active_operation(self.files)
         self.drop_document.setVisible(empty_queue and card.height() >= 125)
         self.btn_add_files.setVisible(empty_queue)
         self.btn_add_folder.setVisible(empty_queue)
@@ -1272,11 +839,10 @@ class MultiforaMainWindow(
             message = "Перетащите PDF или DOCX сюда" if operation == "merge" else "Перетащите файлы или папки сюда"
         elif unsupported and operation == "merge":
             message = "Нет документов PDF или DOCX для объединения"
-        elif unsupported and operation == "convert":
-            message = "Нет файлов для выбранного исходного формата"
         else:
             message = "Ничего не найдено"
         self.drop_zone_hint_label.setText(message)
+        overlay.show()
         overlay.raise_()
 
     def eventFilter(self, obj, event):

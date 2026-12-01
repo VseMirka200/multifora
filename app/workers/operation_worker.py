@@ -7,9 +7,9 @@ from collections.abc import Callable, Iterable, Sequence
 
 from PySide6.QtCore import QThread, Signal
 
-from core.file_models import FileItem, OperationSource
-from core.filesystem import get_unique_path
-from core.operation_result import CompressionSize, OperationIssue, OperationResult
+from app.domain.file_models import FileItem, OperationSource
+from app.domain.operation_result import CompressionSize, OperationIssue, OperationResult
+from app.infrastructure.filesystem import get_unique_path
 
 
 class OperationWorker(QThread):

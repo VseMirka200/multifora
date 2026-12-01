@@ -3,20 +3,20 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
-from app.core.app_utils import _log_ignored_error
-from app.core.conversion_formats import (
-    CONVERSION_CATEGORIES,
-    matches_format,
-)
-from app.core.message_boxes import show_app_choice
-from core.craft_routes import MERGE_EXTENSIONS
-from core.file_models import (
+from app.domain.craft_routes import MERGE_EXTENSIONS
+from app.domain.file_models import (
     FileItem,
     file_item_type_label,
     natural_sort_key,
 )
-from core.file_types import KNOWN_FILE_EXTENSIONS
-from core.filesystem import normalized_path_key
+from app.domain.file_types import KNOWN_FILE_EXTENSIONS
+from app.infrastructure.app_data import _log_ignored_error
+from app.infrastructure.filesystem import normalized_path_key
+from app.ui.conversion_formats import (
+    CONVERSION_CATEGORIES,
+    matches_format,
+)
+from app.ui.message_boxes import show_app_choice
 
 
 class FileListActionsMixin:

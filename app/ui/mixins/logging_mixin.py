@@ -18,7 +18,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.app_utils import _get_app_data_dir, _log_ignored_error
+from app.infrastructure.app_data import (
+    LOG_DIRECTORY_NAME,
+    LOG_FILENAME,
+    _get_app_data_dir,
+    _log_ignored_error,
+    append_log_line,
+    format_log_line,
+)
+from app.ui.widgets.buttons import setup_standard_secondary_button
+from app.ui.widgets.dialogs import setup_standard_dialog
 
 
 class LoggingMixin:
@@ -31,7 +40,7 @@ class LoggingMixin:
     def get_logs_dir(self):
         """Возвращает папку логов только в AppData пользователя."""
         base_dir = _get_app_data_dir()
-        logs_dir = os.path.join(base_dir, "logs")
+        logs_dir = os.path.join(base_dir, LOG_DIRECTORY_NAME)
         legacy_logs_dir = os.path.join(base_dir, "lods")
         try:
             if not os.path.exists(logs_dir) and os.path.isdir(legacy_logs_dir):
@@ -46,7 +55,7 @@ class LoggingMixin:
 
     def get_log_file_path(self):
         """Возвращает путь к файлу логов."""
-        return os.path.join(self.get_logs_dir(), "multifora_logs.txt")
+        return os.path.join(self.get_logs_dir(), LOG_FILENAME)
 
     def _read_operation_log(self):
         logs = ""
@@ -59,8 +68,6 @@ class LoggingMixin:
         return logs
 
     def show_operation_log(self):
-        from app.ui.ui_components import setup_standard_dialog, setup_standard_secondary_button
-
         dialog = QDialog(self)
         setup_standard_dialog(dialog, title="Журнал операций", width=720, height=480)
         layout = QVBoxLayout(dialog)
@@ -107,8 +114,7 @@ class LoggingMixin:
     def log_event(self, message: str, level: str = "INFO"):
         if not message:
             return
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        line = f"[{timestamp}] [{level}] {message}"
+        line = format_log_line(message, level)
         self._log_lines.append(line)
         if self.max_log_lines and len(self._log_lines) > self.max_log_lines:
             self._log_lines = self._log_lines[-self.max_log_lines :]
@@ -117,8 +123,7 @@ class LoggingMixin:
             # Этот файл также используют общие обработчики исключений и Qt.
             # Лимит журнала действий в памяти не должен обрезать диагностику,
             # записанную этими обработчиками.
-            with open(log_path, "a", encoding="utf-8") as f:
-                f.write(line + "\n")
+            append_log_line(log_path, line)
         except Exception as error:
             _log_ignored_error("LoggingMixin.log_event", error)
 

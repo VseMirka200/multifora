@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 
-from app.core.app_utils import signals_blocked
+from app.ui.qt_utils import signals_blocked
 
 try:
     import winreg
@@ -13,11 +13,12 @@ except ImportError:
 from PySide6.QtCore import QStandardPaths, Qt
 from PySide6.QtWidgets import QMessageBox
 
-from app.core.app_icons import _get_shortcut_icon_path
-from app.core.app_identity import APP_DISPLAY_NAME
-from app.core.app_utils import _debug_log, _log_ignored_error
-from app.ui.ui_components import setup_standard_action_button
+from app.config.app_identity import APP_DISPLAY_NAME
+from app.infrastructure.app_data import _debug_log, _log_ignored_error
+from app.infrastructure.app_icons import _get_shortcut_icon_path
+from app.infrastructure.assets import application_entry_path
 from app.ui.ui_styles import SETTINGS_ACTION_BUTTON_MIN_WIDTH
+from app.ui.widgets.buttons import setup_standard_action_button
 
 
 def _gui_python_executable() -> str:
@@ -30,7 +31,7 @@ def _gui_python_executable() -> str:
 
 
 def _context_menu_command() -> str:
-    exe_path = os.path.abspath(sys.argv[0])
+    exe_path = str(application_entry_path())
     base_cmd = (
         f'"{_gui_python_executable()}" "{exe_path}"'
         if exe_path.lower().endswith(".py")
@@ -52,7 +53,7 @@ class WindowsIntegrationMixin:
     def register_context_menu(self):
         """Регистрирует пункт контекстного меню Windows (HKCU, без админа)."""
         try:
-            exe_path = os.path.abspath(sys.argv[0])
+            exe_path = str(application_entry_path())
             context_menu_command = _context_menu_command()
 
             icon_path = _get_shortcut_icon_path()
@@ -418,12 +419,12 @@ class WindowsIntegrationMixin:
             args = ""
             try:
                 if not getattr(sys, "frozen", False):
-                    script_path = os.path.abspath(sys.argv[0])
+                    script_path = str(application_entry_path())
                     args = f'"{script_path}"'
             except Exception:
                 args = ""
 
-            working_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+            working_dir = str(application_entry_path().parent)
             icon_path = _get_shortcut_icon_path()
             if not icon_path and shortcut_exists:
                 # Не затираем уже существующий ярлык, если иконка временно недоступна.

@@ -1,7 +1,7 @@
 """Установка и обновление Craft CLI из настроек Multifora."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Event
@@ -10,20 +10,12 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from app.ui.ui_components import setup_standard_secondary_button
+from app.infrastructure.assets import license_notice_path
+from app.integrations.craft_bridge import bridge
+from app.integrations.craft_install import ENGINE_NAMES, CraftError, EngineRelease, release_version
+from app.integrations.craft_releases import ReleaseRateLimitError, fetch_latest_release, version_key
 from app.ui.ui_styles import ACTION_BUTTON_HEIGHT, MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
-from core.craft_bridge import bridge
-from core.craft_install import CraftError, EngineRelease, release_version
-from core.craft_releases import fetch_latest_release, version_key
-
-ENGINE_NAMES = {
-    "pdfcraft": "PdfCraft",
-    "wordcraft": "WordCraft",
-    "deckcraft": "DeckCraft",
-    "gridcraft": "GridCraft",
-    "photocraft": "PhotoCraft",
-    "vectorcraft": "VectorCraft",
-}
+from app.ui.widgets.buttons import setup_standard_secondary_button
 
 
 @dataclass(frozen=True)
@@ -32,6 +24,7 @@ class EngineStatus:
     version: str | None = None
     latest: EngineRelease | None = None
     error: str = ""
+    rate_limited: bool = False
 
 
 class CraftSettings(QWidget):
@@ -60,8 +53,7 @@ class CraftSettings(QWidget):
 
         licenses = QPushButton("Лицензии и авторство")
         setup_standard_secondary_button(licenses, expand=False)
-        license_path = bridge.root.parent / "licenses" / "Multifora-and-ArtCraft.txt"
-        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_path))))
+        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_notice_path()))))
         header.addWidget(licenses)
 
         self.check_button = QPushButton("Проверить обновления")
@@ -141,7 +133,7 @@ class CraftSettings(QWidget):
         self, engine: str, *, check_online: bool = False, install: EngineRelease | None = None
     ) -> EngineStatus:
         self._checkpoint()
-        path, version, latest, error = None, None, install, ""
+        path, version, latest = None, None, install
         try:
             path, version = bridge.inspect_installation(engine)
             if install is not None:
@@ -150,8 +142,8 @@ class CraftSettings(QWidget):
             elif check_online:
                 latest = fetch_latest_release(engine)
         except (CraftError, OSError) as exc:
-            error = str(exc)
-        return EngineStatus(path, version, latest, error)
+            return EngineStatus(path, version, latest, str(exc), rate_limited=isinstance(exc, ReleaseRateLimitError))
+        return EngineStatus(path, version, latest)
 
     @staticmethod
     def _can_install(state: EngineStatus, latest: str | None) -> bool:
@@ -211,14 +203,18 @@ class CraftSettings(QWidget):
         except Exception as error:
             self._show_feedback(str(error))
         else:
-            self._states.update(states)
-            self._show_feedback(
-                "\n".join(
-                    f"{ENGINE_NAMES[engine]}: {state.error.removeprefix(f'{engine}: ')}"
-                    for engine, state in self._states.items()
-                    if state.error
-                )
-            )
+            for engine, state in states.items():
+                previous = self._states.get(engine)
+                if state.rate_limited and previous is not None:
+                    state = replace(state, latest=previous.latest)
+                self._states[engine] = state
+            messages = []
+            for engine, state in self._states.items():
+                if state.rate_limited:
+                    messages.append(state.error)
+                elif state.error:
+                    messages.append(f"{ENGINE_NAMES[engine]}: {state.error.removeprefix(f'{engine}: ')}")
+            self._show_feedback("\n".join(dict.fromkeys(messages)))
         finally:
             self._future = None
             self.check_button.setEnabled(True)
@@ -232,7 +228,9 @@ class CraftSettings(QWidget):
             latest = release_version(engine, state.latest) if state.latest else None
             can_install = self._can_install(state, latest)
             if state.version:
-                label = f"{state.version} · актуальна" if latest and not can_install else state.version
+                label = state.version
+                if latest and not can_install and not state.rate_limited:
+                    label += " · актуальна"
             else:
                 label = "Не установлен" if state.path is None else "Установлен · версия неизвестна"
             if can_install:
