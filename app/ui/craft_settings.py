@@ -57,19 +57,25 @@ class CraftSettings(QWidget):
         heading.setObjectName("settings_group_heading")
         heading.setWordWrap(True)
         header.addWidget(heading, 1)
+
+        licenses = QPushButton("Лицензии и авторство")
+        setup_standard_secondary_button(licenses, expand=False)
+        license_path = bridge.root.parent / "licenses" / "Multifora-and-ArtCraft.txt"
+        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_path))))
+        header.addWidget(licenses)
+
         self.check_button = QPushButton("Проверить обновления")
         setup_standard_secondary_button(self.check_button, expand=False)
         self.check_button.clicked.connect(lambda: self._start(check_online=True))
         header.addWidget(self.check_button)
+        self.update_all_button = QPushButton("Обновить всё")
+        setup_standard_secondary_button(self.update_all_button, expand=False)
+        self.update_all_button.setEnabled(False)
+        self.update_all_button.hide()
+        self.update_all_button.clicked.connect(lambda: self._start(update_all=True))
+        header.addWidget(self.update_all_button)
         layout.addLayout(header)
         layout.addWidget(self._divider())
-
-        self.feedback = QLabel()
-        self.feedback.setObjectName("settings_feedback")
-        self.feedback.setWordWrap(True)
-        self.feedback.setTextFormat(Qt.TextFormat.PlainText)
-        self.feedback.hide()
-        layout.addWidget(self.feedback)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(PAGE_SECTION_SPACING)
@@ -99,11 +105,12 @@ class CraftSettings(QWidget):
             self._labels[engine] = state
             self._buttons[engine] = button
 
-        licenses = QPushButton("Лицензии и авторство")
-        setup_standard_secondary_button(licenses, expand=False)
-        license_path = bridge.root.parent / "licenses" / "Multifora-and-ArtCraft.txt"
-        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_path))))
-        layout.addWidget(licenses, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.feedback = QLabel()
+        self.feedback.setObjectName("settings_feedback")
+        self.feedback.setWordWrap(True)
+        self.feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.feedback.hide()
+        layout.addWidget(self.feedback)
 
     @staticmethod
     def _divider() -> QFrame:
@@ -146,13 +153,40 @@ class CraftSettings(QWidget):
             error = str(exc)
         return EngineStatus(path, version, latest, error)
 
-    def _start(self, *, check_online: bool = False, engine: str | None = None) -> None:
+    @staticmethod
+    def _can_install(state: EngineStatus, latest: str | None) -> bool:
+        return latest is not None and (
+            state.version is None or version_key(latest) > version_key(state.version)
+        )
+
+    def _available_updates(self) -> dict[str, EngineRelease]:
+        return {
+            engine: state.latest
+            for engine, state in self._states.items()
+            if state.path is not None
+            and state.latest is not None
+            and self._can_install(state, release_version(engine, state.latest))
+        }
+
+    def _start(
+        self, *, check_online: bool = False, engine: str | None = None, update_all: bool = False
+    ) -> None:
         if self._future is not None or self._cancel.is_set():
             return
+        if update_all:
+            updates = self._available_updates()
+            if not updates:
+                return
         self.check_button.setEnabled(False)
+        self.update_all_button.setEnabled(False)
         for button in self._buttons.values():
             button.setEnabled(False)
-        if engine is None:
+        if update_all:
+            self._show_feedback("Подготовка обновлений…")
+            self._future = self._executor.submit(
+                lambda: {key: self._inspect(key, install=release) for key, release in updates.items()}
+            )
+        elif engine is None:
             self._show_feedback("Проверка выпусков на GitHub…" if check_online else "Проверка установок…")
             self._future = self._executor.submit(
                 lambda: {key: self._inspect(key, check_online=check_online) for key in ENGINE_NAMES}
@@ -178,26 +212,31 @@ class CraftSettings(QWidget):
             self._show_feedback(str(error))
         else:
             self._states.update(states)
-            self._show_feedback("")
+            self._show_feedback(
+                "\n".join(
+                    f"{ENGINE_NAMES[engine]}: {state.error.removeprefix(f'{engine}: ')}"
+                    for engine, state in self._states.items()
+                    if state.error
+                )
+            )
         finally:
             self._future = None
             self.check_button.setEnabled(True)
             self._render_states()
 
     def _render_states(self) -> None:
+        has_updates = bool(self._available_updates())
+        self.update_all_button.setEnabled(has_updates)
+        self.update_all_button.setVisible(has_updates)
         for engine, state in self._states.items():
             latest = release_version(engine, state.latest) if state.latest else None
-            can_install = latest is not None and (
-                state.version is None or version_key(latest) > version_key(state.version)
-            )
+            can_install = self._can_install(state, latest)
             if state.version:
                 label = f"{state.version} · актуальна" if latest and not can_install else state.version
             else:
                 label = "Не установлен" if state.path is None else "Установлен · версия неизвестна"
             if can_install:
                 label += f" · доступна {latest}"
-            if state.error:
-                label += f"\n{state.error}"
             self._labels[engine].setText(label)
             self._labels[engine].setToolTip(str(state.path) if state.path else "")
             button = self._buttons[engine]

@@ -127,7 +127,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                 widget.check_button.click()
                 widget._future.result(timeout=5)
                 widget._poll()
-                self.assertIn("GitHub недоступен", widget._labels["pdfcraft"].text())
+                self.assertEqual(widget._labels["pdfcraft"].text(), "Не установлен")
+                self.assertIn("PdfCraft: GitHub недоступен", widget.feedback.text())
+                self.assertFalse(widget.feedback.isHidden())
                 self.assertTrue(widget._buttons["pdfcraft"].isHidden())
                 self.assertEqual(widget._labels["gridcraft"].text(), "0.19.1 · доступна 0.20.0")
                 install = widget._buttons["wordcraft"]
@@ -143,11 +145,69 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertFalse(update.isEnabled())
                 self.assertTrue(update.isHidden())
                 self.assertEqual(widget._labels["gridcraft"].text(), "0.20.0 · актуальна")
-                self.assertTrue(widget.feedback.isHidden())
+                self.assertIn("PdfCraft: GitHub недоступен", widget.feedback.text())
                 self.assertEqual(bridge.install_release.call_args.args, ("gridcraft", release))
             finally:
                 widget.stop()
                 widget.close()
+                widget.deleteLater()
+
+    def test_craft_settings_update_all_continues_after_engine_error(self):
+        engines = ("pdfcraft", "deckcraft", "wordcraft", "gridcraft")
+        releases = {
+            engine: EngineRelease(
+                f"https://github.com/storytold/{engine}/releases/download/v0.20.0/"
+                f"{engine}-0.20.0-windows-x64-portable.zip",
+                100,
+                "a" * 64,
+            )
+            for engine in engines
+        }
+        versions = {"pdfcraft": "0.19.0", "deckcraft": "0.19.0", "gridcraft": "0.20.0"}
+        bridge = Mock(root=Path("engines"))
+        bridge.inspect_installation.side_effect = lambda key: (
+            (Path(f"{key}-cli.exe"), versions[key]) if key in versions else (None, None)
+        )
+
+        def install(key, *_args, **_kwargs):
+            if key == "pdfcraft" and bridge.install_release.call_count == 1:
+                raise CraftError("Загрузка не удалась")
+            versions[key] = "0.20.0"
+
+        bridge.install_release.side_effect = install
+        with (
+            patch("app.ui.craft_settings.bridge", bridge),
+            patch("app.ui.craft_settings.fetch_latest_release", side_effect=releases.get),
+        ):
+            widget = CraftSettings()
+            try:
+                self.assertTrue(widget.update_all_button.isHidden())
+                widget.check_button.click()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertFalse(widget.update_all_button.isHidden())
+                widget.update_all_button.click()
+                self.assertFalse(widget.update_all_button.isEnabled())
+                self.assertFalse(widget.check_button.isEnabled())
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertEqual(widget._labels["pdfcraft"].text(), "0.19.0 · доступна 0.20.0")
+                self.assertEqual(widget.feedback.text(), "PdfCraft: Загрузка не удалась")
+                self.assertFalse(widget.feedback.isHidden())
+                self.assertEqual(widget._labels["deckcraft"].text(), "0.20.0 · актуальна")
+                self.assertTrue(widget.update_all_button.isEnabled())
+                widget.update_all_button.click()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertEqual(widget._labels["pdfcraft"].text(), "0.20.0 · актуальна")
+                self.assertTrue(widget.feedback.isHidden())
+                self.assertTrue(widget.update_all_button.isHidden())
+                self.assertEqual(
+                    [call.args for call in bridge.install_release.call_args_list],
+                    [(engine, releases[engine]) for engine in ("pdfcraft", "deckcraft", "pdfcraft")],
+                )
+            finally:
+                widget.stop()
                 widget.deleteLater()
 
     def test_main_window_builds_core_ui(self):
