@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QColor,
     QCursor,
     QDrag,
     QFontMetrics,
@@ -38,12 +39,15 @@ from PySide6.QtWidgets import (
 
 from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
 from app.ui.checkbox_style import paint_checkbox
+from app.ui.palette import standard_palette
 from app.ui.ui_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
     FILE_LIST_HEADER_STYLE,
+    FILE_LIST_ROW_HEIGHT,
     FILE_PANEL_RADIUS,
 )
 from app.ui.widgets.fields import apply_standard_field_style
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 
 class FileListItemAdapter:
@@ -90,6 +94,7 @@ class FilePreview:
     conversion_target_format: str = ""
     checked: bool = False
     rename_status: str = ""
+    rename_status_tone: str = ""
 
 
 class FileListModel(QAbstractTableModel):
@@ -99,9 +104,10 @@ class FileListModel(QAbstractTableModel):
     COLUMN_PATH = 3
     COLUMN_CHECK = 4
     COLUMN_ORDER = 5
+    COLUMN_STATUS = 6
     # Совместимость с кодом, которому нужна любая колонка для выбора строки.
     COLUMN_NAME = COLUMN_OLD_NAME
-    HEADERS = ("Старое имя", "Новое имя", "Тип файла", "Исходная папка", "", "№")
+    HEADERS = ("Старое имя", "Новое имя", "Тип файла", "Исходная папка", "", "№", "Статус")
 
     # Хранит общий порядок файлов, чтобы выделение и перетаскивание не расходились с UI.
     def __init__(self, parent=None):
@@ -266,9 +272,9 @@ class FileListModel(QAbstractTableModel):
                 return self._original_display_name(file_item)
             if index.column() == self.COLUMN_NEW_NAME:
                 preview = self.preview_for(file_item)
-                name = getattr(preview, "preview_name", "") or self._original_display_name(file_item)
-                status = getattr(preview, "rename_status", "")
-                return f"{name} · {status}" if status else name
+                return getattr(preview, "preview_name", "") or self._original_display_name(file_item)
+            if index.column() == self.COLUMN_STATUS:
+                return getattr(self.preview_for(file_item), "rename_status", "")
             if index.column() == self.COLUMN_TYPE:
                 if self.compression_sizes_visible:
                     return self._compression_size_label(file_item)
@@ -293,7 +299,7 @@ class FileListModel(QAbstractTableModel):
             if index.column() == self.COLUMN_OLD_NAME:
                 path = getattr(file_item, "path", "") if self.full_path_tooltip else ""
                 return path or self._original_display_name(file_item)
-            if index.column() == self.COLUMN_NEW_NAME:
+            if index.column() in (self.COLUMN_NEW_NAME, self.COLUMN_STATUS):
                 return self.data(index, Qt.ItemDataRole.DisplayRole)
             if index.column() == self.COLUMN_PATH:
                 preview_folder = getattr(self.preview_for(file_item), "preview_folder", "")
@@ -308,6 +314,16 @@ class FileListModel(QAbstractTableModel):
             return QSize(width, metrics.height() + 8)
         if role == Qt.ItemDataRole.UserRole:
             return file_item
+        if role == Qt.ItemDataRole.ForegroundRole:
+            preview = self.preview_for(file_item)
+            if index.column() == self.COLUMN_STATUS:
+                tone = getattr(preview, "rename_status_tone", "")
+            elif index.column() == self.COLUMN_NEW_NAME and getattr(preview, "preview_name", "") != file_item.name:
+                tone = "accent"
+            else:
+                tone = ""
+            if tone:
+                return QColor(standard_palette(resolve_widget_theme_mode(self.parent()))[tone])
         return None
 
     def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
@@ -439,7 +455,9 @@ class FileListItemDelegate(QStyledItemDelegate):
             Qt.TextElideMode.ElideRight,
             available_width,
         )
-        super().paint(painter, view_option, index)
+        widget = view_option.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, view_option, painter, widget)
 
 
 class FileListWidget(QTableView):
@@ -469,12 +487,14 @@ class FileListWidget(QTableView):
         self.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.setShowGrid(False)
         self.verticalHeader().hide()
+        self.verticalHeader().setDefaultSectionSize(FILE_LIST_ROW_HEIGHT)
         header = self.horizontalHeader()
         header.setStyleSheet(FILE_LIST_HEADER_STYLE)
         # Номера остальных колонок сохраняются для существующих настроек сортировки.
         header.moveSection(self.model().COLUMN_CHECK, 0)
         header.moveSection(header.visualIndex(self.model().COLUMN_ORDER), 1)
         self.setColumnHidden(self.model().COLUMN_ORDER, True)
+        self.setColumnHidden(self.model().COLUMN_STATUS, True)
         header.setStretchLastSection(True)
         # Измерение каждой ячейки заметно замедляет сброс модели для больших
         # пакетов. Репрезентативная выборка сохраняет полезную автоширину и
@@ -754,12 +774,29 @@ class FileListWidget(QTableView):
 
     def _resize_columns_to_contents(self):
         header = self.horizontalHeader()
+        model = self.model()
+        operation_view = self.isColumnHidden(model.COLUMN_NEW_NAME)
+        name_width = 300 if operation_view else 174
         for column in (self.model().COLUMN_OLD_NAME, self.model().COLUMN_NEW_NAME):
             self.resizeColumnToContents(column)
-            # Длинные имена раскрываются ручным расширением колонки.
-            width = max(header.sectionSizeHint(column), header.sectionSize(column) // 2)
-            header.resizeSection(column, min(width, self._NAME_COLUMN_MAX_WIDTH))
-        self.resizeColumnToContents(self.model().COLUMN_TYPE)
+            if self.isColumnHidden(column):
+                continue
+            minimum = name_width if column == model.COLUMN_OLD_NAME else 220
+            width = max(header.sectionSizeHint(column), header.sectionSize(column), minimum)
+            header.resizeSection(column, min(width, max(minimum, self._NAME_COLUMN_MAX_WIDTH)))
+        self.resizeColumnToContents(model.COLUMN_TYPE)
+        type_width = 194 if model.conversion_formats_visible else 96
+        header.resizeSection(model.COLUMN_TYPE, max(type_width, header.sectionSize(model.COLUMN_TYPE)))
+        status_column = self.model().COLUMN_STATUS
+        path_column = self.model().COLUMN_PATH
+        has_status = not self.isColumnHidden(status_column)
+        header.setStretchLastSection(not has_status or self.isColumnHidden(path_column))
+        if has_status:
+            header.setSectionResizeMode(path_column, QHeaderView.ResizeMode.Stretch)
+            self.resizeColumnToContents(status_column)
+            header.resizeSection(status_column, min(160, max(110, header.sectionSize(status_column))))
+        else:
+            header.setSectionResizeMode(path_column, QHeaderView.ResizeMode.Interactive)
         if header.isSortIndicatorShown():
             section = header.sortIndicatorSection()
             if 0 <= section < self.model().columnCount():

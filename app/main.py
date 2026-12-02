@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from app.config.app_identity import APP_DISPLAY_NAME
 from app.infrastructure.app_data import _debug_log
-from app.infrastructure.app_icons import _get_app_icon_qt_path, _set_app_user_model_id
+from app.infrastructure.app_icons import _get_app_icon_qt_path, _set_app_user_model_id, set_windows_taskbar_icon
 from app.infrastructure.app_ipc import (
     _enqueue_files,
     _ensure_ipc_token,
@@ -59,6 +59,8 @@ def main() -> None:
 
     _ensure_ipc_token()
     window = MultiforaMainWindow()
+    if app.platformName() == "windows":
+        set_windows_taskbar_icon(int(window.winId()))
     window.show()
     if smoke_directory is not None:
         from app.release_smoke import run_release_smoke_test

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QSizePolicy,
     QVBoxLayout,
@@ -254,6 +255,19 @@ class MultiforaMainWindow(
     def _create_ribbon(self, main_layout, content_layout):
         self.ribbon_panel = self.create_operations_tab()
         main_layout.addWidget(self.operations_header_widget)
+        self.operation_heading = QWidget()
+        heading_layout = QVBoxLayout(self.operation_heading)
+        heading_layout.setContentsMargins(*MARGINS_NONE)
+        heading_layout.setSpacing(2)
+        self.operation_title = QLabel()
+        self.operation_title.setObjectName("page_heading")
+        self.operation_description = QLabel()
+        self.operation_description.setObjectName("page_description")
+        self.operation_description.setWordWrap(True)
+        heading_layout.addWidget(self.operation_title)
+        heading_layout.addWidget(self.operation_description)
+        content_layout.addWidget(self.operation_heading)
+        self._update_operation_heading(self.operations_tab_bar.currentIndex())
         content_layout.addWidget(self.ribbon_panel)
         self.support_page = self._create_support_page()
         self.settings_panel_host_layout.addWidget(self.support_page)
@@ -281,6 +295,9 @@ class MultiforaMainWindow(
         self.list_files.setWordWrap(False)
         self.list_files.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.list_files.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.list_files.setColumnHidden(self.list_files.model().COLUMN_STATUS, self._active_operation_id() != "rename")
+        self.list_files.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.list_files.selectionModel().selectionChanged.connect(self._refresh_queue_remove_button)
 
         apply_standard_field_style(self.list_files)
         self.list_files.setProperty("preview_mode", True)
@@ -305,8 +322,19 @@ class MultiforaMainWindow(
         self.merge_pages_panel = MergePagesPanel(self)
         self.merge_pages_panel.hide()
         self.merge_pages_panel.ready_changed.connect(self._update_merge_button_state)
+        self.merge_pages_panel.ready_changed.connect(self._sync_queue_operation_summary)
+        self.merge_pages_panel.source_checked.connect(self._set_merge_source_checked)
+        self.merge_pages_panel.queue_requested.connect(lambda: self.operations_tab_bar.setCurrentIndex(0))
+        self.merge_pages_panel.page_selection_changed.connect(self._sync_queue_operation_summary)
         QApplication.instance().aboutToQuit.connect(self.merge_pages_panel.wait_for_shutdown)
         files_panel_layout.addWidget(self.merge_pages_panel, 1)
+
+    def _set_merge_source_checked(self, item, checked: bool) -> None:
+        model = self.list_files.model()
+        if item in model.files():
+            row = model.files().index(item)
+            value = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            model.setData(model.index(row, model.COLUMN_CHECK), value, Qt.ItemDataRole.CheckStateRole)
 
     def _create_drop_zone(self, files_panel: QWidget) -> None:
         overlay = self.drop_zone_controls = FileDropZone(files_panel)
@@ -385,7 +413,6 @@ class MultiforaMainWindow(
         self.queue_summary = FileQueueSummary()
         self.queue_summary.rename_status_group.setVisible(self._active_operation_id() == "rename")
         self.queue_summary.locate_rename_issue_requested.connect(self._locate_rename_issue)
-        self.queue_summary.reset_filters_requested.connect(self._reset_queue_filters)
         self._filter_button_timer = QTimer(self)
         self._filter_button_timer.setSingleShot(True)
         self._filter_button_timer.timeout.connect(self._refresh_filter_button)
@@ -418,7 +445,7 @@ class MultiforaMainWindow(
     def init_ui(self) -> None:
         """Создаёт основную структуру интерфейса приложения."""
         self.setWindowTitle(APP_WINDOW_TITLE)
-        self.resize(1200, 700)
+        self.resize(1128, 804)
 
         central = QWidget()
         central.setObjectName("workspace")
@@ -524,7 +551,7 @@ class MultiforaMainWindow(
                         error,
                     )
         if hasattr(self, "progress_dialog") and self.progress_dialog is not None:
-            self.progress_dialog._effective_theme_mode = mode
+            self.progress_dialog.apply_theme(mode)
         try:
             refresh_standard_button_styles(self)
             refresh_standard_field_styles(self)
@@ -533,10 +560,20 @@ class MultiforaMainWindow(
         if hasattr(self, "_splitter_grip_label") and self._splitter_grip_label is not None:
             self._splitter_grip_label.setStyleSheet(SPLITTER_GRIP_LABEL_STYLE)
         if hasattr(self, "files_panel") and self.files_panel is not None:
-            self.files_panel.setStyleSheet(build_drop_zone_surface_style(mode))
+            self._update_file_panel_surface()
         self.drop_zone_controls.apply_theme(mode)
+        self.merge_pages_panel.apply_theme(mode)
+        self.craft_settings.apply_theme(mode)
         self.centralWidget().setStyleSheet(build_workspace_style(mode))
         self.list_files.horizontalHeader().setFixedHeight(FILE_LIST_HEADER_HEIGHT)
+        self._sync_queue_operation_summary()
+
+    def _update_file_panel_surface(self) -> None:
+        framed = self._active_operation_id() != "merge"
+        inset = int(framed)
+        self.files_panel.layout().setContentsMargins(inset, inset, inset, inset)
+        mode = getattr(self, "_effective_theme_mode", "dark")
+        self.files_panel.setStyleSheet(build_drop_zone_surface_style(mode, framed=framed))
 
     def _schedule_settings_save(self):
         if not getattr(self, "initial_load_complete", False):
@@ -554,19 +591,12 @@ class MultiforaMainWindow(
 
     def _update_header_compact_mode(self):
         self._resize_queue_columns()
-        compact = self.width() < 1080
+        compact = self.width() < 960
         if self._header_compact_mode == compact:
             return
         self._header_compact_mode = compact
-
-        if hasattr(self, "_list_header_layout"):
-            layout = self._list_header_layout
-            try:
-                layout.setColumnStretch(0, 0)
-                layout.setColumnStretch(1, 0)
-                layout.setColumnStretch(2, 1)
-            except Exception as error:
-                _log_ignored_error("MultiforaMainWindow._update_header_compact_mode", error)
+        self.btn_queue_add_files.setText("Файлы" if compact else "Добавить файлы")
+        self.btn_queue_add_folder.setText("Папка" if compact else "Добавить папку")
 
     def _resize_queue_columns(self, *_args):
         table = getattr(self, "list_files", None)
@@ -586,7 +616,7 @@ class MultiforaMainWindow(
         if operation == "merge" and hasattr(self, "merge_pages_panel"):
             self.merge_pages_panel.pages.setVisible(not empty_view)
             # Центрируем область добавления под заголовком предпросмотра.
-            active_surface = self.merge_pages_panel.preview_body
+            active_surface = self.merge_pages_panel.preview_area
         else:
             active_surface = self.list_files.viewport()
         if not empty_view:
@@ -623,12 +653,14 @@ class MultiforaMainWindow(
             merge_panel = getattr(self, "merge_pages_panel", None)
             merge_pages = getattr(merge_panel, "pages", None)
             merge_body = getattr(merge_panel, "preview_body", None)
+            merge_area = getattr(merge_panel, "preview_area", None)
             if (
                 obj is self.list_files
                 or obj is viewport
                 or obj is merge_panel
                 or obj is merge_pages
                 or obj is merge_body
+                or obj is merge_area
             ) and event.type() in (
                 QEvent.Type.Resize,
                 QEvent.Type.Show,
@@ -745,6 +777,10 @@ class MultiforaMainWindow(
 
     def on_file_selection_changed(self):
         """Обработчик изменения выбора файлов."""
+        self._refresh_queue_remove_button()
+        if self._active_operation_id() == "merge":
+            model = self.list_files.model()
+            self.merge_pages_panel.set_source_queue(model.files(), model.is_checked)
         if hasattr(self, "queue_summary"):
             self.update_file_info()
         self._update_merge_button_state()
@@ -758,22 +794,68 @@ class MultiforaMainWindow(
             self.refresh_preview_panel()
         self._schedule_filter_button_refresh()
 
+    def _queue_removal_items(self):
+        indexes = self.list_files.selectionModel().selectedRows()
+        return [index.data(Qt.ItemDataRole.UserRole) for index in indexes] or self.list_files.checked_file_items()
+
+    def _refresh_queue_remove_button(self, *_args) -> None:
+        self.btn_queue_remove.setEnabled(bool(self._queue_removal_items()))
+
+    def _sync_queue_operation_summary(self) -> None:
+        if not hasattr(self, "launch_buttons"):
+            return
+        operation = self._active_operation_id()
+        launch = self.launch_buttons.get(operation)
+        if launch is None:
+            return
+        files = self._get_operation_file_items(files_only=operation != "rename")
+        if operation == "compress":
+            files = self._compression_files(files)
+        elif operation == "convert":
+            source = self.from_convert_combo.currentText()
+            target = self.to_convert_combo.currentText()
+            if source and target:
+                files = self._collect_compatible_conversion_files(self._selected_convert_category(), source, target)
+
+        model = self.list_files.model()
+        hidden = sum(model.is_checked(item) for item in self.files) - len(self.list_files.checked_file_items())
+        count = len(files)
+        count_text = self._ru_files_label(count)
+        size = sum(item.size for item in files) / (1024 * 1024)
+        if operation == "merge" and self.merge_pages_panel.ready:
+            count_text += f" · Страниц: {len(self.merge_pages_panel.page_order())}"
+            size = 0
+        self.queue_summary.set_batch(count_text, size, hidden)
+        ready = launch.isEnabled()
+        self.queue_summary.set_rename_ready(visible=operation == "rename" and count > 0, ready=ready)
+        message = ""
+        if not count and self.files:
+            message = "Нет подходящих файлов"
+        elif ready and operation != "rename":
+            message = "Готово к обработке"
+        self.queue_summary.set_readiness(message, ready=ready)
+        captions = {
+            "rename": "Переименовать",
+            "convert": "Конвертировать",
+            "compress": "Сжать файлы",
+            "merge": "Объединить",
+        }
+        caption = captions[operation]
+        if operation == "merge" and len(self.merge_pages_panel.pages.selectedItems()) >= 2:
+            caption = "Объединить выбранные"
+        elif ready and count:
+            changed = len(self._rename_preview_pairs()) if operation == "rename" else count
+            caption = f"{caption} ({changed})"
+        if caption != launch.text():
+            launch.setText(caption)
+
     def select_files(self):
         """Выбор файлов для обработки."""
-        # Qt-диалог не загружает системные обработчики предпросмотра документов,
-        # которые могут удерживать выбранные файлы после закрытия окна выбора.
-        options = (
-            QFileDialog.Option.ReadOnly
-            | QFileDialog.Option.DontUseNativeDialog
-            | QFileDialog.Option.DontUseCustomDirectoryIcons
-            | QFileDialog.Option.HideNameFilterDetails
-        )
         files, _ = QFileDialog.getOpenFileNames(
             self,
             "Выберите файлы",
             "",
             build_file_dialog_filter(),
-            options=options,
         )
 
         if files:
@@ -781,12 +863,7 @@ class MultiforaMainWindow(
 
     def select_folder(self):
         """Выбор папки для добавления в список."""
-        options = (
-            QFileDialog.Option.ShowDirsOnly
-            | QFileDialog.Option.DontUseNativeDialog
-            | QFileDialog.Option.DontUseCustomDirectoryIcons
-        )
-        folder = QFileDialog.getExistingDirectory(self, "Выберите папку", "", options=options)
+        folder = QFileDialog.getExistingDirectory(self, "Выберите папку", options=QFileDialog.Option.ShowDirsOnly)
 
         if folder:
             self.add_files([folder])

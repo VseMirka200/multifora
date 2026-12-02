@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="300" viewBox="0 0 560 300">
+<rect x="0" y="0" width="560" height="300" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="560" height="44" rx="0" fill="#14161A" stroke="none"/>
+<text x="20" y="24.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Удалить шаблон</text>
+<g transform="translate(525 13) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<path d="M0 44L560 44" stroke="#383E48"/>
+<text x="24" y="81.43" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" font-weight="600" fill="#F2F4F7">Удалить шаблон</text>
+<text x="24" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#A7B0BF">Библиотека шаблонов</text>
+<text x="24" y="153.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Удалить шаблон «Фото · дата и номер»?</text>
+<path d="M24 230L536 230" stroke="#383E48"/>
+<rect x="416" y="246" width="120" height="36" rx="6" fill="#442C35" stroke="#82515B"/>
+<text x="428" y="266.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F29B9B">Удалить</text>
+<rect x="308" y="246" width="100" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="320" y="266.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Отмена</text>
+</svg>

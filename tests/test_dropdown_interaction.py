@@ -17,6 +17,7 @@ from app.ui.ui_components import (
     setup_standard_dropdown,
 )
 from app.ui.ui_icons import button_icon
+from app.ui.ui_styles import FIELD_HEIGHT
 
 
 @pytest.fixture(params=["light", "dark"])
@@ -137,7 +138,7 @@ def test_group_and_individual_filter_clicks_keep_menu_open(field):
         assert menu.isVisible() and action.isChecked() is checked
         assert menu.actionGeometry(command).height() == 28
     view = menu.filter_list
-    assert view.visualItemRect(view.item(0)).height() == 28
+    assert view.visualItemRect(view.item(0)).height() == FIELD_HEIGHT
     QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=view.visualItemRect(view.item(0)).center())
     assert menu.isVisible() and not action.isChecked()
     QTest.keyClick(menu, Qt.Key.Key_Escape)

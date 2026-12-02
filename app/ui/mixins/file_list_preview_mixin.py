@@ -29,6 +29,7 @@ class FileListPreviewMixin:
         for file_item in getattr(self, "files", []) or []:
             preview = self.list_files.model().preview_for(file_item)
             preview.rename_status = ""
+            preview.rename_status_tone = ""
             preview.preview_name = file_item.name
             preview.conversion_target_format = ""
             preview.preview_folder = str(
@@ -43,6 +44,8 @@ class FileListPreviewMixin:
             self.refresh_preview_panel()
         if callable(getattr(self, "_schedule_filter_button_refresh", None)):
             self._schedule_filter_button_refresh()
+        if callable(getattr(self, "_sync_queue_operation_summary", None)):
+            self._sync_queue_operation_summary()
 
     def _active_operation_id(self) -> str:
         tab_bar = getattr(self, "operations_tab_bar", None)
@@ -77,6 +80,11 @@ class FileListPreviewMixin:
         should_hide = operation != "rename"
         if file_list.isColumnHidden(new_name_column) != should_hide:
             file_list.setColumnHidden(new_name_column, should_hide)
+        status_column = getattr(model, "COLUMN_STATUS", None)
+        if status_column is not None and file_list.isColumnHidden(status_column) != should_hide:
+            file_list.setColumnHidden(status_column, should_hide)
+            if model.rowCount():
+                file_list._resize_columns_to_contents()
 
     def refresh_active_file_preview(self):
         """Обновляет предпросмотр независимо от пользовательского языка интерфейса."""
@@ -168,9 +176,11 @@ class FileListPreviewMixin:
             preview = model.preview_for(item)
             issue = issues_by_path.get(item.path)
             if issue is not None:
-                preview.rename_status = issue.message if blocking else "Конфликт разрешён"
+                preview.rename_status = issue.message if issue.blocking else "Конфликт разрешён"
+                preview.rename_status_tone = "error_fg" if issue.blocking else "warning_fg"
             else:
                 preview.rename_status = "Новое имя" if id(item) in touched else "Без изменений"
+                preview.rename_status_tone = "placeholder"
         self._refresh_list_preview()
         if label is not None:
             if blocking:

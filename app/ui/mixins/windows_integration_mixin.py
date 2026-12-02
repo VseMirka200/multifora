@@ -17,17 +17,9 @@ from app.config.app_identity import APP_DISPLAY_NAME
 from app.infrastructure.app_data import _debug_log, _log_ignored_error
 from app.infrastructure.app_icons import _get_shortcut_icon_path
 from app.infrastructure.assets import application_entry_path
+from app.infrastructure.assets import gui_python_executable as _gui_python_executable
 from app.ui.ui_styles import SETTINGS_ACTION_BUTTON_MIN_WIDTH
 from app.ui.widgets.buttons import setup_standard_action_button
-
-
-def _gui_python_executable() -> str:
-    """Возвращает pythonw.exe, когда он доступен, чтобы не показывать консоль."""
-    executable = os.path.abspath(sys.executable)
-    if os.name != "nt" or os.path.basename(executable).lower() != "python.exe":
-        return executable
-    pythonw = os.path.join(os.path.dirname(executable), "pythonw.exe")
-    return pythonw if os.path.isfile(pythonw) else executable
 
 
 def _context_menu_command() -> str:

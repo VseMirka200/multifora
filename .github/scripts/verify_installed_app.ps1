@@ -24,9 +24,14 @@ function Assert-SameFile($source, $target) {
 }
 
 $assets = (Resolve-Path assets).Path
-foreach ($file in Get-ChildItem -LiteralPath $assets -Recurse -File) {
+$installedAssets = Join-Path $installed '_internal/assets'
+Assert-SameFile (Join-Path $assets 'icon.ico') (Join-Path $installedAssets 'icon.ico')
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $assets 'ui') -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($assets, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path "$installed/_internal/assets" $relative)
+  Assert-SameFile $file.FullName (Join-Path $installedAssets $relative)
+}
+if (Test-Path -LiteralPath (Join-Path $installedAssets 'overview')) {
+  throw 'В установщик попали макеты из assets/overview.'
 }
 Assert-SameFile 'engines/releases.json' "$installed/_internal/engines/releases.json"
 Assert-SameFile 'LICENSE' "$installed/_internal/licenses/LICENSE"

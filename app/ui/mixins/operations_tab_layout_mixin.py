@@ -111,7 +111,7 @@ class OperationsTabLayoutMixin:
             QSizePolicy.Policy.Fixed,
         )
         header = QHBoxLayout(self.operations_header_widget)
-        header.setContentsMargins(APP_MARGINS[0], 0, APP_MARGINS[2], 0)
+        header.setContentsMargins(APP_MARGINS[0], SPACE_SM, APP_MARGINS[2], SPACE_SM)
         header.setSpacing(0)
         header.addWidget(self.operations_tab_bar)
 
@@ -145,6 +145,19 @@ class OperationsTabLayoutMixin:
         page.commands["bug"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_NEW_ISSUE_URL)))
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
         return page
+
+    def _update_operation_heading(self, index: int) -> None:
+        descriptions = {
+            "rename": "Настройте правило и проверьте будущие имена до запуска.",
+            "convert": "Выберите одну совместимую пару форматов для текущего пакета.",
+            "compress": "Выберите параметры и способ сохранения. Размер результата — после обработки.",
+            "merge": "Переставьте миниатюры. Порядок результата — слева направо, сверху вниз.",
+        }
+        operation = self.operations_tab_bar.tabData(index)
+        if operation in descriptions:
+            self.operation_title.setText(self.operations_tab_bar.tabText(index))
+            self.operation_description.setText(descriptions[operation])
+            self.operation_heading.show()
 
     def _toggle_ribbon(self, index):
         if 0 <= index < self._settings_tab_index and self.operations_tab_bar.tabData(index) != "merge":
@@ -232,25 +245,18 @@ class OperationsTabLayoutMixin:
         pdf_mode_layout.setSpacing(SPACE_NONE)
         pdf_mode_layout.setContentsMargins(*MARGINS_NONE)
 
-        self.pdf_method_widget = QWidget()
-        pdf_method_layout = QVBoxLayout(self.pdf_method_widget)
-        pdf_method_layout.setSpacing(SPACE_NONE)
-        pdf_method_layout.setContentsMargins(*MARGINS_NONE)
-
-        self.combo_pdf_method = MenuLikeComboBox()
-        self.combo_pdf_method.addItems(
-            [
-                "Авто (рекомендуется)",
-                "Максимальное сжатие",
-                "Сохранить качество",
-                "Только оптимизация",
-            ]
+        self.combo_pdf_method = ChoiceButtons(
+            (
+                ("Авто (рекомендуется)", "auto"),
+                ("Максимальное сжатие", "max"),
+                ("Сохранить качество", "quality"),
+                ("Только оптимизация", "optimize"),
+            )
         )
-        setup_standard_dropdown(self.combo_pdf_method)
-        self.combo_pdf_method.currentTextChanged.connect(self.on_pdf_method_changed)
+        self.combo_pdf_method.currentIndexChanged.connect(self._refresh_compression_preview_if_available)
         add_labeled_field(
-            pdf_method_layout,
-            "Метод сжатия PDF:",
+            pdf_mode_layout,
+            "Метод сжатия PDF",
             self.combo_pdf_method,
         )
 
@@ -261,11 +267,6 @@ class OperationsTabLayoutMixin:
             self._refresh_compression_preview_if_available,
         )
 
-        self.pdf_method_warning_label = self._create_operation_hint_label("")
-        self.pdf_method_warning_label.setWordWrap(True)
-        self.pdf_method_warning_label.setVisible(False)
-        pdf_method_layout.addWidget(self.pdf_method_warning_label)
-        pdf_mode_layout.addWidget(self.pdf_method_widget)
         pdf_mode_layout.addWidget(self.replace_pdf_row)
         return self.pdf_mode_widget
 
@@ -281,17 +282,9 @@ class OperationsTabLayoutMixin:
         level_layout.setContentsMargins(*MARGINS_NONE)
         level_layout.setSpacing(SPACE_NONE)
 
-        self.combo_compression_level = MenuLikeComboBox()
-        levels = (
-            ("Максимальное сжатие (40%)", 40),
-            ("Сбалансированное (65%)", 65),
-            ("Хорошее качество (85%)", 85),
-            ("Максимальное качество (95%)", 95),
+        self.combo_compression_level = ChoiceButtons(
+            tuple((f"{level}%", level) for level in (40, 65, 85, 95)), current=2
         )
-        for label, value in levels:
-            self.combo_compression_level.addItem(label, value)
-        self.combo_compression_level.setCurrentIndex(2)
-        setup_standard_dropdown(self.combo_compression_level)
         self.combo_compression_level.currentIndexChanged.connect(self._refresh_compression_preview_if_available)
         add_labeled_field(
             level_layout,
@@ -305,19 +298,19 @@ class OperationsTabLayoutMixin:
 
         self.combo_image_output_mode = ChoiceButtons(
             (
-                ("Заменить", "replace"),
-                ("Рядом", "alongside"),
-                ("Другая папка", "custom"),
+                ("Заменить оригиналы", "replace"),
+                ("Рядом с оригиналами", "alongside"),
+                ("В другую папку", "custom"),
             ),
             current=1,
         )
         self.combo_image_output_mode.currentIndexChanged.connect(self.on_image_output_mode_changed)
         add_labeled_field(
             fields,
-            "Способ сохранения:",
+            "Способ сохранения",
             self.combo_image_output_mode,
         )
-        fields.setStretch(1, 1)
+        fields.setStretch(1, 2)
 
         self.image_output_path_widget = QWidget()
         image_output_path_layout = QHBoxLayout(self.image_output_path_widget)
@@ -350,12 +343,7 @@ class OperationsTabLayoutMixin:
         compress_layout = QVBoxLayout()
         compress_layout.setSpacing(SPACE_SM)
 
-        self.combo_compress_type = ChoiceButtons(
-            (
-                ("Изображения", "image"),
-                ("PDF документы", "pdf"),
-            )
-        )
+        self.combo_compress_type = ChoiceButtons((("Изображения", "image"), ("PDF документы", "pdf")))
         self.combo_compress_type.currentIndexChanged.connect(self.on_compress_type_changed)
 
         self.compress_mode_stack = QStackedWidget()
@@ -376,10 +364,10 @@ class OperationsTabLayoutMixin:
         self.btn_compress.clicked.connect(self.compress_files)
         self.btn_compress.setEnabled(False)
 
-        self.compress_tips_label = self._create_operation_hint_label("")
+        self.compress_tips_label = QLabel("PNG и TIFF оптимизируются без настройки качества.")
+        self.compress_tips_label.setProperty("sectionHint", True)
         self.compress_tips_label.setWordWrap(True)
         self.compress_tips_label.setVisible(False)
-        compress_layout.addWidget(self.compress_tips_label)
 
         self.compress_info_label = self._create_operation_hint_label("")
         self.compress_info_label.setWordWrap(True)
@@ -387,14 +375,13 @@ class OperationsTabLayoutMixin:
         self.compress_info_label.setMaximumHeight(0)
         compress_layout.addWidget(self.compress_info_label)
 
-        self.on_compress_type_changed(self.combo_compress_type.currentIndex())
         page = RibbonPage("compress", with_card=True)
         add_labeled_field(page.row, "Тип файлов", self.combo_compress_type)
-        page.row.setStretch(0, 1)
-        page.row.setAlignment(page.row.itemAt(0).layout(), Qt.AlignmentFlag.AlignTop)
-        page.row.addLayout(compress_layout, 2)
-        page.row.setAlignment(compress_layout, Qt.AlignmentFlag.AlignTop)
+        page.row.addStretch(2)
+        page.options_layout.addLayout(compress_layout)
+        page.options_layout.addWidget(self.compress_tips_label)
         self._add_operations_page(page, "Сжатие")
+        self.on_compress_type_changed(self.combo_compress_type.currentIndex())
 
     def _add_operations_page(self, page: QWidget, label: str) -> None:
         self.operations_stack.addWidget(page)
@@ -411,6 +398,7 @@ class OperationsTabLayoutMixin:
         # из-за исключения в слоте Qt.
         if hasattr(self, "launch_buttons"):
             operation = self.operations_tab_bar.tabData(index)
+            self._update_operation_heading(index)
             self.queue_summary.rename_status_group.setVisible(operation == "rename")
             if operation in self.launch_buttons:
                 self.operation_result_panel.launch_stack.setCurrentWidget(self.launch_buttons[operation])
@@ -427,6 +415,8 @@ class OperationsTabLayoutMixin:
         if callable(getattr(self, "sync_file_preview_columns", None)):
             self.sync_file_preview_columns()
         merge = self._active_operation_id() == "merge"
+        self._update_file_panel_surface()
+        self.btn_queue_remove.setVisible(not merge)
         if hasattr(self, "merge_pages_panel"):
             self.list_files.setVisible(not merge)
             self.merge_pages_panel.setVisible(merge)

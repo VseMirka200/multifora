@@ -1,5 +1,5 @@
 from app.ui.palette import standard_palette
-from app.ui.typography import BODY_PX, CAPTION_PX, SECTION_PX
+from app.ui.typography import BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SECTION_PX, SEMIBOLD_WEIGHT
 
 SPACE_NONE = 0
 SPACE_XXS = 1
@@ -10,38 +10,37 @@ SPACE_LG = 8
 SPACE_XL = 10
 
 MARGINS_NONE = (0, 0, 0, 0)
-APP_MARGINS = (12, 0, 12, SPACE_LG)
-DIALOG_MARGINS = (SPACE_XL, SPACE_XL, SPACE_XL, SPACE_XL)
+APP_MARGINS = (16, 0, 16, 10)
+DIALOG_MARGINS = (12, 12, 12, 12)
 DROP_ZONE_MARGINS = (0, 8, 0, 8)
 SETTINGS_PANEL_MARGINS = (0, SPACE_LG, 0, 0)
 SETTINGS_PANEL_COLUMN_GAP = SPACE_SM
 SETTINGS_ACTION_BUTTON_MIN_WIDTH = 128
-PAGE_CONTENT_MARGINS = (SPACE_XL, SPACE_XL, SPACE_XL, SPACE_XL)
-PAGE_SECTION_SPACING = SPACE_LG
+PAGE_CONTENT_MARGINS = (10, 10, 10, 10)
+PAGE_SECTION_SPACING = 8
 
 CONTROL_HEIGHT = 28
 FILE_PANEL_RADIUS = 7
-FILE_LIST_HEADER_HEIGHT = 30
+FILE_LIST_HEADER_HEIGHT = 32
+FILE_LIST_ROW_HEIGHT = 32
 FIELD_HEIGHT = CONTROL_HEIGHT
 DROPDOWN_HEIGHT = CONTROL_HEIGHT + 2
-HEADER_FIELD_HEIGHT = DROPDOWN_HEIGHT
+HEADER_FIELD_HEIGHT = CONTROL_HEIGHT
 COMPACT_BUTTON_HEIGHT = CONTROL_HEIGHT
-MAIN_BUTTON_HEIGHT = 32
+MAIN_BUTTON_HEIGHT = 34
 ACTION_BUTTON_HEIGHT = COMPACT_BUTTON_HEIGHT
-PROGRESS_HEIGHT = 22
-TAB_BAR_HEIGHT = 34
+TAB_BAR_HEIGHT = 30
 CHECKBOX_SIZE = 16
 
 STANDARD_RADIUS = 4
 
-STANDARD_FORM_LABEL_STYLE = f"font-size: {BODY_PX}px; font-weight: 400; margin: 0px; padding: 0px;"
-FILE_INFO_LABEL_STYLE = f"font-size: {CAPTION_PX}px; font-weight: 500; padding: 0px 2px;"
+STANDARD_FORM_LABEL_STYLE = f"font-size: {BODY_PX}px; font-weight: {REGULAR_WEIGHT}; margin: 0px; padding: 0px;"
+FILE_INFO_LABEL_STYLE = f"font-size: {CAPTION_PX}px; padding: 0px 2px;"
 TRANSPARENT_CONTAINER_STYLE = "background-color: transparent;"
 SPLITTER_GRIP_LABEL_STYLE = "background-color: transparent; border: none; padding: 0px;"
 FILE_LIST_HEADER_STYLE = (
-    "QHeaderView::section { background: transparent; border: none; "
-    "border-right: 1px solid palette(mid); "
-    "padding: 4px 6px; font-weight: 600; }"
+    "QHeaderView::section { background: palette(button); border: none; "
+    f"padding: 4px 8px; font-weight: {SEMIBOLD_WEIGHT}; }}"
     "QHeaderView::section:last, QHeaderView::section:only-one { "
     "border-right: none; }"
     "QHeaderView::up-arrow, QHeaderView::down-arrow { "
@@ -74,7 +73,7 @@ def build_operations_help_button_style(theme: str) -> str:
             border-radius: 0px;
             padding: 0px 3px;
             font-size: {CAPTION_PX}px;
-            font-weight: 500;
+            font-weight: {REGULAR_WEIGHT};
         }}
         QPushButton:checked {{
             border-bottom: 1px solid {foreground};
@@ -91,18 +90,28 @@ def build_workspace_style(theme: str) -> str:
     p = standard_palette(theme)
     background, panel, border = p["window_bg"], p["bg"], p["border"]
     return f"""
-        QWidget#workspace, QWidget#workspace .QWidget, QFrame#file_info_panel,
+        QWidget#workspace, QFrame#file_info_panel,
         QFrame#operation_result {{ background: {background}; }}
+        QLabel#page_heading, QLabel#settings_section_heading {{
+            color: {p["fg"]};
+        }}
+        QLabel#page_description {{ color: {p["placeholder"]}; }}
+        QLabel#empty_queue_icon, QLabel#support_icon {{
+            background: {p["raised"]}; border-radius: 7px;
+        }}
+        QFrame#operation_result {{ border-top: 1px solid {border}; }}
         QFrame#file_info_panel {{ border: none; }}
         QWidget#workspace QWidget#compress_page QStackedWidget,
         QWidget#workspace QWidget#compress_page QStackedWidget .QWidget,
         QWidget#workspace QWidget#compress_page QCheckBox {{ background: transparent; }}
+        QFrame#operation_options .QWidget {{ background-color: transparent; }}
         QWidget#workspace QWidget#template_params_widget,
         QWidget#workspace QWidget#choice_buttons,
         QWidget#template_params_widget .QWidget,
         QWidget#template_params_widget QFrame#template_numbering_card {{ background: transparent; }}
         QWidget#workspace QLabel {{ background: transparent; }}
-        QPushButton#choice_button {{
+        QCheckBox#check_all_files {{ background-color: transparent; border: none; }}
+        QPushButton#choice_button, QToolButton#theme_preview {{
             background: transparent;
             border: 1px solid {border};
             border-radius: 5px;
@@ -117,26 +126,44 @@ def build_workspace_style(theme: str) -> str:
         }}
         QPushButton#choice_button:focus {{ border: 2px solid {p["accent"]}; padding: 0 5px; }}
         QPushButton#choice_button:disabled {{ color: {p["disabled_fg"]}; border-color: {p["disabled_border"]}; }}
-        QLabel#merge_pages_header {{
-            border-bottom: 1px solid {border};
-            padding: 4px 6px;
-            font-weight: 600;
+        QToolButton#theme_preview {{
+            background: {p["nav_bg"]}; text-align: left; padding: 4px;
         }}
-        QWidget#operations_header_widget {{ border-bottom: 1px solid {border}; }}
+        QToolButton#theme_preview:hover {{ background: {p["hover_bg"]}; }}
+        QToolButton#theme_preview:checked, QToolButton#theme_preview:focus {{
+            border-color: {p["accent"]}; color: {p["accent"]};
+        }}
+        QLabel#merge_pages_header {{
+            padding: 2px 0;
+        }}
+        QFrame#merge_sources, QFrame#merge_preview {{
+            border: 1px solid {border}; border-radius: 7px;
+        }}
+        QFrame#merge_sources {{ background: {panel}; }}
+        QFrame#merge_preview, QListWidget#merge_page_grid {{ background: {p["nav_bg"]}; }}
+        QWidget#merge_preview_area {{ background: transparent; }}
+        QListWidget#merge_source_list, QListWidget#merge_page_grid {{ border: none; }}
+        QListWidget#merge_source_list::item {{
+            min-height: {CONTROL_HEIGHT}px; border-bottom: 1px solid {border}; padding: 2px;
+        }}
+        QListWidget#merge_source_list::item:selected {{
+            background: {p["inactive_accent"]}; color: {p["accent"]};
+        }}
+        QLabel#merge_formats {{
+            background: {p["inactive_accent"]}; color: {p["accent"]};
+            border: 1px solid {border}; border-radius: 5px; padding: 3px 6px;
+        }}
+        QWidget#workspace QWidget#operations_header_widget {{
+            background: {p["nav_bg"]}; border-bottom: 1px solid {border};
+        }}
         QFrame#settings_section, QFrame#support_card {{
             background: {panel}; border: 1px solid {border}; border-radius: 7px;
         }}
         QWidget#workspace QWidget#settings_row {{ background: transparent; }}
         QFrame#section_line {{ border: none; background: {border}; }}
         QPushButton#support_action {{
-            background: transparent; border: 1px solid transparent; border-radius: 0;
+            background: transparent; border: 1px solid transparent; border-radius: 7px;
             margin: 0; padding: 0;
-        }}
-        QPushButton#support_action[firstSupportAction="true"] {{
-            border-top-left-radius: 6px; border-top-right-radius: 6px;
-        }}
-        QPushButton#support_action[lastSupportAction="true"] {{
-            border-bottom-left-radius: 6px; border-bottom-right-radius: 6px;
         }}
         QPushButton#support_action:hover {{
             background: {p["inactive_accent"]}; border-color: {p["hover_bg"]};
@@ -146,15 +173,17 @@ def build_workspace_style(theme: str) -> str:
         }}
         QPushButton#support_action:focus {{ border: 1px solid {p["accent"]}; }}
         QLabel[sectionHint="true"], QLabel[settingsHint="true"] {{
-            font-size: {CAPTION_PX}px; color: {p["disabled_fg"]};
+            color: {p["disabled_fg"]};
         }}
         QFrame#operation_options {{
-            background: {panel}; border: 1px solid {border}; border-radius: 7px;
+            background: {panel}; border: none; border-radius: 8px;
         }}
     """
 
 
-def build_drop_zone_surface_style(theme: str) -> str:
+def build_drop_zone_surface_style(theme: str, *, framed: bool = True) -> str:
+    if not framed:
+        return "QWidget#drop_zone_surface { background-color: transparent; border: none; }"
     background = standard_palette(theme)["bg"]
     border = standard_palette(theme)["border"]
     return f"""
@@ -181,12 +210,15 @@ def build_drop_zone_overlay_style(theme: str) -> str:
             background-color: transparent;
             color: {drop_zone_muted_color(theme)};
         }}
+        QWidget#drop_zone_overlay QLabel#empty_queue_icon {{
+            background: {standard_palette(theme)["raised"]}; border-radius: 7px;
+        }}
     """
 
 
 def build_drop_zone_hint_style(theme: str) -> str:
     color = standard_palette(theme)["fg"]
-    return f"color: {color}; font-size: {SECTION_PX}px; font-weight: 600;"
+    return f"color: {color}; font-size: {SECTION_PX}px; font-weight: {SEMIBOLD_WEIGHT};"
 
 
 def build_drop_action_tile_style(theme: str) -> str:
@@ -207,30 +239,31 @@ def build_drop_action_tile_style(theme: str) -> str:
 
 def build_drop_action_tile_text_style(theme: str) -> str:
     color = standard_palette(theme)["fg"]
-    return f"font-size: {CAPTION_PX}px; font-weight: 600; color: {color};"
+    return f"font-size: {CAPTION_PX}px; font-weight: {SEMIBOLD_WEIGHT}; color: {color};"
 
 
 def build_standard_button_style(theme: str, role: str) -> str:
     p = standard_palette(theme)
-    bg, hover, pressed = p["bg"], p["hover_bg"], p["window_bg"]
+    bg, hover, pressed = p["raised"], p["hover_bg"], p["window_bg"]
     border, fg = p["border"], p["fg"]
-    disabled_bg, disabled_border, disabled_fg = p["window_bg"], p["disabled_border"], p["disabled_fg"]
+    disabled_bg, disabled_border, disabled_fg = p["raised"], p["disabled_border"], p["disabled_fg"]
     if role == "primary":
         bg = border = p["accent"]
         fg, hover, pressed = p["on_accent"], p["accent_hover"], p["accent_pressed"]
-        disabled_bg = p["inactive_accent"]
     elif role == "command":
-        bg, hover, pressed = p["hover_bg"], p["command_hover"], p["progress"]
-        border = p["command_hover"]
+        bg, fg, border = "transparent", p["placeholder"], "transparent"
+        hover, pressed = p["raised"], p["hover_bg"]
+        disabled_bg = disabled_border = "transparent"
     elif role == "danger":
         bg = border = p["danger"]
         fg, hover, pressed = p["on_danger"], p["danger_hover"], p["danger_pressed"]
     focus = p["fg"] if role == "primary" else p["accent"]
+    weight = SEMIBOLD_WEIGHT if role in ("primary", "danger") else REGULAR_WEIGHT
     return f"""
         QAbstractButton {{
             background-color: {bg}; color: {fg}; border: 1px solid {border};
-            border-radius: 7px; padding: 2px 9px; text-align: center;
-            font-weight: 500; font-size: {BODY_PX}px;
+            border-radius: 6px; padding: 1px 8px; text-align: center;
+            font-weight: {weight}; font-size: {BODY_PX}px;
         }}
         QAbstractButton:hover {{ background-color: {hover}; border-color: {border}; }}
         QAbstractButton[menuOpen="true"] {{ border-color: {p["accent"]}; }}
@@ -238,11 +271,13 @@ def build_standard_button_style(theme: str, role: str) -> str:
         QAbstractButton:checked {{ background-color: {p["progress"]}; color: {p["fg"]}; border-color: {p["accent"]}; }}
         QAbstractButton:checked:hover {{ background-color: {p["command_hover"]}; }}
         QAbstractButton:pressed {{ background-color: {pressed}; border-color: {border}; }}
-        QAbstractButton:focus {{ border: 2px solid {focus}; padding: 1px 8px; }}
+        QAbstractButton:focus {{ border: 2px solid {focus}; padding: 0px 7px; }}
         QAbstractButton:disabled {{
             background-color: {disabled_bg}; color: {disabled_fg};
             border: 1px solid {disabled_border};
         }}
+        QAbstractButton[footerAction="true"] {{ padding: 1px 4px; }}
+        QAbstractButton[footerAction="true"]:focus {{ padding: 0px 3px; }}
     """
 
 
@@ -252,7 +287,7 @@ def build_standard_field_style(theme: str, kind: str) -> str:
         return f"""
             QLineEdit {{
                 padding: 3px;
-                background-color: {p["bg"]};
+                background-color: {p["nav_bg"]};
                 color: {p["fg"]};
                 border: 1px solid {p["border"]};
                 border-radius: {STANDARD_RADIUS}px;
@@ -390,7 +425,7 @@ def build_standard_field_style(theme: str, kind: str) -> str:
             QToolButton#menu_like_combo {{
                 font-size: {BODY_PX}px;
                 padding: 3px;
-                background-color: {p["bg"]};
+                background-color: {p["nav_bg"]};
                 color: {p["fg"]};
                 border: 1px solid {p["border"]};
                 border-radius: {STANDARD_RADIUS}px;
@@ -421,7 +456,7 @@ def build_standard_field_style(theme: str, kind: str) -> str:
                 font-size: {BODY_PX}px;
                 padding: 3px;
                 padding-left: 8px;
-                background-color: {p["bg"]};
+                background-color: {p["raised"]};
                 color: {p["fg"]};
                 border: 1px solid {p["border"]};
                 border-radius: {STANDARD_RADIUS}px;
@@ -439,7 +474,7 @@ def build_standard_field_style(theme: str, kind: str) -> str:
             QLineEdit#header_cell_br {{
                 font-size: {BODY_PX}px;
                 padding: 3px;
-                background-color: {p["bg"]};
+                background-color: {p["nav_bg"]};
                 color: {p["fg"]};
                 border: 1px solid {p["border"]};
                 border-radius: {STANDARD_RADIUS}px;
@@ -463,8 +498,8 @@ def build_standard_field_style(theme: str, kind: str) -> str:
         """
     if kind == "surface":
         surface = p["bg"]
-        alternate_bg = p["window_bg"]
-        hover_bg = selected_bg = p["hover_bg"]
+        alternate_bg = p["alternate"]
+        hover_bg, selected_bg = p["hover_bg"], p["inactive_accent"]
         return f"""
             QAbstractItemView#files_list,
             QTableView#files_list,
@@ -485,7 +520,7 @@ def build_standard_field_style(theme: str, kind: str) -> str:
             QListWidget#files_list::item,
             QListView#files_list::item {{
                 background-color: {surface};
-                color: {p["fg"]};
+                border-bottom: 1px solid {p["border"]};
                 padding: 0px 6px;
             }}
             QAbstractItemView#files_list::item:alternate,
@@ -493,14 +528,12 @@ def build_standard_field_style(theme: str, kind: str) -> str:
             QListWidget#files_list::item:alternate,
             QListView#files_list::item:alternate {{
                 background-color: {alternate_bg};
-                color: {p["fg"]};
             }}
             QAbstractItemView#files_list::item:hover,
             QTableView#files_list::item:hover,
             QListWidget#files_list::item:hover,
             QListView#files_list::item:hover {{
                 background-color: {hover_bg};
-                color: {p["fg"]};
             }}
             QAbstractItemView#files_list::item:selected,
             QTableView#files_list::item:selected,
@@ -524,16 +557,23 @@ def build_standard_field_style(theme: str, kind: str) -> str:
 
 def build_operations_tab_bar_style(theme: str) -> str:
     p = standard_palette(theme)
-    foreground, active_text = p["fg"], p["accent"]
+    foreground, active_text = p["placeholder"], p["accent"]
     return f"""
         QToolButton#navigation_tab {{
             background: transparent; color: {foreground}; border: none;
-            padding: 0px 6px; border-bottom: 3px solid transparent;
-            font-size: {BODY_PX}px; font-weight: 400;
+            padding: 0px 8px; border-bottom: 2px solid transparent;
+            border-radius: 5px;
+            font-size: {BODY_PX}px; font-weight: {REGULAR_WEIGHT};
         }}
         QToolButton#navigation_tab:hover {{ color: {active_text}; }}
         QToolButton#navigation_tab:checked {{
-            border-bottom: 3px solid {active_text}; font-weight: 600;
+            background: {p["inactive_accent"]}; color: {active_text};
+            border-bottom: 2px solid {active_text}; font-weight: {SEMIBOLD_WEIGHT};
+        }}
+        QToolButton#navigation_tab:checked:focus {{
+            border-top: 1px solid {active_text};
+            border-left: 1px solid {active_text};
+            border-right: 1px solid {active_text};
         }}
     """
 
@@ -543,17 +583,17 @@ def build_settings_navigation_style(theme: str) -> str:
     palette = standard_palette(theme)
     return f"""
         QWidget#settings_nav {{
-            background-color: transparent;
+            background-color: {palette["bg"]};
             border: none;
+            border-radius: 8px;
         }}
         QPushButton#settings_nav_item {{
             padding: 0px 8px;
             font-size: {BODY_PX}px;
-            font-weight: 600;
+            font-weight: {REGULAR_WEIGHT};
             color: {palette["fg"]};
             background-color: transparent;
             border: 1px solid transparent;
-            border-left: 3px solid transparent;
             border-radius: 6px;
             text-align: left;
         }}
@@ -563,21 +603,17 @@ def build_settings_navigation_style(theme: str) -> str:
         QPushButton#settings_nav_item:checked {{
             color: {palette["accent"]};
             background-color: {palette["inactive_accent"]};
-            border-left-color: {palette["accent"]};
+            border-color: {palette["accent"]};
+            font-weight: {SEMIBOLD_WEIGHT};
         }}
         QPushButton#settings_nav_item:focus {{
             border-color: {palette["accent"]};
         }}
-        QLabel#settings_group_heading, QLabel#settings_option_label {{
-            font-weight: 600;
-        }}
-        QLabel#settings_group_heading {{
-            font-size: {SECTION_PX}px;
-        }}
         QLabel#settings_description {{
             color: {palette["placeholder"]};
-            font-size: {CAPTION_PX}px;
         }}
+        QLabel#settings_description[engineState="success"] {{ color: {palette["success_fg"]}; }}
+        QLabel#settings_description[engineState="warning"] {{ color: {palette["warning_fg"]}; }}
         QLabel#settings_feedback {{
             background-color: {palette["inactive_accent"]};
             border: 1px solid {palette["border"]};
@@ -635,7 +671,7 @@ def build_tab_content_style_block(theme: str) -> str:
             }}
             QLabel#tab_section_label {{
                 font-size: {BODY_PX}px;
-                font-weight: 400;
+                font-weight: {REGULAR_WEIGHT};
                 color: {base_text};
             }}
             QFrame#settings_section_separator {{

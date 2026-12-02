@@ -7,31 +7,41 @@ from PySide6.QtCore import (
     QEasingCurve,
     QItemSelectionModel,
     QMimeData,
+    QRect,
     QSize,
     Qt,
     QThread,
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QDrag, QIcon, QImage, QPixmap
+from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QStyle,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
 
 from app.domain.craft_routes import MERGE_EXTENSIONS
+from app.domain.merge import plan_merge
 from app.domain.operation_requests import FileStamp
 from app.infrastructure.filesystem import file_stamp
 from app.integrations.craft_bridge import bridge
-from app.ui.ui_styles import FILE_LIST_HEADER_HEIGHT, MARGINS_NONE, SPACE_NONE
-from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.palette import standard_palette
+from app.ui.qt_utils import signals_blocked
+from app.ui.typography import CAPTION_PX, SEMIBOLD_WEIGHT
+from app.ui.ui_icons import apply_button_icon, button_icon, ui_icon
+from app.ui.ui_styles import MARGINS_NONE, PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_SM
+from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
 from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 
 class _PreviewCancelled(Exception):
@@ -88,6 +98,53 @@ class ThumbnailLoader(QThread):
             self.failed.emit(str(exc))
 
 
+class PageCardDelegate(QStyledItemDelegate):
+    def sizeHint(self, option, index):
+        return QSize(148, 186)
+
+    def paint(self, painter, option, index):
+        mode = resolve_widget_theme_mode(option.widget)
+        colors = standard_palette(mode)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
+        card = option.rect.adjusted(1, 1, -2, -2)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(colors["accent" if selected or focused else "border"]))
+        painter.setBrush(QColor(colors["inactive_accent" if selected else "bg"]))
+        painter.drawRoundedRect(card, 6, 6)
+
+        badge = QRect(card.left() + 8, card.top() + 8, 24, 22)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["accent" if selected else "raised"]))
+        painter.drawRoundedRect(badge, 4, 4)
+        painter.setPen(QColor(colors["on_accent" if selected else "fg"]))
+        caption_font = QFont(option.font)
+        caption_font.setPixelSize(CAPTION_PX)
+        badge_font = QFont(caption_font)
+        badge_font.setWeight(QFont.Weight(SEMIBOLD_WEIGHT))
+        painter.setFont(badge_font)
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(index.row() + 1))
+        grip = button_icon("grip", mode, "secondary")
+        grip.paint(painter, QRect(card.right() - 24, card.top() + 10, 16, 16))
+
+        icon = index.data(Qt.ItemDataRole.DecorationRole)
+        image_rect = QRect(card.left() + 8, card.top() + 34, card.width() - 16, 104)
+        if isinstance(icon, QIcon):
+            icon.paint(painter, image_rect)
+        title, _, subtitle = (index.data() or "").partition("\n")
+        name = title.partition(". ")[2] or title
+        text_rect = QRect(image_rect.left(), image_rect.bottom() + 6, image_rect.width(), 19)
+        painter.setFont(option.font)
+        painter.setPen(QColor(colors["accent" if selected else "fg"]))
+        name = painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, text_rect.width())
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, name)
+        painter.setFont(caption_font)
+        painter.setPen(QColor(colors["placeholder"]))
+        painter.drawText(text_rect.translated(0, 17), Qt.AlignmentFlag.AlignVCenter, subtitle)
+        painter.restore()
+
+
 class PageList(QListWidget):
     """Список страниц, которые можно переставлять перетаскиванием в сетке."""
 
@@ -110,7 +167,8 @@ class PageList(QListWidget):
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setDragDropOverwriteMode(False)
         self.setIconSize(QSize(140, 140))
-        self.setGridSize(QSize(152, 162))
+        self.setGridSize(QSize(154, 192))
+        self.setItemDelegate(PageCardDelegate(self))
         self._move_animation = None
 
     def clear(self):
@@ -257,6 +315,9 @@ class PageList(QListWidget):
 class MergePagesPanel(QWidget):
     ready_changed = Signal()
     preview_idle = Signal()
+    source_checked = Signal(object, bool)
+    queue_requested = Signal()
+    page_selection_changed = Signal()
     _reset_message = "Исходные файлы изменились. Проверьте предпросмотр и заново выберите или переставьте страницы."
 
     def __init__(self, parent=None):
@@ -270,29 +331,128 @@ class MergePagesPanel(QWidget):
         self._preview_pending = False
         self.ready = False
         self.generation = 0
-        layout = QVBoxLayout(self)
+        layout = QHBoxLayout(self)
         layout.setContentsMargins(*MARGINS_NONE)
-        layout.setSpacing(SPACE_NONE)
-        header = QLabel("PDF и DOCX можно объединить в PDF. Для вывода в DOCX нужны целые документы DOCX.")
-        header.setObjectName("merge_pages_header")
-        header.setWordWrap(True)
-        header.setMinimumHeight(FILE_LIST_HEADER_HEIGHT)
-        layout.addWidget(header)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        sidebar = QFrame()
+        sidebar.setObjectName("merge_sources")
+        sidebar.setMinimumWidth(224)
+        sidebar.setMaximumWidth(260)
+        source_layout = QVBoxLayout(sidebar)
+        source_layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        source_layout.setSpacing(SPACE_SM)
+        source_header = QLabel("Исходные документы")
+        source_header.setObjectName("merge_pages_header")
+        source_header.setWordWrap(True)
+        source_layout.addWidget(source_header)
+        self.source_summary = QLabel()
+        self.source_summary.setObjectName("page_description")
+        source_layout.addWidget(self.source_summary)
+        self.sources = QListWidget()
+        self.sources.setObjectName("merge_source_list")
+        self.sources.setAccessibleName("Исходные документы")
+        self.sources.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sources.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.sources.itemChanged.connect(self._on_source_check)
+        source_layout.addWidget(self.sources, 1)
+        self.queue_button = IconButton("Общая очередь")
+        setup_standard_secondary_button(self.queue_button, icon_name="choose-folder")
+        self.queue_button.clicked.connect(self.queue_requested.emit)
+        source_layout.addWidget(self.queue_button)
+        formats_title = QLabel("Формат результата")
+        formats_title.setObjectName("page_description")
+        source_layout.addWidget(formats_title)
+        self.formats = QLabel("—")
+        self.formats.setObjectName("merge_formats")
+        source_layout.addWidget(self.formats)
+        formats_hint = QLabel("DOCX — только целые документы DOCX в исходном порядке.")
+        formats_hint.setObjectName("page_description")
+        formats_hint.setWordWrap(True)
+        source_layout.addWidget(formats_hint)
+        layout.addWidget(sidebar, 1)
 
-        self.preview_body = QWidget()
+        self.preview_body = QFrame()
+        self.preview_body.setObjectName("merge_preview")
         body = QVBoxLayout(self.preview_body)
-        body.setContentsMargins(*MARGINS_NONE)
-        body.setSpacing(SPACE_NONE)
-        layout.addWidget(self.preview_body, 1)
+        body.setContentsMargins(*PAGE_CONTENT_MARGINS)
+        body.setSpacing(SPACE_SM)
+        layout.addWidget(self.preview_body, 4)
+        header = QLabel("Страницы результата")
+        header.setObjectName("merge_pages_header")
+        body.addWidget(header)
+        self.page_summary = QLabel()
+        self.page_summary.setObjectName("page_description")
+        body.addWidget(self.page_summary)
+        self.preview_area = QWidget()
+        self.preview_area.setObjectName("merge_preview_area")
+        area = QVBoxLayout(self.preview_area)
+        area.setContentsMargins(*MARGINS_NONE)
+        area.setSpacing(SPACE_SM)
+        body.addWidget(self.preview_area, 1)
         self.hint = QLabel("Добавьте PDF или DOCX для объединения")
         self.hint.setWordWrap(True)
         self.hint.hide()
-        body.addWidget(self.hint)
+        area.addWidget(self.hint)
         self.pages = PageList(self)
-        self.pages.setStyleSheet("QListWidget { border: none; }")
+        self.pages.setObjectName("merge_page_grid")
         self.pages.setToolTip("Выделите несколько страниц с Ctrl или Shift, чтобы объединить только их.")
-        body.addWidget(self.pages, 1)
+        area.addWidget(self.pages, 1)
         self.pages.order_changed.connect(self.renumber)
+        self.pages.order_changed.connect(self._update_summary)
+        self.pages.itemSelectionChanged.connect(self._update_summary)
+        self._source_rows = ()
+        self._theme_mode = "dark"
+        self._update_summary()
+
+    def apply_theme(self, mode) -> None:
+        self._theme_mode = mode
+        apply_button_icon(self.queue_button, mode)
+        icon = ui_icon("document", f"{mode}-accent")
+        with signals_blocked(self.sources):
+            for index in range(self.sources.count()):
+                self.sources.item(index).setIcon(icon)
+
+    def set_source_queue(self, files, is_checked) -> None:
+        rows = tuple((file, is_checked(file)) for file in files)
+        if rows == self._source_rows:
+            return
+        same_files = [file for file, _checked in rows] == [file for file, _checked in self._source_rows]
+        self._source_rows = rows
+        if same_files:
+            with signals_blocked(self.sources):
+                for index, (_file, checked) in enumerate(rows):
+                    self.sources.item(index).setCheckState(
+                        Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+                    )
+            return
+        current_row = self.sources.currentRow()
+        icon = ui_icon("document", f"{self._theme_mode}-accent")
+        with signals_blocked(self.sources):
+            self.sources.clear()
+            for file, checked in rows:
+                item = QListWidgetItem(icon, file.name)
+                item.setToolTip(file.path)
+                item.setData(Qt.ItemDataRole.UserRole, file)
+                item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+                self.sources.addItem(item)
+            self.sources.setCurrentRow(min(current_row, self.sources.count() - 1))
+
+    def _on_source_check(self, item) -> None:
+        self.source_checked.emit(item.data(Qt.ItemDataRole.UserRole), item.checkState() == Qt.CheckState.Checked)
+
+    def _update_summary(self) -> None:
+        self.source_summary.setText(f"В работу: {len(self.files)}")
+        selected = len(self.pages.selectedItems())
+        total = self.pages.count()
+        if total:
+            scope = f"Выбрано {selected} из {total}" if selected >= 2 else f"Все страницы: {total}"
+            self.page_summary.setText(f"{scope} · Ctrl / Shift")
+        else:
+            self.page_summary.clear()
+        self.page_summary.setVisible(bool(total))
+        plan = plan_merge([file.path for file in self.files], page_order=self.custom_page_order())
+        self.formats.setText(" / ".join(plan.output_formats).upper() if plan else "—")
+        self.page_selection_changed.emit()
 
     def stop(self) -> bool:
         self.generation += 1
@@ -360,6 +520,7 @@ class MergePagesPanel(QWidget):
             self._preview_pending = True
             self._start_preview()
         self.hint.setVisible(bool(unavailable or missing_engines or formats_match))
+        self._update_summary()
         self.ready_changed.emit()
 
     def _start_preview(self) -> None:
@@ -396,6 +557,7 @@ class MergePagesPanel(QWidget):
                 if self.ready:
                     self.hint.setText(self._reset_message)
                     self.hint.setVisible(self.page_selection_reset)
+                self._update_summary()
                 self.ready_changed.emit()
             self._start_preview()
             if self.loader is None:

@@ -1,5 +1,6 @@
 """Пути к общим ресурсам приложения и сборки PyInstaller."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,16 @@ def application_entry_path() -> Path:
     if entry == root / "app" / "main.py":
         return root / "multifora_start.py"
     return entry
+
+
+def gui_python_executable() -> str:
+    """Возвращает pythonw.exe на Windows, если он доступен."""
+    executable = Path(sys.executable).absolute()
+    if os.name == "nt" and executable.name.lower() == "python.exe":
+        pythonw = executable.with_name("pythonw.exe")
+        if pythonw.is_file():
+            return str(pythonw)
+    return str(executable)
 
 
 def asset_path(relative_path: str) -> Path:

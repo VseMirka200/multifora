@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QStringListModel, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -23,10 +23,20 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.operation_result import OperationResult
-from app.ui.ui_styles import MAIN_BUTTON_HEIGHT, MARGINS_NONE, SPACE_MD, SPACE_SM
+from app.ui.palette import standard_palette
+from app.ui.ui_styles import (
+    DIALOG_MARGINS,
+    FILE_LIST_ROW_HEIGHT,
+    MAIN_BUTTON_HEIGHT,
+    PAGE_CONTENT_MARGINS,
+    PAGE_SECTION_SPACING,
+    SPACE_LG,
+    SPACE_SM,
+)
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
-from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
 from app.ui.widgets.menus import StandardPopupMenu, setup_standard_popup_menu
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 _TITLES = {
     "warning": "Завершено с замечаниями",
@@ -45,14 +55,15 @@ class OperationResultPanel(QFrame):
         self.result = OperationResult()
         self.retryable = []
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(*MARGINS_NONE)
+        layout.setContentsMargins(0, SPACE_LG, 0, 0)
         layout.setSpacing(SPACE_SM)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
 
         actions = QHBoxLayout()
-        actions.setSpacing(SPACE_MD)
+        actions.setSpacing(PAGE_SECTION_SPACING)
+        actions.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.open_result = IconButton("Открыть")
         self.open_folder = IconButton("Папка результата")
         for button in (self.open_result, self.open_folder):
@@ -61,12 +72,14 @@ class OperationResultPanel(QFrame):
         self.details.clicked.connect(self._show_details)
         self.action_buttons = (self.open_result, self.open_folder, self.details)
         for button in self.action_buttons:
-            role = "command" if button in (self.open_result, self.open_folder) else "secondary"
-            setup_standard_action_button(button, variant=role)
+            button.setProperty("footerAction", True)
+            setup_standard_action_button(button, variant="command", expand=False)
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
-            actions.addWidget(button, 1)
+            actions.addWidget(button)
+        actions.addStretch()
         self.launch_stack = QStackedWidget()
-        actions.addWidget(self.launch_stack, 1)
+        self.launch_stack.setFixedSize(216, MAIN_BUTTON_HEIGHT)
+        actions.addWidget(self.launch_stack)
         layout.addLayout(actions)
         self.set_pending("")
 
@@ -98,13 +111,14 @@ class OperationResultPanel(QFrame):
         self._set_path_menu(self.open_result, outputs)
         folders = list(dict.fromkeys(os.path.dirname(path) for path in outputs))
         self._set_path_menu(self.open_folder, folders, folders=True)
-        self.details.setEnabled(bool(result.errors or result.warnings or result.compression_sizes))
+        self.details.setEnabled(bool(outputs or result.errors or result.warnings or result.compression_sizes))
         self.show()
 
     def _set_path_menu(self, button, paths, *, folders=False):
         previous = button.menu()
         if previous is not None:
             button.setMenu(None)
+            button.updateGeometry()
             previous.deleteLater()
         button.setEnabled(bool(paths))
         button.setProperty("resultPath", paths[0] if len(paths) == 1 else "")
@@ -133,6 +147,7 @@ class OperationResultPanel(QFrame):
             all_results.triggered.connect(lambda: self._show_paths(paths))
 
         button.setMenu(menu)
+        button.updateGeometry()
 
     @staticmethod
     def _open_path(path):
@@ -157,6 +172,10 @@ class OperationResultPanel(QFrame):
         dialog.deleteLater()
 
     def _show_details(self):
+        outputs = {
+            **{item.path: item.name for item in self.result.new_files},
+            **{path: os.path.basename(path) for _, path in self.result.updated_files},
+        }
         rows = [
             (issue, status)
             for issues, status in ((self.result.errors, "Ошибка"), (self.result.warnings, "Предупреждение"))
@@ -172,17 +191,66 @@ class OperationResultPanel(QFrame):
             )
             for size in self.result.compression_sizes
         )
+        represented = {issue.get("path") for issue, _status in rows}
+        rows.extend(
+            ({"path": path, "name": name, "message": "Результат сохранён"}, "Успешно")
+            for path, name in outputs.items()
+            if path not in represented
+        )
         dialog = QDialog(self)
         setup_standard_dialog(dialog, title="Результат операции", min_width=540, min_height=330)
-        dialog.resize(720, 400)
+        dialog.resize(820, 540)
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(*DIALOG_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        colors = standard_palette(resolve_widget_theme_mode(dialog))
+        add_dialog_heading(layout, "Результат операции", _TITLES.get(self.result.outcome, "Операция завершена"))
+
+        metrics = QHBoxLayout()
+        metrics.setSpacing(PAGE_SECTION_SPACING)
+        savings = sum(size.before - size.after for size in self.result.compression_sizes)
+        figures = [
+            ("Успешно", str(len(outputs)), "success_fg"),
+            ("Предупреждения", str(len(self.result.warnings)), "warning_fg"),
+            ("Ошибки", str(len(self.result.errors)), "error_fg"),
+        ]
+        if self.result.compression_sizes:
+            size = f"{savings / (1024 * 1024):.2f}".replace(".", ",")
+            figures.append(("Экономия", f"{size} МБ", "accent"))
+        for caption, value, color in figures:
+            card = QFrame()
+            card.setObjectName("result_metric")
+            card.setStyleSheet(f"QFrame#result_metric {{ background: {colors['bg']}; border-radius: 6px; }}")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(*PAGE_CONTENT_MARGINS)
+            card_layout.setSpacing(SPACE_SM)
+            label = QLabel(caption)
+            label.setObjectName("result_caption")
+            label.setStyleSheet(f"color: {colors['placeholder']};")
+            number = QLabel(value)
+            number.setObjectName("result_value")
+            number.setStyleSheet(f"color: {colors[color]};")
+            card_layout.addWidget(label)
+            card_layout.addWidget(number)
+            metrics.addWidget(card, 1)
+        layout.addLayout(metrics)
+
         table = QTableWidget(len(rows), 3, dialog)
-        table.setStyleSheet("QHeaderView::section, QTableCornerButton::section { border: none; }")
+        table.setStyleSheet(
+            "QHeaderView::section, QTableCornerButton::section { border: none; background: palette(button); }"
+        )
+        table.setAlternatingRowColors(True)
         table.setHorizontalHeaderLabels(("Файл", "Состояние", "Что произошло"))
+        table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        table.setColumnWidth(0, 220)
+        table.setColumnWidth(1, 170)
+        table.setShowGrid(False)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        table.verticalHeader().setDefaultSectionSize(FILE_LIST_ROW_HEIGHT)
         table.setAccessibleName("Проблемы по файлам")
         for index, (issue, status) in enumerate(rows):
             path = issue.get("path") or ""
@@ -192,15 +260,24 @@ class OperationResultPanel(QFrame):
             )
             for column, text in enumerate((name, status, explanation)):
                 item = QTableWidgetItem(text)
+                if column == 1:
+                    tone = {
+                        "Ошибка": "error_fg",
+                        "Предупреждение": "warning_fg",
+                        "Без изменений": "warning_fg",
+                    }.get(status, "success_fg")
+                    item.setForeground(QColor(colors[tone]))
                 item.setToolTip(path if column == 0 and path else text)
                 table.setItem(index, column, item)
         layout.addWidget(table)
         diagnostics = QPlainTextEdit(dialog)
+        diagnostics.setObjectName("diagnostic_text")
         diagnostics.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         diagnostics.setReadOnly(True)
         diagnostics.setAccessibleName("Технические сведения выбранной строки")
         diagnostics.hide()
         layout.addWidget(diagnostics)
+        add_dialog_divider(layout)
 
         actions = QHBoxLayout()
         expand = QPushButton("Технические сведения", dialog)
@@ -212,12 +289,14 @@ class OperationResultPanel(QFrame):
         retry.setVisible(bool(self.retryable))
         close = QPushButton("Закрыть", dialog)
         close.clicked.connect(dialog.reject)
-        for button, icon_name in ((expand, "details"), (copy, "copy"), (retry, "retry"), (close, "close")):
+        for button, icon_name in ((expand, "details"), (copy, "copy"), (close, "close"), (retry, "retry")):
             setup_standard_action_button(
                 button, variant="primary" if button is retry else "secondary", icon_name=icon_name
             )
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
-            actions.addWidget(button, 1)
+            if button is close:
+                actions.addStretch()
+            actions.addWidget(button)
         layout.addLayout(actions)
 
         def update_diagnostics():

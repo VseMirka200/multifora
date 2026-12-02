@@ -134,18 +134,12 @@ class OperationsCompressUiMixin:
             callback()
 
     def on_compress_type_changed(self, index: int) -> None:
-        # Пустые подсказки не должны увеличивать высоту панели сжатия.
-        tips_text = ""
-        if hasattr(self, "compress_tips_label") and self.compress_tips_label is not None:
-            tips_text = self.compress_tips_label.text().strip()
-
         if hasattr(self, "compress_mode_stack") and self.compress_mode_stack is not None:
             self.compress_mode_stack.setCurrentIndex(index)
             self._sync_compress_mode_stack_height()
 
         if hasattr(self, "compress_tips_label") and self.compress_tips_label is not None:
-            self.compress_tips_label.setVisible(bool(tips_text))
-            self.compress_tips_label.setMaximumHeight(16777215 if tips_text else 0)
+            self.compress_tips_label.setVisible(self.combo_compress_type.currentData() == "image")
 
         if hasattr(self, "compress_info_label") and self.compress_info_label is not None:
             self.compress_info_label.setVisible(False)
@@ -159,12 +153,3 @@ class OperationsCompressUiMixin:
         refresh_preview = getattr(self, "refresh_compression_preview", None)
         if callable(refresh_preview):
             refresh_preview(show_empty_warning=False)
-
-    def on_pdf_method_changed(self, method_text: str):
-        if not hasattr(self, "pdf_method_warning_label"):
-            return
-        if "Максимальное сжатие" in method_text:
-            self.pdf_method_warning_label.setVisible(True)
-        else:
-            self.pdf_method_warning_label.setVisible(False)
-        self._refresh_compression_preview_if_available()

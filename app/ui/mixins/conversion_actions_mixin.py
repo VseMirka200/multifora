@@ -4,9 +4,10 @@ import os
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from app.domain.craft_routes import route_for_path
+from app.domain.craft_routes import route, route_for_path
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import ConversionRequest
+from app.integrations.craft_install import ENGINE_NAMES
 from app.ui.conversion_formats import (
     CONVERSION_CATEGORIES,
     PRESENTATION_CATEGORY,
@@ -263,6 +264,23 @@ class ConversionActionsMixin:
             elif category_selected == "Таблицы" and target_combo.currentText() == "PDF":
                 hint = "GridCraft: PDF содержит активный лист, а не всю книгу."
             target_combo.setToolTip(hint)
+            panel = getattr(self, "conversion_panel", None)
+            if panel is not None:
+                conversion_type = (
+                    conversion_type_for_formats(
+                        category_selected, source_combo.currentText(), target_combo.currentText()
+                    )
+                    if formats_ready
+                    else None
+                )
+                craft_route = (
+                    route(source_combo.currentText(), target_combo.currentText(), conversion_type)
+                    if (formats_ready and conversion_type is not None)
+                    else None
+                )
+                engine_text = hint or (ENGINE_NAMES[craft_route.engine] if craft_route else "")
+                panel.engine_hint.setText(engine_text)
+                panel.engine_hint.setVisible(bool(engine_text))
         output_ready = not (
             str(getattr(self, "conversion_output_mode", "ask") or "ask") == "custom"
             and not self._conversion_custom_output_path()

@@ -5,12 +5,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import (
-    QIcon,
-    QPainter,
-    QPalette,
-    QPen,
-)
+from PySide6.QtGui import QIcon, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -23,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.palette import standard_palette
 from app.ui.ui_icons import UI_ICON_SIZE, apply_button_icon, ui_icon
 from app.ui.ui_styles import (
     FILE_INFO_LABEL_STYLE,
@@ -35,7 +31,6 @@ from app.ui.ui_styles import (
     build_drop_action_tile_text_style,
     build_drop_zone_hint_style,
     build_drop_zone_overlay_style,
-    build_file_info_separator_style,
 )
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
 
@@ -107,7 +102,7 @@ class LoggingStatusBar(QStatusBar):
             self.messageLogged.emit(text)
 
 
-class FileDropZone(DropZoneOverlay):
+class FileDropZone(QWidget):
     add_files_requested = Signal()
     add_folder_requested = Signal()
     reset_filters_requested = Signal()
@@ -120,23 +115,29 @@ class FileDropZone(DropZoneOverlay):
         self.setStyleSheet(build_drop_zone_overlay_style("dark"))
         drop_zone_layout = QVBoxLayout(self)
         drop_zone_layout.setContentsMargins(SPACE_LG, SPACE_MD, SPACE_LG, SPACE_MD)
-        drop_zone_layout.setSpacing(SPACE_LG)
+        drop_zone_layout.setSpacing(SPACE_MD)
         drop_zone_layout.addStretch()
         self.drop_document = QLabel()
+        self.drop_document.setObjectName("empty_queue_icon")
+        self.drop_document.setFixedSize(52, 42)
         self.drop_document.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        drop_zone_layout.addWidget(self.drop_document)
+        drop_zone_layout.addWidget(self.drop_document, 0, Qt.AlignmentFlag.AlignHCenter)
         self.drop_zone_hint_label = QLabel("Перетащите файлы или папки сюда")
         self.drop_zone_hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_zone_hint_label.setWordWrap(True)
         drop_zone_layout.addWidget(self.drop_zone_hint_label)
+        self.drop_zone_description = QLabel("Можно также выбрать файлы или папку.")
+        self.drop_zone_description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.drop_zone_description.setWordWrap(True)
+        drop_zone_layout.addWidget(self.drop_zone_description)
         drop_buttons_row = QHBoxLayout()
         self.drop_buttons_layout = drop_buttons_row
-        drop_buttons_row.setSpacing(SPACE_LG)
+        drop_buttons_row.setSpacing(SPACE_MD)
         drop_buttons_row.addStretch()
         self.btn_add_files = IconButton("Добавить файлы")
         setup_standard_primary_button(self.btn_add_files, expand=False)
         self.btn_add_files.clicked.connect(self.add_files_requested.emit)
-        self.btn_add_folder = IconButton("Добавить папки")
+        self.btn_add_folder = IconButton("Добавить папку")
         setup_standard_secondary_button(self.btn_add_folder, expand=False)
         self.btn_add_folder.clicked.connect(self.add_folder_requested.emit)
         for button in (self.btn_add_files, self.btn_add_folder):
@@ -168,15 +169,14 @@ class FileDropZone(DropZoneOverlay):
         self._fit_button_labels()
         self.setStyleSheet(build_drop_zone_overlay_style(mode))
         self.drop_zone_hint_label.setStyleSheet(build_drop_zone_hint_style(mode))
-        self.drop_document.setPixmap(ui_icon("document", mode).pixmap(36, 36))
+        self.drop_document.setPixmap(ui_icon("files-and-folders", f"{mode}-accent").pixmap(28, 28))
 
     def _fit_button_labels(self):
         """Подгоняет кнопки после загрузки иконок, по реальной области Qt."""
         for button in (self.btn_add_files, self.btn_add_folder):
             button.ensurePolished()
             icon_width = button.icon().actualSize(button.iconSize()).width()
-            # draw_icon_caption() использует интервал 5px и рисует глифы
-            # через QPainterPath. Небольшой запас учитывает края глифов.
+            # Учитываем интервал между иконкой и подписью и оставляем запас по краям.
             needed = button.fontMetrics().horizontalAdvance(button.text()) + 5
             if icon_width:
                 needed += icon_width + 5
@@ -207,10 +207,11 @@ class FileDropZone(DropZoneOverlay):
         self.drop_buttons_layout.setDirection(
             QHBoxLayout.Direction.TopToBottom if card.width() < buttons_width else QHBoxLayout.Direction.LeftToRight
         )
-        card.setHeight(min(card.height(), 150))
+        card.setHeight(min(card.height(), 168))
         card.moveCenter(field_rect.center())
         self.setGeometry(card)
-        self.drop_document.setVisible(empty_queue and card.height() >= 125)
+        self.drop_document.setVisible(empty_queue and card.height() >= 122)
+        self.drop_zone_description.setVisible(empty_queue and card.height() >= 148)
         self.btn_add_files.setVisible(empty_queue)
         self.btn_add_folder.setVisible(empty_queue)
         self.btn_reset_queue_filters.setVisible(not empty_queue and not unsupported)
@@ -222,10 +223,10 @@ class FileDropZone(DropZoneOverlay):
 
 class FileQueueSummary(QFrame):
     locate_rename_issue_requested = Signal()
-    reset_filters_requested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
+        self._theme_mode = "dark"
         self.setObjectName("file_info_panel")
         summary_layout = QVBoxLayout(self)
         summary_layout.setContentsMargins(0, 0, 0, 0)
@@ -234,32 +235,25 @@ class FileQueueSummary(QFrame):
         info_layout.setContentsMargins(*MARGINS_NONE)
         info_layout.setSpacing(SPACE_SM)
 
+        self.label_batch = self._setup_info_label(QLabel("В работу: 0 файлов"))
+        info_layout.addWidget(self.label_batch)
         self.label_count = self._setup_info_label(QLabel("Файлов: 0"))
         info_layout.addWidget(self.label_count)
-
-        count_size_separator = self._create_info_separator()
-        info_layout.addWidget(count_size_separator)
 
         self.label_item_size = self._setup_info_label(QLabel("Отмечено: 0"))
         info_layout.addWidget(self.label_item_size)
 
-        size_total_separator = self._create_info_separator()
-        info_layout.addWidget(size_total_separator)
-        self._file_info_separators = [
-            count_size_separator,
-            size_total_separator,
-        ]
+        info_layout.addStretch()
 
-        self.label_total_size = self._setup_info_label(QLabel("Всего: 0 МБ"))
-        info_layout.addWidget(self.label_total_size)
+        self.hidden_marks = QLabel()
+        self.hidden_marks.setObjectName("queue_hidden_marks")
+        self.hidden_marks.hide()
+        info_layout.addWidget(self.hidden_marks)
 
         self.rename_status_group = QWidget()
         status = QHBoxLayout(self.rename_status_group)
         status.setContentsMargins(*MARGINS_NONE)
         status.setSpacing(SPACE_SM)
-        separator = self._create_info_separator()
-        self._file_info_separators.append(separator)
-        status.addWidget(separator)
         self.rename_validation_label = self._setup_info_label(QLabel("Нет файлов"))
         status.addWidget(self.rename_validation_label)
         self.btn_locate_rename_issue = IconButton("К проблеме")
@@ -269,12 +263,9 @@ class FileQueueSummary(QFrame):
         self.btn_locate_rename_issue.hide()
         status.addWidget(self.btn_locate_rename_issue)
         info_layout.addWidget(self.rename_status_group)
-        info_layout.addStretch()
-        self.btn_clear_active_filters = IconButton("Сбросить фильтры")
-        setup_standard_secondary_button(self.btn_clear_active_filters, expand=False)
-        self.btn_clear_active_filters.clicked.connect(self.reset_filters_requested.emit)
-        self.btn_clear_active_filters.hide()
-        info_layout.addWidget(self.btn_clear_active_filters)
+        self.ready_label = self._setup_info_label(QLabel())
+        self.ready_label.setObjectName("queue_ready")
+        info_layout.addWidget(self.ready_label)
         summary_layout.addLayout(info_layout)
 
     def set_counts(
@@ -288,36 +279,41 @@ class FileQueueSummary(QFrame):
         self.label_count.setText(
             f"Файлов: {total_files}" if visible == total_files else f"Видно: {visible} из {total_files}"
         )
+        self.label_count.setVisible(visible != total_files)
         self.label_item_size.setText(
             f"Отмечено: {checked_count} · {checked_size:.2f} МБ" if checked_count else "Отмечено: 0"
         )
-        self.label_total_size.setVisible(bool(total_files))
-        self._file_info_separators[-1].setVisible(bool(total_files))
-        self.label_total_size.setText(f"Всего: {total_size:.2f} МБ")
+        self.label_item_size.setVisible(bool(checked_count))
+        self.label_batch.setToolTip(
+            "\n".join((self.label_count.text(), self.label_item_size.text(), f"Всего: {total_size:.2f} МБ"))
+        )
+
+    def set_batch(self, count_text: str, size: float, hidden_marks: int) -> None:
+        size_text = f" · {size:.2f} МБ" if size else ""
+        self.label_batch.setText(f"В работу: {count_text}{size_text}")
+        self.hidden_marks.setText(f"Скрыто отмеченных: {hidden_marks}")
+        self.hidden_marks.setVisible(bool(hidden_marks))
+
+    def set_readiness(self, text: str, *, ready: bool) -> None:
+        colors = standard_palette(self._theme_mode)
+        self.ready_label.setStyleSheet(f"color: {colors['success_fg' if ready else 'warning_fg']};")
+        self.ready_label.setText(text)
+        self.ready_label.setVisible(bool(text))
+
+    def set_rename_ready(self, *, visible: bool, ready: bool) -> None:
+        colors = standard_palette(self._theme_mode)
+        tone = colors["success_fg" if ready else "placeholder"]
+        self.rename_validation_label.setStyleSheet(f"{FILE_INFO_LABEL_STYLE} color: {tone};")
+        self.rename_status_group.setVisible(visible)
 
     def apply_theme(self, mode: str) -> None:
-        for separator in self._file_info_separators:
-            separator.setStyleSheet(build_file_info_separator_style(mode))
-        for button, icon in (
-            (self.btn_locate_rename_issue, "locate-issue"),
-            (self.btn_clear_active_filters, "reset-filters"),
-        ):
-            button.setProperty("buttonIconName", icon)
-            apply_button_icon(button, mode)
+        self._theme_mode = mode
+        self.btn_locate_rename_issue.setProperty("buttonIconName", "locate-issue")
+        apply_button_icon(self.btn_locate_rename_issue, mode)
+        self.hidden_marks.setStyleSheet(f"color: {standard_palette(mode)['warning_fg']};")
 
     @staticmethod
     def _setup_info_label(label: QLabel) -> QLabel:
         label.setFixedHeight(18)
         label.setStyleSheet(FILE_INFO_LABEL_STYLE)
         return label
-
-    @staticmethod
-    def _create_info_separator() -> QFrame:
-        separator = QFrame()
-        separator.setFrameShape(QFrame.Shape.VLine)
-        separator.setFrameShadow(QFrame.Shadow.Plain)
-        separator.setObjectName("file_info_separator")
-        separator.setStyleSheet(build_file_info_separator_style("dark"))
-        separator.setFixedWidth(1)
-        separator.setFixedHeight(16)
-        return separator

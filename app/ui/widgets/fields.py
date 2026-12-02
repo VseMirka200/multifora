@@ -7,6 +7,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QActionGroup,
+    QIcon,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -252,11 +253,12 @@ class ChoiceButtons(QWidget):
 
     def __init__(
         self,
-        choices: tuple[tuple[str, str], ...],
+        choices: tuple[tuple[str, str | int], ...],
         *,
         accessible_name: str = "",
         current: int = 0,
         spacing: int = SPACE_SM,
+        previews: tuple[QIcon, ...] = (),
     ):
         super().__init__()
         self._choices = choices
@@ -267,12 +269,21 @@ class ChoiceButtons(QWidget):
         layout.setContentsMargins(*MARGINS_NONE)
         layout.setSpacing(spacing)
         for index, (label, _) in enumerate(choices):
-            button = QPushButton(label)
-            button.setObjectName("choice_button")
+            if previews:
+                button = QToolButton()
+                button.setObjectName("theme_preview")
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+                button.setText(label)
+                button.setIcon(previews[index])
+                button.setIconSize(QSize(142, 44))
+                button.setFixedHeight(76)
+            else:
+                button = QPushButton(label)
+                button.setObjectName("choice_button")
+                button.setFixedHeight(DROPDOWN_HEIGHT)
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            button.setFixedHeight(DROPDOWN_HEIGHT)
             self._group.addButton(button, index)
             layout.addWidget(button, 1)
         self.setCurrentIndex(current)
@@ -283,7 +294,7 @@ class ChoiceButtons(QWidget):
         buttons = self._group.buttons()
         width = max(button.sizeHint().width() for button in buttons)
         spacing = self.layout().spacing()
-        return QSize(width * len(buttons) + spacing * (len(buttons) - 1), DROPDOWN_HEIGHT)
+        return QSize(width * len(buttons) + spacing * (len(buttons) - 1), buttons[0].height())
 
     def sizeHint(self) -> QSize:
         return self.minimumSizeHint()
@@ -300,10 +311,10 @@ class ChoiceButtons(QWidget):
     def currentText(self) -> str:
         return self._choices[self.currentIndex()][0]
 
-    def currentData(self) -> str:
+    def currentData(self) -> str | int:
         return self._choices[self.currentIndex()][1]
 
-    def findData(self, value: str) -> int:
+    def findData(self, value: str | int) -> int:
         return next((index for index, (_, data) in enumerate(self._choices) if data == value), -1)
 
     def setCurrentIndex(self, index: int) -> None:

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.ui_styles import PAGE_SECTION_SPACING, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, TAB_BAR_HEIGHT
+from app.ui.ui_styles import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_MD, SPACE_SM, SPACE_XS, TAB_BAR_HEIGHT
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button
 from app.ui.widgets.dialogs import setup_standard_dialog
 
@@ -34,15 +34,25 @@ class RibbonNavigation(QWidget):
         row.setSpacing(SPACE_SM)
 
     def _selection_changed(self, index, checked):
-        if checked:
-            self.currentChanged.emit(index)
+        if not checked:
+            return
+        active = self.group.button(index)
+        buttons = self.group.buttons()
+        move_focus = any(button.hasFocus() for button in buttons) and not active.hasFocus()
+        for button in buttons:
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus if button is active else Qt.FocusPolicy.ClickFocus)
+        if move_focus:
+            active.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.currentChanged.emit(index)
 
     def addTab(self, text):
         index = self.count()
         button = QToolButton()
         button.setObjectName("navigation_tab")
         button.setText(text)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         button.setCheckable(True)
+        button.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         button.setFixedHeight(TAB_BAR_HEIGHT)
         button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -57,7 +67,6 @@ class RibbonNavigation(QWidget):
         if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
             step = 1 if event.key() == Qt.Key.Key_Right else -1
             target = self.group.button((self.group.id(button) + step) % self.count())
-            target.setFocus()
             target.click()
             return True
         if event.type() == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
@@ -126,8 +135,9 @@ class RibbonPage(QWidget):
             card = QFrame()
             card.setObjectName("operation_options")
             body = QVBoxLayout(card)
-            body.setContentsMargins(SPACE_LG, SPACE_LG, SPACE_LG, SPACE_LG)
-            body.setSpacing(0)
+            body.setContentsMargins(*PAGE_CONTENT_MARGINS)
+            body.setSpacing(PAGE_SECTION_SPACING)
+            self.options_layout = body
             self.row = QHBoxLayout()
             body.addLayout(self.row, 1)
             layout.addWidget(card, 1)

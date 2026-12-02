@@ -334,7 +334,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                 bar = window.operations_tab_bar
                 for index in range(bar.count()):
                     button = bar.group.button(index)
-                    self.assertTrue(button.icon().isNull())
+                    self.assertFalse(button.icon().isNull())
+                    self.assertEqual(button.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                     self.assertEqual(button.height(), TAB_BAR_HEIGHT)
                 self.assertEqual(window.operations_stack.currentWidget().objectName(), "rename_page")
                 self.assertFalse(hasattr(window, "combo_merge_format"))
@@ -345,6 +346,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertIsInstance(window._type_filter_menu, ScrollableFilterMenu)
                 self.assertNotIn("__noext__", window._ext_filter_actions)
                 self.assertIn("__otherext__", window._ext_filter_actions)
+                for extension in (".7z", ".afdesign", ".avif"):
+                    self.assertNotIn(extension, window._ext_filter_actions)
+                for extension in (".docx", ".pdf", ".png", ".tif", ".tiff"):
+                    self.assertIn(extension, window._ext_filter_actions)
                 self.assertEqual(
                     window._ext_filter_menu.filter_list.count(),
                     len(window._ext_filter_actions),
@@ -364,7 +369,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     )
                 ]
                 self.assertEqual([position[0] for position in header_positions], [0, 0, 0])
-                self.assertEqual([position[1] for position in header_positions], [2, 0, 1])
+                self.assertEqual([position[1] for position in header_positions], [3, 4, 5])
                 self.assertEqual(
                     window._clear_ext_filter_action.text(),
                     "Снять все отметки",
@@ -422,8 +427,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window._select_all_ext_filter_action.trigger()
                 self.assertTrue(all(action.isChecked() for action in window._ext_filter_actions.values()))
 
-                for action in window._ext_filter_actions.values():
-                    action.setChecked(True)
+                rename_only_path = os.path.join(tmp_dir, "filter.afdesign")
+                with open(rename_only_path, "wb") as stream:
+                    stream.write(b"test")
+                rename_only_item = FileItem(rename_only_path)
+                window.files.append(rename_only_item)
+                window._clear_ext_filter_action.trigger()
+                window._ext_filter_actions["__otherext__"].setChecked(True)
+                self.assertEqual(window.list_files.model().files(), [rename_only_item])
+                window._select_all_ext_filter_action.trigger()
                 window.files = []
                 window.update_file_list()
                 self.assertFalse(window.btn_compress.isEnabled())
@@ -715,10 +727,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 guide_card = guide.parentWidget()
                 other_card = updates.parentWidget()
                 self.assertIsNot(guide_card, other_card)
-                self.assertIs(window.support_page.commands["help"].parentWidget(), other_card)
-                self.assertTrue(guide.property("firstSupportAction"))
-                self.assertTrue(guide.property("lastSupportAction"))
-                self.assertTrue(updates.property("firstSupportAction"))
+                self.assertEqual(len({button.parentWidget() for button in window.support_page.commands.values()}), 5)
                 self.assertFalse(window.support_page.icons["guide"].pixmap().isNull())
                 for theme in ("light", "dark"):
                     window.apply_theme_mode(theme)
@@ -1071,9 +1080,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.combo_conversion_output_mode.currentData(), "ask")
                 self.assertTrue(window.conversion_output_path_section.isHidden())
 
-                window.combo_conversion_output_mode.setCurrentIndex(
-                    window.combo_conversion_output_mode.findData("custom")
-                )
+                conversion_choices = window.combo_conversion_output_mode.findChildren(QPushButton, "choice_button")
+                self.assertEqual(len(conversion_choices), 4)
+                conversion_choices[-1].click()
+                self.assertEqual(window.combo_conversion_output_mode.currentData(), "custom")
                 self.assertFalse(window.conversion_output_path_section.isHidden())
                 self.assertTrue(window.input_conversion_output_path.isEnabled())
                 self.assertTrue(window.btn_select_conversion_output_folder.isEnabled())
@@ -1107,7 +1117,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window._settings_save_timer.stop()
                 window.deleteLater()
 
-    def test_merge_button_follows_detected_format(self):
+    @patch("app.ui.merge_pages.bridge.available", return_value=False)
+    def test_merge_button_follows_detected_format(self, _available):
         with tempfile.TemporaryDirectory() as tmp_dir:
             pdf_paths = [os.path.join(tmp_dir, name) for name in ("first.pdf", "second.pdf")]
             for path in pdf_paths:
@@ -1144,11 +1155,13 @@ class MainWindowSmokeTests(unittest.TestCase):
                 bar.setCurrentIndex(merge_index)
                 QApplication.processEvents()
                 panel = window.merge_pages_panel
-                header = panel.findChild(QLabel, "merge_pages_header")
-                self.assertIn("PDF и DOCX можно объединить в PDF", header.text())
+                header = panel.preview_body.findChild(QLabel, "merge_pages_header")
+                self.assertEqual(header.text(), "Страницы результата")
                 self.assertTrue(header.isVisible())
                 self.assertTrue(window.ribbon_panel.isHidden())
                 self.assertFalse(window.list_files.isVisible())
+                self.assertEqual(window.files_panel.layout().contentsMargins().left(), 0)
+                self.assertIn("border: none", window.files_panel.styleSheet())
                 drop_zone = window.drop_zone_controls
                 drop_zone_y = drop_zone.mapTo(window.files_panel, drop_zone.rect().topLeft()).y()
                 header_bottom = header.mapTo(window.files_panel, header.rect().bottomLeft()).y()
@@ -1159,6 +1172,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(window.ribbon_panel.isHidden())
                 bar.setCurrentIndex(rename_index)
                 self.assertTrue(window.ribbon_panel.isVisible())
+                self.assertEqual(window.files_panel.layout().contentsMargins().left(), 1)
                 window._toggle_ribbon(rename_index)
                 bar.setCurrentIndex(merge_index)
                 bar.setCurrentIndex(rename_index)
@@ -1166,7 +1180,14 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window._toggle_ribbon(rename_index)
 
                 window.files = [FileItem(path) for path in pdf_paths]
+                bar.setCurrentIndex(merge_index)
                 window.update_file_list()
+                self.assertTrue(window.btn_merge.isEnabled())
+                self.assertEqual(panel.sources.count(), len(pdf_paths))
+                panel.sources.item(0).setCheckState(Qt.CheckState.Checked)
+                self.assertEqual(window.list_files.checked_file_items(), [window.files[0]])
+                self.assertFalse(window.btn_merge.isEnabled())
+                panel.sources.item(0).setCheckState(Qt.CheckState.Unchecked)
                 self.assertTrue(window.btn_merge.isEnabled())
 
                 docx_paths = [os.path.join(tmp_dir, name) for name in ("first.docx", "second.docx")]
@@ -1218,8 +1239,11 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.update_file_list()
                 tab = window.operations_tab_bar
                 tab.setCurrentIndex(next(index for index in range(tab.count()) if tab.tabData(index) == "compress"))
-                buttons = window.combo_compress_type.findChildren(QPushButton, "choice_button")
-                self.assertEqual([button.text() for button in buttons], ["Изображения", "PDF документы"])
+                compression_type = window.combo_compress_type
+                self.assertEqual(
+                    [button.text() for button in compression_type.findChildren(QPushButton, "choice_button")],
+                    ["Изображения", "PDF документы"],
+                )
                 self.assertEqual(window.compress_mode_stack.count(), 2)
                 self.assertFalse(window.btn_compress.isEnabled())
                 preview = window.list_files.model().preview_for(presentation)

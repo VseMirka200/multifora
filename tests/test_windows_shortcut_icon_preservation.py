@@ -32,6 +32,27 @@ class _ShortcutDummy(WindowsIntegrationMixin):
 
 
 class WindowsShortcutIconPreservationTests(unittest.TestCase):
+    def test_taskbar_uses_a_new_icon_path_when_the_source_changes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source = Path(tmpdir) / "icon.ico"
+            image = QImage(32, 32, QImage.Format.Format_ARGB32)
+            image.fill(0xFF123456)
+            self.assertTrue(image.save(str(source)))
+            with (
+                patch.object(app_icons, "_get_shortcut_icon_path", return_value=str(source)),
+                patch.object(app_icons, "_get_app_data_dir", return_value=tmpdir),
+            ):
+                first = app_icons._get_taskbar_icon_path()
+                self.assertNotEqual(first, str(source))
+                self.assertEqual(first, app_icons._get_taskbar_icon_path())
+                self.assertEqual(QImage(first).pixel(0, 0), 0xFF123456)
+
+                image.fill(0xFF654321)
+                self.assertTrue(image.save(str(source)))
+                second = app_icons._get_taskbar_icon_path()
+                self.assertNotEqual(first, second)
+                self.assertEqual(QImage(second).pixel(0, 0), 0xFF654321)
+
     def test_creates_and_reuses_ico_when_only_png_is_available(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             png_path = Path(tmpdir) / "icon.png"

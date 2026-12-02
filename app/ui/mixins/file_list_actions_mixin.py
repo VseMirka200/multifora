@@ -90,7 +90,8 @@ class FileListActionsMixin:
     def _get_filtered_files(self, *, apply_operation_filter: bool = True) -> list[FileItem]:
         type_filter = self._selected_type_filter()
         ext_filter = self._selected_extension_filter()
-        extension_filter_active = ext_filter != (getattr(self, "_ext_filter_actions", None) or {}).keys()
+        extension_options = (getattr(self, "_ext_filter_actions", None) or {}).keys()
+        extension_filter_active = ext_filter != extension_options
         query = self._current_search_query()
         candidates = self._files_visible_for_active_operation(self.files) if apply_operation_filter else self.files
         if not query and type_filter == self._FILTERABLE_FILE_TYPES and not extension_filter_active:
@@ -109,7 +110,7 @@ class FileListActionsMixin:
                 extension = os.path.splitext(name)[1].lower()
                 if ftype == "folder":
                     extension = "__folder__"
-                elif extension not in KNOWN_FILE_EXTENSIONS:
+                elif extension not in extension_options:
                     extension = "__otherext__"
                 if extension not in ext_filter:
                     continue

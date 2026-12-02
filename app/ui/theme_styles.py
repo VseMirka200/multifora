@@ -3,7 +3,7 @@
 from string import Template
 
 from app.ui.palette import standard_palette
-from app.ui.typography import BODY_PX, CAPTION_PX, FONT_FAMILY, SECTION_PX
+from app.ui.typography import APPLICATION_TYPOGRAPHY
 
 _TEXT_SELECTION_STYLE = """
 QLineEdit,
@@ -13,13 +13,27 @@ QAbstractSpinBox {
     selection-background-color: $accent;
     selection-color: $on_accent;
 }
+QLabel#dialog_heading {
+    background: transparent;
+}
+QLabel#dialog_description {
+    color: $placeholder;
+    background: transparent;
+}
+QFrame#dialog_divider {
+    background: $border;
+    border: none;
+}
+QLabel#queue_filter_heading {
+    padding: 6px 12px;
+    background: transparent;
+}
 """
 
 
 def _theme_style(theme: str, qss: str) -> str:
-    return Template(qss + _TEXT_SELECTION_STYLE).substitute(
-        family=FONT_FAMILY, caption=CAPTION_PX, body=BODY_PX, section=SECTION_PX, **standard_palette(theme)
-    )
+    colors = Template(qss + _TEXT_SELECTION_STYLE).substitute(**standard_palette(theme))
+    return colors + APPLICATION_TYPOGRAPHY
 
 
 _TEMPLATE_MENU_FIELD_SELECTOR = 'QWidget#template_params_widget QToolButton#menu_like_combo[renameTemplateField="true"]'
@@ -35,9 +49,6 @@ QWidget {
     selection-background-color: $hover_bg;
     selection-color: $fg;
     color: $fg;
-    font-family: "$family";
-    font-size: ${body}px;
-    font-weight: 400;
 }
 QLineEdit,
 QPlainTextEdit,
@@ -94,8 +105,6 @@ QFrame#settings_card QWidget {
 }
 QFrame#settings_card QLabel[settingsHint="true"] {
     color: $disabled_fg;
-    font-size: ${caption}px;
-    font-weight: 400;
 }
 QFrame#settings_card QLabel[aboutVersionBadge="true"] {
     background-color: $bg;
@@ -103,8 +112,6 @@ QFrame#settings_card QLabel[aboutVersionBadge="true"] {
     border: 1px solid $border;
     border-radius: 10px;
     padding: 3px 10px;
-    font-size: ${caption}px;
-    font-weight: 600;
 }
 QFrame#settings_section_separator {
     background-color: $separator;
@@ -181,8 +188,6 @@ QFrame#card QPushButton:disabled {
 QPushButton {
     padding: 3px 10px;
     color: $fg;
-    font-size: ${body}px;
-    font-weight: normal;
     border: none;
     border-radius: 10px;
     text-align: center;
@@ -205,8 +210,6 @@ QPushButton#cancel_operation_btn {
 }
 
 QGroupBox {
-    font-weight: 600;
-    font-size: ${section}px;
     margin-top: 0px;
     padding-top: 0px;
     background-color: transparent;
@@ -223,11 +226,9 @@ QGroupBox::title {
 }
 
 QLabel {
-    font-size: ${body}px;
     color: $fg;
 }
 QCheckBox {
-    font-size: ${body}px;
     color: $fg;
     spacing: 8px;
     padding: 0px;
@@ -240,7 +241,6 @@ QCheckBox:disabled {
     color: $disabled_fg;
 }
 QComboBox {
-    font-size: ${body}px;
     padding: 3px;
     background-color: $bg;
     color: $fg;
@@ -249,7 +249,6 @@ QComboBox {
 }
 QLineEdit,
 QSpinBox {
-    font-size: ${body}px;
     padding: 3px;
 }
 QLineEdit,
@@ -291,7 +290,6 @@ QWidget#template_params_widget QSpinBox[renameTemplateField="true"]:focus {
     border-radius: 0px;
 }
 QLineEdit {
-    font-size: ${body}px;
     padding: 3px;
     background-color: $bg;
     color: $fg;
@@ -302,7 +300,6 @@ QLineEdit::placeholder {
     color: $disabled_fg;
 }
 QPlainTextEdit {
-    font-size: ${body}px;
     background-color: $bg;
     color: $fg;
     border: 1px solid $border;
@@ -313,7 +310,6 @@ QPlainTextEdit:focus {
     border-radius: 4px;
 }
 QSpinBox {
-    font-size: ${body}px;
     padding: 3px;
     background-color: $bg;
     color: $fg;
@@ -337,14 +333,12 @@ QSlider::handle:horizontal {
     border-radius: 6px;
 }
 QListWidget {
-    font-size: ${body}px;
     background-color: $bg;
     color: $fg;
     border: 1px solid $border;
     border-radius: 0px;
 }
 QListView {
-    font-size: ${body}px;
     background-color: $bg;
     color: $fg;
     border: 1px solid $border;
@@ -369,8 +363,6 @@ QListWidget::item:selected {
 }
 QTabBar::tab {
     padding: 2px 7px;
-    font-size: ${body}px;
-    font-weight: 600;
     min-height: 18px;
     max-height: 18px;
     background-color: $bg;
@@ -387,7 +379,6 @@ QTabBar::tab:hover:!selected {
     background-color: $bg;
 }
 QProgressBar {
-    font-size: ${body}px;
     min-height: 26px;
     max-height: 26px;
     background-color: $window_bg;
@@ -401,7 +392,6 @@ QProgressBar::chunk {
     border-radius: 0px;
 }
 QStatusBar {
-    font-size: ${caption}px;
     background-color: $window_bg;
     color: $fg;
 }
@@ -409,11 +399,9 @@ QMessageBox {
     background-color: $window_bg;
 }
 QMessageBox QLabel {
-    font-size: ${body}px;
     color: $fg;
 }
 QMessageBox QPushButton {
-    font-size: ${body}px;
     border-radius: 4px;
 }
 QScrollArea {
@@ -474,11 +462,9 @@ QTableWidget {
 }
 QTableWidget::item {
     padding: 3px;
-    color: $fg;
 }
 QTableWidget::item:selected {
     background-color: $hover_bg;
-    color: $fg;
 }
 QHeaderView::section {
     background-color: $window_bg;
@@ -497,21 +483,6 @@ QMainWindow, QWidget {
     selection-background-color: $hover_bg;
     selection-color: $fg;
     color: $fg;
-    font-family: "$family";
-    font-size: ${body}px;
-    font-weight: 400;
-}
-QLabel,
-QPushButton,
-QToolButton,
-QLineEdit,
-QPlainTextEdit,
-QComboBox,
-QMenu,
-QListWidget,
-QCheckBox {
-    font-family: "$family";
-    font-size: ${body}px;
 }
 QFrame#card {
     background-color: transparent;
@@ -550,8 +521,6 @@ QFrame#settings_card QWidget {
 }
 QFrame#settings_card QLabel[settingsHint="true"] {
     color: $disabled_fg;
-    font-size: ${caption}px;
-    font-weight: 400;
 }
 QFrame#settings_card QLabel[aboutVersionBadge="true"] {
     background-color: $bg;
@@ -559,8 +528,6 @@ QFrame#settings_card QLabel[aboutVersionBadge="true"] {
     border: 1px solid $border;
     border-radius: 10px;
     padding: 3px 10px;
-    font-size: ${caption}px;
-    font-weight: 600;
 }
 QFrame#settings_section_separator {
     background-color: $separator;
@@ -619,8 +586,6 @@ QWidget#template_params_widget QComboBox::drop-down {
     width: 18px;
 }
 QGroupBox {
-    font-weight: 600;
-    font-size: ${section}px;
     margin-top: 0px;
     padding-top: 0px;
     background-color: transparent;
@@ -634,8 +599,6 @@ QLabel {
 QPushButton {
     padding: 3px 10px;
     color: $fg;
-    font-size: ${body}px;
-    font-weight: normal;
     border: none;
     border-radius: 10px;
     text-align: center;
@@ -702,14 +665,12 @@ QLineEdit::placeholder {
     color: $disabled_fg;
 }
 QListWidget {
-    font-size: ${body}px;
     background-color: $bg;
     color: $fg;
     border: 1px solid $border;
     border-radius: 0px;
 }
 QListView {
-    font-size: ${body}px;
     background-color: $bg;
     color: $fg;
     border: 1px solid $border;
@@ -734,7 +695,6 @@ QListWidget::item:selected {
     color: $fg;
 }
 QCheckBox {
-    font-size: ${body}px;
     color: $fg;
     background-color: transparent;
     spacing: 8px;
@@ -796,7 +756,6 @@ QScrollBar::sub-page:horizontal {
     background: transparent;
 }
 QProgressBar {
-    font-size: ${body}px;
     min-height: 22px;
     max-height: 22px;
     background-color: $bg;
@@ -810,7 +769,6 @@ QProgressBar::chunk {
     border-radius: 0px;
 }
 QStatusBar {
-    font-size: ${caption}px;
     background-color: $window_bg;
     color: $fg;
 }

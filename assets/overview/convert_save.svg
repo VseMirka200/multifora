@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="440" viewBox="0 0 680 440">
+<rect x="0" y="0" width="680" height="440" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="680" height="44" rx="0" fill="#14161A" stroke="none"/>
+<text x="20" y="24.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Сохранение конвертации</text>
+<g transform="translate(645 13) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<path d="M0 44L680 44" stroke="#383E48"/>
+<text x="24" y="81.43" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" font-weight="600" fill="#F2F4F7">Сохранение конвертации</text>
+<text x="24" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#A7B0BF">Файлов: 3 · DOCX → PDF</text>
+<rect x="24" y="132" width="632" height="64" rx="6" fill="#22252C" stroke="#383E48"/>
+<g transform="translate(40 152) scale(0.9166666666666666)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v13h18V8H12l-2-3H3z"/></g>
+<text x="76" y="153.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Рядом с файлом</text>
+<text x="76" y="173.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">В той же папке, что и оригинал.</text>
+<g transform="translate(620 155) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="208" width="632" height="64" rx="6" fill="#22252C" stroke="#383E48"/>
+<g transform="translate(40 228) scale(0.9166666666666666)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v13h18V8H12l-2-3H3z"/></g>
+<text x="76" y="229.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">В папку «Конвертированные»</text>
+<text x="76" y="249.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Подпапка рядом с каждым исходником.</text>
+<g transform="translate(620 231) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="284" width="632" height="64" rx="6" fill="#22252C" stroke="#383E48"/>
+<g transform="translate(40 304) scale(0.9166666666666666)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v13h18V8H12l-2-3H3z"/></g>
+<text x="76" y="305.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Выбрать папку…</text>
+<text x="76" y="325.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Одна общая папка для результатов.</text>
+<g transform="translate(620 307) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<path d="M24 370L656 370" stroke="#383E48"/>
+<rect x="556" y="386" width="100" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="568" y="406.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Отмена</text>
+</svg>

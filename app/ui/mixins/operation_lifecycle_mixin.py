@@ -65,6 +65,7 @@ class OperationLifecycleMixin:
             for button in (self.btn_apply_rename, self.btn_convert, self.btn_compress, self.btn_merge):
                 button.setEnabled(False)
                 button.setToolTip(reason)
+            self._sync_queue_operation_summary()
             if not getattr(self, "_launch_refresh_pending", False):
                 self._launch_refresh_pending = True
                 QTimer.singleShot(100, self, self._poll_launch_button_states)

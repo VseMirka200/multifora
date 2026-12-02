@@ -6,7 +6,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Event
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -14,8 +14,18 @@ from app.infrastructure.assets import license_notice_path
 from app.integrations.craft_bridge import bridge
 from app.integrations.craft_install import ENGINE_NAMES, CraftError, EngineRelease, release_version
 from app.integrations.craft_releases import ReleaseRateLimitError, fetch_latest_release, version_key
+from app.ui.palette import standard_palette
+from app.ui.ui_icons import ui_icon
 from app.ui.ui_styles import ACTION_BUTTON_HEIGHT, MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
-from app.ui.widgets.buttons import setup_standard_secondary_button
+from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
+
+_ENGINE_FORMATS = {
+    "pdfcraft": "PDF",
+    "wordcraft": "Документы",
+    "deckcraft": "Презентации",
+    "gridcraft": "Таблицы",
+    "photocraft": "Изображения",
+}
 
 
 @dataclass(frozen=True)
@@ -39,6 +49,7 @@ class CraftSettings(QWidget):
         self._states: dict[str, EngineStatus] = {}
         self._labels: dict[str, QLabel] = {}
         self._buttons: dict[str, QPushButton] = {}
+        self._repository_links: dict[str, tuple[QLabel, QLabel]] = {}
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*MARGINS_NONE)
@@ -51,13 +62,8 @@ class CraftSettings(QWidget):
         heading.setWordWrap(True)
         header.addWidget(heading, 1)
 
-        licenses = QPushButton("Лицензии и авторство")
-        setup_standard_secondary_button(licenses, expand=False)
-        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_notice_path()))))
-        header.addWidget(licenses)
-
-        self.check_button = QPushButton("Проверить обновления")
-        setup_standard_secondary_button(self.check_button, expand=False)
+        self.check_button = IconButton("Проверить обновления")
+        setup_standard_secondary_button(self.check_button, expand=False, icon_name="updates")
         self.check_button.clicked.connect(lambda: self._start(check_online=True))
         header.addWidget(self.check_button)
         self.update_all_button = QPushButton("Обновить всё")
@@ -72,12 +78,36 @@ class CraftSettings(QWidget):
         grid = QGridLayout()
         grid.setHorizontalSpacing(PAGE_SECTION_SPACING)
         grid.setVerticalSpacing(SPACE_SM)
+        grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
+        for column, heading_text in enumerate(("Движок", "Состояние", "Действие")):
+            column_heading = QLabel(heading_text)
+            column_heading.setObjectName("settings_description")
+            grid.addWidget(column_heading, 0, column)
         layout.addLayout(grid)
         for index, (engine, name) in enumerate(ENGINE_NAMES.items()):
-            row = index * 2
-            title = QLabel(name)
+            row = index * 2 + 1
+            title = QLabel()
             title.setObjectName("settings_option_label")
+            title.setTextFormat(Qt.TextFormat.RichText)
+            title.setTextInteractionFlags(
+                Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+            )
+            title.setToolTip(f"Открыть репозиторий {name} на GitHub")
+            title.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
+            category = QLabel(_ENGINE_FORMATS[engine])
+            category.setObjectName("settings_description")
+            identity = QVBoxLayout()
+            identity.setSpacing(0)
+            identity.addWidget(title)
+            identity.addWidget(category)
+            icon = QLabel()
+            icon.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+            engine_row = QHBoxLayout()
+            engine_row.setSpacing(SPACE_SM)
+            engine_row.addWidget(icon)
+            engine_row.addLayout(identity, 1)
+            self._repository_links[engine] = (title, icon)
             state = QLabel("—")
             state.setObjectName("settings_description")
             state.setTextFormat(Qt.TextFormat.PlainText)
@@ -87,9 +117,8 @@ class CraftSettings(QWidget):
             button.setEnabled(False)
             button.hide()
             button.clicked.connect(lambda _checked=False, key=engine: self._start(engine=key))
-            title.setBuddy(button)
-            grid.setRowMinimumHeight(row, ACTION_BUTTON_HEIGHT)
-            grid.addWidget(title, row, 0)
+            grid.setRowMinimumHeight(row, ACTION_BUTTON_HEIGHT + 8)
+            grid.addLayout(engine_row, row, 0)
             grid.addWidget(state, row, 1)
             grid.addWidget(button, row, 2, Qt.AlignmentFlag.AlignRight)
             if index < len(ENGINE_NAMES) - 1:
@@ -97,12 +126,26 @@ class CraftSettings(QWidget):
             self._labels[engine] = state
             self._buttons[engine] = button
 
+        licenses = IconButton("Лицензии и авторство")
+        setup_standard_action_button(licenses, variant="command", expand=False, icon_name="guide")
+        licenses.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(license_notice_path()))))
+        layout.addWidget(licenses, 0, Qt.AlignmentFlag.AlignLeft)
+
         self.feedback = QLabel()
         self.feedback.setObjectName("settings_feedback")
         self.feedback.setWordWrap(True)
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.hide()
         layout.addWidget(self.feedback)
+        self.apply_theme("dark")
+
+    def apply_theme(self, mode: str) -> None:
+        accent = standard_palette(mode)["accent"]
+        icon = ui_icon("document", f"{mode}-accent")
+        for engine, (link, glyph) in self._repository_links.items():
+            repository = f"https://github.com/storytold/{engine}"
+            link.setText(f'<a href="{repository}" style="color: {accent}">{ENGINE_NAMES[engine]}</a>')
+            glyph.setPixmap(icon.pixmap(QSize(18, 18), glyph.devicePixelRatioF()))
 
     @staticmethod
     def _divider() -> QFrame:
@@ -258,6 +301,11 @@ class CraftSettings(QWidget):
                 label += f" · доступна {latest}"
             self._labels[engine].setText(label)
             self._labels[engine].setToolTip(str(state.path) if state.path else "")
+            appearance = "warning" if can_install or state.path is None else "success"
+            state_label = self._labels[engine]
+            state_label.setProperty("engineState", appearance)
+            state_label.style().unpolish(state_label)
+            state_label.style().polish(state_label)
             button = self._buttons[engine]
             button.setText("Обновить" if state.path else "Установить")
             button.setAccessibleName(f"{button.text()} {ENGINE_NAMES[engine]}")

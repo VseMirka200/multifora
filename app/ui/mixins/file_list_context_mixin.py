@@ -147,8 +147,8 @@ class FileListContextMixin:
         except Exception as e:
             QMessageBox.warning(self, "Ошибка", f"Не удалось переименовать: {e}")
 
-    def remove_selected_files_from_list(self):
-        selected = self._get_selected_file_items()
+    def remove_selected_files_from_list(self, *, items=None):
+        selected = self._get_selected_file_items() if items is None else items
         if not selected:
             return
 

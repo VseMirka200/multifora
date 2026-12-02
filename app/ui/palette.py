@@ -1,4 +1,4 @@
-"""Четыре базовых цвета каждой темы и производные цвета для состояний интерфейса."""
+"""Цвета поверхностей, текста и состояний интерфейса."""
 
 from functools import lru_cache
 from types import MappingProxyType
@@ -15,21 +15,30 @@ def _mix(first, second, weight):
 def standard_palette(theme):
     light = str(theme).lower() == "light"
     if light:
-        base, text, accent, danger = "#ffffff", "#20242b", "#245fb8", "#a52b38"
+        window, nav, surface, raised = "#f3f5f8", "#ffffff", "#ffffff", "#e6eaf0"
+        text, muted, accent, ink = "#202832", "#596474", "#2862b8", "#ffffff"
+        border, selection, alternate = "#c9d0dc", "#e5eefc", "#f4f6f9"
+        success, warning, error = "#22794d", "#8a560e", "#a52b38"
     else:
-        base, text, accent, danger = "#202125", "#f0f2f5", "#8bb7ff", "#a52b38"
+        window, nav, surface, raised = "#191b20", "#14161a", "#22252c", "#2b3039"
+        text, muted, accent, ink = "#f2f4f7", "#a7b0bf", "#95b9ff", "#14243e"
+        border, selection, alternate = "#383e48", "#293b57", "#252932"
+        success, warning, error = "#84d5a5", "#f2c277", "#f2989b"
 
-    surface = base if light else _mix(base, text, 0.05)
-    window = _mix(base, text, 0.04) if light else base
-    muted = _mix(surface, text, 0.70)
-    border = _mix(surface, text, 0.28)
+    danger = "#a52b38"
     return MappingProxyType(
         {
             "window_bg": window,
+            "nav_bg": nav,
             "bg": surface,
+            "raised": raised,
+            "alternate": alternate,
             "fg": text,
             "accent": accent,
-            "on_accent": base,
+            "on_accent": ink,
+            "success_fg": success,
+            "warning_fg": warning,
+            "error_fg": error,
             "danger": danger,
             "on_danger": "#ffffff",
             "accent_hover": _mix(accent, text, 0.18),
@@ -41,10 +50,10 @@ def standard_palette(theme):
             "separator": border,
             "hover_border": _mix(surface, text, 0.50),
             "command_hover": _mix(surface, accent, 0.30),
-            "inactive_accent": _mix(surface, accent, 0.09),
+            "inactive_accent": selection,
             "progress": _mix(surface, accent, 0.45),
             "hover_bg": _mix(surface, accent, 0.18),
-            "disabled_bg": window,
+            "disabled_bg": raised,
             "disabled_fg": muted,
             "placeholder": muted,
         }

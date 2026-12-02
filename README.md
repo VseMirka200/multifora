@@ -1,7 +1,7 @@
 <table>
   <tr>
     <td width="150" align="center" valign="middle">
-      <img src="assets/branding/icon.png" alt="Иконка Мультифоры" width="120" height="120">
+      <img src="assets/icon.ico" alt="Иконка Мультифоры" width="120" height="120">
     </td>
     <td valign="middle">
       <h1>Мультифора</h1>

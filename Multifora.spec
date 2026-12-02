@@ -23,7 +23,8 @@ a = Analysis(  # noqa: F821
     binaries=[],
     datas=[
         ("engines/releases.json", "engines"),
-        (asset_directory, asset_directory),
+        (f"{asset_directory}/icon.ico", asset_directory),
+        (f"{asset_directory}/ui", f"{asset_directory}/ui"),
         ("LICENSE", "licenses"),
         ("licenses/Multifora-and-ArtCraft.txt", "licenses"),
         ("licenses/craft", "licenses/craft"),

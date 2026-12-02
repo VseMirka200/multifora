@@ -1,14 +1,14 @@
 """Панель параметров конвертации и сигналы действий пользователя."""
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from app.ui.conversion_formats import CONVERSION_CATEGORIES
 from app.ui.operation_layout import add_labeled_field, create_operation_label
 from app.ui.ribbon import RibbonPage
-from app.ui.ui_styles import MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
+from app.ui.ui_styles import MARGINS_NONE, SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
-from app.ui.widgets.fields import MenuLikeComboBox, setup_standard_dropdown, setup_standard_line_input
+from app.ui.widgets.fields import ChoiceButtons, MenuLikeComboBox, setup_standard_dropdown, setup_standard_line_input
 
 
 class ConversionPanel(RibbonPage):
@@ -42,26 +42,18 @@ class ConversionPanel(RibbonPage):
         self.to_convert_combo.setEnabled(False)
         add_labeled_field(self.row, "Целевой формат", self.to_convert_combo)
 
-        # Настройки сохранения загружаются отдельно от строки выбора форматов.
-        output_options = QWidget(self)
-        output_options.hide()
-        output_layout = QVBoxLayout(output_options)
-        output_layout.setContentsMargins(*MARGINS_NONE)
-        output_layout.setSpacing(PAGE_SECTION_SPACING)
-
-        self.combo_conversion_output_mode = MenuLikeComboBox()
-        self.combo_conversion_output_mode.addItem("Спрашивать каждый раз", "ask")
-        self.combo_conversion_output_mode.addItem("Рядом с исходными файлами", "alongside")
-        self.combo_conversion_output_mode.addItem(
-            "В папку «Конвертированные»",
-            "source_subfolder",
+        self.combo_conversion_output_mode = ChoiceButtons(
+            (
+                ("Спрашивать каждый раз", "ask"),
+                ("Рядом с исходниками", "alongside"),
+                ("В «Конвертированные»", "source_subfolder"),
+                ("В отдельную папку", "custom"),
+            )
         )
-        self.combo_conversion_output_mode.addItem("В отдельную папку", "custom")
-        setup_standard_dropdown(self.combo_conversion_output_mode)
         self.combo_conversion_output_mode.currentIndexChanged.connect(self.output_mode_changed)
         add_labeled_field(
-            output_layout,
-            "Способ сохранения:",
+            self.options_layout,
+            "Способ сохранения",
             self.combo_conversion_output_mode,
         )
 
@@ -77,9 +69,9 @@ class ConversionPanel(RibbonPage):
         conversion_output_path_layout.addWidget(self.input_conversion_output_path, 1)
 
         self.btn_select_conversion_output_folder = IconButton("Выбрать папку")
-        setup_standard_secondary_button(self.btn_select_conversion_output_folder)
+        setup_standard_secondary_button(self.btn_select_conversion_output_folder, expand=False)
         self.btn_select_conversion_output_folder.clicked.connect(self.output_folder_requested)
-        conversion_output_path_layout.addWidget(self.btn_select_conversion_output_folder, 1)
+        conversion_output_path_layout.addWidget(self.btn_select_conversion_output_folder)
 
         self.conversion_output_path_section = QWidget()
         conversion_output_section_layout = QVBoxLayout(self.conversion_output_path_section)
@@ -87,7 +79,12 @@ class ConversionPanel(RibbonPage):
         conversion_output_section_layout.setSpacing(SPACE_SM)
         conversion_output_section_layout.addWidget(create_operation_label("Папка сохранения:"))
         conversion_output_section_layout.addWidget(self.conversion_output_path_widget)
-        output_layout.addWidget(self.conversion_output_path_section)
+        self.options_layout.addWidget(self.conversion_output_path_section)
+        self.engine_hint = QLabel()
+        self.engine_hint.setObjectName("page_description")
+        self.engine_hint.setWordWrap(True)
+        self.engine_hint.hide()
+        self.options_layout.addWidget(self.engine_hint)
 
         self.btn_convert = IconButton("Конвертировать", self)
         setup_standard_primary_button(self.btn_convert, expand=True)

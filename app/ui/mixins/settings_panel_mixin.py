@@ -21,10 +21,9 @@ from PySide6.QtWidgets import (
 from app.config.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, REPO_PAGE
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.app_icons import _get_app_icon_qt_path
-from app.infrastructure.assets import license_notice_path
+from app.infrastructure.assets import asset_path, license_notice_path
 from app.ui.craft_settings import CraftSettings
 from app.ui.support_page import SettingsSwitch
-from app.ui.typography import BODY_PX, SECTION_PX
 from app.ui.ui_styles import (
     DIALOG_MARGINS,
     MAIN_BUTTON_HEIGHT,
@@ -189,6 +188,7 @@ class SettingsPanelMixin:
             host.updateGeometry()
         self.queue_panel.hide()
         self.ribbon_panel.hide()
+        self.operation_heading.hide()
 
         tab_bar = getattr(self, "operations_tab_bar", None)
         if tab_bar is not None:
@@ -288,7 +288,7 @@ class SettingsPanelMixin:
         about_header_layout.addWidget(self.about_icon_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
         self.about_title_label = QLabel(APP_DISPLAY_NAME)
-        self.about_title_label.setStyleSheet(f"font-size: {BODY_PX}px; font-weight: 600;")
+        self.about_title_label.setObjectName("about_title")
         self.about_title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         about_header_layout.addWidget(self.about_title_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
@@ -378,8 +378,10 @@ class SettingsPanelMixin:
         layout.setSpacing(PAGE_SECTION_SPACING)
         heading = QLabel(title)
         heading.setObjectName("settings_section_heading")
-        heading.setStyleSheet(f"font-size: {SECTION_PX}px; font-weight: 600;")
         layout.addWidget(heading)
+        description = QLabel("Изменения сохраняются автоматически.")
+        description.setObjectName("page_description")
+        layout.addWidget(description)
         scroll.setWidget(content)
         self.settings_pages.addWidget(scroll)
         return layout
@@ -394,25 +396,26 @@ class SettingsPanelMixin:
         self.settings_nav = QWidget()
         self.settings_nav.setObjectName("settings_nav")
         self.settings_nav.setAccessibleName("Разделы настроек")
-        self.settings_nav.setMinimumWidth(144)
+        self.settings_nav.setFixedWidth(184)
         navigation = QVBoxLayout(self.settings_nav)
-        navigation.setContentsMargins(*MARGINS_NONE)
+        navigation.setContentsMargins(SPACE_LG, SPACE_LG, SPACE_LG, SPACE_LG)
         navigation.setSpacing(SPACE_SM)
         group = QButtonGroup(self.settings_nav)
         root_layout.addWidget(self.settings_nav)
 
         self.settings_pages = QStackedWidget()
         root_layout.addWidget(self.settings_pages, 1)
-        for index, (name, title, build_page) in enumerate(
+        for index, (name, title, icon, build_page) in enumerate(
             (
-                ("Основные", "Основные настройки", self._build_general_settings),
-                ("Очередь файлов", "Очередь файлов", self._build_queue_settings),
-                ("Windows", "Интеграция Windows", self._build_windows_settings),
-                ("Движки", "Движки ArtCraft", self._build_craft_settings),
+                ("Основные", "Основные настройки", "settings", self._build_general_settings),
+                ("Очередь файлов", "Очередь файлов", "queue", self._build_queue_settings),
+                ("Windows", "Интеграция Windows", "windows", self._build_windows_settings),
+                ("Движки", "Движки ArtCraft", "convert", self._build_craft_settings),
             )
         ):
             button = QPushButton(name)
             button.setObjectName("settings_nav_item")
+            button.setProperty("navigationIcon", icon)
             button.setCheckable(True)
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -434,10 +437,18 @@ class SettingsPanelMixin:
                 ("Как в системе", "system"),
                 ("Тёмная", "dark"),
                 ("Светлая", "light"),
-            )
+            ),
+            spacing=PAGE_SECTION_SPACING,
+            previews=tuple(
+                QIcon(str(asset_path(f"ui/theme-previews/{mode}.svg"))) for mode in ("system", "dark", "light")
+            ),
         )
         self.theme_mode_combo.currentIndexChanged.connect(self._on_theme_mode_changed)
-        appearance_layout.addWidget(self._create_settings_control_row("Тема", self.theme_mode_combo))
+        theme_label = QLabel("Тема")
+        theme_label.setObjectName("settings_description")
+        theme_label.setBuddy(self.theme_mode_combo)
+        appearance_layout.addWidget(theme_label)
+        appearance_layout.addWidget(self.theme_mode_combo)
 
         alerts = self._add_settings_section(page, "Уведомления")
         disable_warning_row, self.disable_warning_dialogs_checkbox = self._create_settings_checkbox_row(
@@ -454,16 +465,15 @@ class SettingsPanelMixin:
         updates.addWidget(auto_update_row)
 
     def _build_craft_settings(self, page: QVBoxLayout) -> None:
-        section = self._add_settings_section(page)
+        section = self._add_settings_section(page, "Обновления движков")
         row, self.auto_update_engines_checkbox = self._create_settings_checkbox_row(
             "Автоматически обновлять движки при запуске",
             "Обновляются уже установленные движки.",
         )
         section.addWidget(row)
-        self._add_settings_separator(section)
         self.craft_settings = CraftSettings()
-        section.addWidget(self.craft_settings)
-        page.addWidget(self.craft_settings.feedback)
+        engines = self._add_settings_section(page)
+        engines.addWidget(self.craft_settings)
 
     def _build_queue_settings(self, page: QVBoxLayout) -> None:
         auto_clear_layout = self._add_settings_section(page, "Автоочистка")

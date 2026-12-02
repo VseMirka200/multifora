@@ -3,7 +3,7 @@ from pathlib import Path
 
 from app.ui.mixins.appearance_mixin import AppearanceMixin
 from app.ui.theme_styles import DARK_APPLICATION_STYLE, LIGHT_APPLICATION_STYLE
-from app.ui.typography import BODY_PX
+from app.ui.typography import APPLICATION_TYPOGRAPHY, BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SEMIBOLD_WEIGHT
 from app.ui.ui_styles import (
     build_drop_zone_surface_style,
     build_operations_help_button_style,
@@ -80,7 +80,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
             self.assertIn(selector, style)
             hint_style = style.split(selector, 1)[1].split("}", 1)[0]
             self.assertIn(f"color: {color}", hint_style)
-            self.assertIn("font-size: 12px", hint_style)
+            self.assertIn(APPLICATION_TYPOGRAPHY, style)
 
     def test_button_roles_have_distinct_styles_and_visible_focus(self):
         for theme in ("light", "dark"):
@@ -147,7 +147,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
         for theme in ("light", "dark"):
             style = build_operations_help_button_style(theme)
             base_button = style.split("QPushButton {", 1)[1].split("}", 1)[0]
-            self.assertIn("font-size: 12px", base_button)
+            self.assertIn(f"font-size: {CAPTION_PX}px", base_button)
 
     def test_scrollable_dropdown_has_vertical_arrow_buttons(self):
         for style, track, handle in (
@@ -191,7 +191,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
             style = build_operations_tab_bar_style(theme)
             self.assertIn("background: transparent", style)
             self.assertIn(f"color: {active}", style)
-            self.assertIn(f"border-bottom: 3px solid {active}", style)
+            self.assertIn(f"border-bottom: 2px solid {active}", style)
 
     def test_settings_navigation_uses_vertical_tab_selection_style(self):
         for theme in ("light", "dark"):
@@ -201,11 +201,12 @@ class ThemeStyleAuditTests(unittest.TestCase):
             selected_button = style.split("QPushButton#settings_nav_item:checked {", 1)[1].split("}", 1)[0]
             self.assertIn(f"color: {palette['fg']}", button)
             self.assertIn(f"font-size: {BODY_PX}px", button)
-            self.assertIn("font-weight: 600", button)
+            self.assertIn(f"font-weight: {REGULAR_WEIGHT}", button)
+            self.assertIn(f"font-weight: {SEMIBOLD_WEIGHT}", selected_button)
             self.assertIn("background-color: transparent", button)
             self.assertIn(f"color: {palette['accent']}", selected_button)
             self.assertIn(f"background-color: {palette['inactive_accent']}", selected_button)
-            self.assertIn(f"border-left-color: {palette['accent']}", selected_button)
+            self.assertIn(f"border-color: {palette['accent']}", selected_button)
             self.assertIn(f"border-color: {palette['accent']}", style.split(":focus {", 1)[1].split("}", 1)[0])
 
     def test_light_theme_does_not_reintroduce_dark_template_surface(self):

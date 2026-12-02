@@ -5,6 +5,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from app.infrastructure.app_data import _log_ignored_error
 from app.ui.ui_styles import (
+    DIALOG_MARGINS,
     MARGINS_NONE,
     SPACE_SM,
 )
@@ -70,8 +72,9 @@ def get_russian_text_input(parent, *, title: str, label: str, text: str = "") ->
     setup_standard_dialog(dialog, title=title, min_width=380)
 
     layout = QVBoxLayout(dialog)
-    layout.setContentsMargins(10, 6, 10, 6)
+    layout.setContentsMargins(*DIALOG_MARGINS)
     layout.setSpacing(SPACE_SM)
+    add_dialog_heading(layout, title)
 
     label_widget = QLabel(label)
     setup_standard_form_label(label_widget)
@@ -103,3 +106,24 @@ def get_russian_text_input(parent, *, title: str, label: str, text: str = "") ->
 
     accepted = dialog.exec() == int(QDialog.DialogCode.Accepted)
     return line_edit.text(), accepted
+
+
+def add_dialog_heading(layout: QVBoxLayout, title: str, description: str = "") -> None:
+    heading = QLabel(title)
+    heading.setObjectName("dialog_heading")
+    heading.setTextFormat(Qt.TextFormat.PlainText)
+    heading.setWordWrap(True)
+    layout.addWidget(heading)
+    if description:
+        hint = QLabel(description)
+        hint.setObjectName("dialog_description")
+        hint.setTextFormat(Qt.TextFormat.PlainText)
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+
+def add_dialog_divider(layout: QVBoxLayout) -> None:
+    divider = QFrame()
+    divider.setObjectName("dialog_divider")
+    divider.setFixedHeight(1)
+    layout.addWidget(divider)

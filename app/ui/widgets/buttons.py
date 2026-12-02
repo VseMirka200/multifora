@@ -1,16 +1,11 @@
 """Кнопки действий, вариантов оформления и фильтрации."""
 
 from PySide6.QtCore import (
+    QPointF,
     QRect,
     Qt,
 )
-from PySide6.QtGui import (
-    QColor,
-    QIcon,
-    QPainter,
-    QPainterPath,
-    QPen,
-)
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractButton,
     QPushButton,
@@ -24,8 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.palette import standard_palette
-from app.ui.ui_icons import UI_ICON_SIZE, apply_button_icon
+from app.ui.ui_icons import UI_ICON_SIZE, apply_button_icon, button_icon
 from app.ui.ui_styles import (
     ACTION_BUTTON_HEIGHT,
     build_standard_button_style,
@@ -120,26 +114,26 @@ def setup_standard_secondary_button(
 
 def draw_dropdown_arrow(painter, widget):
     """Одинаковый индикатор раскрытия для полей, фильтров и кнопок."""
-    palette = standard_palette(resolve_widget_theme_mode(widget))
     painter.save()
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(QPen(QColor(palette["fg"] if widget.isEnabled() else palette["disabled_fg"]), 1.4))
-    x, y = widget.width() - 12, widget.height() // 2
-    direction = -1 if widget.property("menuOpen") else 1
-    painter.drawLine(x - 3, y - direction, x, y + direction * 2)
-    painter.drawLine(x, y + direction * 2, x + 3, y - direction)
+    painter.translate(widget.width() - 12, widget.height() // 2)
+    if widget.property("menuOpen"):
+        painter.rotate(180)
+    mode = QIcon.Mode.Normal if widget.isEnabled() else QIcon.Mode.Disabled
+    arrow = button_icon("chevron", resolve_widget_theme_mode(widget), "secondary")
+    arrow.paint(painter, QRect(-8, -8, 16, 16), mode=mode)
     painter.restore()
 
 
 def draw_icon_caption(painter, rect, icon, icon_size, text, enabled, *, align_left=False, text_y_offset=0):
     metrics = painter.fontMetrics()
     size = icon.actualSize(icon_size)
-    offset = 0 if size.isEmpty() else size.width() + 5
-    text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(0, rect.width() - offset))
-    glyphs = QPainterPath()
-    glyphs.addText(0, 0, painter.font(), text)
-    bounds = glyphs.boundingRect()
-    width = offset + bounds.width()
+    offset = size.width() + (5 if text else 0) if not size.isEmpty() else 0
+    available = max(0, rect.width() - offset)
+    text_width = metrics.horizontalAdvance(text)
+    if text_width > available:
+        text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, available)
+        text_width = metrics.horizontalAdvance(text)
+    width = offset + text_width
     left = rect.left() if align_left else round(rect.x() + (rect.width() - width) / 2)
     if not size.isEmpty():
         icon_rect = QRect(0, 0, size.width(), size.height())
@@ -147,11 +141,9 @@ def draw_icon_caption(painter, rect, icon, icon_size, text, enabled, *, align_le
         icon_rect.moveLeft(left)
         mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
         icon.paint(painter, icon_rect, Qt.AlignmentFlag.AlignCenter, mode)
-    glyphs.translate(left + offset - bounds.left(), rect.y() + rect.height() / 2 - bounds.center().y() + text_y_offset)
-    painter.save()
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.fillPath(glyphs, painter.pen().brush())
-    painter.restore()
+    if text:
+        baseline = rect.top() + (rect.height() - metrics.height()) / 2 + metrics.ascent() + text_y_offset
+        painter.drawText(QPointF(left + offset, baseline), text)
 
 
 class IconButton(QPushButton):
@@ -173,12 +165,17 @@ class IconButton(QPushButton):
         caption_width = self.fontMetrics().horizontalAdvance(self.text())
         icon_width = self.icon().actualSize(self.iconSize()).width()
         required = caption_width
-        if icon_width:
+        if icon_width and self.text():
             required += icon_width + 5
+        else:
+            required += icon_width
         if has_popup:
             required += self._ARROW_SPACE
-        hint.setWidth(hint.width() + max(0, required - content.width()))
+        hint.setWidth(hint.width() + max(0, required + 2 - content.width()))
         return hint
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
     def paintEvent(self, event):
         has_popup = self.menu() is not None
@@ -190,6 +187,7 @@ class IconButton(QPushButton):
         option.text = ""
         painter = QStylePainter(self)
         painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        painter.setFont(self.font())
         painter.setPen(option.palette.buttonText().color())
         rect = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
         if has_popup:
@@ -201,8 +199,7 @@ class IconButton(QPushButton):
             self.iconSize(),
             self.text(),
             self.isEnabled(),
-            align_left=self.objectName() == "help_button",
-            text_y_offset=1,
+            align_left=self.objectName() == "help_button" or bool(self.property("footerAction")),
         )
         if has_popup:
             draw_dropdown_arrow(painter, self)
@@ -231,6 +228,7 @@ class FilterToolButton(QToolButton):
         painter = QStylePainter(self)
         painter.drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
 
+        painter.setFont(self.font())
         painter.setPen(option.palette.buttonText().color())
         draw_icon_caption(
             painter,
@@ -240,6 +238,5 @@ class FilterToolButton(QToolButton):
             text,
             self.isEnabled(),
             align_left=True,
-            text_y_offset=1,
         )
         draw_dropdown_arrow(painter, self)

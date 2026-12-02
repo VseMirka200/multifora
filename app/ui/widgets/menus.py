@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -47,6 +48,7 @@ def sync_standard_menu_width(menu: QMenu, anchor_widget: QWidget):
     width = anchor_widget.width()
     if width <= 0:
         width = anchor_widget.sizeHint().width()
+    width = max(width, int(menu.property("preferredPopupWidth") or 0))
     filter_list = getattr(menu, "filter_list", None)
     metrics = menu.fontMetrics()
     for action in menu.actions():
@@ -281,13 +283,22 @@ class SmoothScrollListWidget(QListWidget):
 class ScrollableFilterMenu(StandardPopupMenu):
     """Компактное меню с прокручиваемым списком переключаемых действий."""
 
-    def __init__(self, parent=None, *, max_visible_items: int = 8):
+    def __init__(self, parent=None, *, max_visible_items: int = 8, title: str = ""):
         super().__init__(parent)
         setup_standard_popup_menu(self)
         self._preferred_visible_items = max(1, int(max_visible_items))
         self._filter_actions: list[QAction] = []
         self._filter_items: dict[QAction, QListWidgetItem] = {}
         self._filter_list: SmoothScrollListWidget | None = None
+        self._heading = None
+        if title:
+            self._heading = QLabel(title)
+            self._heading.setObjectName("queue_filter_heading")
+            self.setAccessibleName(title)
+            header = QWidgetAction(self)
+            header.setDefaultWidget(self._heading)
+            self.addAction(header)
+            self.addSeparator()
 
     def _ensure_filter_list(self) -> SmoothScrollListWidget:
         if self._filter_list is not None:
@@ -366,6 +377,8 @@ class ScrollableFilterMenu(StandardPopupMenu):
                 1 for action in self.actions() if not isinstance(action, QWidgetAction) and not action.isSeparator()
             )
             reserved_height = FIELD_HEIGHT * command_count + 16
+            if self._heading is not None:
+                reserved_height += self._heading.sizeHint().height()
             usable_height = max(FIELD_HEIGHT * 2, available_popup_height - reserved_height)
             visible_limit = min(visible_limit, max(2, usable_height // FIELD_HEIGHT))
         return max(1, min(action_count, visible_limit))

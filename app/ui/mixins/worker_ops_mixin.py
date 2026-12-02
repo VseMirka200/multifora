@@ -114,12 +114,7 @@ class WorkerOpsMixin:
         method_text = ""
         if compression_type == "pdf":
             method_text = self.combo_pdf_method.currentText()
-            if method_text == "Максимальное сжатие":
-                pdf_method = "max"
-            elif method_text == "Сохранить качество":
-                pdf_method = "quality"
-            elif method_text == "Только оптимизация":
-                pdf_method = "optimize"
+            pdf_method = str(self.combo_pdf_method.currentData())
             replace_pdf = self.checkbox_replace_pdf.isChecked() if hasattr(self, "checkbox_replace_pdf") else False
         else:
             image_output_mode = self._image_output_mode()

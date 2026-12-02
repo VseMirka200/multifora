@@ -33,7 +33,7 @@ def test_explicit_icon_uses_button_background_and_survives_caption_change(icon_h
     variant = (
         "on-color"
         if role == "danger" or (role == "primary" and theme == "light")
-        else ("light" if role == "primary" else theme)
+        else ("ink" if role == "primary" else theme)
     )
     expected = ui_icon("save", variant).pixmap(UI_ICON_SIZE).toImage()
     assert not expected.isNull()
@@ -51,17 +51,16 @@ def test_dialog_icon_follows_root_theme_even_with_cached_dialog_theme(icon_host)
     dialog = QDialog(icon_host)
     dialog._effective_theme_mode = "dark"
     button = QPushButton("Применить", dialog)
-    setup_standard_action_button(button, variant="primary", icon_name="check-document")
-    for theme, variant in (("light", "on-color"), ("dark", "light")):
+    setup_standard_action_button(button, variant="primary", icon_name="convert")
+    for theme, variant in (("light", "on-color"), ("dark", "ink")):
         icon_host._effective_theme_mode = theme
         refresh_standard_button_styles(icon_host)
         assert (
-            button.icon().pixmap(UI_ICON_SIZE).toImage()
-            == ui_icon("check-document", variant).pixmap(UI_ICON_SIZE).toImage()
+            button.icon().pixmap(UI_ICON_SIZE).toImage() == ui_icon("convert", variant).pixmap(UI_ICON_SIZE).toImage()
         )
 
 
-@pytest.mark.parametrize("name", ["add-file", "check-document", "retry", "guide", "rename"])
+@pytest.mark.parametrize("name", ["add-file", "convert", "retry", "save", "rename"])
 def test_new_colored_button_assets_render_at_both_scales(icon_host, name):
     icon = ui_icon(name, "on-color")
     for size in (22, 44):

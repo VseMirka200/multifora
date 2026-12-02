@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QHBoxLayout,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
@@ -26,8 +27,9 @@ from app.infrastructure.app_data import (
     append_log_line,
     format_log_line,
 )
-from app.ui.widgets.buttons import setup_standard_secondary_button
-from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.ui_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
+from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
 
 
 class LoggingMixin:
@@ -61,7 +63,7 @@ class LoggingMixin:
         logs = ""
         log_path = self._log_file_path or self.get_log_file_path()
         try:
-            with open(log_path, encoding="utf-8") as log_file:
+            with open(log_path, encoding="utf-8", errors="replace") as log_file:
                 logs = log_file.read().strip()
         except OSError:
             logs = "\n".join(getattr(self, "_log_lines", [])).strip()
@@ -69,18 +71,30 @@ class LoggingMixin:
 
     def show_operation_log(self):
         dialog = QDialog(self)
-        setup_standard_dialog(dialog, title="Журнал операций", width=720, height=480)
+        setup_standard_dialog(dialog, title="Журнал операций", width=760, height=480)
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(*DIALOG_MARGINS)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        add_dialog_heading(layout, "Журнал операций", "Ход операций и сообщения об ошибках")
         viewer = QPlainTextEdit()
+        viewer.setObjectName("diagnostic_text")
         viewer.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         viewer.setReadOnly(True)
         viewer.setPlaceholderText("Журнал пока пуст.")
         viewer.setPlainText(self._read_operation_log())
         layout.addWidget(viewer)
+        add_dialog_divider(layout)
+        footer = QHBoxLayout()
+        footer.addStretch()
+        close = QPushButton("Закрыть", dialog)
+        setup_standard_secondary_button(close, expand=False)
+        close.clicked.connect(dialog.reject)
+        footer.addWidget(close)
         save = QPushButton("Сохранить журнал…", dialog)
-        setup_standard_secondary_button(save, icon_name="save")
+        setup_standard_primary_button(save, expand=False, icon_name="save")
         save.clicked.connect(self.download_logs)
-        layout.addWidget(save)
+        footer.addWidget(save)
+        layout.addLayout(footer)
         dialog.exec()
         dialog.deleteLater()
 

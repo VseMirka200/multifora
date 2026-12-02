@@ -1,11 +1,12 @@
 """Диалог прогресса файловой операции."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QDialog, QFrame, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout
 
-from app.ui.ui_styles import DIALOG_MARGINS, PROGRESS_HEIGHT, SPACE_LG
+from app.ui.palette import standard_palette
+from app.ui.ui_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.widgets.buttons import setup_standard_secondary_button
-from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
 
 _DEFAULT_STATUS = "Выполняется операция..."
 
@@ -26,7 +27,8 @@ class OperationProgressDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*DIALOG_MARGINS)
-        layout.setSpacing(SPACE_LG)
+        layout.setSpacing(PAGE_SECTION_SPACING)
+        add_dialog_heading(layout, "Выполнение операции")
 
         self.status_label = QLabel(_DEFAULT_STATUS)
         self.status_label.setWordWrap(True)
@@ -40,17 +42,37 @@ class OperationProgressDialog(QDialog):
         layout.addWidget(self.status_scroll)
 
         self.progress_bar = QProgressBar()
-        self.progress_bar.setTextVisible(True)
-        self.progress_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.progress_bar.setFormat("%p%")
-        self.progress_bar.setFixedHeight(PROGRESS_HEIGHT)
+        self.progress_bar.setObjectName("operation_progress_track")
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(8)
         self.progress_bar.setValue(0)
         layout.addWidget(self.progress_bar)
+        self.percentage = QLabel("0%")
+        self.percentage.setObjectName("progress_percentage")
+        self.progress_bar.valueChanged.connect(lambda value: self.percentage.setText(f"{max(0, value)}%"))
+        layout.addWidget(self.percentage)
 
+        add_dialog_divider(layout)
+        footer = QHBoxLayout()
+        footer.addStretch()
         self.cancel_button = QPushButton("Отмена", self)
         setup_standard_secondary_button(self.cancel_button, expand=True)
+        self.cancel_button.setFixedWidth(116)
         self.cancel_button.clicked.connect(self._request_cancel)
-        layout.addWidget(self.cancel_button)
+        footer.addWidget(self.cancel_button)
+        layout.addLayout(footer)
+        self.apply_theme(theme_mode)
+
+    def apply_theme(self, mode: str) -> None:
+        self._effective_theme_mode = mode
+        colors = standard_palette(mode)
+        self.status_label.setStyleSheet(f"color: {colors['placeholder']};")
+        self.percentage.setStyleSheet(f"color: {colors['accent']};")
+        self.progress_bar.setStyleSheet(
+            f"QProgressBar#operation_progress_track {{ background: {colors['raised']}; border: none; "
+            "border-radius: 4px; min-height: 8px; max-height: 8px; } "
+            f"QProgressBar#operation_progress_track::chunk {{ background: {colors['accent']}; border-radius: 4px; }}"
+        )
 
     def _request_cancel(self) -> None:
         if self.cancel_button.isEnabled():
@@ -67,7 +89,7 @@ class OperationProgressDialog(QDialog):
 
     def _width_for_screen(self) -> int:
         screen = self.parentWidget().screen() if self.parentWidget() else self.screen()
-        return min(360, max(240, screen.availableGeometry().width() - 32)) if screen else 360
+        return min(500, max(240, screen.availableGeometry().width() - 32)) if screen else 500
 
     def set_status(self, text: str) -> None:
         self.status_label.setText(text)
@@ -88,6 +110,7 @@ class OperationProgressDialog(QDialog):
         self.set_status(status_text)
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 0 if indeterminate else 100)
+        self.percentage.setVisible(not indeterminate)
         self.cancel_button.setVisible(True)
         self.cancel_button.setEnabled(True)
         self.show()

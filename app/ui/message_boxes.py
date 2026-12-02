@@ -15,17 +15,19 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QStyle,
     QVBoxLayout,
 )
 
 from app.infrastructure.app_data import _log_ignored_error
+from app.ui.ui_icons import ui_icon
+from app.ui.ui_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.widgets.buttons import setup_standard_action_button
-from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
+from app.ui.widgets.theme import resolve_widget_theme_mode
 
 _MESSAGE_BOX_HOOKS_INSTALLED = False
 _DIALOG_MIN_WIDTH = 360
-_DIALOG_MAX_WIDTH = 560
+_DIALOG_MAX_WIDTH = 680
 _ICON_SIZE = 28
 _BUTTON_MIN_WIDTH = 84
 _BUTTON_HORIZONTAL_PADDING = 20
@@ -54,20 +56,14 @@ def _setup_message_box_button(
 
 
 def _resolve_message_box_icon(widget, icon: QMessageBox.Icon):
-    style = widget.style()
     icon_map = {
-        QMessageBox.Icon.Information: QStyle.StandardPixmap.SP_MessageBoxInformation,
-        QMessageBox.Icon.Warning: QStyle.StandardPixmap.SP_MessageBoxWarning,
-        QMessageBox.Icon.Critical: QStyle.StandardPixmap.SP_MessageBoxCritical,
-        QMessageBox.Icon.Question: QStyle.StandardPixmap.SP_MessageBoxQuestion,
+        QMessageBox.Icon.Information: "details",
+        QMessageBox.Icon.Warning: "warning",
+        QMessageBox.Icon.Critical: "warning",
+        QMessageBox.Icon.Question: "help",
     }
-    standard_icon = icon_map.get(icon)
-    if standard_icon is None:
-        return None
-    try:
-        return style.standardIcon(standard_icon)
-    except Exception:
-        return None
+    name = icon_map.get(icon)
+    return ui_icon(name, resolve_widget_theme_mode(widget)) if name else None
 
 
 def show_app_choice(
@@ -89,8 +85,9 @@ def show_app_choice(
     setup_standard_dialog(dialog, title=str(title))
 
     layout = QVBoxLayout(dialog)
-    layout.setContentsMargins(12, 10, 12, 10)
-    layout.setSpacing(10)
+    layout.setContentsMargins(*DIALOG_MARGINS)
+    layout.setSpacing(PAGE_SECTION_SPACING)
+    add_dialog_heading(layout, str(title))
 
     content_row = QHBoxLayout()
     content_row.setObjectName("appMessageContentRow")
@@ -144,6 +141,7 @@ def show_app_choice(
         extra_row.addWidget(extra_widget, 1)
         layout.addLayout(extra_row)
 
+    add_dialog_divider(layout)
     button_row = QHBoxLayout()
     button_row.setContentsMargins(0, 0, 0, 0)
     button_row.setSpacing(8)
@@ -186,10 +184,11 @@ def show_app_choice(
         default=0,
     )
     content_width = max(_DIALOG_MIN_WIDTH, min(_DIALOG_MAX_WIDTH, longest_line + 90))
-    buttons_width = sum(button.minimumWidth() for button in buttons) + max(0, len(buttons) - 1) * 8 + 24
+    horizontal_margins = DIALOG_MARGINS[0] + DIALOG_MARGINS[2]
+    buttons_width = sum(button.minimumWidth() for button in buttons) + max(0, len(buttons) - 1) * 8 + horizontal_margins
     if available is not None and buttons_width > available.width() - 32:
         button_row.setDirection(QBoxLayout.Direction.TopToBottom)
-        buttons_width = max((button.minimumWidth() for button in buttons), default=0) + 24
+        buttons_width = max((button.minimumWidth() for button in buttons), default=0) + horizontal_margins
     dialog_width = max(content_width, buttons_width)
     if available is not None:
         dialog_width = min(dialog_width, max(240, available.width() - 32))

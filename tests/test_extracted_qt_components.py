@@ -1,8 +1,9 @@
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QItemSelectionModel, QObject, Signal
+from PySide6.QtCore import QItemSelectionModel, QObject, Qt, Signal
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QFrame, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
 
 from app.core.ipc_server import LocalFileServer
 from app.domain.file_models import FileItem
@@ -13,9 +14,60 @@ from app.ui.file_table import FileListWidget
 from app.ui.merge_pages import MergePagesPanel
 from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
 from app.ui.operation_progress import OperationProgressDialog
+from app.ui.ribbon import RibbonNavigation
+from app.ui.ui_main import MultiforaMainWindow
 from app.ui.widgets.workspace import FileDropZone, FileQueueSummary
 from app.workers.craft_worker import CraftWorker
 from app.workers.operation_worker import OperationWorker
+
+
+def test_queue_import_uses_default_platform_file_dialogs():
+    window = Mock()
+    files = ["first.pdf", "second.docx"]
+    with (
+        patch("app.ui.ui_main.QFileDialog.getOpenFileNames", return_value=(files, "")) as open_files,
+        patch("app.ui.ui_main.QFileDialog.getExistingDirectory", return_value="documents") as open_folder,
+    ):
+        MultiforaMainWindow.select_files(window)
+        window.add_files.assert_called_once_with(files)
+        assert open_files.call_args.args[:3] == (window, "Выберите файлы", "")
+        assert "*.pdf" in open_files.call_args.args[3]
+        assert not open_files.call_args.kwargs
+
+        window.add_files.reset_mock()
+        MultiforaMainWindow.select_folder(window)
+        open_folder.assert_called_once_with(window, "Выберите папку", options=QFileDialog.Option.ShowDirsOnly)
+        window.add_files.assert_called_once_with(["documents"])
+
+
+def test_ribbon_focus_follows_active_tab_without_stealing_input_focus():
+    app = QApplication.instance() or QApplication([])
+    host = QWidget()
+    layout = QVBoxLayout(host)
+    navigation = RibbonNavigation()
+    layout.addWidget(navigation)
+    field = QLineEdit()
+    layout.addWidget(field)
+    first = navigation.group.button(navigation.addTab("Переименование"))
+    second = navigation.group.button(navigation.addTab("Конвертация"))
+    host.show()
+    app.processEvents()
+    try:
+        first.setFocus()
+        QTest.mouseClick(second, Qt.MouseButton.LeftButton)
+        assert second.isChecked() and second.hasFocus() and not first.hasFocus()
+        navigation.setCurrentIndex(0)
+        assert first.isChecked() and first.hasFocus()
+        QTest.keyClick(first, Qt.Key.Key_Right)
+        assert second.isChecked() and second.hasFocus()
+        field.setFocus()
+        navigation.setCurrentIndex(0)
+        assert first.isChecked() and field.hasFocus()
+        assert first.focusPolicy() == Qt.FocusPolicy.StrongFocus
+        assert second.focusPolicy() == Qt.FocusPolicy.ClickFocus
+    finally:
+        host.close()
+        host.deleteLater()
 
 
 def test_ipc_authentication_queue_and_close(tmp_path):
@@ -109,7 +161,7 @@ def test_workspace_widgets_can_update_and_emit_actions_without_the_main_window()
     summary.set_counts(total_files=3, visible=2, checked_count=1, checked_size=1.5, total_size=2.0)
     assert summary.label_count.text() == "Видно: 2 из 3"
     assert summary.label_item_size.text() == "Отмечено: 1 · 1.50 МБ"
-    assert summary.label_total_size.text() == "Всего: 2.00 МБ"
+    assert "Всего: 2.00 МБ" in summary.label_batch.toolTip()
     summary.deleteLater()
     surface.deleteLater()
     assert app is not None

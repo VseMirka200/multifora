@@ -22,7 +22,7 @@ class AppearanceMixin:
     # Управляет темой главного окна, отдельных диалогов и системным переключением.
     def _theme_asset_url(self, filename: str) -> str:
         """Возвращает QSS-совместимый путь к ресурсу общей темы."""
-        return asset_path(f"theme/scrollbar/{filename}").as_posix()
+        return asset_path(f"ui/scrollbar/{filename}").as_posix()
 
     def _apply_detached_theme_style(self, style: str):
         """Применяет тему к отдельным окнам, не входящим в иерархию главного окна."""
@@ -60,8 +60,8 @@ class AppearanceMixin:
             for role, key in (
                 (roles.Window, "window_bg"),
                 (roles.Base, "bg"),
-                (roles.Button, "bg"),
-                (roles.AlternateBase, "window_bg"),
+                (roles.Button, "raised"),
+                (roles.AlternateBase, "alternate"),
                 (roles.Text, "fg"),
                 (roles.WindowText, "fg"),
                 (roles.ButtonText, "fg"),
