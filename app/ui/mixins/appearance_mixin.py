@@ -34,9 +34,7 @@ class AppearanceMixin:
             refresh_standard_button_styles(dialog)
             refresh_standard_field_styles(dialog)
         except Exception as error:
-            _log_ignored_error(
-                "AppearanceMixin._apply_detached_theme_style", error
-            )
+            _log_ignored_error("AppearanceMixin._apply_detached_theme_style", error)
 
     def apply_dark_style(self):
         """Применяет тёмную тему к главному окну и диалогам."""
@@ -49,16 +47,10 @@ class AppearanceMixin:
     def _apply_application_style(self, theme: str) -> None:
         # Общий порядок обновления сохраняет оформление отдельных окон и списков.
         style = (
-            APPLICATION_STYLES[theme]
-            + build_tab_content_style_block(theme)
-            + build_settings_navigation_style(theme)
+            APPLICATION_STYLES[theme] + build_tab_content_style_block(theme) + build_settings_navigation_style(theme)
         )
-        style = style.replace(
-            "__SCROLL_UP_URL__", self._theme_asset_url("scroll_up.svg")
-        )
-        style = style.replace(
-            "__SCROLL_DOWN_URL__", self._theme_asset_url("scroll_down.svg")
-        )
+        style = style.replace("__SCROLL_UP_URL__", self._theme_asset_url("scroll_up.svg"))
+        style = style.replace("__SCROLL_DOWN_URL__", self._theme_asset_url("scroll_down.svg"))
         app = QApplication.instance()
         if app is not None:
             install_checkbox_style(app)
@@ -66,11 +58,20 @@ class AppearanceMixin:
             palette = app.palette()
             roles = QPalette.ColorRole
             for role, key in (
-                (roles.Window, "window_bg"), (roles.Base, "bg"), (roles.Button, "bg"),
-                (roles.AlternateBase, "window_bg"), (roles.Text, "fg"), (roles.WindowText, "fg"),
-                (roles.ButtonText, "fg"), (roles.Highlight, "accent"), (roles.HighlightedText, "on_accent"),
-                (roles.PlaceholderText, "placeholder"), (roles.Mid, "hover_border"),
-                (roles.Link, "accent"), (roles.ToolTipBase, "bg"), (roles.ToolTipText, "fg"),
+                (roles.Window, "window_bg"),
+                (roles.Base, "bg"),
+                (roles.Button, "bg"),
+                (roles.AlternateBase, "window_bg"),
+                (roles.Text, "fg"),
+                (roles.WindowText, "fg"),
+                (roles.ButtonText, "fg"),
+                (roles.Highlight, "accent"),
+                (roles.HighlightedText, "on_accent"),
+                (roles.PlaceholderText, "placeholder"),
+                (roles.Mid, "hover_border"),
+                (roles.Link, "accent"),
+                (roles.ToolTipBase, "bg"),
+                (roles.ToolTipText, "fg"),
             ):
                 palette.setColor(role, QColor(colors[key]))
             for role in (roles.Text, roles.ButtonText, roles.WindowText):
@@ -95,9 +96,7 @@ class AppearanceMixin:
             try:
                 setup_standard_dropdown(combo)
             except Exception as error:
-                _log_ignored_error(
-                    "AppearanceMixin._refresh_combo_popup_styles", error
-                )
+                _log_ignored_error("AppearanceMixin._refresh_combo_popup_styles", error)
                 continue
 
     def _get_system_theme_mode(self):
@@ -115,23 +114,14 @@ class AppearanceMixin:
                 return "dark"
 
     def apply_theme_mode(self, mode=None):
-        normalized = (
-            str(mode or getattr(self, "theme_mode", "system")).strip().lower()
-        )
+        normalized = str(mode or getattr(self, "theme_mode", "system")).strip().lower()
         if normalized not in ("system", "dark", "light"):
             normalized = "system"
         self.theme_mode = normalized
 
-        effective_mode = (
-            self._get_system_theme_mode()
-            if normalized == "system"
-            else normalized
-        )
+        effective_mode = self._get_system_theme_mode() if normalized == "system" else normalized
         self._effective_theme_mode = effective_mode
-        if (
-            getattr(self, "_applied_effective_theme_mode", None)
-            != effective_mode
-        ):
+        if getattr(self, "_applied_effective_theme_mode", None) != effective_mode:
             if effective_mode == "light":
                 self.apply_light_style()
             else:
@@ -139,17 +129,12 @@ class AppearanceMixin:
             self._applied_effective_theme_mode = effective_mode
 
             try:
-                if callable(
-                    getattr(self, "_apply_theme_runtime_widgets", None)
-                ):
+                if callable(getattr(self, "_apply_theme_runtime_widgets", None)):
                     self._apply_theme_runtime_widgets()
             except Exception as error:
                 _log_ignored_error("AppearanceMixin.apply_theme_mode", error)
 
-        if (
-            hasattr(self, "theme_mode_combo")
-            and self.theme_mode_combo is not None
-        ):
+        if hasattr(self, "theme_mode_combo") and self.theme_mode_combo is not None:
             try:
                 idx = self.theme_mode_combo.findData(self.theme_mode)
                 if idx >= 0 and self.theme_mode_combo.currentIndex() != idx:
@@ -167,17 +152,13 @@ class AppearanceMixin:
                 hints.colorSchemeChanged.connect(self._on_system_theme_changed)
                 self._system_theme_tracking_connected = True
         except Exception as error:
-            _log_ignored_error(
-                "AppearanceMixin.setup_system_theme_tracking", error
-            )
+            _log_ignored_error("AppearanceMixin.setup_system_theme_tracking", error)
 
     def _on_system_theme_changed(self, _scheme):
         if getattr(self, "theme_mode", "system") == "system":
             self.apply_theme_mode("system")
 
-    def show_russian_message_box(
-        self, title, text, icon=QMessageBox.Icon.Question, default_no=True, **button_options
-    ):
+    def show_russian_message_box(self, title, text, icon=QMessageBox.Icon.Question, default_no=True, **button_options):
         """Показывает диалог подтверждения с русскими кнопками Да/Нет."""
         return show_app_confirmation(
             self,

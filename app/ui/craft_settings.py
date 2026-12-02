@@ -147,9 +147,7 @@ class CraftSettings(QWidget):
 
     @staticmethod
     def _can_install(state: EngineStatus, latest: str | None) -> bool:
-        return latest is not None and (
-            state.version is None or version_key(latest) > version_key(state.version)
-        )
+        return latest is not None and (state.version is None or version_key(latest) > version_key(state.version))
 
     def _available_updates(self) -> dict[str, EngineRelease]:
         return {
@@ -160,9 +158,7 @@ class CraftSettings(QWidget):
             and self._can_install(state, release_version(engine, state.latest))
         }
 
-    def _start(
-        self, *, check_online: bool = False, engine: str | None = None, update_all: bool = False
-    ) -> None:
+    def _start(self, *, check_online: bool = False, engine: str | None = None, update_all: bool = False) -> None:
         if self._future is not None or self._cancel.is_set():
             return
         if update_all:

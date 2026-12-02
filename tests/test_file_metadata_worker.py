@@ -65,14 +65,10 @@ class FileMetadataWorkerTests(unittest.TestCase):
             loop.exec()
 
         self.assertFalse(worker.isRunning())
-        self.assertEqual(
-            [item.path for batch in batches for item in batch], paths
-        )
+        self.assertEqual([item.path for batch in batches for item in batch], paths)
         self.assertEqual([len(batch) for batch in batches], [128, 128, 128, 128, 88])
         self.assertTrue(worker_threads)
-        self.assertTrue(
-            all(thread is not self.app.thread() for thread in worker_threads)
-        )
+        self.assertTrue(all(thread is not self.app.thread() for thread in worker_threads))
 
     def test_large_addition_uses_worker_and_applies_every_batch(self):
         host = _AsyncAddHost()

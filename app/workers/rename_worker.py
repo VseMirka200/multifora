@@ -14,13 +14,11 @@ from .operation_worker import OperationWorker
 
 def _format_rename_error(error: Exception) -> str:
     """Возвращает понятное пользователю описание ошибки переименования."""
-    if isinstance(error, OSError) and (
-        getattr(error, "winerror", None) == 87 or error.errno in {22, 87}
-    ):
+    if isinstance(error, OSError) and (getattr(error, "winerror", None) == 87 or error.errno in {22, 87}):
         return (
             "Не удалось создать новое имя: путь или имя содержит "
             "недопустимый символ. Проверьте шаблон: в имени нельзя "
-            "использовать \\ / : * ? \" < > |."
+            'использовать \\ / : * ? " < > |.'
         )
     return f"Ошибка переименования: {error}"
 
@@ -43,21 +41,21 @@ class RenameWorker(OperationWorker):
         try:
             targets = resolve_rename_targets(self.files, self.new_names)
         except ValueError as error:
-            record_file_error(
-                self, None, f"Ошибка плана переименования: {error}"
-            )
+            record_file_error(self, None, f"Ошибка плана переименования: {error}")
             self._emit_finished([], [])
             return
 
         total = len(self.files)
+
+        def on_done(index: int) -> None:
+            self.status.emit(f"Переименование: {self.files[index].name}")
+            emit_progress(self, index, total)
+
         successes, errors = rename_batch(
             [file.path for file in self.files],
             targets,
             cancelled=self._should_cancel,
-            on_done=lambda index: (
-                self.status.emit(f"Переименование: {self.files[index].name}"),
-                emit_progress(self, index, total),
-            ),
+            on_done=on_done,
         )
         for index, error in errors:
             record_file_error(
@@ -68,9 +66,7 @@ class RenameWorker(OperationWorker):
             )
         if self._should_cancel():
             self.status.emit("Операция отменена пользователем")
-        self._emit_finished(
-            [], [(self.files[index], target) for index, target in successes]
-        )
+        self._emit_finished([], [(self.files[index], target) for index, target in successes])
 
     def _operation_handlers(self) -> dict[str, Callable[[], None]]:
         return {**super()._operation_handlers(), "rename": self._rename_files}

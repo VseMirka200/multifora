@@ -84,8 +84,13 @@ class CraftBridge:
         return match[1] if match else None
 
     def _repair_installed_licenses(
-        self, engine: str, cli: Path, version: str | None, *,
-        checkpoint: Callable[[], None], status: Callable[[str], None],
+        self,
+        engine: str,
+        cli: Path,
+        version: str | None,
+        *,
+        checkpoint: Callable[[], None],
+        status: Callable[[str], None],
     ) -> None:
         checkpoint()
         try:

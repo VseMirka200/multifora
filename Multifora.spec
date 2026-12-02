@@ -1,54 +1,55 @@
-# -*- mode: python ; coding: utf-8 -*-
+"""Собирает приложение с ресурсами и необходимыми библиотеками Qt."""
 
 from PyInstaller.utils.hooks import copy_metadata
 
-asset_directory = 'assets'
+asset_directory = "assets"
 
 excluded_qt_runtime_binaries = {
-    'qpdf.dll',
-    'qtvirtualkeyboardplugin.dll',
-    'qt6pdf.dll',
-    'qt6virtualkeyboard.dll',
-    'qt6quick.dll',
-    'qt6qml.dll',
-    'qt6qmlmeta.dll',
-    'qt6qmlmodels.dll',
-    'qt6qmlworkerscript.dll',
+    "qpdf.dll",
+    "qtvirtualkeyboardplugin.dll",
+    "qt6pdf.dll",
+    "qt6virtualkeyboard.dll",
+    "qt6quick.dll",
+    "qt6qml.dll",
+    "qt6qmlmeta.dll",
+    "qt6qmlmodels.dll",
+    "qt6qmlworkerscript.dll",
 }
 
-a = Analysis(
-    ['multifora_start.py'],
+# PyInstaller предоставляет классы сборки в пространстве имён spec-файла.
+a = Analysis(  # noqa: F821
+    ["multifora_start.py"],
     pathex=[],
     binaries=[],
     datas=[
-        ('engines/releases.json', 'engines'),
+        ("engines/releases.json", "engines"),
         (asset_directory, asset_directory),
-        ('LICENSE', 'licenses'),
-        ('licenses/Multifora-and-ArtCraft.txt', 'licenses'),
-        ('licenses/craft', 'licenses/craft'),
-    ] + copy_metadata('Pillow'),
-    hiddenimports=['PySide6.support.deprecated'],
+        ("LICENSE", "licenses"),
+        ("licenses/Multifora-and-ArtCraft.txt", "licenses"),
+        ("licenses/craft", "licenses/craft"),
+        *copy_metadata("Pillow"),
+    ],
+    hiddenimports=["PySide6.support.deprecated"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['PyQt6', 'PyQt5', 'PySide2', 'tkinter', '_tkinter'],
+    excludes=["PyQt6", "PyQt5", "PySide2", "tkinter", "_tkinter"],
     noarchive=False,
     optimize=0,
 )
 a.binaries = [
     binary
     for binary in a.binaries
-    if binary[0].replace('\\', '/').rsplit('/', 1)[-1].lower()
-    not in excluded_qt_runtime_binaries
+    if binary[0].replace("\\", "/").rsplit("/", 1)[-1].lower() not in excluded_qt_runtime_binaries
 ]
-pyz = PYZ(a.pure)
+pyz = PYZ(a.pure)  # noqa: F821
 
-exe = EXE(
+exe = EXE(  # noqa: F821
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Multifora',
+    name="Multifora",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -57,13 +58,13 @@ exe = EXE(
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
-    icon=[f'{asset_directory}/icon.ico'],
+    icon=[f"{asset_directory}/icon.ico"],
 )
-coll = COLLECT(
+coll = COLLECT(  # noqa: F821
     exe,
     a.binaries,
     a.datas,
     strip=False,
     upx=False,
-    name='Multifora',
+    name="Multifora",
 )

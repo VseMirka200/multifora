@@ -33,9 +33,7 @@ def _set_app_user_model_id():
     if os.name != "nt":
         return
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "Multifora.App"
-        )
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Multifora.App")
     except Exception as error:
         _debug_log(f"Ошибка установки AppUserModelID: {error}")
 

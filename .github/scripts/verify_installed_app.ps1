@@ -1,8 +1,11 @@
 $version = $env:RELEASE_TAG.TrimStart('v')
 $installer = (Resolve-Path "dist/installer/Multifora-Setup-$version.exe").Path
 $bundle = (Resolve-Path "dist/Multifora").Path
-$installed = Join-Path $env:RUNNER_TEMP "Multifora-install-check"
-$log = Join-Path $env:RUNNER_TEMP "Multifora-install-check.log"
+$runId = [guid]::NewGuid().ToString("N").Substring(0, 8)
+$installed = Join-Path $env:RUNNER_TEMP "mf-install-$runId"
+$diagnostics = Join-Path $env:RUNNER_TEMP "Multifora-install-diagnostics/$runId"
+$null = New-Item -ItemType Directory -Path $diagnostics -Force
+$log = Join-Path $diagnostics "installer.log"
 $arguments = @(
   '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOICONS',
   ('/DIR="{0}"' -f $installed), ('/LOG="{0}"' -f $log)
@@ -36,4 +39,41 @@ foreach ($file in Get-ChildItem -LiteralPath $craftLicenses -Recurse -File) {
 foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($bundle, $file.FullName)
   Assert-SameFile $file.FullName (Join-Path $installed $relative)
+}
+
+# Изолированный профиль обеспечивает установку PdfCraft по манифесту из сборки.
+$profileRoot = Join-Path $env:RUNNER_TEMP "mf-$runId"
+$previousEnvironment = @{}
+$smokeEnvironment = @{
+  USERPROFILE = $profileRoot
+  LOCALAPPDATA = (Join-Path $profileRoot "local")
+  APPDATA = (Join-Path $profileRoot "AppData/Roaming")
+  QT_QPA_PLATFORM = "windows"
+}
+try {
+  foreach ($key in $smokeEnvironment.Keys) {
+    $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
+    [Environment]::SetEnvironmentVariable($key, $smokeEnvironment[$key], "Process")
+  }
+  $app = Start-Process -FilePath (Join-Path $installed "Multifora.exe") `
+    -ArgumentList @("--release-smoke-test", ('"{0}"' -f $diagnostics)) `
+    -WorkingDirectory $installed -PassThru -WindowStyle Hidden
+  if (-not $app.WaitForExit(480000)) {
+    taskkill.exe /PID $app.Id /T /F
+    throw "Установленное приложение не завершило проверку за 8 минут."
+  }
+  $report = Join-Path $diagnostics "smoke.log"
+  if ($app.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report -PathType Leaf)) {
+    throw "Проверка установленного приложения завершилась с кодом $($app.ExitCode)."
+  }
+} finally {
+  foreach ($key in $previousEnvironment.Keys) {
+    [Environment]::SetEnvironmentVariable($key, $previousEnvironment[$key], "Process")
+  }
+  $runtimeLog = Join-Path $profileRoot "AppData/Roaming/Multifora/logs/multifora_logs.txt"
+  if (Test-Path -LiteralPath $runtimeLog) {
+    Copy-Item -LiteralPath $runtimeLog -Destination (Join-Path $diagnostics "application.log")
+  }
+  $report = Join-Path $diagnostics "smoke.log"
+  if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
 }

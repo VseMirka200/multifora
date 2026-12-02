@@ -6,9 +6,14 @@ from typing import NotRequired, TypedDict
 
 CUSTOM_RENAME_RULE = "Пользовательский шаблон"
 RENAME_RULES = (
-    "Добавить текст", "Удалить символы", "Удалить определенный текст",
-    "Заменить текст другим", "Изменить регистр", "Нумерация",
-    "Дата в начале названия", CUSTOM_RENAME_RULE,
+    "Добавить текст",
+    "Удалить символы",
+    "Удалить определенный текст",
+    "Заменить текст другим",
+    "Изменить регистр",
+    "Нумерация",
+    "Дата в начале названия",
+    CUSTOM_RENAME_RULE,
 )
 NUMBERING_MODES = ("Простая нумерация", "Нумерация с префиксом", "Нумерация с датой")
 METADATA_FIELDS = frozenset({"created", "modified", "file_date", "exif_date", "width", "height", "parent", "size"})
@@ -17,8 +22,18 @@ _TEXT_FIELDS = METADATA_FIELDS | {"name", "date", "ext"}
 _DATE_FIELDS = frozenset({"date", "created", "modified", "file_date", "exif_date"})
 _TEMPLATE_DATE_FORMATS = {"compact": "%Y%m%d", "dmy": "%d-%m-%Y"}
 _TEMPLATE_NAME_FORMATS = frozenset({"lower", "upper", "title"})
-_RULE_TEXT_KEYS = {"position", "text", "remove_text", "find", "replace", "case_mode", "numbering_mode",
-                   "separator", "prefix", "template"}
+_RULE_TEXT_KEYS = {
+    "position",
+    "text",
+    "remove_text",
+    "find",
+    "replace",
+    "case_mode",
+    "numbering_mode",
+    "separator",
+    "prefix",
+    "template",
+}
 _RULE_INT_KEYS = {"count", "start", "step", "digits", "date_format"}
 _LEGACY_RULES = {
     "добавить текст в начало": ("Добавить текст", "start", "text", "prefix", "префикс_"),
@@ -46,7 +61,8 @@ def migrate_rename_rule(rule: str, data: dict) -> tuple[str, dict]:
     rule = next((name for name in RENAME_RULES if name.casefold() == rule.casefold()), rule)
     if rule in RENAME_RULES:
         data = {
-            key: value for key, value in data.items()
+            key: value
+            for key, value in data.items()
             if (key not in _RULE_TEXT_KEYS or isinstance(value, str))
             and (key not in _RULE_INT_KEYS or (type(value) is int and -(2**31) <= value < 2**31))
         }
@@ -98,8 +114,10 @@ class CustomRenameTemplate:
         result = "".join(fragments)
         if not result.strip():
             raise ValueError("Шаблон создаёт пустое имя.")
-        if extension and any(field == "ext" for _, field, _ in self.parts) and result.casefold().endswith(
-            extension.casefold()
+        if (
+            extension
+            and any(field == "ext" for _, field, _ in self.parts)
+            and result.casefold().endswith(extension.casefold())
         ):
             return result
         return result + extension
@@ -159,9 +177,12 @@ def parse_custom_template(pattern: str) -> CustomRenameTemplate:
                 metadata.add(field)
         parts.append((literal, field, spec or ""))
     return CustomRenameTemplate(
-        tuple(parts), numbering["start"] if numbering else 1, numbering["step"] if numbering else 1,
+        tuple(parts),
+        numbering["start"] if numbering else 1,
+        numbering["step"] if numbering else 1,
         frozenset(metadata),
     )
+
 
 _DATE_FORMAT_PATTERNS = (
     ("2024-01-15_", "%Y-%m-%d_"),
@@ -192,9 +213,7 @@ def apply_case_mode(value: str, mode: str) -> str:
     return text
 
 
-def regex_replace(
-    value: str, pattern: str, replacement: str, *, ignore_case: bool = False
-) -> str:
+def regex_replace(value: str, pattern: str, replacement: str, *, ignore_case: bool = False) -> str:
     """Выполняет regex-замену и оставляет сообщения об ошибках вызывающему коду."""
     flags = re.IGNORECASE if ignore_case else 0
     return re.sub(pattern, replacement, value, flags=flags)

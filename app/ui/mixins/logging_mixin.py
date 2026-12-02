@@ -107,9 +107,7 @@ class LoggingMixin:
                 log_export.write(logs + "\n")
             self.status_bar.showMessage(f"Логи сохранены: {file_path}")
         except OSError as error:
-            QMessageBox.critical(
-                self, "Ошибка", f"Не удалось сохранить логи: {error}"
-            )
+            QMessageBox.critical(self, "Ошибка", f"Не удалось сохранить логи: {error}")
 
     def log_event(self, message: str, level: str = "INFO"):
         if not message:
@@ -151,39 +149,25 @@ class LoggingMixin:
 
         try:
             if isinstance(widget, QCheckBox):
-                widget.toggled.connect(
-                    lambda checked, w=widget: self._log_checkbox_action(
-                        w, checked
-                    )
-                )
+                widget.toggled.connect(lambda checked, w=widget: self._log_checkbox_action(w, checked))
                 return
             if isinstance(widget, QComboBox):
                 widget.setProperty("_last_logged_value", widget.currentText())
-                widget.currentTextChanged.connect(
-                    lambda text, w=widget: self._log_combo_action(w, text)
-                )
+                widget.currentTextChanged.connect(lambda text, w=widget: self._log_combo_action(w, text))
                 return
             if isinstance(widget, QLineEdit):
                 widget.setProperty("_last_logged_value", widget.text())
-                widget.editingFinished.connect(
-                    lambda w=widget: self._log_line_edit_action(w)
-                )
+                widget.editingFinished.connect(lambda w=widget: self._log_line_edit_action(w))
                 return
             if isinstance(widget, QSpinBox):
                 widget.setProperty("_last_logged_value", widget.value())
-                widget.valueChanged.connect(
-                    lambda value, w=widget: self._log_spin_action(w, value)
-                )
+                widget.valueChanged.connect(lambda value, w=widget: self._log_spin_action(w, value))
                 return
             if isinstance(widget, QTabBar):
-                widget.currentChanged.connect(
-                    lambda index, w=widget: self._log_tab_action(w, index)
-                )
+                widget.currentChanged.connect(lambda index, w=widget: self._log_tab_action(w, index))
                 return
             if isinstance(widget, QAbstractButton):
-                widget.clicked.connect(
-                    lambda _checked=False, w=widget: self._log_button_action(w)
-                )
+                widget.clicked.connect(lambda _checked=False, w=widget: self._log_button_action(w))
                 return
         except Exception as error:
             _log_ignored_error("LoggingMixin._attach_widget_logger", error)
@@ -192,14 +176,13 @@ class LoggingMixin:
         return (
             widget is None
             or isinstance(widget, QDialog)
-            or getattr(widget, "objectName", lambda: "")()
-            in {"qt_spinbox_lineedit"}
+            or getattr(widget, "objectName", lambda: "")() in {"qt_spinbox_lineedit"}
         )
 
     def _is_action_logging_ready(self) -> bool:
-        return bool(
-            getattr(self, "initial_load_complete", False)
-        ) and not bool(getattr(self, "_suspend_action_logging", False))
+        return bool(getattr(self, "initial_load_complete", False)) and not bool(
+            getattr(self, "_suspend_action_logging", False)
+        )
 
     def _normalize_log_value(self, value) -> str:
         text = str(value or "").replace("\n", " ").replace("\r", " ").strip()
@@ -239,11 +222,7 @@ class LoggingMixin:
     def _find_caption_in_parent_layout(self, widget: QWidget) -> str:
         current = widget
         for _ in range(3):
-            parent = (
-                current.parentWidget()
-                if hasattr(current, "parentWidget")
-                else None
-            )
+            parent = current.parentWidget() if hasattr(current, "parentWidget") else None
             if parent is None:
                 break
             layout = parent.layout() if hasattr(parent, "layout") else None
@@ -294,9 +273,7 @@ class LoggingMixin:
                     if value:
                         return value.rstrip(":")
                 except Exception as error:
-                    _log_ignored_error(
-                        "LoggingMixin._extract_widget_text", error
-                    )
+                    _log_ignored_error("LoggingMixin._extract_widget_text", error)
         return ""
 
     def _log_button_action(self, widget: QAbstractButton):
@@ -319,9 +296,7 @@ class LoggingMixin:
         value = self._normalize_log_value(text)
         if not value:
             return
-        last_value = self._normalize_log_value(
-            widget.property("_last_logged_value")
-        )
+        last_value = self._normalize_log_value(widget.property("_last_logged_value"))
         if value == last_value:
             return
         widget.setProperty("_last_logged_value", text)
@@ -332,9 +307,7 @@ class LoggingMixin:
         if not self._is_action_logging_ready():
             return
         value = self._normalize_log_value(widget.text())
-        last_value = self._normalize_log_value(
-            widget.property("_last_logged_value")
-        )
+        last_value = self._normalize_log_value(widget.property("_last_logged_value"))
         if value == last_value:
             return
         widget.setProperty("_last_logged_value", widget.text())

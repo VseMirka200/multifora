@@ -30,9 +30,7 @@ class WindowGeometryPersistenceTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -42,10 +40,7 @@ class WindowGeometryPersistenceTests(unittest.TestCase):
                 window = MultiforaMainWindow()
                 try:
                     window.setGeometry(321, 245, 1111, 633)
-                    if (
-                        hasattr(window, "_settings_save_timer")
-                        and window._settings_save_timer is not None
-                    ):
+                    if hasattr(window, "_settings_save_timer") and window._settings_save_timer is not None:
                         window._settings_save_timer.stop()
                     window._force_settings_save = True
                     window.save_settings()

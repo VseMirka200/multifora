@@ -48,9 +48,7 @@ def _find_asset(release: dict, predicate) -> dict:
 def _approved_download_url(url: str) -> bool:
     try:
         parsed = urlsplit(url)
-        if parsed.hostname == "github.com" and not parsed.path.startswith(
-            f"/{REPO}/releases/download/"
-        ):
+        if parsed.hostname == "github.com" and not parsed.path.startswith(f"/{REPO}/releases/download/"):
             return False
         return (
             parsed.scheme == "https"
@@ -71,9 +69,7 @@ class _SafeReleaseRedirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _validate_release_asset(
-    asset: dict, *, tag: str, expected_name: str, max_bytes: int
-) -> str:
+def _validate_release_asset(asset: dict, *, tag: str, expected_name: str, max_bytes: int) -> str:
     if asset.get("name") != expected_name:
         raise RuntimeError("Имя файла выпуска не соответствует версии обновления.")
     expected_url = f"{_RELEASE_ASSET_ROOT}/{tag}/{expected_name}"
@@ -87,7 +83,10 @@ def _validate_release_asset(
 
 
 def _download(
-    url: str, destination: Path, timeout: int = 30, *,
+    url: str,
+    destination: Path,
+    timeout: int = 30,
+    *,
     max_bytes: int = _MAX_INSTALLER_BYTES,
     expected_size: int | None = None,
 ) -> None:
@@ -108,11 +107,7 @@ def _download(
 
 def _verify_checksum(installer: Path, checksum_file: Path) -> None:
     parts = checksum_file.read_text(encoding="utf-8").split()
-    if (
-        len(parts) != 2
-        or not re.fullmatch(r"[0-9a-fA-F]{64}", parts[0])
-        or parts[1] != installer.name
-    ):
+    if len(parts) != 2 or not re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]) or parts[1] != installer.name:
         raise RuntimeError("Контрольная сумма установщика имеет неверный формат или имя файла.")
     expected = parts[0].lower()
     digest = hashlib.sha256()
@@ -123,18 +118,14 @@ def _verify_checksum(installer: Path, checksum_file: Path) -> None:
         raise RuntimeError("Контрольная сумма загруженного установщика не совпадает.")
 
 
-def download_and_launch_latest_installer(
-    timeout: int = 30, *, expected_tag: str | None = None
-) -> str:
+def download_and_launch_latest_installer(timeout: int = 30, *, expected_tag: str | None = None) -> str:
     """Загружает установщик с ограничением размера и проверкой суммы.
 
     Временная папка сохраняется до завершения установщика. При ошибке
     проверки, загрузки или запуска папка удаляется.
     """
     if not automatic_updates_supported():
-        raise RuntimeError(
-            "Автоматическое обновление доступно только в установленной Windows-версии."
-        )
+        raise RuntimeError("Автоматическое обновление доступно только в установленной Windows-версии.")
     release = _fetch_json(RELEASES_LATEST_API, timeout=timeout)
     if not isinstance(release, dict):
         raise RuntimeError("Некорректный ответ GitHub о последнем выпуске.")
@@ -151,11 +142,15 @@ def download_and_launch_latest_installer(
     installer_asset = _find_asset(release, lambda name: name == installer_name)
     checksum_asset = _find_asset(release, lambda name: name == checksum_name)
     installer_url = _validate_release_asset(
-        installer_asset, tag=tag, expected_name=installer_name,
+        installer_asset,
+        tag=tag,
+        expected_name=installer_name,
         max_bytes=_MAX_INSTALLER_BYTES,
     )
     checksum_url = _validate_release_asset(
-        checksum_asset, tag=tag, expected_name=checksum_name,
+        checksum_asset,
+        tag=tag,
+        expected_name=checksum_name,
         max_bytes=_MAX_CHECKSUM_BYTES,
     )
 
@@ -165,11 +160,17 @@ def download_and_launch_latest_installer(
         installer_path = download_dir / installer_name
         checksum_path = download_dir / checksum_name
         _download(
-            installer_url, installer_path, timeout, max_bytes=_MAX_INSTALLER_BYTES,
+            installer_url,
+            installer_path,
+            timeout,
+            max_bytes=_MAX_INSTALLER_BYTES,
             expected_size=installer_asset["size"],
         )
         _download(
-            checksum_url, checksum_path, timeout, max_bytes=_MAX_CHECKSUM_BYTES,
+            checksum_url,
+            checksum_path,
+            timeout,
+            max_bytes=_MAX_CHECKSUM_BYTES,
             expected_size=checksum_asset["size"],
         )
         _verify_checksum(installer_path, checksum_path)

@@ -62,9 +62,7 @@ class AutoUpdaterTests(unittest.TestCase):
                         auto_updater._verify_checksum(installer, checksum)
 
     def test_download_and_launch_requires_packaged_windows_app(self):
-        with patch.object(
-            auto_updater, "automatic_updates_supported", return_value=False
-        ):
+        with patch.object(auto_updater, "automatic_updates_supported", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "установленной Windows-версии"):
                 auto_updater.download_and_launch_latest_installer()
 
@@ -76,14 +74,10 @@ class AutoUpdaterTests(unittest.TestCase):
             patch.object(auto_updater, "_fetch_json", return_value=release),
             patch.object(auto_updater, "_download") as download,
             patch.object(auto_updater, "_verify_checksum") as verify,
-            patch.object(
-                auto_updater.tempfile, "mkdtemp", return_value="C:/temp/update"
-            ),
+            patch.object(auto_updater.tempfile, "mkdtemp", return_value="C:/temp/update"),
             patch.object(auto_updater.subprocess, "Popen") as popen,
         ):
-            name = auto_updater.download_and_launch_latest_installer(
-                expected_tag="v1.1.0"
-            )
+            name = auto_updater.download_and_launch_latest_installer(expected_tag="v1.1.0")
         self.assertEqual(name, "Multifora-Setup-1.1.0.exe")
         self.assertEqual(download.call_count, 2)
         verify.assert_called_once()
@@ -96,9 +90,7 @@ class AutoUpdaterTests(unittest.TestCase):
         for tag in ("v1.1.0/../../other", "some-branch", "v../evil"):
             with self.subTest(tag=tag):
                 with (
-                    patch.object(
-                        auto_updater, "automatic_updates_supported", return_value=True
-                    ),
+                    patch.object(auto_updater, "automatic_updates_supported", return_value=True),
                     patch.object(auto_updater, "_fetch_json", return_value=_release(tag)),
                     patch.object(auto_updater, "_download") as download,
                 ):
@@ -113,9 +105,7 @@ class AutoUpdaterTests(unittest.TestCase):
             patch.object(auto_updater, "_download") as download,
         ):
             with self.assertRaisesRegex(RuntimeError, "изменилась"):
-                auto_updater.download_and_launch_latest_installer(
-                    expected_tag="v1.2.0"
-                )
+                auto_updater.download_and_launch_latest_installer(expected_tag="v1.2.0")
             download.assert_not_called()
 
     def test_equal_or_older_version_is_rejected(self):
@@ -129,9 +119,7 @@ class AutoUpdaterTests(unittest.TestCase):
 
     def test_untrusted_asset_url_is_rejected(self):
         release = _release()
-        release["assets"][0]["browser_download_url"] = (
-            "https://example.com/evil.exe"
-        )
+        release["assets"][0]["browser_download_url"] = "https://example.com/evil.exe"
         with (
             patch.object(auto_updater, "automatic_updates_supported", return_value=True),
             patch.object(auto_updater, "get_local_version", return_value="1.0.3"),
@@ -157,9 +145,7 @@ class AutoUpdaterTests(unittest.TestCase):
     def test_download_rejects_non_github_url(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "адрес"):
-                auto_updater._download(
-                    "http://example.com/installer.exe", Path(directory, "file.exe")
-                )
+                auto_updater._download("http://example.com/installer.exe", Path(directory, "file.exe"))
 
     def test_download_rejects_oversized_stream(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -168,7 +154,8 @@ class AutoUpdaterTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "размер"):
                     auto_updater._download(
                         "https://github.com/VseMirka200/multifora/releases/download/v1.1.0/file.exe",
-                        Path(directory, "file.exe"), max_bytes=5,
+                        Path(directory, "file.exe"),
+                        max_bytes=5,
                     )
 
     def test_download_rejects_truncated_stream(self):
@@ -178,13 +165,12 @@ class AutoUpdaterTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Размер"):
                     auto_updater._download(
                         "https://github.com/VseMirka200/multifora/releases/download/v1.1.0/file.exe",
-                        Path(directory, "file.exe"), expected_size=9,
+                        Path(directory, "file.exe"),
+                        expected_size=9,
                     )
 
     def test_redirect_to_external_host_is_rejected(self):
-        request = Request(
-            "https://github.com/VseMirka200/multifora/releases/download/v1.1.0/setup.exe"
-        )
+        request = Request("https://github.com/VseMirka200/multifora/releases/download/v1.1.0/setup.exe")
         handler = auto_updater._SafeReleaseRedirects()
         for target in (
             "http://release-assets.githubusercontent.com/file",
@@ -197,11 +183,13 @@ class AutoUpdaterTests(unittest.TestCase):
                     handler.redirect_request(request, None, 302, "Found", {}, target)
 
     def test_expected_github_cdn_redirect_is_allowed(self):
-        request = Request(
-            "https://github.com/VseMirka200/multifora/releases/download/v1.1.0/setup.exe"
-        )
+        request = Request("https://github.com/VseMirka200/multifora/releases/download/v1.1.0/setup.exe")
         redirect = auto_updater._SafeReleaseRedirects().redirect_request(
-            request, None, 302, "Found", {},
+            request,
+            None,
+            302,
+            "Found",
+            {},
             "https://release-assets.githubusercontent.com/asset?se=expiry",
         )
         self.assertEqual(redirect.host, "release-assets.githubusercontent.com")
@@ -211,9 +199,7 @@ class AutoUpdaterTests(unittest.TestCase):
             patch.object(auto_updater, "automatic_updates_supported", return_value=True),
             patch.object(auto_updater, "get_local_version", return_value="1.0.3"),
             patch.object(auto_updater, "_fetch_json", return_value=_release()),
-            patch.object(
-                auto_updater.tempfile, "mkdtemp", return_value="C:/temp/update"
-            ),
+            patch.object(auto_updater.tempfile, "mkdtemp", return_value="C:/temp/update"),
             patch.object(auto_updater, "_download", side_effect=OSError("network down")),
             patch.object(auto_updater.shutil, "rmtree") as cleanup,
             patch.object(auto_updater.subprocess, "Popen") as popen,

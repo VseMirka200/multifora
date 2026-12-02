@@ -66,31 +66,21 @@ class OperationsTabLayoutMixin:
         # рисовался поверх следующего элемента.
         label.setMinimumHeight(0)
         label.setMaximumHeight(16777215)
-        label.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-        )
-        label.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-        )
+        label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         return label
 
-    def _create_replace_row(
-        self, checkbox: QCheckBox, tooltip: str, callback
-    ) -> QWidget:
+    def _create_replace_row(self, checkbox: QCheckBox, tooltip: str, callback) -> QWidget:
         row = QWidget()
         row.setFixedHeight(CONTROL_HEIGHT)
-        row.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(row)
         layout.setContentsMargins(*MARGINS_NONE)
         layout.setSpacing(SPACE_NONE)
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
         checkbox.setFixedSize(CHECKBOX_SIZE + 2, CHECKBOX_SIZE + 2)
-        checkbox.setSizePolicy(
-            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
-        )
+        checkbox.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         checkbox.setToolTip(tooltip)
         checkbox.stateChanged.connect(callback)
         checkbox.setChecked(False)
@@ -129,9 +119,7 @@ class OperationsTabLayoutMixin:
         self._ribbon_collapsed = False
         self.operations_stack.setObjectName("operations_stack")
         self.operations_stack.currentChanged.connect(self.operations_stack.fit_pages)
-        self.operations_tab_bar.currentChanged.connect(
-            self._on_operations_tab_changed
-        )
+        self.operations_tab_bar.currentChanged.connect(self._on_operations_tab_changed)
 
         self.operations_tab_bar.tabBarDoubleClicked.connect(self._toggle_ribbon)
         self._create_rename_operation_page()
@@ -171,9 +159,7 @@ class OperationsTabLayoutMixin:
     def _create_rename_operation_page(self) -> None:
         """Создаёт страницу переименования."""
         self.combo_templates = MenuLikeComboBox()
-        self.combo_templates.currentTextChanged.connect(
-            self.on_template_selected
-        )
+        self.combo_templates.currentTextChanged.connect(self.on_template_selected)
         setup_standard_dropdown(self.combo_templates)
 
         self.template_params_widget = QWidget()
@@ -231,7 +217,6 @@ class OperationsTabLayoutMixin:
 
     def _create_merge_operation_page(self) -> None:
         """Создаёт страницу объединения документов."""
-
         self.btn_merge = IconButton("Объединить")
         setup_standard_primary_button(self.btn_merge)
         self.btn_merge.clicked.connect(self.merge_files)
@@ -262,9 +247,7 @@ class OperationsTabLayoutMixin:
             ]
         )
         setup_standard_dropdown(self.combo_pdf_method)
-        self.combo_pdf_method.currentTextChanged.connect(
-            self.on_pdf_method_changed
-        )
+        self.combo_pdf_method.currentTextChanged.connect(self.on_pdf_method_changed)
         add_labeled_field(
             pdf_method_layout,
             "Метод сжатия PDF:",
@@ -309,9 +292,7 @@ class OperationsTabLayoutMixin:
             self.combo_compression_level.addItem(label, value)
         self.combo_compression_level.setCurrentIndex(2)
         setup_standard_dropdown(self.combo_compression_level)
-        self.combo_compression_level.currentIndexChanged.connect(
-            self._refresh_compression_preview_if_available
-        )
+        self.combo_compression_level.currentIndexChanged.connect(self._refresh_compression_preview_if_available)
         add_labeled_field(
             level_layout,
             "Качество JPEG/WebP",
@@ -322,14 +303,15 @@ class OperationsTabLayoutMixin:
         fields.addWidget(self.compression_level_widget, 1)
         image_mode_layout.addLayout(fields)
 
-        self.combo_image_output_mode = ChoiceButtons((
-            ("Заменить", "replace"),
-            ("Рядом", "alongside"),
-            ("Другая папка", "custom"),
-        ), current=1)
-        self.combo_image_output_mode.currentIndexChanged.connect(
-            self.on_image_output_mode_changed
+        self.combo_image_output_mode = ChoiceButtons(
+            (
+                ("Заменить", "replace"),
+                ("Рядом", "alongside"),
+                ("Другая папка", "custom"),
+            ),
+            current=1,
         )
+        self.combo_image_output_mode.currentIndexChanged.connect(self.on_image_output_mode_changed)
         add_labeled_field(
             fields,
             "Способ сохранения:",
@@ -344,28 +326,20 @@ class OperationsTabLayoutMixin:
 
         self.input_image_output_path = QLineEdit()
         self.input_image_output_path.setReadOnly(True)
-        self.input_image_output_path.setPlaceholderText(
-            "Выберите папку сохранения"
-        )
+        self.input_image_output_path.setPlaceholderText("Выберите папку сохранения")
         setup_standard_line_input(self.input_image_output_path)
         image_output_path_layout.addWidget(self.input_image_output_path, 1)
 
         self.btn_select_image_output_path = IconButton("Выбрать папку")
         setup_standard_secondary_button(self.btn_select_image_output_path)
-        self.btn_select_image_output_path.clicked.connect(
-            self.select_image_output_folder
-        )
+        self.btn_select_image_output_path.clicked.connect(self.select_image_output_folder)
         image_output_path_layout.addWidget(self.btn_select_image_output_path, 1)
 
         self.image_output_path_section = QWidget()
-        image_output_section_layout = QVBoxLayout(
-            self.image_output_path_section
-        )
+        image_output_section_layout = QVBoxLayout(self.image_output_path_section)
         image_output_section_layout.setContentsMargins(*MARGINS_NONE)
         image_output_section_layout.setSpacing(SPACE_SM)
-        image_output_section_layout.addWidget(
-            create_operation_label("Папка сохранения:")
-        )
+        image_output_section_layout.addWidget(create_operation_label("Папка сохранения:"))
         image_output_section_layout.addWidget(self.image_output_path_widget)
         image_mode_layout.addWidget(self.image_output_path_section)
         self.on_image_output_mode_changed()
@@ -376,13 +350,13 @@ class OperationsTabLayoutMixin:
         compress_layout = QVBoxLayout()
         compress_layout.setSpacing(SPACE_SM)
 
-        self.combo_compress_type = ChoiceButtons((
-            ("Изображения", "image"),
-            ("PDF документы", "pdf"),
-        ))
-        self.combo_compress_type.currentIndexChanged.connect(
-            self.on_compress_type_changed
+        self.combo_compress_type = ChoiceButtons(
+            (
+                ("Изображения", "image"),
+                ("PDF документы", "pdf"),
+            )
         )
+        self.combo_compress_type.currentIndexChanged.connect(self.on_compress_type_changed)
 
         self.compress_mode_stack = QStackedWidget()
         self.compress_mode_stack.setContentsMargins(*MARGINS_NONE)
@@ -426,9 +400,7 @@ class OperationsTabLayoutMixin:
         self.operations_stack.addWidget(page)
         tab_index = self.operations_tab_bar.addTab(label)
         # Не привязываем логику операций к переводу видимых названий вкладок.
-        self.operations_tab_bar.setTabData(
-            tab_index, page.objectName().removesuffix("_page")
-        )
+        self.operations_tab_bar.setTabData(tab_index, page.objectName().removesuffix("_page"))
         if self.operations_stack.count() == 1:
             self.operations_tab_bar.setCurrentIndex(0)
             self.operations_stack.setCurrentIndex(0)
@@ -439,7 +411,7 @@ class OperationsTabLayoutMixin:
         # из-за исключения в слоте Qt.
         if hasattr(self, "launch_buttons"):
             operation = self.operations_tab_bar.tabData(index)
-            self.rename_status_group.setVisible(operation == "rename")
+            self.queue_summary.rename_status_group.setVisible(operation == "rename")
             if operation in self.launch_buttons:
                 self.operation_result_panel.launch_stack.setCurrentWidget(self.launch_buttons[operation])
         if not hasattr(self, "list_files"):

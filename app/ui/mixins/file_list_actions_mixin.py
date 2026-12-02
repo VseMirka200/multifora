@@ -25,13 +25,14 @@ class FileListActionsMixin:
     _FILTERABLE_FILE_TYPES = frozenset(
         ("document", "presentation", "spreadsheet", "image", "archive", "folder", "other")
     )
+
     @staticmethod
     def _is_supported_queue_path(path: str) -> bool:
         """Проверяет, может ли приложение работать с добавляемым объектом."""
         extension = os.path.splitext(str(path or ""))[1].lower()
         return extension in KNOWN_FILE_EXTENSIONS or os.path.isdir(path)
 
-    def _files_visible_for_active_operation(self, files: list) -> list:
+    def _files_visible_for_active_operation(self, files: list[FileItem]) -> list[FileItem]:
         """Оставляет в списке только форматы текущей специализированной операции."""
         active_operation = getattr(self, "_active_operation_id", lambda: "")()
         if active_operation == "convert":
@@ -40,7 +41,8 @@ class FileListActionsMixin:
                 return list(files)
             source = self.from_convert_combo.currentText()
             return [
-                item for item in files
+                item
+                for item in files
                 if item.is_file
                 and self._file_matches_convert_category(item, category)
                 and (not source or matches_format(item.path, source))
@@ -51,20 +53,13 @@ class FileListActionsMixin:
             file_item
             for file_item in files
             if getattr(file_item, "is_file", False)
-            and os.path.splitext(str(getattr(file_item, "path", "")))[1].lower()
-            in MERGE_EXTENSIONS
+            and os.path.splitext(str(getattr(file_item, "path", "")))[1].lower() in MERGE_EXTENSIONS
         ]
 
     def _selected_type_filter(self) -> set[str]:
-        if (
-            not hasattr(self, "_type_filter_actions")
-            or not self._type_filter_actions
-        ):
+        if not hasattr(self, "_type_filter_actions") or not self._type_filter_actions:
             return set(self._FILTERABLE_FILE_TYPES)
-        selected = {
-            k for k, a in self._type_filter_actions.items() if a.isChecked()
-        }
-        return selected
+        return {k for k, a in self._type_filter_actions.items() if a.isChecked()}
 
     def _current_search_query(self) -> str:
         if hasattr(self, "input_search") and self.input_search is not None:
@@ -79,42 +74,26 @@ class FileListActionsMixin:
         return self._selected_type_filter() != all_types
 
     def _is_any_filter_active(self) -> bool:
-        return (
-            self._is_search_active()
-            or self._is_type_filter_active()
-            or self._is_extension_filter_active()
-        )
+        return self._is_search_active() or self._is_type_filter_active() or self._is_extension_filter_active()
 
     def _selected_extension_filter(self) -> set[str]:
-        if (
-            not hasattr(self, "_ext_filter_actions")
-            or not self._ext_filter_actions
-        ):
+        if not hasattr(self, "_ext_filter_actions") or not self._ext_filter_actions:
             return set()
-        return {
-            k for k, a in self._ext_filter_actions.items() if a.isChecked()
-        }
+        return {k for k, a in self._ext_filter_actions.items() if a.isChecked()}
 
     def _is_extension_filter_active(self) -> bool:
-        if (
-            not hasattr(self, "_ext_filter_actions")
-            or not self._ext_filter_actions
-        ):
+        if not hasattr(self, "_ext_filter_actions") or not self._ext_filter_actions:
             return False
         all_ext = set(self._ext_filter_actions.keys())
         return self._selected_extension_filter() != all_ext
 
-    def _get_filtered_files(self, *, apply_operation_filter=True):
+    def _get_filtered_files(self, *, apply_operation_filter: bool = True) -> list[FileItem]:
         type_filter = self._selected_type_filter()
         ext_filter = self._selected_extension_filter()
-        extension_filter_active = self._is_extension_filter_active()
+        extension_filter_active = ext_filter != (getattr(self, "_ext_filter_actions", None) or {}).keys()
         query = self._current_search_query()
         candidates = self._files_visible_for_active_operation(self.files) if apply_operation_filter else self.files
-        if (
-            not query
-            and not self._is_type_filter_active()
-            and not extension_filter_active
-        ):
+        if not query and type_filter == self._FILTERABLE_FILE_TYPES and not extension_filter_active:
             return list(candidates)
 
         result = []
@@ -123,26 +102,17 @@ class FileListActionsMixin:
             if ftype not in type_filter:
                 continue
 
-            ext = os.path.splitext(str(getattr(file_item, "name", "")))[
-                1
-            ].lower()
-            ext_key = ext
-            if ftype == "folder":
-                ext_key = "__folder__"
-            elif not ext or ext not in KNOWN_FILE_EXTENSIONS:
-                ext_key = "__otherext__"
-
-            if (
-                extension_filter_active
-                and ext_key not in ext_filter
-            ):
+            name = str(getattr(file_item, "name", ""))
+            if query and query not in name.casefold():
                 continue
-
-            if (
-                query
-                and query not in str(getattr(file_item, "name", "")).casefold()
-            ):
-                continue
+            if extension_filter_active:
+                extension = os.path.splitext(name)[1].lower()
+                if ftype == "folder":
+                    extension = "__folder__"
+                elif extension not in KNOWN_FILE_EXTENSIONS:
+                    extension = "__otherext__"
+                if extension not in ext_filter:
+                    continue
             result.append(file_item)
         return result
 
@@ -162,7 +132,7 @@ class FileListActionsMixin:
         self.list_files.set_manual_sorting(True)
         self.update_file_list()
 
-    def _ask_folder_add_mode(self):
+    def _ask_folder_add_mode(self) -> str | None:
         selected = show_app_choice(
             self,
             "Добавление папки",
@@ -178,8 +148,8 @@ class FileListActionsMixin:
         )
         return None if selected == "cancel" else selected
 
-    def add_files(self, file_paths):
-        """Добавление файлов в список"""
+    def add_files(self, file_paths) -> None:
+        """Добавляет пути в очередь, при необходимости запуская чтение в фоне."""
         if not isinstance(file_paths, list):
             if isinstance(file_paths, str):
                 file_paths = [file_paths]
@@ -200,50 +170,27 @@ class FileListActionsMixin:
                 pending = []
                 self._pending_file_add_requests = pending
             pending.append(list(file_paths))
-            self.status_bar.showMessage(
-                "Новый набор файлов поставлен в очередь добавления."
-            )
+            self.status_bar.showMessage("Новый набор файлов поставлен в очередь добавления.")
             return
 
-        folder_mode = None
-        expanded_paths = []
         classified_paths = []
-        for path in list(file_paths):
+        for path in file_paths:
             try:
                 is_directory = os.path.isdir(path)
-                classified_paths.append((path, is_directory))
-                if is_directory:
-                    if folder_mode is None:
-                        folder_mode = self._ask_folder_add_mode()
-                    if folder_mode == "contents":
-                        continue
-                    elif folder_mode == "folder":
-                        expanded_paths.append(path)
-                    elif folder_mode is None:
-                        folder_mode = "cancel"
-                else:
-                    expanded_paths.append(path)
-            except Exception:
-                classified_paths.append((path, False))
-                expanded_paths.append(path)
+            except (OSError, TypeError, ValueError):
+                is_directory = False
+            classified_paths.append((path, is_directory))
+        folder_mode = self._ask_folder_add_mode() if any(directory for _, directory in classified_paths) else None
+        existing_paths = {normalized_path_key(item.path) for item in self.files}
         if folder_mode == "contents":
-            existing_paths = {
-                normalized_path_key(file_item.path) for file_item in self.files
-            }
             self._metadata_import_counts = (0, 0)
-            self._start_folder_metadata_worker(
-                classified_paths, existing_paths
-            )
+            self._start_folder_metadata_worker(classified_paths, existing_paths)
             return
-        file_paths = expanded_paths
-
-        existing_paths = {
-            normalized_path_key(file_item.path) for file_item in self.files
-        }
-
         candidate_paths = []
         duplicates = unsupported = 0
-        for file_path in file_paths:
+        for file_path, is_directory in classified_paths:
+            if is_directory and folder_mode != "folder":
+                continue
             abs_path = normalized_path_key(file_path)
             if abs_path in existing_paths:
                 duplicates += 1
@@ -277,7 +224,7 @@ class FileListActionsMixin:
             self._complete_file_add(len(new_items))
         self._show_import_summary(len(new_items), duplicates, unsupported, unavailable)
 
-    def _show_import_summary(self, added, duplicates, unsupported, unavailable):
+    def _show_import_summary(self, added: int, duplicates: int, unsupported: int, unavailable: int) -> None:
         self.status_bar.showMessage(
             f"Добавлено {added} · Уже в очереди {duplicates} · "
             f"Неподдерживаемых {unsupported} · Недоступных {unavailable}"
@@ -287,9 +234,7 @@ class FileListActionsMixin:
         from app.workers.file_metadata_worker import FileMetadataWorker
 
         worker = FileMetadataWorker(paths, parent=self)
-        self._attach_file_metadata_worker(
-            worker, f"Чтение метаданных: 0 из {len(paths)} файлов"
-        )
+        self._attach_file_metadata_worker(worker, f"Чтение метаданных: 0 из {len(paths)} файлов")
 
     def _start_folder_metadata_worker(
         self,
@@ -299,9 +244,7 @@ class FileListActionsMixin:
         from app.workers.file_metadata_worker import FolderMetadataWorker
 
         worker = FolderMetadataWorker(entries, existing_paths, parent=self)
-        self._attach_file_metadata_worker(
-            worker, "Сканирование содержимого папок..."
-        )
+        self._attach_file_metadata_worker(worker, "Сканирование содержимого папок...")
 
     def _attach_file_metadata_worker(self, worker, status: str) -> None:
         self._file_metadata_worker = worker
@@ -320,18 +263,14 @@ class FileListActionsMixin:
         self._metadata_added_count += len(items)
         self.update_file_list()
         self.update_file_info()
-        self.status_bar.showMessage(
-            f"Прочитаны метаданные: {self._metadata_added_count} файлов"
-        )
+        self.status_bar.showMessage(f"Прочитаны метаданные: {self._metadata_added_count} файлов")
 
     def _on_file_metadata_finished(self) -> None:
         worker = getattr(self, "_file_metadata_worker", None)
         if worker is None:
             return
         errors = list(worker.errors)
-        unsupported_paths = list(
-            getattr(worker, "unsupported_paths", [])
-        )
+        unsupported_paths = list(getattr(worker, "unsupported_paths", []))
         added_count = int(getattr(self, "_metadata_added_count", 0))
         duplicates, unsupported = getattr(self, "_metadata_import_counts", (0, 0))
         duplicates += getattr(worker, "duplicates", 0)
@@ -359,9 +298,7 @@ class FileListActionsMixin:
         if column is not None:
             self.sort_files_by_column(
                 column,
-                getattr(
-                    self, "_column_sort_order", Qt.SortOrder.AscendingOrder
-                ),
+                getattr(self, "_column_sort_order", Qt.SortOrder.AscendingOrder),
             )
         else:
             self.update_file_list()
@@ -369,39 +306,25 @@ class FileListActionsMixin:
         if added_count > 0:
             self.update_file_info()
             try:
-                if callable(
-                    getattr(self, "refresh_active_file_preview", None)
-                ):
+                if callable(getattr(self, "refresh_active_file_preview", None)):
                     self.refresh_active_file_preview()
                 elif getattr(self, "current_template", None):
                     self.refresh_rename_preview()
             except Exception as error:
                 _log_ignored_error("FileListActionsMixin.add_files", error)
             if callable(getattr(self, "log_event", None)):
-                self.log_event(
-                    f"Добавлены файлы в список: {self._ru_files_label(added_count)}"
-                )
-            self.status_bar.showMessage(
-                f"Добавлено {self._ru_files_label(added_count)}"
-            )
+                self.log_event(f"Добавлены файлы в список: {self._ru_files_label(added_count)}")
+            self.status_bar.showMessage(f"Добавлено {self._ru_files_label(added_count)}")
 
     def update_file_info(self):
         """Обновляет счётчики очереди и размер отмеченных файлов."""
         total_files = len(self.files)
         total_size = sum(f.size for f in self.files) / (1024 * 1024)
-        selected = self.list_files.selected_file_items()
-        selected_size = sum(item.size for item in selected) / (1024 * 1024)
+        checked = self.list_files.checked_file_items()
+        checked_size = sum(item.size for item in checked) / (1024 * 1024)
         visible = len(self.list_files.model().files())
 
-        self.label_count.setText(
-            f"Файлов: {total_files}" if visible == total_files else f"Видно: {visible} из {total_files}"
-        )
-        self.label_item_size.setText(
-            f"Отмечено: {len(selected)} · {selected_size:.2f} МБ" if selected else "Отмечено: 0"
-        )
-        self.label_total_size.setVisible(bool(total_files))
-        self._file_info_separators[-1].setVisible(bool(total_files))
-        self.label_total_size.setText(f"Всего: {total_size:.2f} МБ")
+        self.queue_summary.set_counts(total_files, visible, len(checked), checked_size, total_size)
 
     def on_file_header_clicked(self, section: int):
         """Переключает общий флажок или сортирует выбранную колонку."""
@@ -414,10 +337,7 @@ class FileListActionsMixin:
             "_column_sort_order",
             Qt.SortOrder.AscendingOrder,
         )
-        if (
-            current_section == section
-            and current_order == Qt.SortOrder.DescendingOrder
-        ):
+        if current_section == section and current_order == Qt.SortOrder.DescendingOrder:
             self._column_sort_section = None
             self.list_files.horizontalHeader().setSortIndicatorShown(False)
             self.list_files._resize_columns_to_contents()
@@ -425,11 +345,7 @@ class FileListActionsMixin:
             if callable(getattr(self, "_schedule_settings_save", None)):
                 self._schedule_settings_save()
             return
-        order = (
-            Qt.SortOrder.DescendingOrder
-            if current_section == section
-            else Qt.SortOrder.AscendingOrder
-        )
+        order = Qt.SortOrder.DescendingOrder if current_section == section else Qt.SortOrder.AscendingOrder
         self.sort_files_by_column(section, order)
 
     def sort_files_by_column(self, section: int, order=Qt.SortOrder.AscendingOrder):
@@ -458,8 +374,7 @@ class FileListActionsMixin:
             def key_func(file_item):
                 return (
                     natural_sort_key(
-                        getattr(model.preview_for(file_item), "preview_name", None)
-                        or getattr(file_item, "name", "")
+                        getattr(model.preview_for(file_item), "preview_name", None) or getattr(file_item, "name", "")
                     ),
                     str(file_item.path).casefold(),
                 )
@@ -502,10 +417,7 @@ class FileListActionsMixin:
             visible_ids = {id(file_item) for file_item in visible_files}
             visible_iterator = iter(visible_files)
             self.files = [
-                next(visible_iterator)
-                if id(file_item) in visible_ids
-                else file_item
-                for file_item in self.files
+                next(visible_iterator) if id(file_item) in visible_ids else file_item for file_item in self.files
             ]
         else:
             self.files = visible_files

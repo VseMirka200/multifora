@@ -1,14 +1,20 @@
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QItemSelectionModel, QObject, Signal
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QFrame
+from PySide6.QtWidgets import QApplication, QFrame, QWidget
 
 from app.core.ipc_server import LocalFileServer
 from app.domain.file_models import FileItem
+from app.domain.operation_requests import MergeRequest
+from app.infrastructure.filesystem import file_stamp
 from app.ui.conversion_panel import ConversionPanel
+from app.ui.file_table import FileListWidget
 from app.ui.merge_pages import MergePagesPanel
+from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
 from app.ui.operation_progress import OperationProgressDialog
+from app.ui.widgets.workspace import FileDropZone, FileQueueSummary
+from app.workers.craft_worker import CraftWorker
 from app.workers.operation_worker import OperationWorker
 
 
@@ -88,6 +94,27 @@ def test_conversion_panel_emits_changes_without_main_window():
     assert app is not None
 
 
+def test_workspace_widgets_can_update_and_emit_actions_without_the_main_window():
+    app = QApplication.instance() or QApplication([])
+    surface = QWidget()
+    drop_zone = FileDropZone(surface)
+    add_files = Mock()
+    drop_zone.add_files_requested.connect(add_files)
+    drop_zone.show_on(surface, "Добавьте файлы", empty_queue=True, unsupported=False)
+    drop_zone.btn_add_files.click()
+    add_files.assert_called_once_with()
+    assert drop_zone.drop_zone_hint_label.text() == "Добавьте файлы"
+
+    summary = FileQueueSummary()
+    summary.set_counts(total_files=3, visible=2, checked_count=1, checked_size=1.5, total_size=2.0)
+    assert summary.label_count.text() == "Видно: 2 из 3"
+    assert summary.label_item_size.text() == "Отмечено: 1 · 1.50 МБ"
+    assert summary.label_total_size.text() == "Всего: 2.00 МБ"
+    summary.deleteLater()
+    surface.deleteLater()
+    assert app is not None
+
+
 def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypatch):
     class Loader(QObject):
         thumbnail = Signal(int, int, QImage)
@@ -105,6 +132,8 @@ def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypa
     monkeypatch.setattr("app.ui.merge_pages.ThumbnailLoader", Loader)
     monkeypatch.setattr("app.ui.merge_pages.bridge.available", Mock(return_value=True))
     panel = MergePagesPanel()
+    for name in ("old.pdf", "discarded.pdf", "latest.pdf"):
+        (tmp_path / name).write_bytes(b"pdf")
     panel.set_files([FileItem(str(tmp_path / "old.pdf"))])
     obsolete = panel.loader
     panel.set_files([FileItem(str(tmp_path / "discarded.pdf"))])
@@ -129,7 +158,95 @@ def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypa
     assert panel.ready
     assert panel.loader is None
     assert panel.pages.item(1).text() == "2. latest.pdf\nСтраница 2"
+
+    panel.pages.setCurrentRow(0)
+    panel.pages.move_current(1)
+    assert panel.custom_page_order() == ((0, 1), (0, 0))
+    (tmp_path / "latest.pdf").write_bytes(b"updated pdf")
+    panel.set_files(panel.files)
+    assert panel.page_selection_reset
+    assert panel.merge_block_reason()
+    assert panel.custom_page_order() == ()
+    loader = panel.loader
+    (tmp_path / "latest.pdf").unlink()
+    panel.set_files(panel.files)
+    assert "latest.pdf" in panel.merge_block_reason()
+    loader.thumbnail.emit(0, 0, QImage())
+    loader.finished.emit()
+    app.processEvents()
+    assert panel.pages.count() == 0
     panel.deleteLater()
+
+
+def test_merge_uses_checked_files_in_preview_and_request(tmp_path, monkeypatch):
+    class Window(WorkerOpsMixin):
+        def _active_operation_id(self):
+            return "merge"
+
+        def _operation_start_block_reason(self):
+            return ""
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("app.ui.merge_pages.bridge.available", Mock(return_value=False))
+    window = Window()
+    window.list_files = FileListWidget()
+    window.merge_pages_panel = MergePagesPanel()
+    window.btn_merge = Mock()
+    window._ensure_operation_can_start = Mock(return_value=True)
+    window._select_merge_output_path_for_format = Mock(return_value=str(tmp_path / "out.pdf"))
+    window.show_russian_message_box = Mock(return_value=True)
+    window._start_operation = Mock(return_value=False)
+    window.files = []
+    for name in ("first.pdf", "second.docx", "third.pdf"):
+        path = tmp_path / name
+        path.write_bytes(b"document")
+        window.files.append(FileItem(str(path)))
+    window.list_files.set_files(window.files)
+    model = window.list_files.model()
+    for row in (0, 1):
+        model.set_checked(window.files[row], True)
+    window.list_files.selectionModel().select(
+        model.index(2, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    )
+
+    window._update_merge_button_state()
+    window.btn_merge.setEnabled.assert_called_with(True)
+    assert window.merge_pages_panel.files == window.files[:2]
+    window.merge_files()
+    request, files = window._start_operation.call_args.args
+    assert request.output_format == "pdf"
+    assert files == window.files[:2]
+
+    for file in window.files[:2]:
+        model.set_checked(file, False)
+    window._get_filtered_files = lambda: window.files[1:]
+    window._update_merge_button_state()
+    assert window.merge_pages_panel.files == window.files[1:]
+    window.list_files.deleteLater()
+    window.merge_pages_panel.deleteLater()
+    assert app is not None
+
+
+def test_merge_does_not_publish_if_source_changes_during_cli_call(tmp_path, monkeypatch):
+    first, second, dest = (tmp_path / name for name in ("first.pdf", "second.pdf", "out.pdf"))
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    files = [FileItem(str(path)) for path in (first, second)]
+    request = MergeRequest("pdf", str(dest), ((1, 0), (0, 0)), tuple(file_stamp(file.path) for file in files))
+    worker = CraftWorker(request, files)
+
+    def merge(_engine, _operation, *, output, **_kwargs):
+        first.write_bytes(b"updated source")
+        with open(output, "wb") as result:
+            result.write(b"new pdf")
+
+    monkeypatch.setattr(worker, "_call", merge)
+    results = []
+    worker.finished.connect(results.append)
+    worker.run()
+    assert not dest.exists()
+    assert "first.pdf" in results[0].errors[0]["message"]
+    assert second.read_bytes() == b"second"
 
 
 def test_worker_unhandled_error_emits_one_result():

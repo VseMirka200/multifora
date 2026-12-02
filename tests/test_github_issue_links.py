@@ -13,26 +13,18 @@ from app.core.app_identity import (
 
 class GitHubLinksTests(unittest.TestCase):
     def test_project_contribution_link_points_to_github(self):
-        self.assertEqual(
-            PROJECT_CONTRIBUTING_URL, f"{REPO_PAGE}/blob/main/docs/development/contributing.md"
-        )
+        self.assertEqual(PROJECT_CONTRIBUTING_URL, f"{REPO_PAGE}/blob/main/docs/development/contributing.md")
         self.assertTrue(Path("docs/development/contributing.md").is_file())
 
     def test_reporting_opens_template_chooser(self):
-        self.assertEqual(
-            GITHUB_NEW_ISSUE_URL, REPO_PAGE + "/issues/new/choose"
-        )
+        self.assertEqual(GITHUB_NEW_ISSUE_URL, REPO_PAGE + "/issues/new/choose")
 
     def test_documentation_links_to_the_repository_guide(self):
-        self.assertEqual(
-            GUIDE_URL, f"{REPO_PAGE}/blob/main/docs/user/usage.md"
-        )
+        self.assertEqual(GUIDE_URL, f"{REPO_PAGE}/blob/main/docs/user/usage.md")
         self.assertTrue(Path("docs/user/usage.md").is_file())
 
     def test_five_russian_issue_templates_exist(self):
-        directory = (
-            Path(__file__).resolve().parent.parent / ".github/ISSUE_TEMPLATE"
-        )
+        directory = Path(__file__).resolve().parent.parent / ".github/ISSUE_TEMPLATE"
         names = ("bug.md", "file.md", "feature.md", "ui.md", "question.md")
         self.assertEqual({p.name for p in directory.glob("*.md")}, set(names))
         for name in names:
@@ -56,10 +48,7 @@ class GitHubLinksTests(unittest.TestCase):
         for folder in paths:
             if folder.exists():
                 candidates.extend(
-                    p
-                    for p in folder.rglob("*")
-                    if p.is_file()
-                    and p.suffix in (".py", ".md", ".yml", ".yaml", ".txt")
+                    p for p in folder.rglob("*") if p.is_file() and p.suffix in (".py", ".md", ".yml", ".yaml", ".txt")
                 )
         # Собираем строку, чтобы сама проверка не содержала искомое имя.
         legacy_name = "Git" + "Flic"

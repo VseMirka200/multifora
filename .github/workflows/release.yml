@@ -92,9 +92,17 @@ jobs:
             throw "Не удалось собрать установщик."
           }
 
-      - name: Проверить содержимое установленного приложения
+      - name: Проверить установку и операции приложения
         shell: pwsh
         run: ./.github/scripts/verify_installed_app.ps1
+
+      - name: Сохранить журналы проверки при ошибке
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Multifora-install-diagnostics
+          path: ${{ runner.temp }}/Multifora-install-diagnostics/
+          if-no-files-found: ignore
 
       - name: Упаковать файлы и подготовить данные выпуска
         shell: pwsh

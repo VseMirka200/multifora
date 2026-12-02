@@ -59,15 +59,9 @@ class LocalFileServer(QObject):
             if connection is None:
                 continue
             self._buffers[connection] = bytearray()
-            connection.readyRead.connect(
-                lambda socket=connection: self._read_ipc_socket(socket)
-            )
-            connection.disconnected.connect(
-                lambda socket=connection: self._finish_ipc_socket(socket)
-            )
-            QTimer.singleShot(
-                5000, self, lambda socket=connection: self._expire_ipc_socket(socket)
-            )
+            connection.readyRead.connect(lambda socket=connection: self._read_ipc_socket(socket))
+            connection.disconnected.connect(lambda socket=connection: self._finish_ipc_socket(socket))
+            QTimer.singleShot(5000, self, lambda socket=connection: self._expire_ipc_socket(socket))
             self._read_ipc_socket(connection)
 
     def _read_ipc_socket(self, socket_conn):
@@ -82,10 +76,7 @@ class LocalFileServer(QObject):
             socket_conn.disconnectFromServer()
             socket_conn.deleteLater()
             return
-        if (
-            socket_conn.state()
-            == QLocalSocket.LocalSocketState.UnconnectedState
-        ):
+        if socket_conn.state() == QLocalSocket.LocalSocketState.UnconnectedState:
             self._finish_ipc_socket(socket_conn)
 
     def _expire_ipc_socket(self, socket_conn):
@@ -116,11 +107,7 @@ class LocalFileServer(QObject):
         if not lines:
             return
         token = _load_ipc_token()
-        if (
-            not token
-            or not lines[0].startswith("TOKEN:")
-            or not hmac.compare_digest(lines[0][6:], token)
-        ):
+        if not token or not lines[0].startswith("TOKEN:") or not hmac.compare_digest(lines[0][6:], token):
             self._log("IPC: неверный токен", "WARN")
             return
         file_paths = []

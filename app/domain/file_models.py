@@ -13,13 +13,8 @@ from app.domain.file_types import FILE_TYPE_EXTENSIONS
 class FileItem:
     """Хранит путь и вычисляемые метаданные файла или папки."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str) -> None:
         self.path = path
-        self.is_file = False
-        self.name = ""
-        self.folder = ""
-        self.size = 0
-        self.file_type = "other"
         self._refresh_path_metadata()
 
     def _refresh_path_metadata(self) -> None:
@@ -73,8 +68,7 @@ OperationSource = FileItem | OperationFile
 def natural_sort_key(value: object) -> tuple:
     """Строит ключ для естественной сортировки: file2 перед file10."""
     return tuple(
-        (0, int(part)) if part.isdigit() else (1, part.casefold())
-        for part in re.split(r"(\d+)", str(value))
+        (0, int(part)) if part.isdecimal() else (1, part.casefold()) for part in re.split(r"(\d+)", str(value))
     )
 
 

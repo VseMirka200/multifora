@@ -10,9 +10,7 @@ class RuntimeLoggingTests(unittest.TestCase):
             raise RuntimeError("тестовая ошибка")
         except RuntimeError as error:
             with patch.object(runtime_logging, "_debug_log") as debug_log:
-                runtime_logging.log_unhandled_exception(
-                    type(error), error, error.__traceback__, "тестовый поток"
-                )
+                runtime_logging.log_unhandled_exception(type(error), error, error.__traceback__, "тестовый поток")
 
         message, level = debug_log.call_args.args
         self.assertEqual(level, "ERROR")
@@ -22,9 +20,7 @@ class RuntimeLoggingTests(unittest.TestCase):
     def test_qt_warning_is_saved_with_warning_level(self):
         context = type("Context", (), {"file": "widget.cpp", "line": 12})()
         with patch.object(runtime_logging, "_debug_log") as debug_log:
-            runtime_logging._log_qt_message(
-                runtime_logging.QtMsgType.QtWarningMsg, context, "warning"
-            )
+            runtime_logging._log_qt_message(runtime_logging.QtMsgType.QtWarningMsg, context, "warning")
 
         self.assertEqual(
             debug_log.call_args.args,
@@ -40,9 +36,7 @@ class RuntimeLoggingTests(unittest.TestCase):
             with (
                 patch.object(runtime_logging.sys, "excepthook"),
                 patch.object(runtime_logging.threading, "excepthook"),
-                patch.object(
-                    runtime_logging, "qInstallMessageHandler"
-                ) as install_handler,
+                patch.object(runtime_logging, "qInstallMessageHandler") as install_handler,
                 patch.object(core_logger, "addHandler") as add_handler,
                 patch.object(core_logger, "setLevel"),
                 patch.object(worker_logger, "addHandler") as add_worker_handler,
@@ -51,9 +45,7 @@ class RuntimeLoggingTests(unittest.TestCase):
                 runtime_logging.install_runtime_logging()
                 runtime_logging.install_runtime_logging()
 
-            install_handler.assert_called_once_with(
-                runtime_logging._log_qt_message
-            )
+            install_handler.assert_called_once_with(runtime_logging._log_qt_message)
             add_handler.assert_called_once()
             add_worker_handler.assert_called_once_with(add_handler.call_args.args[0])
             with patch.object(runtime_logging, "_debug_log") as debug_log:

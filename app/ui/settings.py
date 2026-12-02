@@ -1,17 +1,12 @@
 from PySide6.QtCore import Qt
 
-from app.config.settings_values import DEFAULT_THEME_MODE, SavedSettings, normalize_settings
+from app.config.settings_values import AUTO_CLEAR_OPERATIONS, DEFAULT_THEME_MODE, SavedSettings, normalize_settings
 from app.infrastructure.settings_storage import get_settings_file_path as get_settings_file_path
 from app.infrastructure.settings_storage import log_settings_error as _log_settings_error
 from app.infrastructure.settings_storage import read_settings, write_settings
 from app.ui.qt_utils import signals_blocked
 
-_AUTO_CLEAR_CHECKBOXES = {
-    "rename": "auto_clear_rename_checkbox",
-    "convert": "auto_clear_convert_checkbox",
-    "merge": "auto_clear_merge_checkbox",
-    "compress": "auto_clear_compress_checkbox",
-}
+AUTO_CLEAR_CHECKBOXES = {operation: f"auto_clear_{operation}_checkbox" for operation in AUTO_CLEAR_OPERATIONS}
 
 
 def _set_widget_value_without_signals(widget, setter, context: str) -> None:
@@ -25,9 +20,7 @@ def _set_widget_value_without_signals(widget, setter, context: str) -> None:
             except Exception as error:
                 _log_settings_error(context, error)
     except Exception as error:
-        _log_settings_error(
-            f"блокировки или восстановления сигналов при {context}", error
-        )
+        _log_settings_error(f"блокировки или восстановления сигналов при {context}", error)
 
 
 def _set_checkbox_state(checkbox, checked: bool) -> None:
@@ -74,18 +67,11 @@ def _restore_file_list_view_state(window, section: int | None, descending: bool)
     if section is None:
         return
     try:
-        order = (
-            Qt.SortOrder.DescendingOrder
-            if descending
-            else Qt.SortOrder.AscendingOrder
-        )
+        order = Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder
         window._column_sort_section = section
         window._column_sort_order = order
         file_list = getattr(window, "list_files", None)
-        if (
-            file_list is not None
-            and 0 <= section < file_list.model().columnCount()
-        ):
+        if file_list is not None and 0 <= section < file_list.model().columnCount():
             header = file_list.horizontalHeader()
             header.setSortIndicator(section, order)
             header.setSortIndicatorShown(True)
@@ -107,21 +93,16 @@ def _initialize_settings_defaults(window) -> None:
     window._pending_template_session_state = None
     window.custom_templates = {}
 
-    checkbox_defaults = {
-        "context_menu_checkbox": False,
-        "desktop_shortcut_checkbox": False,
-        "start_menu_shortcut_checkbox": False,
-        "disable_warning_dialogs_checkbox": False,
-        "auto_update_check_checkbox": False,
-        "auto_clear_enabled_checkbox": False,
-    }
-    for attribute_name, checked in checkbox_defaults.items():
-        _set_checkbox_state(getattr(window, attribute_name, None), checked)
-    for attribute_name in _AUTO_CLEAR_CHECKBOXES.values():
-        _set_checkbox_state(
-            getattr(window, attribute_name, None),
-            False,
-        )
+    for attribute_name in (
+        "context_menu_checkbox",
+        "desktop_shortcut_checkbox",
+        "start_menu_shortcut_checkbox",
+        "disable_warning_dialogs_checkbox",
+        "auto_update_check_checkbox",
+        "auto_clear_enabled_checkbox",
+        *AUTO_CLEAR_CHECKBOXES.values(),
+    ):
+        _set_checkbox_state(getattr(window, attribute_name, None), False)
 
 
 def _find_tab_index(tab_bar, label: str) -> int | None:
@@ -178,9 +159,7 @@ def _restore_conversion_output_settings(window, mode: str, path: str) -> None:
     window.conversion_output_mode = mode
     window.conversion_output_path = path
 
-    combo = getattr(window, "combo_conversion_output_mode", None)
-    if combo is not None:
-        _set_combo_current_data(combo, mode)
+    _set_combo_current_data(getattr(window, "combo_conversion_output_mode", None), mode)
     path_field = getattr(window, "input_conversion_output_path", None)
     if path_field is not None:
         _set_widget_value_without_signals(
@@ -188,9 +167,7 @@ def _restore_conversion_output_settings(window, mode: str, path: str) -> None:
             lambda: path_field.setText(path),
             "восстановления папки конвертации",
         )
-    inline_updater = getattr(
-        window, "_update_inline_conversion_output_controls", None
-    )
+    inline_updater = getattr(window, "_update_inline_conversion_output_controls", None)
     if callable(inline_updater):
         inline_updater()
 
@@ -199,12 +176,7 @@ def _restore_image_compression_output_settings(window, mode: str, path: str) -> 
     window.image_compression_output_mode = mode
     window.image_compression_output_path = path
 
-    combo = getattr(window, "combo_image_output_mode", None)
-    if combo is not None:
-        index = combo.findData(mode)
-        if index >= 0:
-            with signals_blocked(combo):
-                combo.setCurrentIndex(index)
+    _set_combo_current_data(getattr(window, "combo_image_output_mode", None), mode)
     path_field = getattr(window, "input_image_output_path", None)
     if path_field is not None:
         path_field.setText(path)
@@ -220,7 +192,7 @@ def _apply_settings_data(window, data: dict) -> None:
 def _apply_settings(window, values: SavedSettings) -> None:
 
     window.custom_templates = values.custom_templates
-    for operation, checkbox_name in _AUTO_CLEAR_CHECKBOXES.items():
+    for operation, checkbox_name in AUTO_CLEAR_CHECKBOXES.items():
         _set_checkbox_state(getattr(window, checkbox_name, None), values.auto_clear_by_operation[operation])
     _set_checkbox_state(getattr(window, "auto_clear_enabled_checkbox", None), values.auto_clear_enabled)
     for value, attribute, checkbox in (
@@ -268,11 +240,8 @@ def load_settings(window) -> None:
             _log_settings_error("применения темы", error)
 
 
-
-def _resolve_saved_geometry(window):
-    is_maximized = (
-        bool(window.isMaximized()) if hasattr(window, "isMaximized") else False
-    )
+def _resolve_saved_geometry(window) -> tuple[bool, list[int] | None, list[int] | None]:
+    is_maximized = bool(window.isMaximized()) if hasattr(window, "isMaximized") else False
     geometry_source = None
 
     geometry_getters = []
@@ -311,9 +280,7 @@ def _resolve_saved_geometry(window):
     return is_maximized, saved_position, saved_size
 
 
-def _current_widget_index(
-    window, attribute_name: str, default: int = 0
-) -> int:
+def _current_widget_index(window, attribute_name: str, default: int = 0) -> int:
     widget = getattr(window, attribute_name, None)
     if widget is None:
         return default
@@ -324,15 +291,11 @@ def _collect_file_list_view_state(window) -> dict:
     order = getattr(window, "_column_sort_order", Qt.SortOrder.AscendingOrder)
     return {
         "sort_column": getattr(window, "_column_sort_section", None),
-        "sort_order": (
-            "descending"
-            if order == Qt.SortOrder.DescendingOrder
-            else "ascending"
-        ),
+        "sort_order": ("descending" if order == Qt.SortOrder.DescendingOrder else "ascending"),
     }
 
 
-def _encoded_geometry(widget):
+def _encoded_geometry(widget) -> str | None:
     if widget is None or not callable(getattr(widget, "saveGeometry", None)):
         return None
     return widget.saveGeometry().toHex().data().decode("ascii")
@@ -343,49 +306,31 @@ def _collect_settings_data(window) -> dict:
     auto_update_checkbox = getattr(window, "auto_update_check_checkbox", None)
     tab_bar = getattr(window, "operations_tab_bar", None)
     tab_index = _current_widget_index(window, "operations_tab_bar")
-    if tab_index is not None and tab_index in (
+    if tab_index in (
         getattr(window, "_settings_tab_index", None),
         getattr(window, "_help_tab_index", None),
     ):
         tab_index = _current_widget_index(window, "operations_stack")
-    valid_tab = tab_bar is not None and tab_index is not None and tab_index >= 0
+    valid_tab = tab_bar is not None and 0 <= tab_index < tab_bar.count()
 
     return {
         "auto_clear_enabled": bool(
-            getattr(window, "auto_clear_enabled_checkbox", None)
-            and window.auto_clear_enabled_checkbox.isChecked()
+            getattr(window, "auto_clear_enabled_checkbox", None) and window.auto_clear_enabled_checkbox.isChecked()
         ),
         "auto_clear_by_operation": {
-            operation: bool(
-                getattr(window, attribute_name, None)
-                and getattr(window, attribute_name).isChecked()
-            )
-            for operation, attribute_name in _AUTO_CLEAR_CHECKBOXES.items()
+            operation: bool(getattr(window, attribute_name, None) and getattr(window, attribute_name).isChecked())
+            for operation, attribute_name in AUTO_CLEAR_CHECKBOXES.items()
         },
         "windows_context_menu": window.windows_context_menu_enabled,
         "desktop_shortcut": window.desktop_shortcut_enabled,
         "start_menu_shortcut": window.start_menu_shortcut_enabled,
-        "disable_warning_dialogs": getattr(
-            window, "disable_warning_dialogs", False
-        ),
-        "auto_check_updates": (
-            auto_update_checkbox.isChecked()
-            if auto_update_checkbox is not None
-            else False
-        ),
+        "disable_warning_dialogs": getattr(window, "disable_warning_dialogs", False),
+        "auto_check_updates": (auto_update_checkbox.isChecked() if auto_update_checkbox is not None else False),
         "theme_mode": getattr(window, "theme_mode", DEFAULT_THEME_MODE),
-        "conversion_output_mode": getattr(
-            window, "conversion_output_mode", "ask"
-        ),
-        "conversion_output_path": getattr(
-            window, "conversion_output_path", ""
-        ),
-        "image_compression_output_mode": getattr(
-            window, "image_compression_output_mode", "alongside"
-        ),
-        "image_compression_output_path": getattr(
-            window, "image_compression_output_path", ""
-        ),
+        "conversion_output_mode": getattr(window, "conversion_output_mode", "ask"),
+        "conversion_output_path": getattr(window, "conversion_output_path", ""),
+        "image_compression_output_mode": getattr(window, "image_compression_output_mode", "alongside"),
+        "image_compression_output_path": getattr(window, "image_compression_output_path", ""),
         "operations_tab_index": tab_index,
         "main_splitter_sizes": (
             [int(value) for value in window.main_splitter.sizes()]
@@ -406,10 +351,14 @@ def _collect_settings_data(window) -> dict:
 
 def save_settings(window, *, force: bool = False) -> bool:
     """Сохранение настроек в файл."""
-    if not force and not getattr(window, "initial_load_complete", False) and not getattr(
-        window,
-        "_force_settings_save",
-        False,
+    if (
+        not force
+        and not getattr(window, "initial_load_complete", False)
+        and not getattr(
+            window,
+            "_force_settings_save",
+            False,
+        )
     ):
         return False
 

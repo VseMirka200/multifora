@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
@@ -27,6 +28,9 @@ def _configure_application_font(application: QApplication) -> None:
 
 
 def main() -> None:
+    smoke_directory = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--release-smoke-test":
+        smoke_directory = Path(sys.argv[2]).resolve(strict=True)
     install_runtime_logging()
     _set_app_user_model_id()
     app = QApplication(sys.argv)
@@ -41,10 +45,12 @@ def main() -> None:
     except Exception as exc:
         _debug_log(f"Ошибка иконки приложения: {exc}")
 
-    startup_files = collect_startup_files()
+    startup_files = [] if smoke_directory is not None else collect_startup_files()
     first = is_first_instance()
 
     if not first:
+        if smoke_directory is not None:
+            sys.exit(1)
         sent = send_files_to_running_instance(startup_files)
         if startup_files and not sent:
             _debug_log("Не удалось передать стартовые файлы уже запущенному экземпляру")
@@ -54,7 +60,11 @@ def main() -> None:
     _ensure_ipc_token()
     window = MultiforaMainWindow()
     window.show()
-    if startup_files:
+    if smoke_directory is not None:
+        from app.release_smoke import run_release_smoke_test
+
+        QTimer.singleShot(0, window, lambda: app.exit(run_release_smoke_test(window, smoke_directory)))
+    elif startup_files:
         QTimer.singleShot(0, lambda: window.add_files(startup_files))
 
     sys.exit(app.exec())

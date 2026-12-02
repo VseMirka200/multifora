@@ -73,7 +73,9 @@ class TemplateLibraryMixin:
                 return
         active = getattr(self, "_loaded_template_name", None)
         name, accepted = get_russian_text_input(
-            self, title="Сохранить шаблон", label="Имя шаблона",
+            self,
+            title="Сохранить шаблон",
+            label="Имя шаблона",
             text=active or f"Мой шаблон {len(self.custom_templates) + 1}",
         )
         name = name.strip()
@@ -81,7 +83,11 @@ class TemplateLibraryMixin:
             return
         existing = self._matching_template_name(name)
         if existing is not None and not show_app_confirmation(
-            self, "Сохранить шаблон", f"Обновить шаблон «{existing}»?", yes_text="Обновить", no_text="Отмена",
+            self,
+            "Сохранить шаблон",
+            f"Обновить шаблон «{existing}»?",
+            yes_text="Обновить",
+            no_text="Отмена",
         ):
             return
         target = existing if existing is not None else name
@@ -161,7 +167,10 @@ class TemplateLibraryMixin:
             if (name := selected()) is None:
                 return
             new_name, accepted = get_russian_text_input(
-                dialog, title="Переименовать шаблон", label="Новое имя", text=name,
+                dialog,
+                title="Переименовать шаблон",
+                label="Новое имя",
+                text=name,
             )
             new_name = new_name.strip()
             if not accepted or not new_name or new_name == name:
@@ -178,8 +187,12 @@ class TemplateLibraryMixin:
         def delete_selected() -> None:
             name = selected()
             if name is None or not show_app_confirmation(
-                dialog, "Удалить шаблон", f"Удалить шаблон «{name}»?",
-                yes_text="Удалить", no_text="Отмена", destructive=True,
+                dialog,
+                "Удалить шаблон",
+                f"Удалить шаблон «{name}»?",
+                yes_text="Удалить",
+                no_text="Отмена",
+                destructive=True,
             ):
                 return
             templates = self.custom_templates.copy()

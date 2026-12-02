@@ -53,17 +53,13 @@ class ReleaseCommitTests(unittest.TestCase):
         commit = _git(self.checkout, "rev-parse", "HEAD")
         _git(self.checkout, "tag", "v1.0.4")
         _git(self.checkout, "checkout", "--detach", "v1.0.4")
-        self.assertEqual(
-            verify_release_commit("v1.0.4", cwd=self.checkout), commit
-        )
+        self.assertEqual(verify_release_commit("v1.0.4", cwd=self.checkout), commit)
 
     def test_annotated_tag_on_main_is_allowed(self) -> None:
         commit = _git(self.checkout, "rev-parse", "HEAD")
         _git(self.checkout, "tag", "-a", "v1.0.4", "-m", "release")
         _git(self.checkout, "checkout", "--detach", "v1.0.4")
-        self.assertEqual(
-            verify_release_commit("v1.0.4", cwd=self.checkout), commit
-        )
+        self.assertEqual(verify_release_commit("v1.0.4", cwd=self.checkout), commit)
 
     def test_older_main_ancestor_is_allowed(self) -> None:
         old_commit = _git(self.checkout, "rev-parse", "HEAD")
@@ -71,9 +67,7 @@ class ReleaseCommitTests(unittest.TestCase):
         self._commit("new approved main commit")
         _git(self.checkout, "push", "origin", "main")
         _git(self.checkout, "checkout", "--detach", "v1.0.4")
-        self.assertEqual(
-            verify_release_commit("v1.0.4", cwd=self.checkout), old_commit
-        )
+        self.assertEqual(verify_release_commit("v1.0.4", cwd=self.checkout), old_commit)
 
     def test_unmerged_feature_branch_is_rejected(self) -> None:
         _git(self.checkout, "checkout", "-b", "feature/unmerged")

@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Protocol
 
+from app.domain.file_models import OperationSource
 from app.infrastructure.filesystem import get_unique_path as get_unique_path
-
-CANCELLED_STATUS = "Операция отменена пользователем"
 
 
 class _SignalLike(Protocol):
@@ -13,21 +11,10 @@ class _SignalLike(Protocol):
 
 
 class WorkerLike(Protocol):
-    # Общим функциям нужны только сигналы и результат, а не зависимость от QThread.
     progress: _SignalLike
-    status: _SignalLike
-    error: _SignalLike
-
-    def _should_cancel(self) -> bool: ...
-
-    def _emit_finished(
-        self,
-        new_files: Iterable[object] | None = None,
-        updated_files: Iterable[object] | None = None,
-    ) -> None: ...
 
     def _record_error(
-        self, file_item: object | None, message: str, *, cause: Exception | None = None
+        self, file_item: OperationSource | None, message: str, *, cause: Exception | None = None
     ) -> None: ...
 
 
@@ -38,22 +25,9 @@ def emit_progress(worker: WorkerLike, index: int, total: int) -> None:
     worker.progress.emit(int((index + 1) / total * 100))
 
 
-def finish_if_cancelled(
-    worker: WorkerLike,
-    new_files: Iterable[object] | None = None,
-    updated_files: Iterable[object] | None = None,
-) -> bool:
-    """Завершает операцию стандартным результатом, если запрошена отмена."""
-    if not worker._should_cancel():
-        return False
-    worker.status.emit(CANCELLED_STATUS)
-    worker._emit_finished(new_files or [], updated_files or [])
-    return True
-
-
 def record_file_error(
     worker: WorkerLike,
-    file_item: object | None,
+    file_item: OperationSource | None,
     message: str,
     *,
     cause: Exception | None = None,

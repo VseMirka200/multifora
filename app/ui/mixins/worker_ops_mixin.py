@@ -3,25 +3,28 @@ import os
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from app.domain.craft_routes import COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
+from app.domain.craft_routes import COMPRESSION_EXTENSIONS
 from app.domain.file_models import FileItem, OperationFile, OperationSource
+from app.domain.merge import plan_merge
 from app.domain.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
 from app.domain.operation_result import OperationResult
 from app.infrastructure.app_data import _debug_log
 from app.infrastructure.filesystem import normalized_path_key
-from app.ui.file_table import operation_file_items, selected_file_items
+from app.ui.settings import AUTO_CLEAR_CHECKBOXES
 
 
 class WorkerOpsMixin:
     # Передаёт выбранные файлы рабочему потоку и обновляет UI по результатам операций.
-    def _get_operation_file_items(self, *, files_only=False) -> list[FileItem]:
-        visible = self._get_filtered_files() if hasattr(self, "_get_filtered_files") else self.files
-        return operation_file_items(
-            self.files, files_only=files_only, visible_files=visible, is_checked=self.list_files.model().is_checked
-        )
-
-    def _get_selected_or_all_file_items(self) -> list[FileItem]:
-        return self._get_operation_file_items(files_only=True)
+    def _get_operation_file_items(
+        self, *, files_only: bool = False, apply_operation_filter: bool = True
+    ) -> list[FileItem]:
+        if not hasattr(self, "_get_filtered_files"):
+            visible = self.files
+        elif apply_operation_filter:
+            visible = self._get_filtered_files()
+        else:
+            visible = self._get_filtered_files(apply_operation_filter=False)
+        return self.list_files.model().operation_items(self.files, visible, files_only=files_only)
 
     def _should_auto_clear_after_operation(self) -> bool:
         enabled_checkbox = getattr(self, "auto_clear_enabled_checkbox", None)
@@ -31,40 +34,16 @@ class WorkerOpsMixin:
         if isinstance(request, ConversionRequest) and request.sample:
             return False
         operation = request.kind if request is not None else ""
-        checkbox_names = {
-            "rename": "auto_clear_rename_checkbox",
-            "convert": "auto_clear_convert_checkbox",
-            "merge": "auto_clear_merge_checkbox",
-            "compress": "auto_clear_compress_checkbox",
-        }
-        checkbox = getattr(self, checkbox_names.get(operation, ""), None)
+        checkbox = getattr(self, AUTO_CLEAR_CHECKBOXES.get(operation, ""), None)
         return bool(checkbox is not None and checkbox.isChecked())
-
-    @staticmethod
-    def _detect_merge_output_format(files: list[FileItem]) -> str | None:
-        extensions = {
-            os.path.splitext(str(getattr(file, "path", "")))[1].lower()
-            for file in files
-        }
-        if extensions == {".docx"}:
-            return "docx"
-        if extensions and extensions <= MERGE_EXTENSIONS:
-            return "pdf"
-        return None
 
     def _select_merge_output_path_for_format(
         self, output_format: str, files: list[FileItem], *, allow_pdf=False
     ) -> str:
         extension = "docx" if output_format == "docx" else "pdf"
-        filter_text = (
-            "Документ DOCX (*.docx)"
-            if extension == "docx"
-            else "PDF Document (*.pdf)"
-        )
+        filter_text = "Документ DOCX (*.docx)" if extension == "docx" else "PDF Document (*.pdf)"
         start_folder = os.path.dirname(files[0].path) if files else ""
-        default_path = os.path.join(
-            start_folder, f"Объединенный_документ.{extension}"
-        )
+        default_path = os.path.join(start_folder, f"Объединенный_документ.{extension}")
 
         pdf_filter = "PDF Document (*.pdf)"
         filters = [filter_text]
@@ -84,9 +63,7 @@ class WorkerOpsMixin:
             extension = "pdf"
         base, ext = os.path.splitext(file_path)
         if ext.lower() != f".{extension}":
-            file_path = (
-                f"{base}.{extension}" if base else f"{file_path}.{extension}"
-            )
+            file_path = f"{base}.{extension}" if base else f"{file_path}.{extension}"
         return file_path
 
     def _update_merge_button_state(self, *_args):
@@ -94,26 +71,18 @@ class WorkerOpsMixin:
         if button is None:
             return
 
-        files = (
-            self._get_selected_or_all_file_items()
-            if hasattr(self, "list_files")
-            else []
-        )
-        if hasattr(self, "list_files"):
-            selected = selected_file_items(self.list_files, files_only=True)
-            if selected:
-                files = selected
-        output_format = self._detect_merge_output_format(files)
-        valid_files = len(files) >= 2 and output_format is not None
+        files = self._get_operation_file_items(files_only=True) if hasattr(self, "list_files") else []
+        valid_files = plan_merge([file.path for file in files]) is not None
+        reason = self._operation_start_block_reason()
         panel = getattr(self, "merge_pages_panel", None)
         if panel is not None and self._active_operation_id() == "merge":
-            sources = files
-            panel.set_files(sources)
-        button.setEnabled(valid_files and not self._operation_start_block_reason())
-        button.setToolTip(self._operation_start_block_reason() or (
-            "Объединить выбранные документы" if valid_files
-            else "Добавьте не менее двух документов PDF или DOCX"
-        ))
+            panel.set_files(files)
+            reason = reason or panel.merge_block_reason()
+        button.setEnabled(valid_files and not reason)
+        button.setToolTip(
+            reason
+            or ("Объединить выбранные документы" if valid_files else "Добавьте не менее двух документов PDF или DOCX")
+        )
 
     def _compression_files(self, candidates):
         extensions = COMPRESSION_EXTENSIONS[self.combo_compress_type.currentData()]
@@ -123,7 +92,7 @@ class WorkerOpsMixin:
         """Сжатие файлов."""
         if not self._ensure_operation_can_start():
             return
-        selected_files = self._get_selected_or_all_file_items()
+        selected_files = self._get_operation_file_items(files_only=True)
         if not selected_files:
             QMessageBox.warning(self, "Ошибка", "Добавьте файлы для сжатия!")
             return
@@ -135,9 +104,7 @@ class WorkerOpsMixin:
         if not files:
             extensions = COMPRESSION_EXTENSIONS[compression_type]
             supported = ", ".join(extension[1:].upper() for extension in sorted(extensions))
-            QMessageBox.warning(
-                self, "Ошибка", f"В списке нет подходящих файлов. Поддерживаются {supported}."
-            )
+            QMessageBox.warning(self, "Ошибка", f"В списке нет подходящих файлов. Поддерживаются {supported}.")
             return
 
         pdf_method = "auto"
@@ -153,11 +120,7 @@ class WorkerOpsMixin:
                 pdf_method = "quality"
             elif method_text == "Только оптимизация":
                 pdf_method = "optimize"
-            replace_pdf = (
-                self.checkbox_replace_pdf.isChecked()
-                if hasattr(self, "checkbox_replace_pdf")
-                else False
-            )
+            replace_pdf = self.checkbox_replace_pdf.isChecked() if hasattr(self, "checkbox_replace_pdf") else False
         else:
             image_output_mode = self._image_output_mode()
             if image_output_mode == "custom":
@@ -171,9 +134,7 @@ class WorkerOpsMixin:
                     return
 
         compression_level = 85
-        if compression_type == "image" and hasattr(
-            self, "combo_compression_level"
-        ):
+        if compression_type == "image" and hasattr(self, "combo_compression_level"):
             try:
                 selected_level = self.combo_compression_level.currentData()
                 if isinstance(selected_level, int):
@@ -224,40 +185,61 @@ class WorkerOpsMixin:
             self._update_compress_button()
         self.status_bar.showMessage(f"Сжатие {len(files)} файлов...")
 
-    def merge_files(self):
+    def merge_files(self) -> None:
         if not self._ensure_operation_can_start():
             return
-        files = self._get_selected_or_all_file_items()
+        files = self._get_operation_file_items(files_only=True)
         panel = getattr(self, "merge_pages_panel", None)
+        order = ()
+        stamps = ()
+        review_required = False
         if panel is not None:
-            self._update_merge_button_state()
-            files = list(panel.files)
-            order = panel.page_order() if panel.ready else ()
-        else:
-            order = ()
-        kind = self._detect_merge_output_format(files)
-        if len(files) < 2 or kind is None:
+            panel.set_files(files)
+            if reason := panel.merge_block_reason():
+                QMessageBox.warning(self, "Объединение", reason)
+                return
+            order = panel.custom_page_order()
+            stamps = panel.source_stamps
+            review_required = panel.page_selection_reset and not order
+        plan = plan_merge([file.path for file in files], page_order=order, source_stamps=stamps)
+        if plan is None:
             QMessageBox.warning(self, "Объединение", "Выберите минимум два файла PDF или DOCX.")
             return
         # Редактируемый DOCX можно собрать только из целых документов в исходном порядке.
-        full_order = not order or (len(order) == panel.pages.count() and list(order) == sorted(order))
-        output_kind = kind if full_order else "pdf"
         output = self._select_merge_output_path_for_format(
-            output_kind, files, allow_pdf=(kind == "docx" and full_order)
+            plan.output_formats[0], files, allow_pdf=len(plan.output_formats) > 1
         )
         if not output:
             return
         if os.path.exists(output):
             QMessageBox.warning(self, "Объединение", "Выберите новое имя: существующие файлы не перезаписываются.")
             return
-        output_kind = "docx" if output.lower().endswith(".docx") else "pdf"
+        request = plan.request(output)
+        output_kind = request.output_format
         warning = "\nПроверьте разделы, колонтитулы и разметку после объединения." if output_kind == "docx" else ""
+        if review_required:
+            warning += "\nПрежний порядок страниц сброшен после изменения исходников. Будут объединены целые документы."
         if not self.show_russian_message_box(
-            "Подтверждение", f"Объединить документы в {output_kind.upper()}?\n{output}{warning}",
-            QMessageBox.Icon.Question, True,
+            "Подтверждение",
+            f"Объединить документы в {output_kind.upper()}?\n{output}{warning}",
+            QMessageBox.Icon.Question,
+            True,
         ):
             return
-        if self._start_operation(MergeRequest(output_kind, output, () if full_order else order), files):
+        if panel is not None:
+            current_files = self._get_operation_file_items(files_only=True)
+            panel.set_files(current_files)
+            current_plan = plan_merge(
+                [file.path for file in current_files],
+                page_order=panel.custom_page_order(),
+                source_stamps=panel.source_stamps,
+            )
+            if current_plan != plan:
+                QMessageBox.warning(
+                    self, "Объединение", "Исходные файлы изменились. Проверьте предпросмотр и повторите."
+                )
+                return
+        if self._start_operation(request, files):
             self._show_progress_dialog("Объединение документов…")
 
     def on_operation_finished(self, result):
@@ -291,15 +273,15 @@ class WorkerOpsMixin:
         if callable(getattr(self, "_update_compress_button", None)):
             self._update_compress_button()
 
-        if (result.outcome == "success"
-                and not isinstance(self._last_operation_request, MergeRequest)
-                and self._should_auto_clear_after_operation()):
+        if (
+            result.outcome == "success"
+            and not isinstance(self._last_operation_request, MergeRequest)
+            and self._should_auto_clear_after_operation()
+        ):
             self.files.clear()
             self.list_files.clear()
             self.update_file_info()
-            self.status_bar.showMessage(
-                "Операция завершена. Список очищен, файлы на диске сохранены."
-            )
+            self.status_bar.showMessage("Операция завершена. Список очищен, файлы на диске сохранены.")
             self._close_after_operation()
             return
 
@@ -345,7 +327,7 @@ class WorkerOpsMixin:
                 item.path = new_path
                 item.update_info()
             except Exception as exc:
-                _debug_log(f"update_info error for {new_path}: {exc}")
+                _debug_log(f"Не удалось обновить метаданные {new_path}: {exc}")
 
     def on_operation_error(self, error_msg):
         """Аварийная ошибка: сообщаем при окончательном сигнале finished."""

@@ -81,9 +81,9 @@ class OperationResultPanel(QFrame):
         self.retryable = [
             issue for issue in result.errors if can_retry and issue.get("retryable") and issue.get("path")
         ]
-        outputs = list(dict.fromkeys(
-            [item.path for item in result.new_files] + [path for _, path in result.updated_files]
-        ))
+        outputs = list(
+            dict.fromkeys([item.path for item in result.new_files] + [path for _, path in result.updated_files])
+        )
         title = _TITLES.get(result.outcome)
         summary = [title] if title else []
         if result.warnings:
@@ -162,21 +162,22 @@ class OperationResultPanel(QFrame):
             for issues, status in ((self.result.errors, "Ошибка"), (self.result.warnings, "Предупреждение"))
             for issue in issues
         ]
-        rows.extend((
-            {
-                "path": size.path,
-                "message": f"{size.before:,} → {size.after:,} Б".replace(",", " "),
-            },
-            "Сжато" if size.after < size.before else "Без изменений",
-        ) for size in self.result.compression_sizes)
+        rows.extend(
+            (
+                {
+                    "path": size.path,
+                    "message": f"{size.before:,} → {size.after:,} Б".replace(",", " "),
+                },
+                "Сжато" if size.after < size.before else "Без изменений",
+            )
+            for size in self.result.compression_sizes
+        )
         dialog = QDialog(self)
         setup_standard_dialog(dialog, title="Результат операции", min_width=540, min_height=330)
         dialog.resize(720, 400)
         layout = QVBoxLayout(dialog)
         table = QTableWidget(len(rows), 3, dialog)
-        table.setStyleSheet(
-            "QHeaderView::section, QTableCornerButton::section { border: none; }"
-        )
+        table.setStyleSheet("QHeaderView::section, QTableCornerButton::section { border: none; }")
         table.setHorizontalHeaderLabels(("Файл", "Состояние", "Что произошло"))
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)

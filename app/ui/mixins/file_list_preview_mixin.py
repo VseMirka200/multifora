@@ -32,8 +32,7 @@ class FileListPreviewMixin:
             preview.preview_name = file_item.name
             preview.conversion_target_format = ""
             preview.preview_folder = str(
-                getattr(file_item, "folder", "")
-                or os.path.dirname(str(getattr(file_item, "path", "")))
+                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
             )
         self._set_preview_folder_header(self._SOURCE_FOLDER_HEADER)
 
@@ -95,10 +94,11 @@ class FileListPreviewMixin:
 
     def refresh_rename_preview(self, show_empty_warning=False):
         """Автоматически обновляет предпросмотр переименования."""
-        label = getattr(self, "rename_validation_label", None)
+        summary = getattr(self, "queue_summary", None)
+        label = summary.rename_validation_label if summary is not None else None
         if label is not None:
             label.setToolTip("")
-        issue_button = getattr(self, "btn_locate_rename_issue", None)
+        issue_button = summary.btn_locate_rename_issue if summary is not None else None
         if issue_button is not None:
             issue_button.hide()
         if not getattr(self, "files", None):
@@ -110,12 +110,8 @@ class FileListPreviewMixin:
             self._set_preview_names_to_original()
             self._refresh_list_preview()
             if show_empty_warning:
-                QMessageBox.warning(
-                    self, "Ошибка", "Добавьте файлы для переименования"
-                )
-                self.log_event(
-                    "Предпросмотр: нет файлов для переименования", "WARN"
-                )
+                QMessageBox.warning(self, "Ошибка", "Добавьте файлы для переименования")
+                self.log_event("Предпросмотр: нет файлов для переименования", "WARN")
             return
 
         if not getattr(self, "current_template", None):
@@ -156,9 +152,7 @@ class FileListPreviewMixin:
                     [item for item, _name in changed_pairs],
                     [name for _item, name in changed_pairs],
                 )
-                for (item, _name), target in zip(
-                    changed_pairs, actual_paths, strict=True
-                ):
+                for (item, _name), target in zip(changed_pairs, actual_paths, strict=True):
                     self.list_files.model().preview_for(item).preview_name = os.path.basename(target)
             except ValueError as error:
                 blocking = True
@@ -192,26 +186,17 @@ class FileListPreviewMixin:
         if has_changes:
             self.status_bar.showMessage("Предпросмотр обновлен автоматически.")
         else:
-            self.status_bar.showMessage(
-                "Правило не изменяет текущие имена файлов."
-            )
+            self.status_bar.showMessage("Правило не изменяет текущие имена файлов.")
 
-    def _build_conversion_preview_name(
-        self, file_name: str, to_format: str
-    ) -> str:
+    def _build_conversion_preview_name(self, file_name: str, to_format: str) -> str:
         return converted_name(file_name, suffix_for_format(to_format))
 
     def _conversion_preview_folder(self, file_item) -> str:
         """Возвращает папку, в которой появится результат конвертации."""
-        source_folder = str(
-            getattr(file_item, "folder", "")
-            or os.path.dirname(str(getattr(file_item, "path", "")))
-        )
+        source_folder = str(getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", ""))))
         mode_combo = getattr(self, "combo_conversion_output_mode", None)
         mode = str(
-            mode_combo.currentData()
-            if mode_combo is not None
-            else getattr(self, "conversion_output_mode", "ask")
+            mode_combo.currentData() if mode_combo is not None else getattr(self, "conversion_output_mode", "ask")
         )
         if mode in {"alongside", "source_subfolder"}:
             return conversion_directory(source_folder, mode, "")
@@ -229,9 +214,7 @@ class FileListPreviewMixin:
             self._set_preview_names_to_original()
             self._refresh_list_preview()
             if show_empty_warning:
-                QMessageBox.warning(
-                    self, "Ошибка", "Добавьте файлы для конвертации"
-                )
+                QMessageBox.warning(self, "Ошибка", "Добавьте файлы для конвертации")
             return
 
         from_combo = getattr(self, "from_convert_combo", None)
@@ -250,25 +233,11 @@ class FileListPreviewMixin:
                 category_label = str(type_combo.currentText() or "").strip()
             except Exception:
                 category_label = ""
-        from_idx = (
-            from_combo.currentIndex()
-            if hasattr(from_combo, "currentIndex")
-            else 0
-        )
-        to_idx = (
-            to_combo.currentIndex() if hasattr(to_combo, "currentIndex") else 0
-        )
-        type_idx = (
-            type_combo.currentIndex()
-            if type_combo is not None and hasattr(type_combo, "currentIndex")
-            else 0
-        )
+        from_idx = from_combo.currentIndex() if hasattr(from_combo, "currentIndex") else 0
+        to_idx = to_combo.currentIndex() if hasattr(to_combo, "currentIndex") else 0
+        type_idx = type_combo.currentIndex() if type_combo is not None and hasattr(type_combo, "currentIndex") else 0
 
-        if (
-            from_idx < 0
-            or to_idx < 0
-            or (type_combo is not None and type_idx <= 0)
-        ):
+        if from_idx < 0 or to_idx < 0 or (type_combo is not None and type_idx <= 0):
             self._set_preview_names_to_original()
             self._refresh_list_preview()
             return
@@ -282,8 +251,7 @@ class FileListPreviewMixin:
             preview.preview_name = file_item.name
             preview.conversion_target_format = ""
             preview.preview_folder = str(
-                getattr(file_item, "folder", "")
-                or os.path.dirname(str(getattr(file_item, "path", "")))
+                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
             )
             if id(file_item) not in active_ids:
                 continue
@@ -299,9 +267,7 @@ class FileListPreviewMixin:
             self._set_preview_names_to_original()
             self._refresh_list_preview()
             if show_empty_warning:
-                QMessageBox.warning(
-                    self, "Ошибка", "Добавьте файлы для сжатия"
-                )
+                QMessageBox.warning(self, "Ошибка", "Добавьте файлы для сжатия")
             return
 
         compress_type_combo = getattr(self, "combo_compress_type", None)
@@ -327,8 +293,7 @@ class FileListPreviewMixin:
             preview = self.list_files.model().preview_for(file_item)
             preview.preview_name = file_item.name
             preview.preview_folder = str(
-                getattr(file_item, "folder", "")
-                or os.path.dirname(str(getattr(file_item, "path", "")))
+                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
             )
             if replace_source or id(file_item) not in active_ids or not getattr(file_item, "is_file", False):
                 continue
@@ -343,7 +308,8 @@ class FileListPreviewMixin:
     def _rename_preview_pairs(self):
         model = self.list_files.model()
         return [
-            (item, name) for item in self._preview_operation_items()
+            (item, name)
+            for item in self._preview_operation_items()
             if (name := model.preview_for(item).preview_name) != item.name
         ]
 
@@ -361,7 +327,7 @@ class FileListPreviewMixin:
                 break
 
     def apply_rename(self):
-        """Применение переименования"""
+        """Применение переименования."""
         if not self._ensure_operation_can_start():
             return
         if not self.files:
@@ -369,12 +335,8 @@ class FileListPreviewMixin:
 
         pairs = self._rename_preview_pairs()
         if not pairs:
-            QMessageBox.information(
-                self, "Информация", "Нет изменений для применения"
-            )
-            self.log_event(
-                "Переименование: нет изменений для применения", "INFO"
-            )
+            QMessageBox.information(self, "Информация", "Нет изменений для применения")
+            self.log_event("Переименование: нет изменений для применения", "INFO")
             return
         files_to_rename, new_names = zip(*pairs, strict=True)
 
@@ -390,10 +352,7 @@ class FileListPreviewMixin:
 
         conflict_details = ""
         if issues:
-            conflict_details = (
-                f"\n\n{format_rename_plan_issues(issues)}"
-                "\nКонфликтующие файлы получат свободный номер."
-            )
+            conflict_details = f"\n\n{format_rename_plan_issues(issues)}\nКонфликтующие файлы получат свободный номер."
 
         reply = self.show_russian_message_box(
             "Переименование исходников",
@@ -408,19 +367,15 @@ class FileListPreviewMixin:
         if reply:
             show_starting = getattr(self, "_show_operation_starting", None)
             if callable(show_starting):
-                show_starting(
-                    f"Подготовка переименования {len(files_to_rename)} файлов..."
-                )
-            request = RenameRequest(tuple(
-                (file.path, name) for file, name in zip(files_to_rename, new_names, strict=True)
-            ))
+                show_starting(f"Подготовка переименования {len(files_to_rename)} файлов...")
+            request = RenameRequest(
+                tuple((file.path, name) for file, name in zip(files_to_rename, new_names, strict=True))
+            )
             if not self._start_operation(request, files_to_rename):
                 return
             self.log_event(f"Переименование: {len(files_to_rename)} файлов")
             if callable(getattr(self, "_show_progress_dialog", None)):
-                self._show_progress_dialog(
-                    f"Переименование {len(files_to_rename)} файлов..."
-                )
+                self._show_progress_dialog(f"Переименование {len(files_to_rename)} файлов...")
 
     def _remove_missing_files_from_queue(self) -> bool:
         """Удаляет из очереди файлы, которых больше нет на диске."""
@@ -431,8 +386,7 @@ class FileListPreviewMixin:
         remaining_files = [
             file_item
             for file_item in self.files
-            if not getattr(file_item, "is_file", False)
-            or os.path.isfile(getattr(file_item, "path", ""))
+            if not getattr(file_item, "is_file", False) or os.path.isfile(getattr(file_item, "path", ""))
         ]
         if len(remaining_files) == len(self.files):
             return False
@@ -442,12 +396,16 @@ class FileListPreviewMixin:
 
     def refresh_queue_paths(self) -> None:
         """Синхронизирует очередь с текущим состоянием файловой системы."""
+        if self._active_operation_id() == "merge":
+            # Панель сообщает об исчезнувших исходниках, сохраняя состав пакета.
+            self._update_merge_button_state()
+            return
         if self._remove_missing_files_from_queue():
             self.update_file_list()
             self.update_file_info()
 
     def update_file_list(self):
-        """Обновление отображения списка"""
+        """Обновление отображения списка."""
         update_formats = getattr(self, "update_converter_from_format", None)
         if callable(update_formats):
             update_formats()
@@ -464,11 +422,7 @@ class FileListPreviewMixin:
                 self._update_merge_button_state()
             return
 
-        filtered_files = (
-            self._get_filtered_files()
-            if hasattr(self, "_get_filtered_files")
-            else self.files
-        )
+        filtered_files = self._get_filtered_files() if hasattr(self, "_get_filtered_files") else self.files
         if self.list_files.model().files() != filtered_files:
             self.list_files.set_files(filtered_files)
         elif not filtered_files:

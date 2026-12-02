@@ -60,7 +60,7 @@ class FileListContextMixin:
             self._context_file_items = None
 
     def open_file(self, item):
-        """Открытие файла"""
+        """Открытие файла."""
         file_item = item.data(Qt.ItemDataRole.UserRole)
         if file_item and file_item.is_file:
             try:
@@ -68,9 +68,7 @@ class FileListContextMixin:
                     os.startfile(file_item.path)
                     self.log_event(f"Открыт файл: {file_item.path}")
                 else:
-                    QMessageBox.information(
-                        self, "Информация", f"Файл не найден: {file_item.name}"
-                    )
+                    QMessageBox.information(self, "Информация", f"Файл не найден: {file_item.name}")
             except Exception as e:
                 QMessageBox.information(
                     self,
@@ -91,9 +89,7 @@ class FileListContextMixin:
                 else:
                     self.log_event(f"Файл не найден: {file_item.path}", "WARN")
             except Exception as e:
-                self.log_event(
-                    f"Ошибка открытия: {file_item.path} ({e})", "ERROR"
-                )
+                self.log_event(f"Ошибка открытия: {file_item.path} ({e})", "ERROR")
         if opened:
             self.status_bar.showMessage(f"Открыто: {opened}")
 
@@ -101,15 +97,9 @@ class FileListContextMixin:
         selected = self._get_selected_file_items()
         if not selected:
             return
-        urls = [
-            QUrl.fromLocalFile(file_item.path)
-            for file_item in selected
-            if os.path.exists(file_item.path)
-        ]
+        urls = [QUrl.fromLocalFile(file_item.path) for file_item in selected if os.path.exists(file_item.path)]
         if not urls:
-            QMessageBox.information(
-                self, "Информация", "Не удалось скопировать: файлы не найдены"
-            )
+            QMessageBox.information(self, "Информация", "Не удалось скопировать: файлы не найдены")
             return
         mime = QMimeData()
         mime.setUrls(urls)
@@ -119,9 +109,7 @@ class FileListContextMixin:
     def rename_selected_item(self):
         selected = self._get_selected_file_items()
         if len(selected) != 1:
-            QMessageBox.information(
-                self, "Информация", "Выберите один файл для переименования"
-            )
+            QMessageBox.information(self, "Информация", "Выберите один файл для переименования")
             return
         file_item = selected[0]
         if not os.path.exists(file_item.path):
@@ -144,9 +132,7 @@ class FileListContextMixin:
             return
         new_path = os.path.join(os.path.dirname(file_item.path), new_name)
         if os.path.exists(new_path):
-            QMessageBox.warning(
-                self, "Ошибка", "Файл с таким именем уже существует"
-            )
+            QMessageBox.warning(self, "Ошибка", "Файл с таким именем уже существует")
             return
         try:
             os.rename(file_item.path, new_path)
@@ -159,9 +145,7 @@ class FileListContextMixin:
             self.update_file_info()
             self.status_bar.showMessage("Переименовано")
         except Exception as e:
-            QMessageBox.warning(
-                self, "Ошибка", f"Не удалось переименовать: {e}"
-            )
+            QMessageBox.warning(self, "Ошибка", f"Не удалось переименовать: {e}")
 
     def remove_selected_files_from_list(self):
         selected = self._get_selected_file_items()
@@ -190,9 +174,7 @@ class FileListContextMixin:
                 try:
                     if os.path.exists(item.path):
                         if not QFile.moveToTrash(item.path):
-                            raise OSError(
-                                "операционная система отклонила перемещение"
-                            )
+                            raise OSError("операционная система отклонила перемещение")
                         trashed_files += 1
                 except (OSError, RuntimeError) as error:
                     failed_moves.append(f"{item.path}: {error}")
@@ -200,17 +182,13 @@ class FileListContextMixin:
             removable_paths.add(normalized_path)
 
         self.files = [
-            file_item
-            for file_item in self.files
-            if normalized_path_key(file_item.path) not in removable_paths
+            file_item for file_item in self.files if normalized_path_key(file_item.path) not in removable_paths
         ]
         self.update_file_list()
         self.update_file_info()
         removed_count = len(selected) - len(failed_moves)
         if move_to_trash:
-            self.status_bar.showMessage(
-                f"Убрано из списка: {removed_count}; перемещено в корзину: {trashed_files}."
-            )
+            self.status_bar.showMessage(f"Убрано из списка: {removed_count}; перемещено в корзину: {trashed_files}.")
         else:
             self.status_bar.showMessage(f"Убрано из списка: {removed_count}.")
 

@@ -117,18 +117,16 @@ class TemplateParamsTextMixin:
         self.template_params_layout.addWidget(container)
 
     def create_remove_text_params(self):
-        """Создает параметры для удаления текста"""
+        """Создает параметры для удаления текста."""
         self.template_remove_text = QLineEdit()
         self.template_remove_text.setPlaceholderText("Текст")
         self.template_remove_text.setProperty("renameTemplateField", True)
         setup_standard_line_input(self.template_remove_text)
-        container = create_param_block(
-            "Удалить текст:", self.template_remove_text
-        )
+        container = create_param_block("Удалить текст:", self.template_remove_text)
         self.template_params_layout.addWidget(container)
 
     def create_replace_text_params(self):
-        """Создает параметры для замены текста"""
+        """Создает параметры для замены текста."""
         container = QWidget()
         layout = QHBoxLayout(container)
         layout.setSpacing(SPACE_MD)
@@ -150,15 +148,17 @@ class TemplateParamsTextMixin:
 
     def create_case_params(self):
         """Создаёт выбор преобразования регистра имени файла."""
-        self.template_case_mode = ChoiceButtons((
-            ("нижний", "lower"),
-            ("ВЕРХНИЙ", "upper"),
-            ("Каждое Слово", "title"),
-            ("С заглавной", "sentence"),
-            ("иНВЕРСИЯ", "swap"),
-        ), accessible_name="Преобразование регистра", spacing=SPACE_MD)
+        self.template_case_mode = ChoiceButtons(
+            (
+                ("нижний", "lower"),
+                ("ВЕРХНИЙ", "upper"),
+                ("Каждое Слово", "title"),
+                ("С заглавной", "sentence"),
+                ("иНВЕРСИЯ", "swap"),
+            ),
+            accessible_name="Преобразование регистра",
+            spacing=SPACE_MD,
+        )
         self.template_case_mode.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         self.template_case_mode.currentIndexChanged.connect(self._schedule_settings_save)
-        self.template_params_layout.addWidget(
-            create_param_block("Преобразование:", self.template_case_mode)
-        )
+        self.template_params_layout.addWidget(create_param_block("Преобразование:", self.template_case_mode))

@@ -10,6 +10,8 @@ from app.core.conversion_formats import (
     source_formats_for_category,
     target_formats_for_category,
 )
+from app.domain.merge import plan_merge
+from app.services.craft_operations import CraftOperations
 from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
 from app.workers.craft_worker import CraftWorker
 from core.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
@@ -81,7 +83,11 @@ def test_pdf_and_raster_files_cannot_be_converted_to_vector_formats():
     [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOCX"), (".SVG", None, "PNG"), (".unknown", None, "PDF")],
 )
 def test_conversion_rejects_incompatible_extension_before_preparing_cli(
-    tmp_path, monkeypatch, extension, source_format, target,
+    tmp_path,
+    monkeypatch,
+    extension,
+    source_format,
+    target,
 ):
     source = tmp_path / f"input{extension}"
     source.write_bytes(b"source")
@@ -100,15 +106,86 @@ def test_conversion_rejects_incompatible_extension_before_preparing_cli(
     assert source.read_bytes() == b"source"
 
 
-def test_compression_filters_by_supported_formats_and_merge_accepts_mixed_documents():
+def test_compression_filters_by_supported_formats():
     names = ("first.jpe", "second.tif", "third.svg", "fourth.pdf", "a.PPTX")
     candidates = [SimpleNamespace(path=name) for name in names]
     ui = SimpleNamespace(combo_compress_type=SimpleNamespace(currentData=lambda: "image"))
     assert WorkerOpsMixin._compression_files(ui, candidates) == candidates[:2]
     ui.combo_compress_type.currentData = lambda: "pdf"
     assert WorkerOpsMixin._compression_files(ui, candidates) == [candidates[3]]
-    files = [SimpleNamespace(path="report.docx"), SimpleNamespace(path="appendix.pdf")]
-    assert WorkerOpsMixin._detect_merge_output_format(files) == "pdf"
+
+
+@pytest.mark.parametrize(
+    ("paths", "order", "formats"),
+    [
+        (("report.docx", "appendix.PDF"), (), ("pdf",)),
+        (("report.docx", "appendix.docx"), (), ("docx", "pdf")),
+        (("report.docx", "appendix.docx"), ((1, 0), (0, 0)), ("pdf",)),
+    ],
+)
+def test_merge_plan_preserves_file_order_and_limits_output_format(paths, order, formats):
+    stamps = ((0, 1, 2, 3), (0, 2, 3, 4))
+    plan = plan_merge(paths, page_order=order, source_stamps=stamps)
+
+    assert plan.paths == paths
+    assert plan.output_formats == formats
+    for output_format in formats:
+        request = plan.request(f"output.{output_format}")
+        assert request.output_format == output_format
+        assert request.page_order == order
+        assert request.source_stamps == stamps
+    with pytest.raises(ValueError):
+        plan.request("output.txt")
+
+
+def test_merge_plan_rejects_unsupported_input_and_single_document():
+    assert plan_merge(("report.docx", "appendix.txt")) is None
+    assert plan_merge(("report.docx",)) is None
+
+
+def test_merge_service_prepares_docx_in_place_in_the_order_of_inputs(tmp_path):
+    first = tmp_path / "first.pdf"
+    second = tmp_path / "second.docx"
+    output = tmp_path / "merged.pdf"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    order = ((1, 0), (0, 0))
+    calls = []
+
+    def call(engine, operation, **params):
+        calls.append((engine, operation))
+        if engine == "wordcraft":
+            assert params["input"] == str(second)
+            with open(params["output"], "wb") as converted:
+                converted.write(b"converted")
+        else:
+            original, converted = params["inputs"]
+            assert original == str(first)
+            assert params["page_order"] == order
+            with open(converted, "rb") as document:
+                assert document.read() == b"converted"
+            with open(params["output"], "wb") as merged:
+                merged.write(b"merged")
+        return {}
+
+    service = CraftOperations(
+        call=call,
+        checkpoint=Mock(),
+        status=Mock(),
+        progress=Mock(),
+        prepare_engine=Mock(),
+        warn=Mock(),
+        image_count=Mock(),
+        page_exports=(),
+    )
+    plan = plan_merge((str(first), str(second)), page_order=order)
+    result = service.merge(plan.request(str(output)), [FileItem(str(first)), FileItem(str(second))])
+
+    assert calls == [("wordcraft", "convert"), ("pdfcraft", "merge")]
+    assert result.path == str(output)
+    assert output.read_bytes() == b"merged"
+    assert first.read_bytes() == b"first"
+    assert second.read_bytes() == b"second"
 
 
 def test_compression_preserves_multiple_frames(tmp_path, monkeypatch):

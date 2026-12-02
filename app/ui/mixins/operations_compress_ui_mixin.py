@@ -10,12 +10,10 @@ from app.infrastructure.app_data import _log_ignored_error
 class OperationsCompressUiMixin:
     # Согласует параметры сжатия с типами выбранных файлов и доступными средствами.
     def _auto_select_compress_type(self):
-        if not hasattr(self, "list_files") or not hasattr(
-            self, "combo_compress_type"
-        ):
+        if not hasattr(self, "list_files") or not hasattr(self, "combo_compress_type"):
             return
 
-        extensions = {Path(item.path).suffix.lower() for item in self._get_selected_or_all_file_items()}
+        extensions = {Path(item.path).suffix.lower() for item in self._get_operation_file_items(files_only=True)}
         candidates = [kind for kind, supported in COMPRESSION_EXTENSIONS.items() if extensions & supported]
         if len(candidates) == 1:
             self.combo_compress_type.setCurrentIndex(self.combo_compress_type.findData(candidates[0]))
@@ -28,7 +26,8 @@ class OperationsCompressUiMixin:
         if not hasattr(self, "btn_compress"):
             return
 
-        files = self._compression_files(self._get_selected_or_all_file_items()) if hasattr(self, "list_files") else []
+        candidates = self._get_operation_file_items(files_only=True) if hasattr(self, "list_files") else []
+        files = self._compression_files(candidates)
         can_compress = bool(files)
         level = getattr(self, "compression_level_widget", None)
         if level is not None:
@@ -48,28 +47,20 @@ class OperationsCompressUiMixin:
         # Рабочий поток проверяет наличие нужного движка при запуске операции.
         reason = self._operation_start_block_reason()
         self.btn_compress.setEnabled(can_compress and not reason)
-        self.btn_compress.setToolTip(reason or (
-            "Сжать файлы" if can_compress else "Выберите подходящие файлы и папку результата"
-        ))
+        self.btn_compress.setToolTip(
+            reason or ("Сжать файлы" if can_compress else "Выберите подходящие файлы и папку результата")
+        )
 
     def _image_output_mode(self) -> str:
         combo = getattr(self, "combo_image_output_mode", None)
-        mode = (
-            str(combo.currentData() or "alongside")
-            if combo is not None
-            else "alongside"
-        )
-        return (
-            mode if mode in {"replace", "alongside", "custom"} else "alongside"
-        )
+        mode = str(combo.currentData() or "alongside") if combo is not None else "alongside"
+        return mode if mode in {"replace", "alongside", "custom"} else "alongside"
 
     def _image_output_path(self) -> str:
         field = getattr(self, "input_image_output_path", None)
         if field is not None:
             return str(field.text() or "").strip()
-        return str(
-            getattr(self, "image_compression_output_path", "") or ""
-        ).strip()
+        return str(getattr(self, "image_compression_output_path", "") or "").strip()
 
     def _sync_compress_mode_stack_height(self, target=None) -> None:
         """Подстраивает размер области под элементы текущей страницы."""
@@ -120,12 +111,10 @@ class OperationsCompressUiMixin:
     def select_image_output_folder(self):
         initial_path = self._image_output_path()
         if not initial_path or not os.path.isdir(initial_path):
-            selected_files = self._get_selected_or_all_file_items()
+            selected_files = self._get_operation_file_items(files_only=True)
             if selected_files:
                 file_item = selected_files[0]
-                initial_path = os.path.dirname(
-                    str(getattr(file_item, "path", "") or "")
-                )
+                initial_path = os.path.dirname(str(getattr(file_item, "path", "") or ""))
 
         folder = QFileDialog.getExistingDirectory(
             self,
@@ -147,32 +136,18 @@ class OperationsCompressUiMixin:
     def on_compress_type_changed(self, index: int) -> None:
         # Пустые подсказки не должны увеличивать высоту панели сжатия.
         tips_text = ""
-        if (
-            hasattr(self, "compress_tips_label")
-            and self.compress_tips_label is not None
-        ):
+        if hasattr(self, "compress_tips_label") and self.compress_tips_label is not None:
             tips_text = self.compress_tips_label.text().strip()
 
-        if (
-            hasattr(self, "compress_mode_stack")
-            and self.compress_mode_stack is not None
-        ):
+        if hasattr(self, "compress_mode_stack") and self.compress_mode_stack is not None:
             self.compress_mode_stack.setCurrentIndex(index)
             self._sync_compress_mode_stack_height()
 
-        if (
-            hasattr(self, "compress_tips_label")
-            and self.compress_tips_label is not None
-        ):
+        if hasattr(self, "compress_tips_label") and self.compress_tips_label is not None:
             self.compress_tips_label.setVisible(bool(tips_text))
-            self.compress_tips_label.setMaximumHeight(
-                16777215 if tips_text else 0
-            )
+            self.compress_tips_label.setMaximumHeight(16777215 if tips_text else 0)
 
-        if (
-            hasattr(self, "compress_info_label")
-            and self.compress_info_label is not None
-        ):
+        if hasattr(self, "compress_info_label") and self.compress_info_label is not None:
             self.compress_info_label.setVisible(False)
             self.compress_info_label.setMaximumHeight(0)
 

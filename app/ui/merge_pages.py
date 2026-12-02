@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.craft_routes import MERGE_EXTENSIONS
+from app.domain.operation_requests import FileStamp
+from app.infrastructure.filesystem import file_stamp
 from app.integrations.craft_bridge import bridge
 from app.ui.ui_styles import FILE_LIST_HEADER_HEIGHT, MARGINS_NONE, SPACE_NONE
 from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
@@ -50,6 +52,7 @@ class ThumbnailLoader(QThread):
 
     def run(self):
         import tempfile
+
         try:
             with tempfile.TemporaryDirectory(prefix="multifora-preview-") as temp:
                 for source, path in enumerate(self.paths):
@@ -63,7 +66,13 @@ class ThumbnailLoader(QThread):
                     for page in range(count):
                         png = str(Path(temp) / f"preview-{source}-{page}.png")
                         bridge.call(
-                            "pdfcraft", "render", input=pdf, output=png, page=page, dpi=36, checkpoint=self._checkpoint,
+                            "pdfcraft",
+                            "render",
+                            input=pdf,
+                            output=png,
+                            page=page,
+                            dpi=36,
+                            checkpoint=self._checkpoint,
                         )
                         image = QImage(png)
                         if image.isNull():
@@ -133,10 +142,8 @@ class PageList(QListWidget):
             page.setSelected(True)
         self.doItemsLayout()
         self.order_changed.emit()
-        ends = [(self.item(i), self.visualItemRect(self.item(i)).topLeft())
-                for i in range(self.count())]
-        moves = [(page, positions[id(page)], end) for page, end in ends
-                 if positions[id(page)] != end]
+        ends = [(self.item(i), self.visualItemRect(self.item(i)).topLeft()) for i in range(self.count())]
+        moves = [(page, positions[id(page)], end) for page, end in ends if positions[id(page)] != end]
         if not moves:
             return
         animation = QVariantAnimation(self)
@@ -230,15 +237,13 @@ class PageList(QListWidget):
                 )
                 rect = self.visualItemRect(self.item(target_row))
                 insert_after = pos.y() > rect.center().y() or (
-                    abs(pos.y() - rect.center().y()) <= rect.height() // 3
-                    and pos.x() > rect.center().x()
+                    abs(pos.y() - rect.center().y()) <= rect.height() // 3 and pos.x() > rect.center().x()
                 )
         else:
             rect = self.visualItemRect(self.item(target_row))
             # Сетка читается слева направо, затем сверху вниз.
             insert_after = pos.y() > rect.center().y() or (
-                abs(pos.y() - rect.center().y()) <= rect.height() // 3
-                and pos.x() > rect.center().x()
+                abs(pos.y() - rect.center().y()) <= rect.height() // 3 and pos.x() > rect.center().x()
             )
 
         destination = target_row + (1 if insert_after else 0)
@@ -252,11 +257,15 @@ class PageList(QListWidget):
 class MergePagesPanel(QWidget):
     ready_changed = Signal()
     preview_idle = Signal()
+    _reset_message = "Исходные файлы изменились. Проверьте предпросмотр и заново выберите или переставьте страницы."
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.files = []
-        self.signature = None
+        self._file_signature: tuple[tuple[str, FileStamp | None], ...] = ()
+        self._missing_engines: tuple[str, ...] = ()
+        self._source_error = ""
+        self.page_selection_reset = False
         self.loader = None
         self._preview_pending = False
         self.ready = False
@@ -297,45 +306,61 @@ class MergePagesPanel(QWidget):
         if not self.stop():
             self.loader.wait()
 
+    @property
+    def source_stamps(self) -> tuple[FileStamp, ...]:
+        return tuple(stamp for _, stamp in self._file_signature if stamp is not None)
+
+    def merge_block_reason(self) -> str:
+        if self._source_error:
+            return self._source_error
+        if (
+            self.page_selection_reset
+            and not self._missing_engines
+            and (self._preview_pending or self.loader is not None)
+        ):
+            return "Дождитесь обновления предпросмотра."
+        return ""
+
     def set_files(self, files):
         suffixes = {Path(file.path).suffix.lower() for file in files}
         formats_match = bool(suffixes) and suffixes <= MERGE_EXTENSIONS
         engines = ("pdfcraft", "wordcraft") if ".docx" in suffixes else ("pdfcraft",)
-        missing_engines = [engine for engine in engines if not bridge.available(engine)] if formats_match else []
-        files_signature = tuple(
-            (file.path, Path(file.path).stat().st_mtime_ns if Path(file.path).exists() else None) for file in files
-        )
-        signature = (files_signature, tuple(missing_engines))
-        if signature == self.signature:
+        missing_engines = tuple(engine for engine in engines if formats_match and not bridge.available(engine))
+        stamps = []
+        unavailable = []
+        for file in files:
+            try:
+                stamp = file_stamp(file.path)
+            except OSError:
+                stamp = None
+                unavailable.append(file.name)
+            stamps.append((file.path, stamp))
+        files_signature = tuple(stamps)
+        if files_signature == self._file_signature and missing_engines == self._missing_engines:
             return
+
+        same_paths = [file.path for file in files] == [path for path, _ in self._file_signature]
+        self.page_selection_reset = same_paths and (self.page_selection_reset or bool(self.custom_page_order()))
         self.stop()
-        self.signature = signature
+        self._file_signature = files_signature
+        self._missing_engines = missing_engines
         self.files = list(files)
         self.pages.clear()
         self.ready = False
-        self.hint.hide()
-        self.ready_changed.emit()
-        if not files:
-            self.hint.setText("Добавьте PDF или DOCX для объединения")
-            return
-
-        if not formats_match:
-            names = ", ".join(Path(file.path).name for file in files[:3])
-            if len(files) > 3:
-                names += f" и ещё {len(files) - 3}"
-            self.hint.setText(
-                "Для объединения выберите файлы PDF или DOCX. "
-                f"Текущий набор не подходит: {names}."
-            )
-            return
-        if missing_engines:
+        self._source_error = ""
+        if unavailable:
+            names = ", ".join(unavailable)
+            self._source_error = f"Нет доступа к документам: {names}. Уберите их из пакета или добавьте заново."
+            self.hint.setText(self._source_error)
+        elif missing_engines:
             names = ", ".join(missing_engines)
             self.hint.setText(f"Для предпросмотра нужны {names}. Можно объединить документы целиком.")
-            self.hint.show()
-            return
-        self.hint.setText("Загрузка всех страниц…")
-        self._preview_pending = True
-        self._start_preview()
+        elif formats_match:
+            self.hint.setText("Загрузка всех страниц…")
+            self._preview_pending = True
+            self._start_preview()
+        self.hint.setVisible(bool(unavailable or missing_engines or formats_match))
+        self.ready_changed.emit()
 
     def _start_preview(self) -> None:
         if self.loader is not None or not self._preview_pending:
@@ -359,6 +384,7 @@ class MergePagesPanel(QWidget):
         def error(message):
             if generation == self.generation:
                 failed.append(message)
+                self.pages.clear()
                 self.hint.setText(f"Предпросмотр недоступен. Можно объединить документы целиком. {message}")
                 self.hint.show()
 
@@ -368,7 +394,8 @@ class MergePagesPanel(QWidget):
             if generation == self.generation:
                 self.ready = not failed and self.pages.count() > 0
                 if self.ready:
-                    self.hint.hide()
+                    self.hint.setText(self._reset_message)
+                    self.hint.setVisible(self.page_selection_reset)
                 self.ready_changed.emit()
             self._start_preview()
             if self.loader is None:
@@ -393,6 +420,14 @@ class MergePagesPanel(QWidget):
             for i in range(self.pages.count())
             if not use_selection or self.pages.item(i).isSelected()
         )
+
+    def custom_page_order(self) -> tuple[tuple[int, int], ...]:
+        if not self.ready:
+            return ()
+        order = self.page_order()
+        if len(order) == self.pages.count() and list(order) == sorted(order):
+            return ()
+        return order
 
 
 def choose_merge_pages(parent, files, source_format):

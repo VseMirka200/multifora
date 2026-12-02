@@ -18,6 +18,7 @@ class PageExportProgress:
 @dataclass(frozen=True, slots=True)
 class RenameRequest:
     """Пары исходных путей и новых имён для пакетного переименования."""
+
     kind: ClassVar[str] = "rename"
     pairs: tuple[tuple[str, str], ...]
 
@@ -30,6 +31,7 @@ class RenameRequest:
 @dataclass(frozen=True, slots=True)
 class ConversionRequest:
     """Выбранные форматы и расположение результатов конвертации."""
+
     kind: ClassVar[str] = "convert"
     conversion_type: str
     target_format: str
@@ -48,6 +50,7 @@ class ConversionRequest:
 @dataclass(frozen=True, slots=True)
 class CompressionRequest:
     """Параметры сжатия и размещения результата."""
+
     kind: ClassVar[str] = "compress"
     level: int
     compression_type: str
@@ -60,10 +63,12 @@ class CompressionRequest:
 @dataclass(frozen=True, slots=True)
 class MergeRequest:
     """Формат и путь единого результата объединения документов."""
+
     kind: ClassVar[str] = "merge"
     output_format: str
     output_path: str
     page_order: tuple[tuple[int, int], ...] = ()
+    source_stamps: tuple[FileStamp, ...] = ()
 
 
 OperationRequest = RenameRequest | ConversionRequest | CompressionRequest | MergeRequest

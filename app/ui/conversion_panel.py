@@ -25,36 +25,22 @@ class ConversionPanel(RibbonPage):
         super().__init__("convert", with_card=True)
 
         self.convert_file_type_combo = MenuLikeComboBox()
-        self.convert_file_type_combo.addItems(
-            ["Выберите тип", *CONVERSION_CATEGORIES]
-        )
+        self.convert_file_type_combo.addItems(["Выберите тип", *CONVERSION_CATEGORIES])
         setup_standard_dropdown(self.convert_file_type_combo)
-        self.convert_file_type_combo.currentIndexChanged.connect(
-            self.category_changed
-        )
-        add_labeled_field(
-            self.row, "Тип файла", self.convert_file_type_combo
-        )
+        self.convert_file_type_combo.currentIndexChanged.connect(self.category_changed)
+        add_labeled_field(self.row, "Тип файла", self.convert_file_type_combo)
 
         self.from_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
         self.from_convert_combo.setEnabled(False)
         setup_standard_dropdown(self.from_convert_combo)
-        self.from_convert_combo.currentIndexChanged.connect(
-            self.source_changed
-        )
-        add_labeled_field(
-            self.row, "Исходный формат", self.from_convert_combo
-        )
+        self.from_convert_combo.currentIndexChanged.connect(self.source_changed)
+        add_labeled_field(self.row, "Исходный формат", self.from_convert_combo)
 
         self.to_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
         setup_standard_dropdown(self.to_convert_combo)
-        self.to_convert_combo.currentIndexChanged.connect(
-            self.target_changed
-        )
+        self.to_convert_combo.currentIndexChanged.connect(self.target_changed)
         self.to_convert_combo.setEnabled(False)
-        add_labeled_field(
-            self.row, "Целевой формат", self.to_convert_combo
-        )
+        add_labeled_field(self.row, "Целевой формат", self.to_convert_combo)
 
         # Настройки сохранения загружаются отдельно от строки выбора форматов.
         output_options = QWidget(self)
@@ -64,23 +50,15 @@ class ConversionPanel(RibbonPage):
         output_layout.setSpacing(PAGE_SECTION_SPACING)
 
         self.combo_conversion_output_mode = MenuLikeComboBox()
-        self.combo_conversion_output_mode.addItem(
-            "Спрашивать каждый раз", "ask"
-        )
-        self.combo_conversion_output_mode.addItem(
-            "Рядом с исходными файлами", "alongside"
-        )
+        self.combo_conversion_output_mode.addItem("Спрашивать каждый раз", "ask")
+        self.combo_conversion_output_mode.addItem("Рядом с исходными файлами", "alongside")
         self.combo_conversion_output_mode.addItem(
             "В папку «Конвертированные»",
             "source_subfolder",
         )
-        self.combo_conversion_output_mode.addItem(
-            "В отдельную папку", "custom"
-        )
+        self.combo_conversion_output_mode.addItem("В отдельную папку", "custom")
         setup_standard_dropdown(self.combo_conversion_output_mode)
-        self.combo_conversion_output_mode.currentIndexChanged.connect(
-            self.output_mode_changed
-        )
+        self.combo_conversion_output_mode.currentIndexChanged.connect(self.output_mode_changed)
         add_labeled_field(
             output_layout,
             "Способ сохранения:",
@@ -88,45 +66,27 @@ class ConversionPanel(RibbonPage):
         )
 
         self.conversion_output_path_widget = QWidget()
-        conversion_output_path_layout = QHBoxLayout(
-            self.conversion_output_path_widget
-        )
+        conversion_output_path_layout = QHBoxLayout(self.conversion_output_path_widget)
         conversion_output_path_layout.setContentsMargins(*MARGINS_NONE)
         conversion_output_path_layout.setSpacing(SPACE_SM)
 
         self.input_conversion_output_path = QLineEdit()
         self.input_conversion_output_path.setReadOnly(True)
-        self.input_conversion_output_path.setPlaceholderText(
-            "Выберите папку сохранения"
-        )
+        self.input_conversion_output_path.setPlaceholderText("Выберите папку сохранения")
         setup_standard_line_input(self.input_conversion_output_path)
-        conversion_output_path_layout.addWidget(
-            self.input_conversion_output_path, 1
-        )
+        conversion_output_path_layout.addWidget(self.input_conversion_output_path, 1)
 
         self.btn_select_conversion_output_folder = IconButton("Выбрать папку")
-        setup_standard_secondary_button(
-            self.btn_select_conversion_output_folder
-        )
-        self.btn_select_conversion_output_folder.clicked.connect(
-            self.output_folder_requested
-        )
-        conversion_output_path_layout.addWidget(
-            self.btn_select_conversion_output_folder, 1
-        )
+        setup_standard_secondary_button(self.btn_select_conversion_output_folder)
+        self.btn_select_conversion_output_folder.clicked.connect(self.output_folder_requested)
+        conversion_output_path_layout.addWidget(self.btn_select_conversion_output_folder, 1)
 
         self.conversion_output_path_section = QWidget()
-        conversion_output_section_layout = QVBoxLayout(
-            self.conversion_output_path_section
-        )
+        conversion_output_section_layout = QVBoxLayout(self.conversion_output_path_section)
         conversion_output_section_layout.setContentsMargins(*MARGINS_NONE)
         conversion_output_section_layout.setSpacing(SPACE_SM)
-        conversion_output_section_layout.addWidget(
-            create_operation_label("Папка сохранения:")
-        )
-        conversion_output_section_layout.addWidget(
-            self.conversion_output_path_widget
-        )
+        conversion_output_section_layout.addWidget(create_operation_label("Папка сохранения:"))
+        conversion_output_section_layout.addWidget(self.conversion_output_path_widget)
         output_layout.addWidget(self.conversion_output_path_section)
 
         self.btn_convert = IconButton("Конвертировать", self)

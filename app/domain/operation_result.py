@@ -11,6 +11,7 @@ from app.domain.operation_requests import PageExportProgress
 
 class OperationIssue(TypedDict):
     """Сообщение об ошибке или предупреждении с необязательными данными файла."""
+
     message: str
     path: NotRequired[str | None]
     name: NotRequired[str]

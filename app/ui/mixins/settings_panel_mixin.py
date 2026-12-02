@@ -1,7 +1,6 @@
 from collections.abc import Callable
-from concurrent.futures.thread import ThreadPoolExecutor
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -12,7 +11,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -25,15 +23,7 @@ from app.config.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, RE
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.app_icons import _get_app_icon_qt_path
 from app.infrastructure.assets import license_notice_path
-from app.integrations.auto_updater import (
-    automatic_updates_supported,
-    download_and_launch_latest_installer,
-)
-from app.integrations.update_checker import (
-    check_for_updates,
-)
 from app.ui.craft_settings import CraftSettings
-from app.ui.message_boxes import show_app_choice
 from app.ui.support_page import SettingsSwitch
 from app.ui.typography import BODY_PX, SECTION_PX
 from app.ui.ui_styles import (
@@ -91,7 +81,11 @@ class SettingsPanelMixin:
         return self._create_settings_control_row(title, checkbox, detail), checkbox
 
     def _create_windows_action_row(
-        self, title: str, button_text: str, action: Callable[[], None], detail: str = "",
+        self,
+        title: str,
+        button_text: str,
+        action: Callable[[], None],
+        detail: str = "",
     ) -> tuple[QWidget, QPushButton]:
         button = QPushButton(button_text)
         setup_standard_secondary_button(button, expand=False)
@@ -101,22 +95,16 @@ class SettingsPanelMixin:
 
     def _create_settings_page_card(self) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
-        page.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
+        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         page_layout = QVBoxLayout(page)
         page_layout.setContentsMargins(*MARGINS_NONE)
         page_layout.setSpacing(SPACE_NONE)
-        page_layout.setAlignment(
-            Qt.AlignmentFlag.AlignTop
-        )
+        page_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         scroll = QScrollArea()
         scroll.setObjectName("settings_page_scroll")
         scroll.setWidgetResizable(True)
-        scroll.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
+        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         scroll.setContentsMargins(*MARGINS_NONE)
@@ -125,27 +113,19 @@ class SettingsPanelMixin:
 
         content = QWidget()
         content.setObjectName("settings_page_content")
-        content.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
+        content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(*MARGINS_NONE)
         content_layout.setSpacing(SPACE_NONE)
-        content_layout.setAlignment(
-            Qt.AlignmentFlag.AlignTop
-        )
+        content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         card = QFrame()
         card.setObjectName("settings_card")
-        card.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(*MARGINS_NONE)
         card_layout.setSpacing(SPACE_NONE)
-        card_layout.setAlignment(
-            Qt.AlignmentFlag.AlignTop
-        )
+        card_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         content_layout.addWidget(card, 1)
         scroll.setWidget(content)
@@ -162,9 +142,7 @@ class SettingsPanelMixin:
             page_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
             card = QFrame(page)
             card.setObjectName("settings_card")
-            card.setSizePolicy(
-                QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum
-            )
+            card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(*MARGINS_NONE)
             card_layout.setSpacing(SPACE_SM)
@@ -176,37 +154,25 @@ class SettingsPanelMixin:
         return card_layout
 
     def _ensure_settings_panel_widget(self):
-        if (
-            not hasattr(self, "settings_panel_widget")
-            or self.settings_panel_widget is None
-        ):
+        if not hasattr(self, "settings_panel_widget") or self.settings_panel_widget is None:
             self.settings_panel_widget = self.create_settings_tab()
 
         host = getattr(self, "settings_panel_host", None)
         if host is not None:
             host_layout = host.layout()
-            if (
-                host_layout is not None
-                and host_layout.indexOf(self.settings_panel_widget) < 0
-            ):
+            if host_layout is not None and host_layout.indexOf(self.settings_panel_widget) < 0:
                 self.settings_panel_widget.setParent(None)
                 host_layout.addWidget(self.settings_panel_widget)
         return self.settings_panel_widget
 
     def _ensure_help_panel_widget(self):
-        if (
-            not hasattr(self, "help_panel_widget")
-            or self.help_panel_widget is None
-        ):
+        if not hasattr(self, "help_panel_widget") or self.help_panel_widget is None:
             self.help_panel_widget = self.create_help_tab()
 
         host = getattr(self, "settings_panel_host", None)
         if host is not None:
             host_layout = host.layout()
-            if (
-                host_layout is not None
-                and host_layout.indexOf(self.help_panel_widget) < 0
-            ):
+            if host_layout is not None and host_layout.indexOf(self.help_panel_widget) < 0:
                 self.help_panel_widget.setParent(None)
                 host_layout.addWidget(self.help_panel_widget)
         return self.help_panel_widget
@@ -272,16 +238,8 @@ class SettingsPanelMixin:
         screen = dialog.screen() or QApplication.primaryScreen()
         screen_size = screen.availableGeometry() if screen else None
         requested_width, requested_height = (510, 330)
-        width = (
-            min(requested_width, screen_size.width() - 32)
-            if screen_size
-            else requested_width
-        )
-        height = (
-            min(requested_height, screen_size.height() - 48)
-            if screen_size
-            else requested_height
-        )
+        width = min(requested_width, screen_size.width() - 32) if screen_size else requested_width
+        height = min(requested_height, screen_size.height() - 48) if screen_size else requested_height
         dialog.setFixedSize(max(320, width), max(280, height))
 
         self.log_event(f"Открыт раздел справки: {title}")
@@ -326,30 +284,20 @@ class SettingsPanelMixin:
         about_header_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter)
 
         self.about_icon_label = QLabel()
-        self.about_icon_label.setPixmap(
-            QIcon(_get_app_icon_qt_path() or "").pixmap(52, 52)
-        )
+        self.about_icon_label.setPixmap(QIcon(_get_app_icon_qt_path() or "").pixmap(52, 52))
         self.about_icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        about_header_layout.addWidget(
-            self.about_icon_label, 0, Qt.AlignmentFlag.AlignHCenter
-        )
+        about_header_layout.addWidget(self.about_icon_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
         self.about_title_label = QLabel(APP_DISPLAY_NAME)
         self.about_title_label.setStyleSheet(f"font-size: {BODY_PX}px; font-weight: 600;")
         self.about_title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        about_header_layout.addWidget(
-            self.about_title_label, 0, Qt.AlignmentFlag.AlignHCenter
-        )
+        about_header_layout.addWidget(self.about_title_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
         self.about_version_label = QLabel(f"Версия: {APP_VERSION}")
         self.about_version_label.setProperty("aboutVersionBadge", True)
         self.about_version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.about_version_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        about_header_layout.addWidget(
-            self.about_version_label, 0, Qt.AlignmentFlag.AlignHCenter
-        )
+        self.about_version_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        about_header_layout.addWidget(self.about_version_label, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(about_header)
 
         description = QLabel(
@@ -358,9 +306,7 @@ class SettingsPanelMixin:
         )
         description.setWordWrap(True)
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        description.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
+        description.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(description)
 
         separator = QFrame()
@@ -368,15 +314,10 @@ class SettingsPanelMixin:
         separator.setFrameShadow(QFrame.Shadow.Plain)
         layout.addWidget(separator)
 
-        capabilities = QLabel(
-            "Пакетное переименование · Конвертация · "
-            "Объединение PDF/DOCX · Сжатие изображений и PDF"
-        )
+        capabilities = QLabel("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF")
         capabilities.setWordWrap(True)
         capabilities.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        capabilities.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
+        capabilities.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(capabilities)
 
         credits = QLabel(
@@ -394,13 +335,9 @@ class SettingsPanelMixin:
 
         links = QHBoxLayout()
         self.about_github_button = QPushButton("GitHub")
-        self.about_github_button.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl(REPO_PAGE))
-        )
+        self.about_github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_PAGE)))
         self.about_guide_button = QPushButton("Руководство")
-        self.about_guide_button.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL))
-        )
+        self.about_guide_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
         copy_version = QPushButton("Скопировать версию")
         copy_version.clicked.connect(lambda: QApplication.clipboard().setText(f"{APP_DISPLAY_NAME} {APP_VERSION}"))
         for button in (self.about_github_button, self.about_guide_button, copy_version):
@@ -467,12 +404,14 @@ class SettingsPanelMixin:
 
         self.settings_pages = QStackedWidget()
         root_layout.addWidget(self.settings_pages, 1)
-        for index, (name, title, build_page) in enumerate((
-            ("Основные", "Основные настройки", self._build_general_settings),
-            ("Очередь файлов", "Очередь файлов", self._build_queue_settings),
-            ("Windows", "Интеграция Windows", self._build_windows_settings),
-            ("Движки", "Движки ArtCraft", self._build_craft_settings),
-        )):
+        for index, (name, title, build_page) in enumerate(
+            (
+                ("Основные", "Основные настройки", self._build_general_settings),
+                ("Очередь файлов", "Очередь файлов", self._build_queue_settings),
+                ("Windows", "Интеграция Windows", self._build_windows_settings),
+                ("Движки", "Движки ArtCraft", self._build_craft_settings),
+            )
+        ):
             button = QPushButton(name)
             button.setObjectName("settings_nav_item")
             button.setCheckable(True)
@@ -491,33 +430,27 @@ class SettingsPanelMixin:
     def _build_general_settings(self, page: QVBoxLayout) -> None:
         appearance_layout = self._add_settings_section(page, "Оформление")
 
-        self.theme_mode_combo = ChoiceButtons((
-            ("Как в системе", "system"),
-            ("Тёмная", "dark"),
-            ("Светлая", "light"),
-        ))
-        self.theme_mode_combo.currentIndexChanged.connect(
-            self._on_theme_mode_changed
+        self.theme_mode_combo = ChoiceButtons(
+            (
+                ("Как в системе", "system"),
+                ("Тёмная", "dark"),
+                ("Светлая", "light"),
+            )
         )
+        self.theme_mode_combo.currentIndexChanged.connect(self._on_theme_mode_changed)
         appearance_layout.addWidget(self._create_settings_control_row("Тема", self.theme_mode_combo))
 
         alerts = self._add_settings_section(page, "Уведомления")
-        disable_warning_row, self.disable_warning_dialogs_checkbox = (
-            self._create_settings_checkbox_row(
-                "Предупреждения в строке состояния",
-                "Показывать предупреждения внизу окна без всплывающих диалогов.",
-            )
+        disable_warning_row, self.disable_warning_dialogs_checkbox = self._create_settings_checkbox_row(
+            "Предупреждения в строке состояния",
+            "Показывать предупреждения внизу окна без всплывающих диалогов.",
         )
-        self.disable_warning_dialogs_checkbox.stateChanged.connect(
-            self._on_disable_warning_dialogs_changed
-        )
+        self.disable_warning_dialogs_checkbox.stateChanged.connect(self._on_disable_warning_dialogs_changed)
         alerts.addWidget(disable_warning_row)
 
         updates = self._add_settings_section(page, "Обновления")
-        auto_update_row, self.auto_update_check_checkbox = (
-            self._create_settings_checkbox_row(
-                "Проверять обновления при запуске",
-            )
+        auto_update_row, self.auto_update_check_checkbox = self._create_settings_checkbox_row(
+            "Проверять обновления при запуске",
         )
         updates.addWidget(auto_update_row)
 
@@ -529,15 +462,11 @@ class SettingsPanelMixin:
 
     def _build_queue_settings(self, page: QVBoxLayout) -> None:
         auto_clear_layout = self._add_settings_section(page, "Автоочистка")
-        auto_clear_enabled_row, self.auto_clear_enabled_checkbox = (
-            self._create_settings_checkbox_row(
-                "Очищать очередь автоматически",
-                "После успешной операции записи удаляются из очереди. Файлы остаются на диске.",
-            )
+        auto_clear_enabled_row, self.auto_clear_enabled_checkbox = self._create_settings_checkbox_row(
+            "Очищать очередь автоматически",
+            "После успешной операции записи удаляются из очереди. Файлы остаются на диске.",
         )
-        self.auto_clear_enabled_checkbox.stateChanged.connect(
-            self._sync_auto_clear_controls
-        )
+        self.auto_clear_enabled_checkbox.stateChanged.connect(self._sync_auto_clear_controls)
         auto_clear_layout.addWidget(auto_clear_enabled_row)
 
         self._add_settings_separator(auto_clear_layout)
@@ -620,9 +549,7 @@ class SettingsPanelMixin:
         try:
             mode = self.theme_mode_combo.currentData() or "system"
         except Exception as error:
-            _log_ignored_error(
-                "SettingsPanelMixin._on_theme_mode_changed", error
-            )
+            _log_ignored_error("SettingsPanelMixin._on_theme_mode_changed", error)
         self.apply_theme_mode(mode)
         self._schedule_settings_save()
 
@@ -630,165 +557,8 @@ class SettingsPanelMixin:
         if hasattr(self, "auto_clear_options"):
             self.auto_clear_options.setEnabled(self.auto_clear_enabled_checkbox.isChecked())
 
-    def check_updates_now(self):
-        self._start_update_check(silent=False)
-
-    def check_updates_on_startup(self):
-        try:
-            if (
-                hasattr(self, "auto_update_check_checkbox")
-                and self.auto_update_check_checkbox.isChecked()
-            ):
-                self._start_update_check(silent=True)
-        except Exception as error:
-            _log_ignored_error(
-                "SettingsPanelMixin.check_updates_on_startup", error
-            )
-
-    def _start_update_check(self, silent: bool = False):
-        if (
-            getattr(self, "_update_future", None)
-            and not self._update_future.done()
-        ):
-            if not silent:
-                self._update_silent = False
-            return
-
-        if not hasattr(self, "_update_executor"):
-            self._update_executor = ThreadPoolExecutor(
-                max_workers=1
-            )
-        if not hasattr(self, "_update_poll_timer"):
-            self._update_poll_timer = QTimer(self)
-            self._update_poll_timer.setInterval(150)
-            self._update_poll_timer.timeout.connect(self._poll_update_future)
-
-        self._update_silent = bool(silent)
-        status_bar = getattr(self, "status_bar", None)
-        if not silent and status_bar is not None:
-            status_bar.showMessage("Проверяем обновления…")
-        action = getattr(self, "check_updates_action", None)
-        if action is not None:
-            action.setEnabled(False)
-        self._update_future = self._update_executor.submit(check_for_updates)
-        self._update_operation = "check"
-        self._update_poll_timer.start()
-
     def _on_disable_warning_dialogs_changed(self, state):
         checkbox = getattr(self, "disable_warning_dialogs_checkbox", None)
         self.disable_warning_dialogs = bool(
-            checkbox.isChecked()
-            if checkbox is not None
-            else state == Qt.CheckState.Checked.value
+            checkbox.isChecked() if checkbox is not None else state == Qt.CheckState.Checked.value
         )
-
-    def _poll_update_check_future(self):
-        if not getattr(self, "_update_future", None):
-            return
-        if not self._update_future.done():
-            return
-
-        self._update_poll_timer.stop()
-        try:
-            result = self._update_future.result()
-            current = result.get("current_version", "unknown")
-            latest = result.get("latest_version", "-")
-            cmp_result = result.get("comparison")
-
-            if cmp_result == -1:
-                text_msg = f"Доступно обновление: {current} → {latest}."
-            elif cmp_result == 1:
-                text_msg = f"Локальная версия новее GitHub: {current}"
-            elif cmp_result == 0:
-                text_msg = f"У вас актуальная версия: {current}"
-            else:
-                text_msg = (
-                    f"Проверка завершена. Текущая: {current}, GitHub: {latest}"
-                )
-            status_bar = getattr(self, "status_bar", None)
-            if not getattr(self, "_update_silent", False) and status_bar is not None:
-                status_bar.showMessage(text_msg)
-
-            if cmp_result == -1 and not getattr(self, "_update_silent", False):
-                if automatic_updates_supported():
-                    confirmation = QMessageBox.question(
-                        self,
-                        "Установка обновления",
-                        f"{text_msg}\n\n"
-                        "Скачать установщик с GitHub и запустить установку?",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.No,
-                    )
-                    if confirmation != QMessageBox.StandardButton.Yes:
-                        return
-                    self.status_bar.showMessage("Загрузка обновления…")
-                    action = getattr(self, "check_updates_action", None)
-                    if action is not None:
-                        action.setEnabled(False)
-                    self._update_future = self._update_executor.submit(
-                        download_and_launch_latest_installer, expected_tag=latest
-                    )
-                    self._update_operation = "install"
-                    self._update_poll_timer.start()
-                    return
-
-                QMessageBox.information(
-                    self,
-                    "Проверка обновлений",
-                    f"{text_msg}\n\nАвтоматическое обновление доступно в установленной Windows-версии.",
-                )
-            elif not getattr(self, "_update_silent", False):
-                QMessageBox.information(self, "Проверка обновлений", text_msg)
-            elif cmp_result == -1:
-                status_bar = getattr(self, "status_bar", None)
-                if status_bar is not None:
-                    status_bar.showMessage(text_msg)
-        except Exception as e:
-            text_msg = f"Не удалось проверить обновления: {e!s}"
-            if not getattr(self, "_update_silent", False):
-                status_bar = getattr(self, "status_bar", None)
-                if status_bar is not None:
-                    status_bar.showMessage("Не удалось проверить обновления")
-                choice = show_app_choice(
-                    self, "Проверка обновлений", text_msg,
-                    (("retry", "Повторить", "primary"), ("close", "Закрыть", "secondary")),
-                    icon=QMessageBox.Icon.Warning, default_key="close", cancel_key="close",
-                )
-                if choice == "retry":
-                    QTimer.singleShot(0, self.check_updates_now)
-        finally:
-            if getattr(self, "_update_operation", "check") == "check":
-                action = getattr(self, "check_updates_action", None)
-                if action is not None:
-                    action.setEnabled(True)
-
-    def _poll_update_future(self):
-        if getattr(self, "_update_operation", "check") != "install":
-            return SettingsPanelMixin._poll_update_check_future(self)
-
-        if (
-            not getattr(self, "_update_future", None)
-            or not self._update_future.done()
-        ):
-            return
-
-        self._update_poll_timer.stop()
-        action = getattr(self, "check_updates_action", None)
-        if action is not None:
-            action.setEnabled(True)
-        try:
-            installer_name = self._update_future.result()
-        except Exception as error:
-            QMessageBox.warning(
-                self,
-                "Обновление",
-                f"Не удалось установить обновление: {error!s}",
-            )
-            return
-
-        QMessageBox.information(
-            self,
-            "Обновление",
-            f"Установщик {installer_name} запущен. Программа будет закрыта для обновления.",
-        )
-        QTimer.singleShot(0, self.close)

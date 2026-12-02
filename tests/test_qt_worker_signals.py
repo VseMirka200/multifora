@@ -6,7 +6,7 @@ import textwrap
 
 
 def test_rename_result_reaches_gui_thread_once():
-    script = textwrap.dedent('''
+    script = textwrap.dedent("""
         import tempfile
         from pathlib import Path
 
@@ -45,8 +45,11 @@ def test_rename_result_reaches_gui_thread_once():
             assert receiver.threads == [app.thread()]
             assert not receiver.results[0].errors
             assert Path(directory, "after.txt").read_text(encoding="utf-8") == "preserved"
-    ''')
+    """)
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=20,
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
     )
     assert result.returncode == 0, result.stdout + result.stderr

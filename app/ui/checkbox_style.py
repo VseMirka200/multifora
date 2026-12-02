@@ -47,8 +47,15 @@ def paint_checkbox(painter, option):
             tick.moveTo(box.left() + 4, box.top() + 8)
             tick.lineTo(box.left() + 7, box.top() + 11)
             tick.lineTo(box.left() + 12, box.top() + 5)
-        painter.setPen(QPen(QColor(colors["on_accent"]), 1.8, Qt.PenStyle.SolidLine,
-                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setPen(
+            QPen(
+                QColor(colors["on_accent"]),
+                1.8,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
         painter.drawPath(tick)
     painter.restore()
 

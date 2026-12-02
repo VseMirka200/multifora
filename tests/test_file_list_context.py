@@ -61,16 +61,23 @@ class FileListContextTests(unittest.TestCase):
         host.update_file_list.assert_called_once_with()
         host.update_file_info.assert_called_once_with()
 
+    def test_merge_queue_refresh_preserves_unavailable_sources_for_preview(self):
+        source = SimpleNamespace(path=r"C:\missing.pdf", is_file=True)
+        host = _QueueRefreshHost([source])
+        host._active_operation_id = Mock(return_value="merge")
+        host._update_merge_button_state = Mock()
+
+        host.refresh_queue_paths()
+
+        self.assertEqual(host.files, [source])
+        host._update_merge_button_state.assert_called_once_with()
+        host.update_file_list.assert_not_called()
+
     def test_visual_list_update_does_not_rescan_every_file_path(self):
-        files = [
-            SimpleNamespace(path=rf"C:\queue\{index}.pdf", is_file=True)
-            for index in range(10_000)
-        ]
+        files = [SimpleNamespace(path=rf"C:\queue\{index}.pdf", is_file=True) for index in range(10_000)]
         host = _QueueUpdateHost(files)
 
-        with patch(
-            "app.ui.mixins.file_list_preview_mixin.os.path.isfile"
-        ) as isfile:
+        with patch("app.ui.mixins.file_list_preview_mixin.os.path.isfile") as isfile:
             host.update_file_list()
 
         isfile.assert_not_called()
@@ -120,9 +127,7 @@ class FileListContextTests(unittest.TestCase):
 
             self.assertFalse(os.path.exists(path))
             self.assertEqual(host.files, [])
-            host.status_bar.showMessage.assert_called_once_with(
-                "Убрано из списка: 1; перемещено в корзину: 1."
-            )
+            host.status_bar.showMessage.assert_called_once_with("Убрано из списка: 1; перемещено в корзину: 1.")
 
     def test_failed_trash_move_keeps_file_in_list(self):
         item = SimpleNamespace(path=r"C:\locked.txt", is_file=True)
@@ -141,9 +146,7 @@ class FileListContextTests(unittest.TestCase):
                 "app.ui.mixins.file_list_context_mixin.QFile.moveToTrash",
                 return_value=False,
             ),
-            patch(
-                "app.ui.mixins.file_list_context_mixin.QMessageBox.warning"
-            ) as warning,
+            patch("app.ui.mixins.file_list_context_mixin.QMessageBox.warning") as warning,
         ):
             host.remove_selected_files_from_list()
 
@@ -159,9 +162,7 @@ class FileListContextTests(unittest.TestCase):
                 "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
                 return_value=(True, True),
             ),
-            patch(
-                "app.ui.mixins.file_list_context_mixin.QFile.moveToTrash"
-            ) as move_to_trash,
+            patch("app.ui.mixins.file_list_context_mixin.QFile.moveToTrash") as move_to_trash,
         ):
             host.remove_selected_files_from_list()
 
@@ -194,14 +195,8 @@ class FileMetadataTests(unittest.TestCase):
         self.assertEqual(item.file_type, "document")
 
     def test_known_extension_does_not_repeat_directory_stat(self):
-        with patch(
-            "app.ui.mixins.file_list_actions_mixin.os.path.isdir"
-        ) as isdir:
-            self.assertTrue(
-                FileListActionsMixin._is_supported_queue_path(
-                    r"C:\queue\report.PDF"
-                )
-            )
+        with patch("app.ui.mixins.file_list_actions_mixin.os.path.isdir") as isdir:
+            self.assertTrue(FileListActionsMixin._is_supported_queue_path(r"C:\queue\report.PDF"))
 
         isdir.assert_not_called()
 
@@ -210,11 +205,7 @@ class FileMetadataTests(unittest.TestCase):
             "app.ui.mixins.file_list_actions_mixin.os.path.isdir",
             return_value=True,
         ) as isdir:
-            self.assertTrue(
-                FileListActionsMixin._is_supported_queue_path(
-                    r"C:\queue\project.folder"
-                )
-            )
+            self.assertTrue(FileListActionsMixin._is_supported_queue_path(r"C:\queue\project.folder"))
 
         isdir.assert_called_once_with(r"C:\queue\project.folder")
 
@@ -229,19 +220,13 @@ class AutoClearBehaviorTests(unittest.TestCase):
         host.auto_clear_enabled_checkbox.isChecked.return_value = False
         host.auto_clear_convert_checkbox.isChecked.return_value = True
 
-        self.assertFalse(
-            WorkerOpsMixin._should_auto_clear_after_operation(host)
-        )
+        self.assertFalse(WorkerOpsMixin._should_auto_clear_after_operation(host))
 
         host.auto_clear_enabled_checkbox.isChecked.return_value = True
-        self.assertTrue(
-            WorkerOpsMixin._should_auto_clear_after_operation(host)
-        )
+        self.assertTrue(WorkerOpsMixin._should_auto_clear_after_operation(host))
 
         host._last_operation_request = RenameRequest(())
-        self.assertFalse(
-            WorkerOpsMixin._should_auto_clear_after_operation(host)
-        )
+        self.assertFalse(WorkerOpsMixin._should_auto_clear_after_operation(host))
 
 
 if __name__ == "__main__":

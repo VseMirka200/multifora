@@ -34,14 +34,10 @@ CHECKBOX_SIZE = 16
 
 STANDARD_RADIUS = 4
 
-STANDARD_FORM_LABEL_STYLE = (
-    f"font-size: {BODY_PX}px; font-weight: 400; margin: 0px; padding: 0px;"
-)
+STANDARD_FORM_LABEL_STYLE = f"font-size: {BODY_PX}px; font-weight: 400; margin: 0px; padding: 0px;"
 FILE_INFO_LABEL_STYLE = f"font-size: {CAPTION_PX}px; font-weight: 500; padding: 0px 2px;"
 TRANSPARENT_CONTAINER_STYLE = "background-color: transparent;"
-SPLITTER_GRIP_LABEL_STYLE = (
-    "background-color: transparent; border: none; padding: 0px;"
-)
+SPLITTER_GRIP_LABEL_STYLE = "background-color: transparent; border: none; padding: 0px;"
 FILE_LIST_HEADER_STYLE = (
     "QHeaderView::section { background: transparent; border: none; "
     "border-right: 1px solid palette(mid); "
@@ -211,7 +207,7 @@ def build_drop_action_tile_style(theme: str) -> str:
 
 def build_drop_action_tile_text_style(theme: str) -> str:
     color = standard_palette(theme)["fg"]
-    return f'font-size: {CAPTION_PX}px; font-weight: 600; color: {color};'
+    return f"font-size: {CAPTION_PX}px; font-weight: 600; color: {color};"
 
 
 def build_standard_button_style(theme: str, role: str) -> str:

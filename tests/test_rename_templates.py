@@ -9,9 +9,7 @@ from app.infrastructure.rename_metadata import rename_metadata
 class RenameTemplateTests(unittest.TestCase):
     def test_regex_replace_supports_groups_and_ignore_case(self):
         self.assertEqual(
-            rt.regex_replace(
-                "IMG_0042", r"^img_(\d+)$", r"Фото_\1", ignore_case=True
-            ),
+            rt.regex_replace("IMG_0042", r"^img_(\d+)$", r"Фото_\1", ignore_case=True),
             "Фото_0042",
         )
 

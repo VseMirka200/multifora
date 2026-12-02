@@ -22,6 +22,7 @@ from app.ui.qt_utils import signals_blocked
 
 _CATEGORY_PLACEHOLDER = "Выберите тип"
 
+
 class ConversionActionsMixin:
     """Содержит UI-логику запуска конвертации файлов."""
 
@@ -38,11 +39,7 @@ class ConversionActionsMixin:
 
     def _update_inline_conversion_output_controls(self) -> None:
         combo = getattr(self, "combo_conversion_output_mode", None)
-        mode = str(
-            combo.currentData()
-            if combo is not None
-            else getattr(self, "conversion_output_mode", "ask")
-        )
+        mode = str(combo.currentData() if combo is not None else getattr(self, "conversion_output_mode", "ask"))
         custom_enabled = mode == "custom"
 
         section = getattr(self, "conversion_output_path_section", None)
@@ -73,9 +70,9 @@ class ConversionActionsMixin:
         Отметки имеют приоритет; если их нет, операция
         применяется ко всем файлам списка.
         """
-        resolver = getattr(self, "_get_selected_or_all_file_items", None)
+        resolver = getattr(self, "_get_operation_file_items", None)
         if callable(resolver):
-            return list(resolver())
+            return resolver(files_only=True)
         return operation_file_items(getattr(self, "files", []) or [], files_only=True)
 
     def _initial_conversion_folder(self) -> str:
@@ -170,9 +167,7 @@ class ConversionActionsMixin:
         source_label: str,
         target_label: str,
     ) -> tuple[bool, str, str]:
-        mode = str(
-            getattr(self, "conversion_output_mode", "ask") or "ask"
-        ).strip()
+        mode = str(getattr(self, "conversion_output_mode", "ask") or "ask").strip()
         if mode == "ask":
             return self._ask_conversion_output_destination(
                 file_count=file_count,
@@ -200,10 +195,7 @@ class ConversionActionsMixin:
         category_label: str,
     ) -> bool:
         normalized_category = str(category_label or "").strip()
-        if (
-            not normalized_category
-            or normalized_category == _CATEGORY_PLACEHOLDER
-        ):
+        if not normalized_category or normalized_category == _CATEGORY_PLACEHOLDER:
             return True
         return format_for_path(file_item.path) in source_formats_for_category(normalized_category)
 
@@ -222,17 +214,13 @@ class ConversionActionsMixin:
                 target_combo.clear()
 
                 valid_source = (
-                    category_label in CONVERSION_CATEGORIES
-                    and source_combo.currentIndex() >= 0
-                    and bool(source_label)
+                    category_label in CONVERSION_CATEGORIES and source_combo.currentIndex() >= 0 and bool(source_label)
                 )
                 if not valid_source:
                     target_combo.setEnabled(False)
                     return
 
-                targets = compatible_targets_for_source(
-                    category_label, source_label
-                )
+                targets = compatible_targets_for_source(category_label, source_label)
                 for target in targets:
                     target_combo.addItem(target)
                 target_combo.setEnabled(bool(targets))
@@ -249,9 +237,7 @@ class ConversionActionsMixin:
     def on_conversion_source_changed(self):
         category = self._selected_convert_category()
         self._conversion_category_override = category
-        self._conversion_source_override = (
-            category, self.from_convert_combo.currentText()
-        )
+        self._conversion_source_override = (category, self.from_convert_combo.currentText())
         self.update_file_list()
 
     def update_convert_button_state(self) -> None:
@@ -262,12 +248,8 @@ class ConversionActionsMixin:
         source_combo = getattr(self, "from_convert_combo", None)
         target_combo = getattr(self, "to_convert_combo", None)
         category_selected = self._selected_convert_category()
-        source_selected = (
-            source_combo is not None and source_combo.currentIndex() >= 0
-        )
-        target_selected = (
-            target_combo is not None and target_combo.currentIndex() >= 0
-        )
+        source_selected = source_combo is not None and source_combo.currentIndex() >= 0
+        target_selected = target_combo is not None and target_combo.currentIndex() >= 0
         formats_ready = category_selected in CONVERSION_CATEGORIES and source_selected and target_selected
         files = []
         if formats_ready:
@@ -282,17 +264,20 @@ class ConversionActionsMixin:
                 hint = "GridCraft: PDF содержит активный лист, а не всю книгу."
             target_combo.setToolTip(hint)
         output_ready = not (
-            str(getattr(self, "conversion_output_mode", "ask") or "ask")
-            == "custom"
+            str(getattr(self, "conversion_output_mode", "ask") or "ask") == "custom"
             and not self._conversion_custom_output_path()
         )
 
         reason = self._operation_start_block_reason()
         button.setEnabled(bool(files) and output_ready and not reason)
-        button.setToolTip(reason or (
-            "Конвертировать файлы" if files and output_ready
-            else "Выберите подходящие файлы, форматы и папку результата"
-        ))
+        button.setToolTip(
+            reason
+            or (
+                "Конвертировать файлы"
+                if files and output_ready
+                else "Выберите подходящие файлы, форматы и папку результата"
+            )
+        )
         refresh_preview = getattr(self, "refresh_conversion_preview", None)
         if callable(refresh_preview):
             refresh_preview(show_empty_warning=False)
@@ -304,9 +289,7 @@ class ConversionActionsMixin:
         target_label: str,
     ) -> bool:
         if category_label not in CONVERSION_CATEGORIES:
-            QMessageBox.warning(
-                self, "Ошибка", "Выберите тип файла для конвертации!"
-            )
+            QMessageBox.warning(self, "Ошибка", "Выберите тип файла для конвертации!")
             return False
 
         source_combo = getattr(self, "from_convert_combo", None)
@@ -342,7 +325,8 @@ class ConversionActionsMixin:
     ) -> list[FileItem]:
         conversion_type = conversion_type_for_formats(category_label, source_label, target_label)
         return [
-            item for item in self._selected_file_items()
+            item
+            for item in self._selected_file_items()
             if self._file_matches_convert_category(item, category_label)
             and matches_format(item.path, source_label)
             and route_for_path(item.path, target_label, conversion_type) is not None
@@ -370,9 +354,7 @@ class ConversionActionsMixin:
 
         selected_files = self._selected_file_items()
         if not selected_files:
-            QMessageBox.warning(
-                self, "Ошибка", "Добавьте файлы для конвертации!"
-            )
+            QMessageBox.warning(self, "Ошибка", "Добавьте файлы для конвертации!")
             return
 
         files = self._collect_compatible_conversion_files(
@@ -382,15 +364,15 @@ class ConversionActionsMixin:
         )
         if not files:
             QMessageBox.warning(
-                self, "Ошибка", f"Среди файлов для обработки нет совместимых с форматом {source_label}.",
+                self,
+                "Ошибка",
+                f"Среди файлов для обработки нет совместимых с форматом {source_label}.",
             )
             return
-        accepted, output_mode, output_dir = (
-            self._resolve_conversion_output_destination(
-                file_count=len(files),
-                source_label=source_label,
-                target_label=target_label,
-            )
+        accepted, output_mode, output_dir = self._resolve_conversion_output_destination(
+            file_count=len(files),
+            source_label=source_label,
+            target_label=target_label,
         )
         if not accepted:
             return

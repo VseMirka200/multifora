@@ -51,9 +51,7 @@ class MainWindowSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
-        cls.update_check_patcher = patch.object(
-            MultiforaMainWindow, "check_updates_on_startup", return_value=None
-        )
+        cls.update_check_patcher = patch.object(MultiforaMainWindow, "check_updates_on_startup", return_value=None)
         cls.update_check_patcher.start()
 
     @classmethod
@@ -77,11 +75,19 @@ class MainWindowSmokeTests(unittest.TestCase):
             server.files_received.connect(loop.quit)
             server.start()
             client = QProcess()
-            client.start(sys.executable, ["-c", (
-                "import sys; from app.core import app_ipc; "
-                "app_ipc._load_ipc_token = lambda: sys.argv[1]; "
-                "sys.exit(not app_ipc.send_files_to_running_instance([sys.argv[2]], retries=1))"
-            ), token, path])
+            client.start(
+                sys.executable,
+                [
+                    "-c",
+                    (
+                        "import sys; from app.core import app_ipc; "
+                        "app_ipc._load_ipc_token = lambda: sys.argv[1]; "
+                        "sys.exit(not app_ipc.send_files_to_running_instance([sys.argv[2]], retries=1))"
+                    ),
+                    token,
+                    path,
+                ],
+            )
             try:
                 QTimer.singleShot(3000, loop, loop.quit)
                 loop.exec()
@@ -240,12 +246,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
-                patch.object(
-                    MultiforaMainWindow, "context_menu_installed", return_value=False
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
+                patch.object(MultiforaMainWindow, "context_menu_installed", return_value=False),
                 patch.object(MultiforaMainWindow, "_save_settings_if_ready"),
                 patch.object(
                     MultiforaMainWindow,
@@ -277,12 +279,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertFalse(hasattr(window, "checkbox_replace_image"))
                 self.assertTrue(hasattr(window, "btn_ext_filter"))
                 self.assertTrue(hasattr(window, "btn_type_filter"))
-                self.assertIsInstance(
-                    window._ext_filter_menu, ScrollableFilterMenu
-                )
-                self.assertIsInstance(
-                    window._type_filter_menu, ScrollableFilterMenu
-                )
+                self.assertIsInstance(window._ext_filter_menu, ScrollableFilterMenu)
+                self.assertIsInstance(window._type_filter_menu, ScrollableFilterMenu)
                 self.assertNotIn("__noext__", window._ext_filter_actions)
                 self.assertIn("__otherext__", window._ext_filter_actions)
                 self.assertEqual(
@@ -296,21 +294,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertFalse(hasattr(window, "combo_sort"))
                 self.assertTrue(hasattr(window, "input_search"))
                 header_positions = [
-                    window._list_header_layout.getItemPosition(
-                        window._list_header_layout.indexOf(widget)
-                    )
+                    window._list_header_layout.getItemPosition(window._list_header_layout.indexOf(widget))
                     for widget in (
                         window.input_search,
                         window.btn_ext_filter,
                         window.btn_type_filter,
                     )
                 ]
-                self.assertEqual(
-                    [position[0] for position in header_positions], [0, 0, 0]
-                )
-                self.assertEqual(
-                    [position[1] for position in header_positions], [2, 0, 1]
-                )
+                self.assertEqual([position[0] for position in header_positions], [0, 0, 0])
+                self.assertEqual([position[1] for position in header_positions], [2, 0, 1])
                 self.assertEqual(
                     window._clear_ext_filter_action.text(),
                     "Снять все отметки",
@@ -335,67 +327,38 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.update_file_list()
 
                 window._clear_type_filter_action.trigger()
-                self.assertTrue(
-                    all(
-                        not action.isChecked()
-                        for action in window._type_filter_actions.values()
-                    )
-                )
+                self.assertTrue(all(not action.isChecked() for action in window._type_filter_actions.values()))
                 self.assertEqual(window.list_files.model().files(), [])
                 self.assertEqual(window.btn_type_filter.text(), "Типы: 0")
                 self.assertTrue(
                     all(
-                        window._type_filter_menu.filter_list.item(index).checkState()
-                        == Qt.CheckState.Unchecked
-                        for index in range(
-                            window._type_filter_menu.filter_list.count()
-                        )
+                        window._type_filter_menu.filter_list.item(index).checkState() == Qt.CheckState.Unchecked
+                        for index in range(window._type_filter_menu.filter_list.count())
                     )
                 )
                 window._select_all_type_filter_action.trigger()
+                self.assertTrue(all(action.isChecked() for action in window._type_filter_actions.values()))
                 self.assertTrue(
                     all(
-                        action.isChecked()
-                        for action in window._type_filter_actions.values()
-                    )
-                )
-                self.assertTrue(
-                    all(
-                        window._type_filter_menu.filter_list.item(index).checkState()
-                        == Qt.CheckState.Checked
-                        for index in range(
-                            window._type_filter_menu.filter_list.count()
-                        )
+                        window._type_filter_menu.filter_list.item(index).checkState() == Qt.CheckState.Checked
+                        for index in range(window._type_filter_menu.filter_list.count())
                     )
                 )
 
                 for action in window._type_filter_actions.values():
                     action.setChecked(True)
                 window._clear_ext_filter_action.trigger()
-                self.assertTrue(
-                    all(
-                        not action.isChecked()
-                        for action in window._ext_filter_actions.values()
-                    )
-                )
+                self.assertTrue(all(not action.isChecked() for action in window._ext_filter_actions.values()))
                 self.assertEqual(window.list_files.model().files(), [])
                 self.assertEqual(window.btn_ext_filter.text(), "Расширения: 0")
                 self.assertTrue(
                     all(
-                        window._ext_filter_menu.filter_list.item(index).checkState()
-                        == Qt.CheckState.Unchecked
-                        for index in range(
-                            window._ext_filter_menu.filter_list.count()
-                        )
+                        window._ext_filter_menu.filter_list.item(index).checkState() == Qt.CheckState.Unchecked
+                        for index in range(window._ext_filter_menu.filter_list.count())
                     )
                 )
                 window._select_all_ext_filter_action.trigger()
-                self.assertTrue(
-                    all(
-                        action.isChecked()
-                        for action in window._ext_filter_actions.values()
-                    )
-                )
+                self.assertTrue(all(action.isChecked() for action in window._ext_filter_actions.values()))
 
                 for action in window._ext_filter_actions.values():
                     action.setChecked(True)
@@ -423,8 +386,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     ),
                 )
                 tab_labels = [
-                    window.operations_tab_bar.tabText(index)
-                    for index in range(window.operations_tab_bar.count())
+                    window.operations_tab_bar.tabText(index) for index in range(window.operations_tab_bar.count())
                 ]
                 self.assertEqual(
                     tab_labels,
@@ -444,9 +406,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 help_widget = window._ensure_help_panel_widget()
                 self.assertIsNotNone(help_widget)
                 about_page = window.help_stack.widget(window._about_help_row)
-                about_texts = [
-                    label.text() for label in about_page.findChildren(QLabel)
-                ]
+                about_texts = [label.text() for label in about_page.findChildren(QLabel)]
                 self.assertIn(f"Версия: {APP_VERSION}", about_texts)
                 credits = next(
                     label for label in about_page.findChildren(QLabel) if "командой ArtCraft" in label.text()
@@ -466,28 +426,24 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.about_version_label.alignment(),
                     Qt.AlignmentFlag.AlignCenter,
                 )
-                self.assertTrue(
-                    window.about_version_label.property("aboutVersionBadge")
-                )
+                self.assertTrue(window.about_version_label.property("aboutVersionBadge"))
                 self.assertEqual(about_page.findChildren(QScrollArea), [])
                 self.assertNotIn(
                     "Лицензия MIT  •  Свободное программное обеспечение",
                     about_texts,
                 )
-                self.assertFalse(
-                    hasattr(window, "conversion_output_mode_combo")
-                )
+                self.assertFalse(hasattr(window, "conversion_output_mode_combo"))
                 self.assertFalse(hasattr(window, "conversion_output_path_row"))
                 self.assertFalse(hasattr(window, "btn_open_repo"))
                 standard_buttons = [
-                    button
-                    for button in window.findChildren(QPushButton)
-                    if button.property("buttonVariant")
+                    button for button in window.findChildren(QPushButton) if button.property("buttonVariant")
                 ]
                 self.assertTrue(standard_buttons)
                 large_buttons = {
-                    window.btn_apply_rename, window.btn_merge,
-                    window.btn_compress, window.btn_convert,
+                    window.btn_apply_rename,
+                    window.btn_merge,
+                    window.btn_compress,
+                    window.btn_convert,
                 }
                 for button in standard_buttons:
                     expected_height = ACTION_BUTTON_HEIGHT
@@ -519,9 +475,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                         [label.text() for label in button.parentWidget().findChildren(QLabel)],
                     )
                     self.assertEqual(button.property("buttonVariant"), "secondary")
-                    self.assertEqual(
-                        button.cursor().shape(), Qt.CursorShape.PointingHandCursor
-                    )
+                    self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
                 for installed, text, variant in (
                     (True, "Удалить пункт", "danger"),
                     (False, "Добавить пункт", "secondary"),
@@ -555,9 +509,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     GITHUB_NEW_ISSUE_URL,
                 )
                 behavior_labels = [label.text() for label in pages[0].findChildren(QLabel)]
-                self.assertIn(
-                    "Проверять обновления при запуске", behavior_labels
-                )
+                self.assertIn("Проверять обновления при запуске", behavior_labels)
                 self.assertNotIn(
                     "Проверять обновления при запуске",
                     about_texts,
@@ -566,14 +518,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "После каких операций очищать очередь",
                     [label.text() for label in pages[1].findChildren(QLabel)],
                 )
-                self.assertFalse(
-                    window.auto_clear_enabled_checkbox.isChecked()
-                )
+                self.assertFalse(window.auto_clear_enabled_checkbox.isChecked())
                 self.assertFalse(window.auto_clear_rename_checkbox.isEnabled())
                 self.assertFalse(window.auto_clear_convert_checkbox.isChecked())
-                self.assertFalse(
-                    window.auto_clear_convert_checkbox.isEnabled()
-                )
+                self.assertFalse(window.auto_clear_convert_checkbox.isEnabled())
                 self.assertFalse(hasattr(window, "btn_open_rename_history"))
                 self.assertIs(
                     window.operation_result_panel.launch_stack.currentWidget(),
@@ -582,9 +530,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.btn_apply_rename.text(), "Переименовать")
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 self.assertFalse(window.checkbox_replace_pdf.isChecked())
-                QTest.mouseClick(
-                    window.replace_pdf_row.findChild(QLabel), Qt.MouseButton.LeftButton
-                )
+                QTest.mouseClick(window.replace_pdf_row.findChild(QLabel), Qt.MouseButton.LeftButton)
                 self.assertTrue(window.checkbox_replace_pdf.isChecked())
                 original_index = window.operations_tab_bar.currentIndex()
                 window.operations_tab_bar.setCurrentIndex(window._settings_tab_index)
@@ -623,7 +569,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                         option = QStyleOptionButton()
                         button.initStyleOption(option)
                         content = button.style().subElementRect(
-                            QStyle.SubElement.SE_PushButtonContents, option, button,
+                            QStyle.SubElement.SE_PushButtonContents,
+                            option,
+                            button,
                         )
                         self.assertGreaterEqual(content.width(), option.fontMetrics.horizontalAdvance(button.text()))
                 with patch.object(window, "create_windows_shortcut", return_value=True):
@@ -637,9 +585,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.status_bar.clearMessage()
                 QApplication.processEvents()
                 self.assertTrue(window.status_bar.isHidden())
-                self.assertEqual(
-                    pages[2].height(), settings_height_with_message
-                )
+                self.assertEqual(pages[2].height(), settings_height_with_message)
                 self.assertEqual(
                     window.operations_tab_bar.currentIndex(),
                     window._settings_tab_index,
@@ -656,16 +602,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                     captured_help_dialog["dialog"] = dialog
                     self.assertTrue(dialog.isModal())
                     self.assertEqual(dialog.windowTitle(), "О программе")
-                    self.assertIs(
-                        window.help_panel_widget.parentWidget(), dialog
-                    )
+                    self.assertIs(window.help_panel_widget.parentWidget(), dialog)
                     self.assertFalse(window.help_panel_widget.isHidden())
                     buttons = dialog.findChildren(QPushButton)
                     self.assertIn(window.about_github_button, buttons)
                     self.assertIn(window.about_guide_button, buttons)
-                    with patch(
-                        "app.ui.mixins.settings_panel_mixin.QDesktopServices.openUrl"
-                    ) as open_url:
+                    with patch("app.ui.mixins.settings_panel_mixin.QDesktopServices.openUrl") as open_url:
                         window.about_github_button.click()
                         self.assertEqual(
                             open_url.call_args.args[0].toString(),
@@ -676,9 +618,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                             open_url.call_args.args[0].toString(),
                             GUIDE_URL,
                         )
-                    self.assertEqual(
-                        dialog.minimumSize(), dialog.maximumSize()
-                    )
+                    self.assertEqual(dialog.minimumSize(), dialog.maximumSize())
                     self.assertFalse(dialog.isSizeGripEnabled())
                     return int(QDialog.DialogCode.Rejected)
 
@@ -752,9 +692,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -764,16 +702,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window = MultiforaMainWindow()
 
             try:
-                window._show_progress_dialog(
-                    "PDF сжат и заменен (Авто (стандарт)): ВСР 15.pdf (-38.7%)"
-                )
+                window._show_progress_dialog("PDF сжат и заменен (Авто (стандарт)): ВСР 15.pdf (-38.7%)")
                 self.app.processEvents()
 
                 left, _top, right, _bottom = DIALOG_MARGINS
                 available_width = window.progress_dialog.width() - left - right
-                required_height = window.progress_dialog.status_label.heightForWidth(
-                    available_width
-                )
+                required_height = window.progress_dialog.status_label.heightForWidth(available_width)
                 self.assertGreater(
                     required_height,
                     window.progress_dialog.status_label.fontMetrics().height(),
@@ -822,9 +756,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -843,12 +775,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                     [item.name for item in window.files],
                     ["alpha.pdf", "zeta.txt"],
                 )
-                self.assertTrue(
-                    window.list_files.horizontalHeader().isSortIndicatorShown()
-                )
-                self.assertEqual(
-                    window._column_sort_order, Qt.SortOrder.AscendingOrder
-                )
+                self.assertTrue(window.list_files.horizontalHeader().isSortIndicatorShown())
+                self.assertEqual(window._column_sort_order, Qt.SortOrder.AscendingOrder)
                 self.assertTrue(window.list_files.dragEnabled())
 
                 window.on_file_header_clicked(column)
@@ -856,16 +784,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                     [item.name for item in window.files],
                     ["zeta.txt", "alpha.pdf"],
                 )
-                self.assertEqual(
-                    window._column_sort_order, Qt.SortOrder.DescendingOrder
-                )
+                self.assertEqual(window._column_sort_order, Qt.SortOrder.DescendingOrder)
                 self.assertTrue(window.list_files.dragEnabled())
 
                 window.on_file_header_clicked(column)
                 self.assertIsNone(window._column_sort_section)
-                self.assertFalse(
-                    window.list_files.horizontalHeader().isSortIndicatorShown()
-                )
+                self.assertFalse(window.list_files.horizontalHeader().isSortIndicatorShown())
                 self.assertTrue(window.list_files.dragEnabled())
 
                 folder_column = window.list_files.model().COLUMN_PATH
@@ -903,9 +827,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -960,9 +882,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -976,9 +896,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "[2026-01-01 10:00:00] [INFO] Запуск",
                     "[2026-01-01 10:00:01] [ERROR] Тестовая ошибка",
                 ]
-                with open(
-                    source_log_path, "w", encoding="utf-8"
-                ) as source_log:
+                with open(source_log_path, "w", encoding="utf-8") as source_log:
                     source_log.write("\n".join(window._log_lines))
                 window._log_file_path = source_log_path
 
@@ -1019,9 +937,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1033,9 +949,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             try:
                 window.files = [FileItem(source_docx), FileItem(second_docx), FileItem(source_doc)]
                 window.update_file_list()
-                self.assertFalse(
-                    window.list_files.selectionModel().hasSelection()
-                )
+                self.assertFalse(window.list_files.selectionModel().hasSelection())
 
                 window.convert_file_type_combo.setCurrentText("Документы")
                 source_combo = window.from_convert_combo
@@ -1081,27 +995,17 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.to_convert_combo.setCurrentText("PDF")
                 window.operations_tab_bar.setCurrentIndex(1)
                 self.assertIs(window.operations_stack.currentWidget(), window.conversion_panel)
-                self.assertTrue(window.rename_status_group.isHidden())
+                self.assertTrue(window.queue_summary.rename_status_group.isHidden())
                 self.assertIs(window.operation_result_panel.launch_stack.currentWidget(), window.btn_convert)
-                self.assertEqual(
-                    window.combo_conversion_output_mode.currentData(), "ask"
-                )
-                self.assertTrue(
-                    window.conversion_output_path_section.isHidden()
-                )
+                self.assertEqual(window.combo_conversion_output_mode.currentData(), "ask")
+                self.assertTrue(window.conversion_output_path_section.isHidden())
 
                 window.combo_conversion_output_mode.setCurrentIndex(
                     window.combo_conversion_output_mode.findData("custom")
                 )
-                self.assertFalse(
-                    window.conversion_output_path_section.isHidden()
-                )
-                self.assertTrue(
-                    window.input_conversion_output_path.isEnabled()
-                )
-                self.assertTrue(
-                    window.btn_select_conversion_output_folder.isEnabled()
-                )
+                self.assertFalse(window.conversion_output_path_section.isHidden())
+                self.assertTrue(window.input_conversion_output_path.isEnabled())
+                self.assertTrue(window.btn_select_conversion_output_folder.isEnabled())
                 self.assertFalse(window.btn_convert.isEnabled())
 
                 window.input_conversion_output_path.setText(tmp_dir)
@@ -1121,7 +1025,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.from_convert_combo.setCurrentText("DOCX")
                 self.assertEqual(window.list_files.model().rowCount(), 0)
                 self.assertFalse(window.drop_zone_controls.isHidden())
-                self.assertEqual(window.drop_zone_hint_label.text(), "Ничего не найдено")
+                self.assertEqual(window.drop_zone_controls.drop_zone_hint_label.text(), "Ничего не найдено")
                 window.input_search.clear()
                 window.operations_tab_bar.setCurrentIndex(0)
                 self.assertEqual(window.list_files.model().rowCount(), 3)
@@ -1134,10 +1038,7 @@ class MainWindowSmokeTests(unittest.TestCase):
 
     def test_merge_button_follows_detected_format(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
-            pdf_paths = [
-                os.path.join(tmp_dir, name)
-                for name in ("first.pdf", "second.pdf")
-            ]
+            pdf_paths = [os.path.join(tmp_dir, name) for name in ("first.pdf", "second.pdf")]
             for path in pdf_paths:
                 with open(path, "wb") as stream:
                     stream.write(b"pdf")
@@ -1153,9 +1054,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1165,9 +1064,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window = MultiforaMainWindow()
 
             try:
-                self.assertEqual(
-                    window.btn_merge.property("buttonVariant"), "primary"
-                )
+                self.assertEqual(window.btn_merge.property("buttonVariant"), "primary")
                 self.assertFalse(window.btn_merge.isEnabled())
                 bar = window.operations_tab_bar
                 rename_index = bar.currentIndex()
@@ -1201,10 +1098,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.update_file_list()
                 self.assertTrue(window.btn_merge.isEnabled())
 
-                docx_paths = [
-                    os.path.join(tmp_dir, name)
-                    for name in ("first.docx", "second.docx")
-                ]
+                docx_paths = [os.path.join(tmp_dir, name) for name in ("first.docx", "second.docx")]
                 for path in docx_paths:
                     with open(path, "wb") as stream:
                         stream.write(b"docx")
@@ -1238,9 +1132,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1272,50 +1164,34 @@ class MainWindowSmokeTests(unittest.TestCase):
                 compression_worker.isRunning.return_value = False
                 with (
                     patch("app.workers.craft_worker.CraftWorker", return_value=compression_worker) as worker_factory,
-                    patch.object(
-                        window, "show_russian_message_box", return_value=True
-                    ),
+                    patch.object(window, "show_russian_message_box", return_value=True),
                 ):
                     window.compress_files()
                 worker_factory.assert_called_once()
                 request, compressed_files = worker_factory.call_args.args
                 self.assertIsInstance(request, CompressionRequest)
                 self.assertEqual(request.compression_type, "image")
-                self.assertEqual(
-                    [item.path for item in compressed_files], [image_path]
-                )
+                self.assertEqual([item.path for item in compressed_files], [image_path])
                 compression_worker.start.assert_called_once_with()
 
                 window.list_files.select_paths([pdf_path])
                 window.on_file_selection_changed()
-                self.assertEqual(
-                    window.combo_compress_type.currentText(), "PDF документы"
-                )
+                self.assertEqual(window.combo_compress_type.currentText(), "PDF документы")
 
                 window.list_files.clearSelection()
                 window.list_files.select_paths([image_path])
                 window.on_file_selection_changed()
-                self.assertEqual(
-                    window.combo_compress_type.currentText(), "Изображения"
-                )
-                self.assertEqual(
-                    window.combo_image_output_mode.currentData(), "alongside"
-                )
+                self.assertEqual(window.combo_compress_type.currentText(), "Изображения")
+                self.assertEqual(window.combo_image_output_mode.currentData(), "alongside")
                 self.assertTrue(window.image_output_path_section.isHidden())
                 self.assertFalse(window.input_image_output_path.isEnabled())
-                self.assertFalse(
-                    window.btn_select_image_output_path.isEnabled()
-                )
+                self.assertFalse(window.btn_select_image_output_path.isEnabled())
                 self.assertTrue(window.btn_compress.isEnabled())
                 compact_stack_height = window.compress_mode_stack.height()
 
-                window.combo_image_output_mode.setCurrentIndex(
-                    window.combo_image_output_mode.findData("custom")
-                )
+                window.combo_image_output_mode.setCurrentIndex(window.combo_image_output_mode.findData("custom"))
                 self.assertTrue(window.input_image_output_path.isEnabled())
-                self.assertTrue(
-                    window.btn_select_image_output_path.isEnabled()
-                )
+                self.assertTrue(window.btn_select_image_output_path.isEnabled())
                 self.assertFalse(window.image_output_path_section.isHidden())
                 self.assertFalse(window.btn_compress.isEnabled())
                 self.assertGreater(
@@ -1344,9 +1220,7 @@ class MainWindowSmokeTests(unittest.TestCase):
 
     def test_numbering_continues_across_folders(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
-            folders = [
-                os.path.join(tmp_dir, name) for name in ("first", "second")
-            ]
+            folders = [os.path.join(tmp_dir, name) for name in ("first", "second")]
             for folder in folders:
                 os.makedirs(folder)
             paths = []
@@ -1368,9 +1242,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1458,16 +1330,20 @@ class MainWindowSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             settings_path = os.path.join(tmp_dir, "settings.json")
             with open(settings_path, "w", encoding="utf-8") as stream:
-                json.dump({
-                    "template_session": {
-                        "selected_template": "Пользовательский шаблон",
-                        "template_data": {"template": "черновик_{name}"},
+                json.dump(
+                    {
+                        "template_session": {
+                            "selected_template": "Пользовательский шаблон",
+                            "template_data": {"template": "черновик_{name}"},
+                        },
+                        "custom_templates": {
+                            "Старый шаблон": {"data": {"template": "кадр_{num:04d,start=10}_{name}.{ext}"}},
+                            "Старый суффикс": {"type": "Добавить текст в конец", "data": {"suffix": "_готово"}},
+                        },
                     },
-                    "custom_templates": {
-                        "Старый шаблон": {"data": {"template": "кадр_{num:04d,start=10}_{name}.{ext}"}},
-                        "Старый суффикс": {"type": "Добавить текст в конец", "data": {"suffix": "_готово"}},
-                    },
-                }, stream, ensure_ascii=False)
+                    stream,
+                    ensure_ascii=False,
+                )
             with (
                 patch(
                     "app.core.settings.get_settings_file_path",
@@ -1478,9 +1354,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1528,7 +1402,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                 with (
                     patch("app.core.settings.get_settings_file_path", return_value=settings_path),
                     patch(
-                        "app.ui.mixins.template_library_mixin.get_russian_text_input", return_value=("Архив", True),
+                        "app.ui.mixins.template_library_mixin.get_russian_text_input",
+                        return_value=("Архив", True),
                     ),
                 ):
                     window.btn_save_template.click()
@@ -1583,18 +1458,25 @@ class MainWindowSmokeTests(unittest.TestCase):
                 ):
                     with self.subTest(rule=old_rule):
                         self.assertEqual(window.combo_templates.findText(old_rule), -1)
-                        window.restore_template_session_state({
-                            "selected_template": old_rule, "template_data": {key: "_готово"},
-                        })
-                        self.assertEqual(window.get_template_session_state(), {
-                            "selected_template": "Добавить текст",
-                            "template_data": {"position": position, "text": "_готово"},
-                        })
+                        window.restore_template_session_state(
+                            {
+                                "selected_template": old_rule,
+                                "template_data": {key: "_готово"},
+                            }
+                        )
+                        self.assertEqual(
+                            window.get_template_session_state(),
+                            {
+                                "selected_template": "Добавить текст",
+                                "template_data": {"position": position, "text": "_готово"},
+                            },
+                        )
                         self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, preview)
 
                 window.template_add_position.setCurrentText("В начало")
                 self.assertEqual(
-                    window.list_files.model().preview_for(window.files[0]).preview_name, "_готовоIMG_0042.JPG",
+                    window.list_files.model().preview_for(window.files[0]).preview_name,
+                    "_готовоIMG_0042.JPG",
                 )
 
                 window.combo_templates.setCurrentText("Изменить регистр")
@@ -1609,9 +1491,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                     self.assertEqual(button.font().pixelSize(), BODY_PX)
                     button.click()
                     self.assertEqual(window.get_template_session_state()["template_data"]["case_mode"], mode)
-                window.restore_template_session_state({
-                    "selected_template": "Изменить регистр", "template_data": {"case_mode": "title"},
-                })
+                window.restore_template_session_state(
+                    {
+                        "selected_template": "Изменить регистр",
+                        "template_data": {"case_mode": "title"},
+                    }
+                )
                 self.assertEqual(window.template_case_mode.currentData(), "title")
                 self.assertEqual(window.list_files.model().preview_for(window.files[0]).preview_name, "Img_0042.JPG")
 
@@ -1625,10 +1510,8 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 self.assertFalse(hasattr(window, "rename_conflict_policy"))
                 self.assertFalse(hasattr(window, "rename_folder_mode_combo"))
-                self.assertFalse(
-                    hasattr(window, "rename_numbering_scope_combo")
-                )
-                self.assertIsNotNone(window.rename_validation_label)
+                self.assertFalse(hasattr(window, "rename_numbering_scope_combo"))
+                self.assertIsNotNone(window.queue_summary.rename_validation_label)
                 self.assertFalse(hasattr(window, "operation_profile_combo"))
             finally:
                 if hasattr(window, "queue_timer"):
@@ -1650,9 +1533,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "apply_shortcut_settings",
                     return_value=None,
                 ),
-                patch.object(
-                    MultiforaMainWindow, "create_ipc_server", return_value=None
-                ),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(
                     MultiforaMainWindow,
                     "create_file_worker",
@@ -1663,12 +1544,8 @@ class MainWindowSmokeTests(unittest.TestCase):
 
             try:
                 with (
-                    patch.object(
-                        window, "_add_files_with_source_message"
-                    ) as add_files,
-                    patch.object(
-                        window, "_bring_main_window_to_front"
-                    ) as bring_to_front,
+                    patch.object(window, "_add_files_with_source_message") as add_files,
+                    patch.object(window, "_bring_main_window_to_front") as bring_to_front,
                 ):
                     window._ipc_file_server = LocalFileServer(window.log_event, window)
                     window._ipc_file_server.files_queued.connect(window._bring_main_window_to_front)
@@ -1679,9 +1556,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     add_files.assert_not_called()
                     window._ipc_file_server.flush()
 
-                add_files.assert_called_once_with(
-                    [r"C:\first", r"C:\second"], "через контекстное меню"
-                )
+                add_files.assert_called_once_with([r"C:\first", r"C:\second"], "через контекстное меню")
                 self.assertEqual(bring_to_front.call_count, 2)
             finally:
                 window._ipc_file_server.close()

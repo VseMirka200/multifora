@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from app.domain.operation_requests import FileStamp
+
 CONVERTED_FOLDER_NAME = "Конвертированные"
+
+
+def file_stamp(path: str) -> FileStamp:
+    """Возвращает метаданные, по которым определяется замена или правка файла."""
+    info = os.stat(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError(f"Путь не указывает на файл: {path}")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
 def normalized_path_key(path: object) -> str:
@@ -20,7 +31,7 @@ def normalized_path_key(path: object) -> str:
     return os.path.normcase(normalized).casefold()
 
 
-def publish_new_file(source, destination):
+def publish_new_file(source: str | os.PathLike[str], destination: str | os.PathLike[str]) -> None:
     """Публикует готовый файл в той же файловой системе, не заменяя существующий."""
     if sys.platform == "win32":
         os.rename(source, destination)
@@ -39,9 +50,7 @@ def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterat
     """
     folder = os.path.dirname(os.path.abspath(destination))
     suffix = os.path.splitext(destination)[1]
-    handle, temporary = tempfile.mkstemp(
-        prefix=".__multifora_", suffix=suffix, dir=folder
-    )
+    handle, temporary = tempfile.mkstemp(prefix=".__multifora_", suffix=suffix, dir=folder)
     os.close(handle)
     try:
         yield temporary
@@ -49,19 +58,18 @@ def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterat
             raise OSError("Операция не создала корректный выходной файл")
         publish_new_file(temporary, destination)
     finally:
-        if os.path.exists(temporary):
+        try:
             os.remove(temporary)
+        except FileNotFoundError:
+            pass
 
 
 def get_unique_path(path: str) -> str:
     """Подбирает незанятый путь с числовым суффиксом, не резервируя его."""
-    if not os.path.exists(path):
-        return path
-
     base, extension = os.path.splitext(path)
     counter = 1
     candidate = path
-    while os.path.exists(candidate):
+    while os.path.lexists(candidate):
         candidate = f"{base}_{counter}{extension}"
         counter += 1
     return candidate

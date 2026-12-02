@@ -1,6 +1,7 @@
 """Модель, делегат и виджет таблицы файлов."""
 
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from weakref import WeakKeyDictionary
 
@@ -55,7 +56,7 @@ class FileListItemAdapter:
 
 
 def selected_file_items(list_widget, *, files_only: bool = False) -> list:
-    """Извлекает отмеченные файлы из совместимого списка."""
+    """Читает файлы через совместимый интерфейс selectedItems()."""
     if list_widget is None:
         return []
     result = []
@@ -126,6 +127,20 @@ class FileListModel(QAbstractTableModel):
     def is_checked(self, item):
         return bool(getattr(self.preview_for(item), "checked", False))
 
+    def operation_items(
+        self,
+        queue: Sequence[FileItem],
+        visible_files: Sequence[FileItem],
+        *,
+        files_only: bool = False,
+    ) -> list[FileItem]:
+        return operation_file_items(
+            queue,
+            visible_files=visible_files,
+            files_only=files_only,
+            is_checked=self.is_checked,
+        )
+
     def set_checked(self, item, checked):
         state = self.preview_for(item)
         if getattr(state, "checked", False) == checked:
@@ -181,9 +196,7 @@ class FileListModel(QAbstractTableModel):
         if header == self._folder_header:
             return
         self._folder_header = header
-        self.headerDataChanged.emit(
-            Qt.Orientation.Horizontal, self.COLUMN_PATH, self.COLUMN_PATH
-        )
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, self.COLUMN_PATH, self.COLUMN_PATH)
 
     def displayed_folder(self, item):
         source = file_item_source_folder(item)
@@ -203,9 +216,7 @@ class FileListModel(QAbstractTableModel):
     def columnCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.HEADERS)
 
-    def headerData(
-        self, section, orientation, role=Qt.ItemDataRole.DisplayRole
-    ):
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if (
             orientation == Qt.Orientation.Horizontal
             and section == self.COLUMN_CHECK
@@ -317,10 +328,7 @@ class FileListModel(QAbstractTableModel):
     def flags(self, index):
         if not self._files or not index.isValid():
             return Qt.ItemFlag.ItemIsEnabled
-        flags = (
-            Qt.ItemFlag.ItemIsEnabled
-            | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
-        )
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
         if index.column() == self.COLUMN_CHECK:
             flags |= Qt.ItemFlag.ItemIsUserCheckable
         return flags
@@ -356,10 +364,7 @@ class FileListModel(QAbstractTableModel):
             return False
         if destinationChild < 0 or destinationChild > len(self._files):
             return False
-        if (
-            destinationChild >= sourceRow
-            and destinationChild <= sourceRow + count
-        ):
+        if destinationChild >= sourceRow and destinationChild <= sourceRow + count:
             return False
 
         self.beginMoveRows(
@@ -378,9 +383,11 @@ class FileListModel(QAbstractTableModel):
         self.endMoveRows()
         if self.merge_order_visible:
             first, last = sorted((sourceRow, destinationChild))
-            self.dataChanged.emit(self.index(first, self.COLUMN_ORDER),
-                                  self.index(last + count - 1, self.COLUMN_ORDER),
-                                  [Qt.ItemDataRole.DisplayRole])
+            self.dataChanged.emit(
+                self.index(first, self.COLUMN_ORDER),
+                self.index(last + count - 1, self.COLUMN_ORDER),
+                [Qt.ItemDataRole.DisplayRole],
+            )
         return True
 
     def refresh(self):
@@ -406,9 +413,7 @@ class FileListItemDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         hint = super().sizeHint(option, index)
-        hint.setHeight(
-            max(hint.height(), QFontMetrics(option.font).height() + 8)
-        )
+        hint.setHeight(max(hint.height(), QFontMetrics(option.font).height() + 8))
         return hint
 
     def paint(self, painter, option, index):
@@ -424,14 +429,11 @@ class FileListItemDelegate(QStyledItemDelegate):
             style.drawControl(QStyle.ControlElement.CE_ItemViewItem, view_option, painter, widget)
             view_option.state &= ~(QStyle.StateFlag.State_On | QStyle.StateFlag.State_Off)
             view_option.state |= (
-                QStyle.StateFlag.State_On if checked == Qt.CheckState.Checked
-                else QStyle.StateFlag.State_Off
+                QStyle.StateFlag.State_On if checked == Qt.CheckState.Checked else QStyle.StateFlag.State_Off
             )
             paint_checkbox(painter, view_option)
             return
-        available_width = max(
-            0, view_option.rect.width() - 2 * self._horizontal_padding
-        )
+        available_width = max(0, view_option.rect.width() - 2 * self._horizontal_padding)
         view_option.text = view_option.fontMetrics.elidedText(
             view_option.text,
             Qt.TextElideMode.ElideRight,
@@ -460,9 +462,7 @@ class FileListWidget(QTableView):
         self.setModel(FileListModel(self))
         self.setItemDelegate(FileListItemDelegate(self))
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.keyboard_reordering_enabled = False
         self.setAlternatingRowColors(True)
         self.setWordWrap(False)
@@ -488,9 +488,7 @@ class FileListWidget(QTableView):
         self.check_all_checkbox = QCheckBox(header.viewport())
         self.check_all_checkbox.setObjectName("check_all_files")
         self.check_all_checkbox.setAccessibleName("Отметить видимые файлы")
-        self.check_all_checkbox.setToolTip(
-            "Отметить видимые файлы (Ctrl+A) или снять их отметки"
-        )
+        self.check_all_checkbox.setToolTip("Отметить видимые файлы (Ctrl+A) или снять их отметки")
         self.check_all_checkbox.setFixedSize(24, 24)
         self.check_all_checkbox.clicked.connect(self._set_checks)
         header.geometriesChanged.connect(self._position_header_checkbox)
@@ -505,9 +503,7 @@ class FileListWidget(QTableView):
         self.viewport().setMouseTracking(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.setHorizontalScrollMode(
-            QAbstractItemView.ScrollMode.ScrollPerPixel
-        )
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setAcceptDrops(True)
         self.viewport().setAcceptDrops(True)
         self.setDragEnabled(False)
@@ -535,8 +531,11 @@ class FileListWidget(QTableView):
         # QCheckBox размещает индикатор у левого края своего поля.
         # Совмещаем с ячейками сам индикатор, а не внешние границы виджета.
         self.check_all_checkbox.move(
-            round(header.sectionViewportPosition(column)
-                  + (header.sectionSize(column) - indicator.width()) / 2 - indicator.x()),
+            round(
+                header.sectionViewportPosition(column)
+                + (header.sectionSize(column) - indicator.width()) / 2
+                - indicator.x()
+            ),
             round((header.height() - indicator.height()) / 2 - indicator.y()),
         )
 
@@ -575,7 +574,16 @@ class FileListWidget(QTableView):
         ]
 
     def selected_file_items(self, *, files_only: bool = False) -> list:
-        return selected_file_items(self, files_only=files_only)
+        """Совместимость со старой точкой доступа к отмеченным строкам."""
+        return self.checked_file_items(files_only=files_only)
+
+    def checked_file_items(self, *, files_only: bool = False) -> list[FileItem]:
+        model = self.model()
+        return [
+            item
+            for item in model.files()
+            if model.is_checked(item) and (not files_only or getattr(item, "is_file", False))
+        ]
 
     def clearSelection(self):
         self._set_checks(False)
@@ -661,14 +669,15 @@ class FileListWidget(QTableView):
         first, last = sorted((self._check_drag_last_row, row))
         changed = False
         files = self.model().files()
-        for item in files[first:last + 1]:
+        for item in files[first : last + 1]:
             if self.model().set_checked(item, self._check_drag_value):
                 changed = True
         self._check_drag_last_row = row
         if changed:
             column = self.model().COLUMN_CHECK
             self.model().dataChanged.emit(
-                self.model().index(first, column), self.model().index(last, column),
+                self.model().index(first, column),
+                self.model().index(last, column),
                 [Qt.ItemDataRole.CheckStateRole],
             )
 
@@ -725,9 +734,7 @@ class FileListWidget(QTableView):
             if column not in (self.model().COLUMN_CHECK, self.model().COLUMN_ORDER):
                 header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         header.resizeSection(self.model().COLUMN_CHECK, self._CHECK_COLUMN_WIDTH)
-        self.horizontalScrollBar().setValue(
-            self.horizontalScrollBar().minimum()
-        )
+        self.horizontalScrollBar().setValue(self.horizontalScrollBar().minimum())
         self.verticalScrollBar().setValue(self.verticalScrollBar().minimum())
 
     def refresh(self):
@@ -763,9 +770,7 @@ class FileListWidget(QTableView):
     def set_manual_sorting(self, enabled: bool):
         self.setDragEnabled(enabled)
         self.setDragDropMode(
-            QAbstractItemView.DragDropMode.InternalMove
-            if enabled
-            else QAbstractItemView.DragDropMode.DropOnly
+            QAbstractItemView.DragDropMode.InternalMove if enabled else QAbstractItemView.DragDropMode.DropOnly
         )
         if enabled:
             self.setDefaultDropAction(Qt.DropAction.MoveAction)

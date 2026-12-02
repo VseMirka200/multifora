@@ -1,10 +1,17 @@
 import json
 import os
 import re
-from urllib.error import HTTPError, URLError
+from typing import TypedDict
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from app.config.app_identity import APP_VERSION, RELEASES_LATEST_API, TAGS_API
+
+
+class UpdateCheckResult(TypedDict):
+    current_version: str
+    latest_version: str
+    comparison: int | None
 
 
 def _parse_version(version: str) -> tuple[int, ...]:
@@ -57,11 +64,9 @@ def fetch_github_latest(timeout: int = 6) -> str:
         tag = str(latest.get("tag_name") or "").strip()
         if tag:
             return tag
-    except HTTPError as e:
-        if e.code != 404:
+    except HTTPError as error:
+        if error.code != 404:
             raise
-    except URLError:
-        raise
 
     tags = _fetch_json(TAGS_API, timeout=timeout)
     if isinstance(tags, list) and tags:
@@ -73,14 +78,11 @@ def fetch_github_latest(timeout: int = 6) -> str:
     raise RuntimeError("Не удалось получить release/tag из GitHub.")
 
 
-def check_for_updates(
-    current_version: str | None = None, timeout: int = 6
-) -> dict:
+def check_for_updates(current_version: str | None = None, timeout: int = 6) -> UpdateCheckResult:
     current = (current_version or "").strip() or get_local_version()
     latest_version = fetch_github_latest(timeout=timeout)
-    cmp = compare_versions(current, latest_version)
     return {
         "current_version": current,
         "latest_version": latest_version,
-        "comparison": cmp,
+        "comparison": compare_versions(current, latest_version),
     }

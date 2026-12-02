@@ -15,10 +15,7 @@ class TemplateParamsBaseMixin:
     def get_template_session_state(self):
         """Возвращает текущее состояние выбранного шаблона для восстановления сессии."""
         template_name = ""
-        if (
-            hasattr(self, "combo_templates")
-            and self.combo_templates is not None
-        ):
+        if hasattr(self, "combo_templates") and self.combo_templates is not None:
             try:
                 template_name = self.combo_templates.currentText().strip()
             except Exception:
@@ -40,10 +37,7 @@ class TemplateParamsBaseMixin:
         template_name = str(state.get("selected_template") or "").strip()
         if not template_name:
             return
-        if (
-            not hasattr(self, "combo_templates")
-            or self.combo_templates is None
-        ):
+        if not hasattr(self, "combo_templates") or self.combo_templates is None:
             return
 
         template_data = state.get("template_data")
@@ -62,7 +56,7 @@ class TemplateParamsBaseMixin:
             self.refresh_rename_preview()
 
     def get_current_template_data(self):
-        """Получает данные текущего шаблона"""
+        """Получает данные текущего шаблона."""
         template_data = {}
 
         if self.current_template == "Добавить текст":
@@ -86,9 +80,7 @@ class TemplateParamsBaseMixin:
                 return None
 
         elif self.current_template == "Заменить текст другим":
-            if hasattr(self, "template_find") and hasattr(
-                self, "template_replace"
-            ):
+            if hasattr(self, "template_find") and hasattr(self, "template_replace"):
                 template_data["find"] = self.template_find.text()
                 template_data["replace"] = self.template_replace.text()
             else:
@@ -96,9 +88,7 @@ class TemplateParamsBaseMixin:
 
         elif self.current_template == "Изменить регистр":
             if hasattr(self, "template_case_mode"):
-                template_data["case_mode"] = (
-                    self.template_case_mode.currentData() or "lower"
-                )
+                template_data["case_mode"] = self.template_case_mode.currentData() or "lower"
             else:
                 return None
 
@@ -122,16 +112,12 @@ class TemplateParamsBaseMixin:
                     template_data["prefix"] = self.template_prefix_text.text()
                     template_data["start"] = self.template_prefix_start.value()
                     template_data["step"] = self.template_prefix_step.value()
-                    template_data["digits"] = (
-                        self.template_prefix_digits.value()
-                    )
+                    template_data["digits"] = self.template_prefix_digits.value()
                 else:
                     return None
             elif mode == "Нумерация с датой":
                 if hasattr(self, "template_date_format"):
-                    template_data["date_format"] = (
-                        self.template_date_format.currentIndex()
-                    )
+                    template_data["date_format"] = self.template_date_format.currentIndex()
                     template_data["start"] = self.template_date_start.value()
                     template_data["step"] = self.template_date_step.value()
                     template_data["digits"] = self.template_date_digits.value()
@@ -140,9 +126,7 @@ class TemplateParamsBaseMixin:
 
         elif self.current_template == "Дата в начале названия":
             if hasattr(self, "template_original_date_format"):
-                template_data["date_format"] = (
-                    self.template_original_date_format.currentIndex()
-                )
+                template_data["date_format"] = self.template_original_date_format.currentIndex()
             else:
                 return None
 
@@ -152,7 +136,7 @@ class TemplateParamsBaseMixin:
         return template_data
 
     def apply_template_data(self, template_type, data):
-        """Применяет данные шаблона к виджетам"""
+        """Применяет данные шаблона к виджетам."""
         try:
             if template_type == "Добавить текст":
                 index = self.template_add_position.findData(data.get("position", "start"))
@@ -171,22 +155,16 @@ class TemplateParamsBaseMixin:
 
             elif template_type == "Удалить определенный текст":
                 if hasattr(self, "template_remove_text"):
-                    self.template_remove_text.setText(
-                        data.get("remove_text", "")
-                    )
+                    self.template_remove_text.setText(data.get("remove_text", ""))
 
             elif template_type == "Заменить текст другим":
-                if hasattr(self, "template_find") and hasattr(
-                    self, "template_replace"
-                ):
+                if hasattr(self, "template_find") and hasattr(self, "template_replace"):
                     self.template_find.setText(data.get("find", ""))
                     self.template_replace.setText(data.get("replace", ""))
 
             elif template_type == "Изменить регистр":
                 if hasattr(self, "template_case_mode"):
-                    index = self.template_case_mode.findData(
-                        data.get("case_mode", "lower")
-                    )
+                    index = self.template_case_mode.findData(data.get("case_mode", "lower"))
                     self.template_case_mode.setCurrentIndex(max(0, index))
 
             elif template_type in (
@@ -203,32 +181,18 @@ class TemplateParamsBaseMixin:
                     if hasattr(self, "template_num_start"):
                         self.template_num_start.setValue(data.get("start", 1))
                         self.template_num_step.setValue(data.get("step", 1))
-                        self.template_num_digits.setValue(
-                            data.get("digits", 3)
-                        )
-                        self.template_num_sep.setText(
-                            data.get("separator", "_")
-                        )
+                        self.template_num_digits.setValue(data.get("digits", 3))
+                        self.template_num_sep.setText(data.get("separator", "_"))
 
                 elif numbering_mode == "Нумерация с префиксом":
                     if hasattr(self, "template_prefix_text"):
-                        self.template_prefix_text.setText(
-                            data.get("prefix", "фото_")
-                        )
-                        self.template_prefix_start.setValue(
-                            data.get("start", 1)
-                        )
+                        self.template_prefix_text.setText(data.get("prefix", "фото_"))
+                        self.template_prefix_start.setValue(data.get("start", 1))
                         self.template_prefix_step.setValue(data.get("step", 1))
-                        self.template_prefix_digits.setValue(
-                            data.get("digits", 3)
-                        )
+                        self.template_prefix_digits.setValue(data.get("digits", 3))
 
-                elif numbering_mode == "Нумерация с датой" and hasattr(
-                    self, "template_date_format"
-                ):
-                    self.template_date_format.setCurrentIndex(
-                        data.get("date_format", 0)
-                    )
+                elif numbering_mode == "Нумерация с датой" and hasattr(self, "template_date_format"):
+                    self.template_date_format.setCurrentIndex(data.get("date_format", 0))
                     self.template_date_start.setValue(data.get("start", 1))
                     self.template_date_step.setValue(data.get("step", 1))
                     self.template_date_digits.setValue(data.get("digits", 3))
@@ -238,20 +202,14 @@ class TemplateParamsBaseMixin:
                 if isinstance(pattern, str):
                     self.template_custom.setText(pattern)
 
-            elif template_type == "Дата в начале названия" and hasattr(
-                self, "template_original_date_format"
-            ):
-                self.template_original_date_format.setCurrentIndex(
-                    data.get("date_format", 0)
-                )
+            elif template_type == "Дата в начале названия" and hasattr(self, "template_original_date_format"):
+                self.template_original_date_format.setCurrentIndex(data.get("date_format", 0))
 
         except Exception as e:
-            QMessageBox.warning(
-                self, "Ошибка", f"Не удалось восстановить параметры правила: {e!s}"
-            )
+            QMessageBox.warning(self, "Ошибка", f"Не удалось восстановить параметры правила: {e!s}")
 
     def clear_template_params_container(self):
-        """Очищает контейнер с параметрами шаблона"""
+        """Очищает контейнер с параметрами шаблона."""
         while self.template_params_layout.count():
             item = self.template_params_layout.takeAt(0)
             if widget := item.widget():
@@ -261,7 +219,7 @@ class TemplateParamsBaseMixin:
                 self.clear_layout(item.layout())
 
     def clear_layout(self, layout):
-        """Рекурсивно очищает layout и все его виджеты"""
+        """Рекурсивно очищает layout и все его виджеты."""
         if layout is not None:
             while layout.count():
                 item = layout.takeAt(0)

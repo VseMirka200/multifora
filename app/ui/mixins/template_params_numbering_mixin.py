@@ -70,11 +70,15 @@ class TemplateParamsNumberingMixin:
         return container
 
     def create_numbering_mode_field(self) -> ChoiceButtons:
-        field = ChoiceButtons((
-            ("Простая", "Простая нумерация"),
-            ("С префиксом", "Нумерация с префиксом"),
-            ("С датой", "Нумерация с датой"),
-        ), accessible_name="Режим нумерации", spacing=SPACE_MD)
+        field = ChoiceButtons(
+            (
+                ("Простая", "Простая нумерация"),
+                ("С префиксом", "Нумерация с префиксом"),
+                ("С датой", "Нумерация с датой"),
+            ),
+            accessible_name="Режим нумерации",
+            spacing=SPACE_MD,
+        )
         field.hide()
         field.currentIndexChanged.connect(self._on_numbering_mode_changed)
         return field
@@ -147,10 +151,14 @@ class TemplateParamsNumberingMixin:
             ("Цифры", self.template_prefix_digits),
         )
 
-        self.template_date_format = ChoiceButtons((
-            ("2024-01-15", "2024-01-15"),
-            ("15-01-2024", "15-01-2024"),
-        ), accessible_name="Формат даты", spacing=SPACE_MD)
+        self.template_date_format = ChoiceButtons(
+            (
+                ("2024-01-15", "2024-01-15"),
+                ("15-01-2024", "15-01-2024"),
+            ),
+            accessible_name="Формат даты",
+            spacing=SPACE_MD,
+        )
         self.template_date_format.currentIndexChanged.connect(self._on_numbering_mode_changed)
         self.template_date_field = create_param_block("Формат даты:", self.template_date_format)
         layout.addWidget(self.template_date_field)
@@ -184,21 +192,21 @@ class TemplateParamsNumberingMixin:
         self.template_params_layout.addWidget(container)
 
     def create_date_original_params(self):
-        """Создает параметры для даты + оригинальное название"""
+        """Создает параметры для даты + оригинальное название."""
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setSpacing(SPACE_SM)
         layout.setContentsMargins(*MARGINS_NONE)
 
-        self.template_original_date_format = ChoiceButtons((
-            ("2024-01-15_название", "2024-01-15_название"),
-            ("15-01-2024_название", "15-01-2024_название"),
-        ), accessible_name="Дата в начале названия", spacing=SPACE_MD)
+        self.template_original_date_format = ChoiceButtons(
+            (
+                ("2024-01-15_название", "2024-01-15_название"),
+                ("15-01-2024_название", "15-01-2024_название"),
+            ),
+            accessible_name="Дата в начале названия",
+            spacing=SPACE_MD,
+        )
         self.template_original_date_format.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         self.template_original_date_format.currentIndexChanged.connect(self._schedule_settings_save)
-        layout.addWidget(
-            create_param_block(
-                "Дата в начале:", self.template_original_date_format
-            )
-        )
+        layout.addWidget(create_param_block("Дата в начале:", self.template_original_date_format))
         self.template_params_layout.addWidget(container)

@@ -180,9 +180,15 @@ def test_update_keeps_old_cli_and_publishes_with_original_notices(craft_package,
     latest = official_release("0.20.0", archive)
     credits = b"# Credits\n[Asset manifest](ASSETS.md)"
     assets = b"# Asset attribution"
-    download = Mock(side_effect=[
-        io.BytesIO(archive), OSError("offline"), io.BytesIO(archive), io.BytesIO(credits), io.BytesIO(assets),
-    ])
+    download = Mock(
+        side_effect=[
+            io.BytesIO(archive),
+            OSError("offline"),
+            io.BytesIO(archive),
+            io.BytesIO(credits),
+            io.BytesIO(assets),
+        ]
+    )
     monkeypatch.setattr("core.craft_install.urlopen", download)
     callbacks = {"checkpoint": Mock(), "status": Mock()}
 

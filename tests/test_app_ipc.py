@@ -41,9 +41,7 @@ class AppIpcTests(unittest.TestCase):
             source = Path(tmp_dir, "source file.pdf")
             source.write_bytes(b"pdf")
 
-            result = app_ipc._collect_paths_from_args(
-                ["--silent", str(source), str(source), "missing.pdf"]
-            )
+            result = app_ipc._collect_paths_from_args(["--silent", str(source), str(source), "missing.pdf"])
 
         self.assertEqual(result, [str(source)])
 
@@ -79,9 +77,7 @@ class AppIpcTests(unittest.TestCase):
             first_queue = Path(tmp_dir, "queue_1.txt")
             second_queue = Path(tmp_dir, "queue_2.txt")
             first_queue.write_text(f"{source}\n{source}\n", encoding="utf-8")
-            second_queue.write_text(
-                f"missing.pdf\n{source}\n", encoding="utf-8"
-            )
+            second_queue.write_text(f"missing.pdf\n{source}\n", encoding="utf-8")
 
             with patch.object(app_ipc, "_get_queue_dir", return_value=tmp_dir):
                 result = app_ipc._drain_queued_files()
@@ -103,9 +99,7 @@ class AppIpcTests(unittest.TestCase):
                 return_value="Multifora_IPC_test",
             ),
         ):
-            sent = app_ipc.send_files_to_running_instance(
-                files, retries=1, delay=0
-            )
+            sent = app_ipc.send_files_to_running_instance(files, retries=1, delay=0)
 
         self.assertTrue(sent)
         self.assertEqual(len(_SocketStub.instances), 1)
@@ -118,9 +112,7 @@ class AppIpcTests(unittest.TestCase):
         self.assertTrue(socket.disconnected)
 
     def test_ipc_server_name_is_bound_to_the_secret_token(self):
-        with patch.object(
-            app_ipc.os.path, "expanduser", return_value=r"C:\\Users\\test"
-        ):
+        with patch.object(app_ipc.os.path, "expanduser", return_value=r"C:\\Users\\test"):
             first = app_ipc._get_ipc_server_name("a" * 32)
             second = app_ipc._get_ipc_server_name("b" * 32)
 
@@ -131,9 +123,7 @@ class AppIpcTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             token_path = Path(tmp_dir, "ipc_token.txt")
             token_path.write_text("not-a-token", encoding="utf-8")
-            with patch.object(
-                app_ipc, "_get_ipc_token_path", return_value=str(token_path)
-            ):
+            with patch.object(app_ipc, "_get_ipc_token_path", return_value=str(token_path)):
                 self.assertIsNone(app_ipc._load_ipc_token())
 
 

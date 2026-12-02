@@ -34,15 +34,17 @@ class _DummyCheckbox:
 
 class SettingsResilienceTests(unittest.TestCase):
     def test_normalization_preserves_legacy_settings(self):
-        values = normalize_settings({
-            "auto_clear": True,
-            "auto_clear_enabled": False,
-            "operations_tab_index": "2",
-            "window_pos": ["-200", 90],
-            "window_size": [1200, "700"],
-            "main_splitter_sizes": [0, "600"],
-            "theme_mode": " DARK ",
-        })
+        values = normalize_settings(
+            {
+                "auto_clear": True,
+                "auto_clear_enabled": False,
+                "operations_tab_index": "2",
+                "window_pos": ["-200", 90],
+                "window_size": [1200, "700"],
+                "main_splitter_sizes": [0, "600"],
+                "theme_mode": " DARK ",
+            }
+        )
 
         self.assertFalse(values.auto_clear_enabled)
         self.assertTrue(all(values.auto_clear_by_operation.values()))
@@ -59,18 +61,21 @@ class SettingsResilienceTests(unittest.TestCase):
     def test_invalid_fields_do_not_prevent_other_settings_from_loading(self):
         window = _DummyWindow()
         settings._initialize_settings_defaults(window)
-        settings._apply_settings_data(window, {
-            "custom_templates": ["invalid"],
-            "main_splitter_sizes": ["broken", 2**50],
-            "operations_tab_index": "broken",
-            "file_list_view_state": {"sort_column": float("inf")},
-            "window_pos": [100, "broken"],
-            "window_size": [0, 900],
-            "conversion_output_mode": "invalid",
-            "image_compression_output_mode": "custom",
-            "image_compression_output_path": r"C:\output",
-            "theme_mode": "light",
-        })
+        settings._apply_settings_data(
+            window,
+            {
+                "custom_templates": ["invalid"],
+                "main_splitter_sizes": ["broken", 2**50],
+                "operations_tab_index": "broken",
+                "file_list_view_state": {"sort_column": float("inf")},
+                "window_pos": [100, "broken"],
+                "window_size": [0, 900],
+                "conversion_output_mode": "invalid",
+                "image_compression_output_mode": "custom",
+                "image_compression_output_path": r"C:\output",
+                "theme_mode": "light",
+            },
+        )
 
         self.assertEqual(window.custom_templates, {})
         self.assertIsNone(window._pending_window_pos)
@@ -110,7 +115,7 @@ class SettingsResilienceTests(unittest.TestCase):
         self.assertEqual(window.theme_mode, "system")
         self.assertFalse(window.windows_context_menu_enabled)
         self.assertFalse(hasattr(window, "auto_update_check_enabled"))
-        self.assertFalse(hasattr(window, 'shortcut_settings_silent'))
+        self.assertFalse(hasattr(window, "shortcut_settings_silent"))
 
     def test_load_settings_ignores_persisted_rename_history(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -120,9 +125,7 @@ class SettingsResilienceTests(unittest.TestCase):
                     {
                         "rename_history": {
                             "history": [{"pairs": [["new.txt", "old.txt"]]}],
-                            "redo_history": [
-                                {"pairs": [["old.txt", "new.txt"]]}
-                            ],
+                            "redo_history": [{"pairs": [["old.txt", "new.txt"]]}],
                         }
                     },
                     f,
@@ -287,9 +290,7 @@ class SettingsResilienceTests(unittest.TestCase):
             },
         )
         self.assertEqual(window._column_sort_section, 3)
-        self.assertEqual(
-            window._column_sort_order, Qt.SortOrder.DescendingOrder
-        )
+        self.assertEqual(window._column_sort_order, Qt.SortOrder.DescendingOrder)
 
         data = settings._collect_settings_data(window)
         self.assertEqual(

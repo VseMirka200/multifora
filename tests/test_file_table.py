@@ -56,26 +56,16 @@ class FileTableTests(unittest.TestCase):
             model.headerData(model.COLUMN_PATH, Qt.Orientation.Horizontal),
             "Исходная папка",
         )
-        self.assertEqual(
-            old_name_index.data(Qt.ItemDataRole.DisplayRole), "image.png"
-        )
-        self.assertEqual(
-            old_name_index.data(Qt.ItemDataRole.ToolTipRole), "image.png"
-        )
-        self.assertEqual(
-            new_name_index.data(Qt.ItemDataRole.DisplayRole), "image.pdf"
-        )
-        self.assertEqual(
-            new_name_index.data(Qt.ItemDataRole.ToolTipRole), "image.pdf"
-        )
+        self.assertEqual(old_name_index.data(Qt.ItemDataRole.DisplayRole), "image.png")
+        self.assertEqual(old_name_index.data(Qt.ItemDataRole.ToolTipRole), "image.png")
+        self.assertEqual(new_name_index.data(Qt.ItemDataRole.DisplayRole), "image.pdf")
+        self.assertEqual(new_name_index.data(Qt.ItemDataRole.ToolTipRole), "image.pdf")
         self.assertEqual(type_index.data(Qt.ItemDataRole.DisplayRole), "PNG")
         self.assertEqual(
             path_index.data(Qt.ItemDataRole.DisplayRole),
             os.path.dirname(item.path),
         )
-        self.assertEqual(
-            path_index.data(Qt.ItemDataRole.ToolTipRole), item.path
-        )
+        self.assertEqual(path_index.data(Qt.ItemDataRole.ToolTipRole), item.path)
         self.assertIsNone(old_name_index.data(Qt.ItemDataRole.DecorationRole))
         self.assertIsNone(new_name_index.data(Qt.ItemDataRole.DecorationRole))
 
@@ -85,12 +75,8 @@ class FileTableTests(unittest.TestCase):
         model = FileListModel()
         model.set_files(
             [
-                SimpleNamespace(
-                    path="report.PDF", name="report.PDF", is_file=True
-                ),
-                SimpleNamespace(
-                    path="documents", name="documents", is_file=False
-                ),
+                SimpleNamespace(path="report.PDF", name="report.PDF", is_file=True),
+                SimpleNamespace(path="documents", name="documents", is_file=False),
                 SimpleNamespace(path="README", name="README", is_file=True),
             ]
         )
@@ -162,9 +148,7 @@ class FileTableTests(unittest.TestCase):
         self.assertTrue(header.sectionsClickable())
         self.assertFalse(header.isSortIndicatorShown())
         unsorted_width = header.sectionSize(widget.model().COLUMN_OLD_NAME)
-        header.setSortIndicator(
-            widget.model().COLUMN_OLD_NAME, Qt.SortOrder.AscendingOrder
-        )
+        header.setSortIndicator(widget.model().COLUMN_OLD_NAME, Qt.SortOrder.AscendingOrder)
         header.setSortIndicatorShown(True)
         widget._resize_columns_to_contents()
         self.assertGreaterEqual(
@@ -197,9 +181,7 @@ class FileTableTests(unittest.TestCase):
 
     def test_preview_refresh_does_not_remeasure_column_widths(self):
         widget = FileListWidget()
-        widget.set_files(
-            [SimpleNamespace(path="one.pdf", name="one.pdf", is_file=True)]
-        )
+        widget.set_files([SimpleNamespace(path="one.pdf", name="one.pdf", is_file=True)])
 
         with patch.object(widget, "resizeColumnToContents") as resize_column:
             widget.refresh()
@@ -211,10 +193,15 @@ class FileTableTests(unittest.TestCase):
         self.addCleanup(widget.deleteLater)
         widget.resize(800, 300)
         widget.show()
-        files = [SimpleNamespace(
-            path=f"{index}.pdf", name="long_name_" * 40 + f"{index}.pdf",
-            preview_name="new_name_" * 40 + f"{index}.pdf", is_file=True,
-        ) for index in range(40)]
+        files = [
+            SimpleNamespace(
+                path=f"{index}.pdf",
+                name="long_name_" * 40 + f"{index}.pdf",
+                preview_name="new_name_" * 40 + f"{index}.pdf",
+                is_file=True,
+            )
+            for index in range(40)
+        ]
         widget.set_files(files)
         widget.horizontalHeader().resizeSection(widget.model().COLUMN_OLD_NAME, widget.width() * 2)
         self.app.processEvents()
@@ -314,10 +301,9 @@ class FileTableTests(unittest.TestCase):
 
     def test_check_drag_scrolls_to_continue_marking_files(self):
         widget = self._file_widget()
-        widget.set_files([
-            SimpleNamespace(path=f"{number}.pdf", name=f"{number}.pdf", is_file=True)
-            for number in range(60)
-        ])
+        widget.set_files(
+            [SimpleNamespace(path=f"{number}.pdf", name=f"{number}.pdf", is_file=True) for number in range(60)]
+        )
         self.app.processEvents()
         start = widget.visualRect(widget.model().index(0, widget.model().COLUMN_CHECK)).center()
         QTest.mousePress(widget.viewport(), Qt.MouseButton.LeftButton, pos=start)

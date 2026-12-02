@@ -22,6 +22,7 @@ def create_worker_for_request(request: OperationRequest, sources: Sequence[Opera
         worker.set_rename(sources, [names[source.path] for source in sources])
         return worker
     from .craft_worker import CraftWorker
+
     return CraftWorker(request, sources)
 
 

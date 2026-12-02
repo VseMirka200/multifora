@@ -9,7 +9,6 @@ from PySide6.QtCore import QThread, Signal
 
 from app.domain.file_models import FileItem, OperationSource
 from app.domain.operation_result import CompressionSize, OperationIssue, OperationResult
-from app.infrastructure.filesystem import get_unique_path
 
 
 class OperationWorker(QThread):
@@ -20,7 +19,6 @@ class OperationWorker(QThread):
     finished = Signal(object)
     error = Signal(str)
     file_error = Signal(str)
-    _get_unique_path = staticmethod(get_unique_path)
 
     def __init__(self) -> None:
         super().__init__()
@@ -54,7 +52,7 @@ class OperationWorker(QThread):
                 handler()
         except Exception as error:
             message = str(error)
-            self._record_error(None, message)
+            self._record_error(None, message, cause=error)
             self.error.emit(message)
             self._emit_finished([], [])
 
@@ -90,9 +88,7 @@ class OperationWorker(QThread):
             if self._active_cancel_action is action:
                 self._active_cancel_action = None
 
-    def _record_error(
-        self, file_item: OperationSource | None, message: str, *, cause: Exception | None = None
-    ) -> None:
+    def _record_error(self, file_item: OperationSource | None, message: str, *, cause: Exception | None = None) -> None:
         entry: OperationIssue = {"message": message}
         if file_item is not None:
             entry["path"] = file_item.path
@@ -109,12 +105,8 @@ class OperationWorker(QThread):
             entry["explanation"] = "Не удалось разместить таблицу в PDF. Проверьте ширину её ячеек."
         self.errors.append(entry)
 
-    def _record_warning(
-        self, file_item: OperationSource | None, message: str
-    ) -> None:
-        self.warnings.append(
-            {"path": getattr(file_item, "path", None), "message": message}
-        )
+    def _record_warning(self, file_item: OperationSource | None, message: str) -> None:
+        self.warnings.append({"path": getattr(file_item, "path", None), "message": message})
 
     def _emit_finished(
         self,

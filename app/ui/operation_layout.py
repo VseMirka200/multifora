@@ -11,9 +11,7 @@ def create_operation_label(text: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName("tab_section_label")
     setup_standard_form_label(label)
-    label.setAlignment(
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-    )
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     return label
 
 

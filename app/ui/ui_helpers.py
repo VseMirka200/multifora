@@ -10,9 +10,7 @@ def configure_layout(layout, *, margins=MARGINS_NONE, spacing=SPACE_NONE):
     return layout
 
 
-def create_param_block(
-    label_text: str, field: QWidget, *, spacing: int = SPACE_SM
-) -> QWidget:
+def create_param_block(label_text: str, field: QWidget, *, spacing: int = SPACE_SM) -> QWidget:
     container = QWidget()
     layout = QVBoxLayout(container)
     configure_layout(layout, margins=MARGINS_NONE, spacing=spacing)
@@ -24,9 +22,7 @@ def create_param_block(
     return container
 
 
-def create_spin_param_block(
-    label_text: str, spinbox: QSpinBox, *, spacing: int = SPACE_NONE
-) -> QWidget:
+def create_spin_param_block(label_text: str, spinbox: QSpinBox, *, spacing: int = SPACE_NONE) -> QWidget:
     spinbox.setProperty("renameTemplateField", True)
 
     field_container = QWidget()

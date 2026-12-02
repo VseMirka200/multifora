@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QWidget
 
-from app.ui.mixins.settings_panel_mixin import SettingsPanelMixin
+from app.ui.update_controller import UpdateController
 
 
 class UpdateUiTests(unittest.TestCase):
@@ -18,27 +18,28 @@ class UpdateUiTests(unittest.TestCase):
 
     def setUp(self):
         self.host = QWidget()
-        self.host.check_updates_action = QAction(self.host)
-        self.host._update_silent = False
-        self.host._update_poll_timer = Mock()
+        self.controller = UpdateController(self.host)
+        self.action = QAction(self.host)
+        self.controller.action_enabled.connect(self.action.setEnabled)
 
     def tearDown(self):
+        self.controller.stop()
         self.host.deleteLater()
 
     def test_update_check_creates_real_executor(self):
         result = {"comparison": 0}
         with patch(
-            "app.ui.mixins.settings_panel_mixin.check_for_updates",
+            "app.ui.update_controller.check_for_updates",
             return_value=result,
         ) as check:
             try:
-                SettingsPanelMixin._start_update_check(self.host, silent=False)
-                self.assertEqual(self.host._update_future.result(timeout=5), result)
+                self.controller.check()
+                self.assertEqual(self.controller._future.result(timeout=5), result)
                 check.assert_called_once_with()
-                self.assertFalse(self.host.check_updates_action.isEnabled())
-                self.host._update_poll_timer.start.assert_called_once()
+                self.assertFalse(self.action.isEnabled())
+                self.assertTrue(self.controller._timer.isActive())
             finally:
-                executor = getattr(self.host, "_update_executor", None)
+                executor = self.controller._executor
                 if executor is not None:
                     executor.shutdown(wait=True)
 
@@ -51,20 +52,18 @@ class UpdateUiTests(unittest.TestCase):
                 "comparison": -1,
             }
         )
-        self.host._update_future = check_future
+        self.controller._future = check_future
+        self.controller._timer.start()
 
-        with patch(
-            "app.ui.mixins.settings_panel_mixin.QMessageBox.information"
-        ) as information:
-            SettingsPanelMixin._poll_update_future(self.host)
+        with patch("app.ui.update_controller.QMessageBox.information") as information:
+            self.controller._poll()
 
         information.assert_called_once_with(
             self.host,
             "Проверка обновлений",
-            "Доступно обновление: 1.0.0 → 1.1.0.\n\n"
-            "Автоматическое обновление доступно в установленной Windows-версии.",
+            "Доступно обновление: 1.0.0 → 1.1.0.\n\nАвтоматическое обновление доступно в установленной Windows-версии.",
         )
-        self.assertTrue(self.host.check_updates_action.isEnabled())
+        self.assertTrue(self.action.isEnabled())
 
     def test_local_version_newer_than_github_has_specific_message(self):
         check_future = concurrent.futures.Future()
@@ -75,12 +74,11 @@ class UpdateUiTests(unittest.TestCase):
                 "comparison": 1,
             }
         )
-        self.host._update_future = check_future
+        self.controller._future = check_future
+        self.controller._timer.start()
 
-        with patch(
-            "app.ui.mixins.settings_panel_mixin.QMessageBox.information"
-        ) as information:
-            SettingsPanelMixin._poll_update_future(self.host)
+        with patch("app.ui.update_controller.QMessageBox.information") as information:
+            self.controller._poll()
 
         information.assert_called_once_with(
             self.host,
@@ -89,26 +87,23 @@ class UpdateUiTests(unittest.TestCase):
         )
 
     def test_manual_request_makes_running_silent_check_visible(self):
-        self.host._update_silent = True
-        self.host._update_future = concurrent.futures.Future()
+        self.controller._silent = True
+        self.controller._future = concurrent.futures.Future()
 
-        SettingsPanelMixin._start_update_check(self.host, silent=False)
+        self.controller.check()
 
-        self.assertFalse(self.host._update_silent)
+        self.assertFalse(self.controller._silent)
 
     def test_silent_startup_check_does_not_require_help_menu_action(self):
-        self.host.check_updates_action.deleteLater()
-        del self.host.check_updates_action
-        self.host._update_executor = Mock()
-        self.host._update_executor.submit.return_value = (
-            concurrent.futures.Future()
-        )
+        self.controller.action_enabled.disconnect(self.action.setEnabled)
+        self.controller._executor = Mock()
+        self.controller._executor.submit.return_value = concurrent.futures.Future()
 
-        SettingsPanelMixin._start_update_check(self.host, silent=True)
+        self.controller.check(silent=True)
 
-        self.host._update_executor.submit.assert_called_once()
-        self.assertTrue(self.host._update_poll_timer.isActive())
-        self.host._update_poll_timer.stop()
+        self.controller._executor.submit.assert_called_once()
+        self.assertTrue(self.controller._timer.isActive())
+        self.controller._timer.stop()
 
     def test_installed_app_requests_confirmation_before_update(self):
         from PySide6.QtWidgets import QMessageBox
@@ -121,29 +116,30 @@ class UpdateUiTests(unittest.TestCase):
                 "comparison": -1,
             }
         )
-        self.host._update_future = check_future
-        self.host._update_executor = Mock()
-        self.host.status_bar = Mock()
+        self.controller._future = check_future
+        self.controller._timer.start()
+        self.controller._executor = Mock()
+        self.action.setEnabled(False)
 
         with (
             patch(
-                "app.ui.mixins.settings_panel_mixin.automatic_updates_supported",
+                "app.ui.update_controller.automatic_updates_supported",
                 return_value=True,
             ),
             patch(
-                "app.ui.mixins.settings_panel_mixin.QMessageBox.question",
+                "app.ui.update_controller.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.Yes,
             ) as question,
         ):
-            SettingsPanelMixin._poll_update_future(self.host)
+            self.controller._poll()
 
         question.assert_called_once()
         self.assertIn("Скачать установщик с GitHub", question.call_args.args[2])
-        self.host._update_executor.submit.assert_called_once()
-        submission = self.host._update_executor.submit.call_args
+        self.controller._executor.submit.assert_called_once()
+        submission = self.controller._executor.submit.call_args
         self.assertEqual(submission.kwargs, {"expected_tag": "v1.1.0"})
-        self.assertEqual(self.host._update_operation, "install")
-        self.assertFalse(self.host.check_updates_action.isEnabled())
+        self.assertTrue(self.controller._installing)
+        self.assertFalse(self.action.isEnabled())
 
     def test_declined_update_does_not_start_installer(self):
         from PySide6.QtWidgets import QMessageBox
@@ -156,26 +152,26 @@ class UpdateUiTests(unittest.TestCase):
                 "comparison": -1,
             }
         )
-        self.host._update_future = check_future
-        self.host._update_executor = Mock()
-        self.host.status_bar = Mock()
+        self.controller._future = check_future
+        self.controller._timer.start()
+        self.controller._executor = Mock()
+        self.action.setEnabled(False)
 
         with (
             patch(
-                "app.ui.mixins.settings_panel_mixin.automatic_updates_supported",
+                "app.ui.update_controller.automatic_updates_supported",
                 return_value=True,
             ),
             patch(
-                "app.ui.mixins.settings_panel_mixin.QMessageBox.question",
+                "app.ui.update_controller.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.No,
             ) as question,
         ):
-            SettingsPanelMixin._poll_update_future(self.host)
+            self.controller._poll()
 
         question.assert_called_once()
-        self.host._update_executor.submit.assert_not_called()
-        self.assertTrue(self.host.check_updates_action.isEnabled())
-
+        self.controller._executor.submit.assert_not_called()
+        self.assertTrue(self.action.isEnabled())
 
 
 if __name__ == "__main__":

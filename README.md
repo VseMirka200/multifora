@@ -117,7 +117,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 ### Сборка на GitHub
 
-[Windows workflow](.github/workflows/windows-build.yml) собирает переносную версию для Pull Request в `main` и запускается вручную. [Workflow переносной сборки](.github/workflows/craft-portable.yml) создаёт ZIP и SHA-256. [Workflow выпуска](.github/workflows/release.yml) запускается по тегу `v<версия>`, проверяет версию и коммит, тестирует установщик и публикует файлы с контрольными суммами.
+[Windows workflow](.github/workflows/windows-build.yml) собирает переносную версию для Pull Request в `main` и запускается вручную. [Workflow переносной сборки](.github/workflows/craft-portable.yml) создаёт ZIP и SHA-256. [Workflow выпуска](.github/workflows/release.yml) запускается по тегу `v<версия>`, проверяет версию и коммит и тестирует установленное приложение. Перед публикацией оно должно открыть главное окно, переименовать тестовый файл и объединить выбранные страницы PDF с помощью закреплённой версии PdfCraft.
 
 ## Документация
 

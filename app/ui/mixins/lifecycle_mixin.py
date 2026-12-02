@@ -13,9 +13,7 @@ class LifecycleMixin:
         self.log_event(message, "STATUS")
 
     def on_worker_status(self, message: str):
-        update_progress_status = getattr(
-            self, "_set_progress_status_text", None
-        )
+        update_progress_status = getattr(self, "_set_progress_status_text", None)
         if callable(update_progress_status):
             update_progress_status(message)
         self.status_bar.showMessage(message)
@@ -39,9 +37,7 @@ class LifecycleMixin:
         if metadata_worker is not None and metadata_worker.isRunning():
             metadata_worker.requestInterruption()
             self._pending_metadata_close = True
-            self.status_bar.showMessage(
-                "Отмена чтения метаданных перед закрытием."
-            )
+            self.status_bar.showMessage("Отмена чтения метаданных перед закрытием.")
             event.ignore()
             return
 
@@ -66,9 +62,7 @@ class LifecycleMixin:
             if selected in {"wait", "stop"}:
                 self._pending_close = True
             if selected == "wait":
-                self.status_bar.showMessage(
-                    "Закрытие запланировано после завершения операции."
-                )
+                self.status_bar.showMessage("Закрытие запланировано после завершения операции.")
             elif selected == "stop":
                 self.cancel_operation()
             event.ignore()
@@ -83,10 +77,7 @@ class LifecycleMixin:
             return
         self._pending_preview_close = False
         _delete_ipc_token()
-        if (
-            hasattr(self, "_settings_save_timer")
-            and self._settings_save_timer is not None
-        ):
+        if hasattr(self, "_settings_save_timer") and self._settings_save_timer is not None:
             try:
                 self._settings_save_timer.stop()
             except Exception as error:
@@ -101,15 +92,12 @@ class LifecycleMixin:
                 self._ipc_file_server = None
             except Exception as exc:
                 self.log_event(f"Ошибка закрытия IPC: {exc}", "WARN")
-        update_timer = getattr(self, "_update_poll_timer", None)
-        if update_timer is not None:
-            update_timer.stop()
+        updates = getattr(self, "_updates", None)
+        if updates is not None:
+            updates.stop()
         queue_paths_refresh_timer = getattr(self, "_queue_paths_refresh_timer", None)
         if queue_paths_refresh_timer is not None:
             queue_paths_refresh_timer.stop()
-        update_executor = getattr(self, "_update_executor", None)
-        if update_executor is not None:
-            update_executor.shutdown(wait=False, cancel_futures=True)
         craft_settings = getattr(self, "craft_settings", None)
         if craft_settings is not None:
             craft_settings.stop()

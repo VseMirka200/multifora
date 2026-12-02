@@ -67,10 +67,7 @@ def compatible_targets_for_source(category: str, source_label: str) -> list[str]
     if source_label not in CATEGORY_SOURCE_FORMATS.get(category, ()):
         return []
     kind = CATEGORY_CONVERSION_TYPES[category]
-    return [
-        target for target in target_formats_for_category(category)
-        if route(source_label, target, kind)
-    ]
+    return [target for target in target_formats_for_category(category) if route(source_label, target, kind)]
 
 
 def category_for_file_type(file_type: str) -> str | None:

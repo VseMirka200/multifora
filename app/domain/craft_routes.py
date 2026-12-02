@@ -50,7 +50,9 @@ def route(source: str, target: str, conversion_type: str | None = None) -> Route
     if source == target or {source, target} == {"JPG", "JPEG"}:
         return None
     if (
-        conversion_type in (None, "spreadsheet") and source in GRID_INPUTS and target in GRID_OUTPUTS
+        conversion_type in (None, "spreadsheet")
+        and source in GRID_INPUTS
+        and target in GRID_OUTPUTS
         and (conversion_type == "spreadsheet" or source not in WORD_INPUTS or target not in WORD_OUTPUTS)
     ):
         return Route("gridcraft")

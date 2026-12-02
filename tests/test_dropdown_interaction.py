@@ -45,8 +45,9 @@ def field(request):
 
 @pytest.mark.parametrize("arrow", [False, True])
 def test_left_click_selection_and_persistent_check(field, arrow):
-    QTest.mouseClick(field, Qt.MouseButton.LeftButton,
-                     pos=QPoint(field.width() - 12 if arrow else 12, field.height() // 2))
+    QTest.mouseClick(
+        field, Qt.MouseButton.LeftButton, pos=QPoint(field.width() - 12 if arrow else 12, field.height() // 2)
+    )
     QApplication.processEvents()
     menu = field.menu()
     assert menu.isVisible() and field.property("menuOpen")
@@ -118,8 +119,10 @@ def test_long_menu_scrolls_to_last_option(field):
 
 def test_group_and_individual_filter_clicks_keep_menu_open(field):
     menu = ScrollableFilterMenu(field)
-    commands = [menu.add_command("Снять все", icon_name="clear-selection"),
-                menu.add_command("Вернуть все", icon_name="select-all")]
+    commands = [
+        menu.add_command("Снять все", icon_name="clear-selection"),
+        menu.add_command("Вернуть все", icon_name="select-all"),
+    ]
     action = QAction("PDF", menu)
     action.setCheckable(True)
     action.setChecked(True)

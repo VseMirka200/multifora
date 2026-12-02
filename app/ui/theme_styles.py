@@ -22,12 +22,11 @@ def _theme_style(theme: str, qss: str) -> str:
     )
 
 
-_TEMPLATE_MENU_FIELD_SELECTOR = (
-    "QWidget#template_params_widget "
-    'QToolButton#menu_like_combo[renameTemplateField="true"]'
-)
+_TEMPLATE_MENU_FIELD_SELECTOR = 'QWidget#template_params_widget QToolButton#menu_like_combo[renameTemplateField="true"]'
 
-DARK_APPLICATION_STYLE = _theme_style("dark", """
+DARK_APPLICATION_STYLE = _theme_style(
+    "dark",
+    """
 QMainWindow {
     background-color: $window_bg;
 }
@@ -487,9 +486,12 @@ QHeaderView::section {
     padding: 4px;
     border: 1px solid $border;
 }
-""").replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+""",
+).replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
 
-LIGHT_APPLICATION_STYLE = _theme_style("light", """
+LIGHT_APPLICATION_STYLE = _theme_style(
+    "light",
+    """
 QMainWindow, QWidget {
     background-color: $window_bg;
     selection-background-color: $hover_bg;
@@ -839,7 +841,9 @@ QFrame#card QPushButton:disabled {
 QLabel {
     background-color: transparent;
 }
-""").replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+""",
+).replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+
 
 def _build_global_dropdown_style(
     *,
@@ -977,9 +981,14 @@ QComboBox QAbstractItemView::item:selected {{
 def _dropdown_theme(theme):
     p = standard_palette(theme)
     return _build_global_dropdown_style(
-        background=p["bg"], foreground=p["fg"], border=p["border"],
-        hover=p["hover_bg"], separator=p["separator"], disabled=p["disabled_fg"],
-        scroll_track=p["window_bg"], scroll_handle=p["hover_border"],
+        background=p["bg"],
+        foreground=p["fg"],
+        border=p["border"],
+        hover=p["hover_bg"],
+        separator=p["separator"],
+        disabled=p["disabled_fg"],
+        scroll_track=p["window_bg"],
+        scroll_handle=p["hover_border"],
         scroll_handle_hover=p["disabled_fg"],
     )
 

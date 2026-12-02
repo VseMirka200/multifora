@@ -68,9 +68,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
         self.assertEqual(host.style_applications, ["light", "dark", "light"])
         host.system_theme = "dark"
         host._on_system_theme_changed(None)
-        self.assertEqual(
-            host.style_applications, ["light", "dark", "light", "dark"]
-        )
+        self.assertEqual(host.style_applications, ["light", "dark", "light", "dark"])
         self.assertEqual(host.runtime_refreshes, 4)
 
     def test_settings_hints_are_small_and_theme_aware(self):
@@ -86,10 +84,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
 
     def test_button_roles_have_distinct_styles_and_visible_focus(self):
         for theme in ("light", "dark"):
-            styles = {
-                build_standard_button_style(theme, role)
-                for role in ("primary", "danger", "secondary")
-            }
+            styles = {build_standard_button_style(theme, role) for role in ("primary", "danger", "secondary")}
             self.assertEqual(len(styles), 3)
             for style in styles:
                 self.assertIn("QAbstractButton:focus", style)
@@ -97,12 +92,8 @@ class ThemeStyleAuditTests(unittest.TestCase):
     def test_standard_field_text_contrast(self):
         for theme in ("light", "dark"):
             palette = standard_palette(theme)
-            self.assertGreaterEqual(
-                _contrast(palette["fg"], palette["bg"]), 4.5
-            )
-            self.assertGreaterEqual(
-                _contrast(palette["disabled_fg"], palette["disabled_bg"]), 4.0
-            )
+            self.assertGreaterEqual(_contrast(palette["fg"], palette["bg"]), 4.5)
+            self.assertGreaterEqual(_contrast(palette["disabled_fg"], palette["disabled_bg"]), 4.0)
 
     def test_primary_and_danger_colours_remain_legible_in_both_themes(self):
         for theme in ("dark", "light"):
@@ -132,9 +123,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
             self.assertIn(f"background-color: {background}", menu_items)
             self.assertIn("margin: 0px", menu_items)
             self.assertNotIn("background-color: transparent", menu_items)
-            menu_hover = style.split(
-                "QMenu QListWidget#scrollable_filter_list::item:hover {", 1
-            )[1].split("}", 1)[0]
+            menu_hover = style.split("QMenu QListWidget#scrollable_filter_list::item:hover {", 1)[1].split("}", 1)[0]
             self.assertIn(f"background-color: {hover}", menu_hover)
 
     def test_header_dropdown_commands_use_compact_horizontal_padding(self):
@@ -208,20 +197,16 @@ class ThemeStyleAuditTests(unittest.TestCase):
         for theme in ("light", "dark"):
             palette = standard_palette(theme)
             style = build_settings_navigation_style(theme)
-            button = style.split("QPushButton#settings_nav_item {", 1)[
-                1
-            ].split("}", 1)[0]
-            selected_button = style.split(
-                "QPushButton#settings_nav_item:checked {", 1
-            )[1].split("}", 1)[0]
-            self.assertIn(f'color: {palette["fg"]}', button)
+            button = style.split("QPushButton#settings_nav_item {", 1)[1].split("}", 1)[0]
+            selected_button = style.split("QPushButton#settings_nav_item:checked {", 1)[1].split("}", 1)[0]
+            self.assertIn(f"color: {palette['fg']}", button)
             self.assertIn(f"font-size: {BODY_PX}px", button)
             self.assertIn("font-weight: 600", button)
             self.assertIn("background-color: transparent", button)
-            self.assertIn(f'color: {palette["accent"]}', selected_button)
-            self.assertIn(f'background-color: {palette["inactive_accent"]}', selected_button)
-            self.assertIn(f'border-left-color: {palette["accent"]}', selected_button)
-            self.assertIn(f'border-color: {palette["accent"]}', style.split(":focus {", 1)[1].split("}", 1)[0])
+            self.assertIn(f"color: {palette['accent']}", selected_button)
+            self.assertIn(f"background-color: {palette['inactive_accent']}", selected_button)
+            self.assertIn(f"border-left-color: {palette['accent']}", selected_button)
+            self.assertIn(f"border-color: {palette['accent']}", style.split(":focus {", 1)[1].split("}", 1)[0])
 
     def test_light_theme_does_not_reintroduce_dark_template_surface(self):
         light = "\n".join(
@@ -244,16 +229,12 @@ class ThemeStyleAuditTests(unittest.TestCase):
         components = "\n".join(
             Path(f"app/ui/widgets/{module}.py").read_text(encoding="utf-8") for module in ("fields", "menus")
         )
-        theme_source = Path("app/ui/theme_styles.py").read_text(
-            encoding="utf-8"
-        )
+        theme_source = Path("app/ui/theme_styles.py").read_text(encoding="utf-8")
         self.assertIn("QMenu {", DARK_APPLICATION_STYLE)
         self.assertIn("QComboBox QAbstractItemView", DARK_APPLICATION_STYLE)
         self.assertEqual(theme_source.count("QMenu {{"), 1)
         self.assertEqual(theme_source.count("QComboBox QAbstractItemView,"), 1)
-        self.assertEqual(
-            theme_source.count("QComboBox QAbstractItemView::item {{"), 1
-        )
+        self.assertEqual(theme_source.count("QComboBox QAbstractItemView::item {{"), 1)
         self.assertNotIn("MENU_STYLE_DARK", components)
         self.assertNotIn("MENU_STYLE_LIGHT", components)
         self.assertNotIn("menu.setStyleSheet(", components)
@@ -261,9 +242,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
 
     def test_dropdown_popup_has_rounded_bottom_without_extra_padding(self):
         for style in (LIGHT_APPLICATION_STYLE, DARK_APPLICATION_STYLE):
-            popup = style.split("QMenu#menu_like_combo_popup,", 1)[1].split(
-                "}", 1
-            )[0]
+            popup = style.split("QMenu#menu_like_combo_popup,", 1)[1].split("}", 1)[0]
             self.assertIn("QMenu#header_dropdown_popup", popup)
             self.assertIn("border-radius: 4px", popup)
             self.assertIn("menu-scrollable: 1", popup)
@@ -271,12 +250,8 @@ class ThemeStyleAuditTests(unittest.TestCase):
 
     def test_light_file_panel_and_list_surface_stay_white(self):
         ui_main = Path("app/ui/ui_main.py").read_text(encoding="utf-8")
-        self.assertIn(
-            f"background-color: {standard_palette('light')['bg']}", build_drop_zone_surface_style("light")
-        )
-        self.assertNotIn(
-            "background-color: #f3f3f3", build_drop_zone_surface_style("light")
-        )
+        self.assertIn(f"background-color: {standard_palette('light')['bg']}", build_drop_zone_surface_style("light"))
+        self.assertNotIn("background-color: #f3f3f3", build_drop_zone_surface_style("light"))
         self.assertNotIn("right_layout.addSpacing(SPACE_SM)", ui_main)
 
 

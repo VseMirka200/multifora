@@ -83,9 +83,7 @@ def read_settings(settings_file: str) -> dict | None:
     with open(settings_file, encoding="utf-8") as settings_stream:
         data = json.load(settings_stream)
     if not isinstance(data, dict):
-        raise ValueError(
-            "корневое значение файла настроек должно быть объектом"
-        )
+        raise ValueError("корневое значение файла настроек должно быть объектом")
     return data
 
 
