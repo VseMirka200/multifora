@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import tempfile
@@ -25,6 +26,8 @@ ENGINE_NAMES = {
 }
 ENGINES = tuple(ENGINE_NAMES)
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
+# Короткие имена каталогов оставляют запас до ограничения MAX_PATH компилятора Inno Setup 6.
+BUNDLE_KEY_LENGTH = 24
 _INSTALL_LOCKS = {engine: Lock() for engine in ENGINES}
 _CORE_LICENSE_FILES = ("LICENSE-MIT", "LICENSE-APACHE", "NOTICE")
 _FOXIT_LICENSE = "licenses/pdf-backend/hayro-interpret/assets/LICENSE_FOXIT"
@@ -40,6 +43,14 @@ class EngineRelease:
     url: str
     size: int
     sha256: str
+
+
+def read_engine_releases(manifest: Path) -> dict[str, EngineRelease]:
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        return {engine: EngineRelease(**data[engine]) for engine in ENGINES}
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        raise CraftError(f"Не удалось прочитать манифест движков Craft: {error}") from error
 
 
 def release_version(engine: str, release: EngineRelease) -> str | None:

@@ -169,6 +169,8 @@ class MultiforaMainWindow(
         self._queue_paths_refresh_timer.start()
 
         QTimer.singleShot(1500, self.check_updates_on_startup)
+        if self.auto_update_engines_checkbox.isChecked():
+            self.craft_settings.update_at_startup()
 
     def check_updates_now(self) -> None:
         self._updates.check()

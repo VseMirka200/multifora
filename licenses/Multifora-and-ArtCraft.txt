@@ -10,9 +10,9 @@ The full license text appears below.
 Движки ArtCraft / ArtCraft engines
 
 Мультифора использует CLI для Windows x64, разработанные командой
-ArtCraft и авторами соответствующих движков. Движки загружаются
-приложением отдельно из официальных выпусков GitHub по мере
-необходимости. Код каждого движка доступен
+ArtCraft и авторами соответствующих движков. Установщик Windows включает
+движки из официальных выпусков GitHub. При необходимости приложение
+загружает движки из тех же репозиториев. Код каждого движка доступен
 по лицензии MIT или Apache License 2.0 по выбору получателя.
 
 Шрифты, значки, словари и другие сторонние ресурсы распространяются
@@ -29,9 +29,9 @@ docs/brand/LICENSE-brand.txt соответствующего репозитор
 Мультифора — независимый проект VseMirka200.
 
 Multifora uses Windows x64 command-line tools developed by the
-ArtCraft Team and the contributors to each engine. The application
-downloads the engines separately from official GitHub releases when
-needed. Each engine's code is
+ArtCraft Team and the contributors to each engine. The Windows installer
+includes engines from official GitHub releases. The application downloads
+engines from the same repositories when needed. Each engine's code is
 available under either the MIT License or Apache License 2.0 at the
 recipient's option.
 

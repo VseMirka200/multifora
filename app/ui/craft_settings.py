@@ -120,6 +120,9 @@ class CraftSettings(QWidget):
         if not self._states and self._future is None:
             self._start()
 
+    def update_at_startup(self) -> None:
+        self._start(auto_update=True)
+
     def stop(self) -> None:
         self._cancel.set()
         self._timer.stop()
@@ -130,17 +133,27 @@ class CraftSettings(QWidget):
             raise CraftError("Действие отменено.")
 
     def _inspect(
-        self, engine: str, *, check_online: bool = False, install: EngineRelease | None = None
+        self,
+        engine: str,
+        *,
+        check_online: bool = False,
+        install: EngineRelease | None = None,
+        auto_update: bool = False,
     ) -> EngineStatus:
         self._checkpoint()
         path, version, latest = None, None, install
         try:
             path, version = bridge.inspect_installation(engine)
+            auto_candidate = auto_update and path is not None and version is not None
+            if install is None and (check_online or auto_candidate):
+                latest = fetch_latest_release(engine)
+                if auto_candidate and version is not None and latest is not None:
+                    latest_version = release_version(engine, latest)
+                    if latest_version is not None and version_key(latest_version) > version_key(version):
+                        install = latest
             if install is not None:
                 bridge.install_release(engine, install, checkpoint=self._checkpoint, status=self._messages.put)
                 path, version = bridge.inspect_installation(engine)
-            elif check_online:
-                latest = fetch_latest_release(engine)
         except (CraftError, OSError) as exc:
             return EngineStatus(path, version, latest, str(exc), rate_limited=isinstance(exc, ReleaseRateLimitError))
         return EngineStatus(path, version, latest)
@@ -158,7 +171,14 @@ class CraftSettings(QWidget):
             and self._can_install(state, release_version(engine, state.latest))
         }
 
-    def _start(self, *, check_online: bool = False, engine: str | None = None, update_all: bool = False) -> None:
+    def _start(
+        self,
+        *,
+        check_online: bool = False,
+        engine: str | None = None,
+        update_all: bool = False,
+        auto_update: bool = False,
+    ) -> None:
         if self._future is not None or self._cancel.is_set():
             return
         if update_all:
@@ -175,9 +195,14 @@ class CraftSettings(QWidget):
                 lambda: {key: self._inspect(key, install=release) for key, release in updates.items()}
             )
         elif engine is None:
-            self._show_feedback("Проверка выпусков на GitHub…" if check_online else "Проверка установок…")
+            if auto_update:
+                self._show_feedback("Автоматическое обновление движков…")
+            else:
+                self._show_feedback("Проверка выпусков на GitHub…" if check_online else "Проверка установок…")
             self._future = self._executor.submit(
-                lambda: {key: self._inspect(key, check_online=check_online) for key in ENGINE_NAMES}
+                lambda: {
+                    key: self._inspect(key, check_online=check_online, auto_update=auto_update) for key in ENGINE_NAMES
+                }
             )
         else:
             self._show_feedback(f"Подготовка {ENGINE_NAMES[engine]}…")

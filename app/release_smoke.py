@@ -14,6 +14,7 @@ from app.domain.operation_requests import MergeRequest, OperationRequest, Rename
 from app.domain.operation_result import OperationResult
 from app.infrastructure.filesystem import file_stamp
 from app.integrations.craft_bridge import bridge
+from app.integrations.craft_install import ENGINES, engine_licenses_missing
 from app.workers.factory import create_worker_for_request
 
 
@@ -54,6 +55,15 @@ def run_release_smoke_test(window: QWidget, directory: Path) -> int:
             if not window.isVisible() or window.windowHandle() is None:
                 raise RuntimeError("Главное окно не открылось")
             log("Главное окно открылось")
+            for engine in ENGINES:
+                cli, version = bridge.inspect_installation(engine)
+                if cli is None or not cli.is_relative_to((bridge.root / "bundled" / engine).resolve()):
+                    raise RuntimeError(f"{engine}: движок отсутствует в установленном приложении")
+                if engine_licenses_missing(cli, engine):
+                    raise RuntimeError(f"{engine}: отсутствуют лицензионные файлы")
+                if version is None or bridge._cli_version(engine, cli) != version:
+                    raise RuntimeError(f"{engine}: команда --version не подтвердила версию из манифеста")
+                log(f"{engine} {version}: установлен и запускается")
             with TemporaryDirectory(prefix="files-", dir=directory) as folder:
                 root = Path(folder)
                 source = root / "original.txt"

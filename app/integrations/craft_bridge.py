@@ -16,6 +16,7 @@ from time import monotonic
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.assets import application_root
 from app.integrations.craft_install import (
+    BUNDLE_KEY_LENGTH,
     ENGINES,
     VERSION,
     EngineRelease,
@@ -23,6 +24,7 @@ from app.integrations.craft_install import (
     engine_licenses_missing,
     find_cli,
     install_engine,
+    read_engine_releases,
     release_version,
 )
 from app.integrations.craft_install import CraftError as CraftError
@@ -41,11 +43,7 @@ class CraftBridge:
 
     @cached_property
     def _releases(self) -> dict[str, EngineRelease]:
-        try:
-            data = json.loads((self.root / "releases.json").read_text(encoding="utf-8"))
-            return {engine: EngineRelease(**data[engine]) for engine in ENGINES}
-        except (OSError, ValueError, TypeError, KeyError) as error:
-            raise CraftError(f"Не удалось прочитать манифест движков Craft: {error}") from error
+        return read_engine_releases(self.root / "releases.json")
 
     def _cached_directory(self, engine: str) -> Path:
         return self.cache_root / engine / self._releases[engine].sha256
@@ -53,13 +51,26 @@ class CraftBridge:
     def _installation(self, engine: str) -> tuple[Path | None, str | None]:
         if engine not in ENGINES:
             raise CraftError(f"Неизвестный движок: {engine}")
+        bundled_cli = None
+        bundled_version = None
+        bundled = self.root / "bundled" / engine
+        if bundled.is_dir():
+            release = self._releases[engine]
+            bundled_cli = find_cli(bundled / release.sha256[:BUNDLE_KEY_LENGTH], engine)
+            if bundled_cli is not None:
+                bundled_version = release_version(engine, release)
+
         updates = self.cache_root / engine / "releases"
         if updates.is_dir():
             versions = (path for path in updates.iterdir() if path.is_dir() and re.fullmatch(VERSION, path.name))
             for directory in sorted(versions, key=lambda path: version_key(path.name), reverse=True):
+                if bundled_version is not None and version_key(directory.name) <= version_key(bundled_version):
+                    break
                 cli = find_cli(directory, engine)
                 if cli is not None:
                     return cli, directory.name
+        if bundled_cli is not None:
+            return bundled_cli, bundled_version
         existing = find_cli(self.root / engine, engine)
         if existing is not None or not (self.cache_root / engine).is_dir():
             return existing, None

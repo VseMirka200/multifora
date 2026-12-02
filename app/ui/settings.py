@@ -99,6 +99,7 @@ def _initialize_settings_defaults(window) -> None:
         "start_menu_shortcut_checkbox",
         "disable_warning_dialogs_checkbox",
         "auto_update_check_checkbox",
+        "auto_update_engines_checkbox",
         "auto_clear_enabled_checkbox",
         *AUTO_CLEAR_CHECKBOXES.values(),
     ):
@@ -204,6 +205,7 @@ def _apply_settings(window, values: SavedSettings) -> None:
         setattr(window, attribute, value)
         _set_checkbox_state(getattr(window, checkbox, None), value)
     _set_checkbox_state(getattr(window, "auto_update_check_checkbox", None), values.auto_check_updates)
+    _set_checkbox_state(getattr(window, "auto_update_engines_checkbox", None), values.auto_update_engines)
 
     sync_auto_clear_controls = getattr(window, "_sync_auto_clear_controls", None)
     if callable(sync_auto_clear_controls):
@@ -304,6 +306,7 @@ def _encoded_geometry(widget) -> str | None:
 def _collect_settings_data(window) -> dict:
     is_maximized, saved_position, saved_size = _resolve_saved_geometry(window)
     auto_update_checkbox = getattr(window, "auto_update_check_checkbox", None)
+    auto_update_engines = getattr(window, "auto_update_engines_checkbox", None)
     tab_bar = getattr(window, "operations_tab_bar", None)
     tab_index = _current_widget_index(window, "operations_tab_bar")
     if tab_index in (
@@ -326,6 +329,7 @@ def _collect_settings_data(window) -> dict:
         "start_menu_shortcut": window.start_menu_shortcut_enabled,
         "disable_warning_dialogs": getattr(window, "disable_warning_dialogs", False),
         "auto_check_updates": (auto_update_checkbox.isChecked() if auto_update_checkbox is not None else False),
+        "auto_update_engines": auto_update_engines is not None and auto_update_engines.isChecked(),
         "theme_mode": getattr(window, "theme_mode", DEFAULT_THEME_MODE),
         "conversion_output_mode": getattr(window, "conversion_output_mode", "ask"),
         "conversion_output_path": getattr(window, "conversion_output_path", ""),

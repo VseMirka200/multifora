@@ -2,7 +2,6 @@
 
 import hashlib
 import hmac
-import os
 import re
 import shutil
 import subprocess
@@ -14,35 +13,30 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from app.config.app_identity import RELEASES_LATEST_API, REPO
 from app.integrations.update_checker import (
+    _MAX_CHECKSUM_BYTES,
+    _MAX_INSTALLER_BYTES,
     _fetch_json,
+    _installer_assets,
+    _release_tag,
     compare_versions,
     get_local_version,
 )
 
-_INSTALLER_PREFIX = "Multifora-Setup-"
 _USER_AGENT = "multifora-updater"
-_MAX_INSTALLER_BYTES = 750 * 1024 * 1024
-_MAX_CHECKSUM_BYTES = 4096
-_RELEASE_TAG_PATTERN = re.compile(r"v[0-9]+(?:\.[0-9]+){2}(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?\Z")
-_RELEASE_ASSET_ROOT = f"https://github.com/{REPO}/releases/download"
 _ALLOWED_DOWNLOAD_HOSTS = frozenset(
     {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 )
 
 
 def automatic_updates_supported() -> bool:
-    """Проверяет доступность обновления в собранном приложении для Windows."""
-    return os.name == "nt" and bool(getattr(sys, "frozen", False))
-
-
-def _find_asset(release: dict, predicate) -> dict:
-    assets = release.get("assets", [])
-    if not isinstance(assets, list):
-        raise RuntimeError("Некорректный список файлов выпуска.")
-    for asset in assets:
-        if isinstance(asset, dict) and predicate(str(asset.get("name") or "")):
-            return asset
-    raise RuntimeError("В выпуске не найден установщик Мультифоры.")
+    """Проверяет наличие файлов деинсталлятора в установленной версии для Windows."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    folder = Path(sys.executable).parent
+    return any(
+        uninstaller.is_file() and uninstaller.with_suffix(".dat").is_file()
+        for uninstaller in folder.glob("unins[0-9][0-9][0-9].exe")
+    )
 
 
 def _approved_download_url(url: str) -> bool:
@@ -67,19 +61,6 @@ class _SafeReleaseRedirects(HTTPRedirectHandler):
         if not _approved_download_url(newurl):
             raise RuntimeError("Недопустимый адрес перенаправления при загрузке обновления.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def _validate_release_asset(asset: dict, *, tag: str, expected_name: str, max_bytes: int) -> str:
-    if asset.get("name") != expected_name:
-        raise RuntimeError("Имя файла выпуска не соответствует версии обновления.")
-    expected_url = f"{_RELEASE_ASSET_ROOT}/{tag}/{expected_name}"
-    url = asset.get("browser_download_url")
-    if url != expected_url:
-        raise RuntimeError("Файл обновления должен загружаться из официального GitHub Release.")
-    size = asset.get("size")
-    if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= max_bytes:
-        raise RuntimeError("Некорректный или слишком большой файл обновления.")
-    return url
 
 
 def _download(
@@ -129,30 +110,19 @@ def download_and_launch_latest_installer(timeout: int = 30, *, expected_tag: str
     release = _fetch_json(RELEASES_LATEST_API, timeout=timeout)
     if not isinstance(release, dict):
         raise RuntimeError("Некорректный ответ GitHub о последнем выпуске.")
-    tag = release.get("tag_name")
-    if not isinstance(tag, str) or not _RELEASE_TAG_PATTERN.fullmatch(tag):
+    tag = _release_tag(release)
+    if tag is None:
         raise RuntimeError("Некорректный тег GitHub Release.")
     if expected_tag is not None and tag != expected_tag:
         raise RuntimeError("Версия обновления изменилась. Сначала проверьте обновления ещё раз.")
     if compare_versions(get_local_version(), tag) != -1:
         raise RuntimeError("Доступная версия не новее установленной программы.")
 
-    installer_name = f"{_INSTALLER_PREFIX}{tag[1:]}.exe"
-    checksum_name = f"{_INSTALLER_PREFIX}{tag[1:]}.sha256"
-    installer_asset = _find_asset(release, lambda name: name == installer_name)
-    checksum_asset = _find_asset(release, lambda name: name == checksum_name)
-    installer_url = _validate_release_asset(
-        installer_asset,
-        tag=tag,
-        expected_name=installer_name,
-        max_bytes=_MAX_INSTALLER_BYTES,
-    )
-    checksum_url = _validate_release_asset(
-        checksum_asset,
-        tag=tag,
-        expected_name=checksum_name,
-        max_bytes=_MAX_CHECKSUM_BYTES,
-    )
+    installer_asset, checksum_asset = _installer_assets(release, tag)
+    installer_name = installer_asset["name"]
+    checksum_name = checksum_asset["name"]
+    installer_url = installer_asset["browser_download_url"]
+    checksum_url = checksum_asset["browser_download_url"]
 
     download_dir = Path(tempfile.mkdtemp(prefix="multifora-update-"))
     launched = False

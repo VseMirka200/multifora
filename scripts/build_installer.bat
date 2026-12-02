@@ -60,7 +60,13 @@ if not defined APP_VERSION (
     goto error
 )
 
-"%ISCC_EXE%" /Qp "/DMyAppVersion=%APP_VERSION%" "scripts\installer.iss"
+set "BUILD_PYTHON=python"
+if exist ".venv\Scripts\python.exe" set "BUILD_PYTHON=.venv\Scripts\python.exe"
+set "ENGINE_BUNDLE="
+for /f "delims=" %%I in ('%BUILD_PYTHON% -m scripts.bundle_engines') do set "ENGINE_BUNDLE=%%I"
+if not defined ENGINE_BUNDLE goto error
+
+"%ISCC_EXE%" /Qp "/DMyAppVersion=%APP_VERSION%" "/DMyEngineBundle=%ENGINE_BUNDLE%" "%~dp0installer.iss"
 if not "%errorlevel%"=="0" goto error
 copy /y "%~f0" "dist\installer\Multifora-Silent-Install-%APP_VERSION%.bat" >nul
 if not "%errorlevel%"=="0" goto error

@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from app.integrations.auto_updater import automatic_updates_supported, download_and_launch_latest_installer
-from app.integrations.update_checker import check_for_updates
+from app.integrations.update_checker import check_for_installable_updates as check_for_updates
 from app.ui.message_boxes import show_app_choice
 
 
@@ -21,10 +21,13 @@ class UpdateController(QObject):
         self._future: Future | None = None
         self._silent = False
         self._installing = False
+        self._stopped = False
         self._timer = QTimer(self, interval=150)
         self._timer.timeout.connect(self._poll)
 
     def check(self, *, silent: bool = False) -> None:
+        if self._stopped:
+            return
         if self._future is not None:
             if not silent and not self._installing:
                 self._silent = False
@@ -40,6 +43,7 @@ class UpdateController(QObject):
         self._timer.start()
 
     def stop(self) -> None:
+        self._stopped = True
         self._timer.stop()
         self._future = None
         self._installing = False
@@ -91,6 +95,13 @@ class UpdateController(QObject):
             return
         if comparison != -1:
             QMessageBox.information(self._window, "Проверка обновлений", message)
+            return
+        if result.get("installer_available") is False:
+            QMessageBox.information(
+                self._window,
+                "Проверка обновлений",
+                f"{message}\n\nДля этой версии на GitHub пока нет установщика с контрольной суммой.",
+            )
             return
         if not automatic_updates_supported():
             QMessageBox.information(

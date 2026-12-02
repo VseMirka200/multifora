@@ -22,7 +22,10 @@ from app.ui.widgets.theme import resolve_widget_theme_mode
 class SettingsSwitch(QCheckBox):
     def __init__(self):
         super().__init__()
-        self.setFixedSize(50, 26)
+        height = 28
+        self.setFixedSize(52, height)
+        # Общий стиль ограничивает высоту QCheckBox и обрезает обводку переключателя.
+        self.setStyleSheet(f"SettingsSwitch {{ min-height: {height}px; max-height: {height}px; }}")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def hitButton(self, pos):
@@ -33,15 +36,18 @@ class SettingsSwitch(QCheckBox):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         colors = standard_palette(resolve_widget_theme_mode(self))
-        track = "accent" if self.isChecked() and self.isEnabled() else "hover_border"
-        painter.setBrush(QColor(colors[track]))
-        painter.drawRoundedRect(QRectF(2, 2, 46, 22), 11, 11)
+        track = QRectF(0, 0, 46, 22)
+        track.moveCenter(QRectF(self.rect()).center())
+        track_color = "accent" if self.isChecked() and self.isEnabled() else "hover_border"
+        painter.setBrush(QColor(colors[track_color]))
+        painter.drawRoundedRect(track, 11, 11)
         painter.setBrush(QColor(colors["on_accent"]))
-        painter.drawEllipse(QRectF(29 if self.isChecked() else 5, 5, 16, 16))
+        thumb_x = track.right() - 19 if self.isChecked() else track.left() + 3
+        painter.drawEllipse(QRectF(thumb_x, track.top() + 3, 16, 16))
         if self.hasFocus():
             painter.setPen(QPen(QColor(colors["accent"]), 1))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(QRectF(0.5, 0.5, 49, 25), 12, 12)
+            painter.drawRoundedRect(track.adjusted(-1.5, -1.5, 1.5, 1.5), 12.5, 12.5)
 
 
 class SupportPage(QScrollArea):

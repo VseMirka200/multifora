@@ -1,6 +1,9 @@
 ﻿#ifndef MyAppVersion
   #error Specify MyAppVersion or run build_installer.bat.
 #endif
+#ifndef MyEngineBundle
+  #error Run build_installer.bat to prepare the bundled Craft engines.
+#endif
 
 [Setup]
 AppId={{52A0322B-B489-42FC-A4E9-25B69CE180EC}
@@ -34,6 +37,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; EXE, библиотеки, ресурсы и манифест Craft остаются в структуре PyInstaller.
 Source: "..\dist\Multifora\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\installer-engines\{#MyEngineBundle}\*"; DestDir: "{app}\_internal\engines\bundled"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Мультифора"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"

@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -456,6 +455,12 @@ class SettingsPanelMixin:
 
     def _build_craft_settings(self, page: QVBoxLayout) -> None:
         section = self._add_settings_section(page)
+        row, self.auto_update_engines_checkbox = self._create_settings_checkbox_row(
+            "Автоматически обновлять движки при запуске",
+            "Обновляются уже установленные движки.",
+        )
+        section.addWidget(row)
+        self._add_settings_separator(section)
         self.craft_settings = CraftSettings()
         section.addWidget(self.craft_settings)
         page.addWidget(self.craft_settings.feedback)
@@ -479,9 +484,9 @@ class SettingsPanelMixin:
         operations_label.setObjectName("settings_option_label")
         operations_label.setWordWrap(True)
         options.addWidget(operations_label)
-        grid = QGridLayout()
-        grid.setSpacing(SPACE_LG)
-        options.addLayout(grid)
+        operations = QVBoxLayout()
+        operations.setSpacing(SPACE_LG)
+        options.addLayout(operations)
         auto_clear_layout.addWidget(self.auto_clear_options)
         for index in range(self._settings_tab_index):
             operation = self.operations_tab_bar.tabData(index)
@@ -493,8 +498,7 @@ class SettingsPanelMixin:
                 checkbox.setParent(self.auto_clear_options)
                 checkbox.hide()
             else:
-                row, column = divmod(index, 2)
-                grid.addWidget(checkbox, row, column, Qt.AlignmentFlag.AlignLeft)
+                operations.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignLeft)
         self._sync_auto_clear_controls()
 
     def _build_windows_settings(self, page: QVBoxLayout) -> None:

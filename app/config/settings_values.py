@@ -20,6 +20,7 @@ class SavedSettings:
     desktop_shortcut: bool
     start_menu_shortcut: bool
     auto_check_updates: bool
+    auto_update_engines: bool
     theme_mode: str
     conversion_output_mode: str
     conversion_output_path: str
@@ -96,6 +97,7 @@ def normalize_settings(data: dict) -> SavedSettings:
         desktop_shortcut=bool(data.get("desktop_shortcut")),
         start_menu_shortcut=bool(data.get("start_menu_shortcut")),
         auto_check_updates=bool(data.get("auto_check_updates")),
+        auto_update_engines=data.get("auto_update_engines") is True,
         theme_mode=theme if theme in {DEFAULT_THEME_MODE, "dark", "light"} else DEFAULT_THEME_MODE,
         conversion_output_mode=conversion_mode if conversion_mode in CONVERSION_OUTPUT_MODES else "ask",
         conversion_output_path=str(data.get("conversion_output_path") or "").strip(),

@@ -41,7 +41,14 @@ foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   Assert-SameFile $file.FullName (Join-Path $installed $relative)
 }
 
-# Изолированный профиль обеспечивает установку PdfCraft по манифесту из сборки.
+$bundleKey = (Get-FileHash -LiteralPath "$bundle/_internal/engines/releases.json").Hash.Substring(0, 24).ToLowerInvariant()
+$engineBundle = (Resolve-Path "dist/installer-engines/$bundleKey").Path
+foreach ($file in Get-ChildItem -LiteralPath $engineBundle -Recurse -File) {
+  $relative = [IO.Path]::GetRelativePath($engineBundle, $file.FullName)
+  Assert-SameFile $file.FullName (Join-Path "$installed/_internal/engines/bundled" $relative)
+}
+
+# Изолированный профиль проверяет работу движков из установщика без пользовательского кеша.
 $profileRoot = Join-Path $env:RUNNER_TEMP "mf-$runId"
 $previousEnvironment = @{}
 $smokeEnvironment = @{
