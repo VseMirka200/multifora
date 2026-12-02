@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request
 
-from app.core import auto_updater
+from app.core import auto_updater, update_checker
 
 
 def _release(tag="v1.1.0", *, installer_size=9, checksum_size=93):
@@ -32,6 +32,28 @@ def _release(tag="v1.1.0", *, installer_size=9, checksum_size=93):
 
 
 class AutoUpdaterTests(unittest.TestCase):
+    def test_update_check_and_installer_use_same_release_assets(self):
+        release = _release()
+        with patch.object(update_checker, "_fetch_json", return_value=release):
+            self.assertTrue(update_checker.check_for_installable_updates("1.0.3")["installer_available"])
+            release["assets"].pop()
+            self.assertFalse(update_checker.check_for_installable_updates("1.0.3")["installer_available"])
+
+    def test_automatic_updates_distinguish_portable_and_installed_builds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            executable = folder / "Multifora.exe"
+            with (
+                patch.object(auto_updater.sys, "platform", "win32"),
+                patch.object(auto_updater.sys, "frozen", True, create=True),
+                patch.object(auto_updater.sys, "executable", str(executable)),
+            ):
+                self.assertFalse(auto_updater.automatic_updates_supported())
+                (folder / "unins001.exe").touch()
+                self.assertFalse(auto_updater.automatic_updates_supported())
+                (folder / "unins001.dat").touch()
+                self.assertTrue(auto_updater.automatic_updates_supported())
+
     def test_verify_checksum_accepts_matching_file(self):
         with tempfile.TemporaryDirectory() as directory:
             installer = Path(directory, "Multifora-Setup-1.1.0.exe")

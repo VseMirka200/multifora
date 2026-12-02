@@ -175,6 +175,68 @@ class MainWindowSmokeTests(unittest.TestCase):
                 widget.close()
                 widget.deleteLater()
 
+    def test_saved_engine_auto_update_setting_controls_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings_file = Path(directory) / "settings.json"
+            for enabled in (False, True):
+                settings_file.write_text(json.dumps({"auto_update_engines": enabled}), encoding="utf-8")
+                with (
+                    self.subTest(enabled=enabled),
+                    patch("app.core.settings.get_settings_file_path", return_value=str(settings_file)),
+                    patch.object(MultiforaMainWindow, "create_ipc_server"),
+                    patch.object(MultiforaMainWindow, "apply_shortcut_settings"),
+                    patch.object(CraftSettings, "update_at_startup") as update,
+                ):
+                    window = MultiforaMainWindow()
+                    try:
+                        self.assertEqual(window.auto_update_engines_checkbox.isChecked(), enabled)
+                        self.assertEqual(update.call_count, int(enabled))
+                    finally:
+                        window.close()
+                        window.deleteLater()
+
+    def test_craft_startup_updates_only_installed_engines_with_newer_releases(self):
+        versions = {"pdfcraft": "0.19.1", "wordcraft": "0.19.1", "gridcraft": "0.21.0", "photocraft": None}
+        edition = {"pdfcraft": "0.20.0", "wordcraft": "0.20.0", "gridcraft": "0.20.0"}
+        bridge = Mock()
+        bridge.inspect_installation.side_effect = lambda key: (
+            Path(f"{key}-cli.exe") if key in versions else None,
+            versions.get(key),
+        )
+        bridge.install_release.side_effect = lambda key, *_args, **_kwargs: versions.update({key: edition[key]})
+
+        def fetch(engine):
+            if engine == "pdfcraft":
+                raise CraftError("GitHub недоступен")
+            version = edition[engine]
+            return EngineRelease(
+                f"https://github.com/storytold/{engine}/releases/download/v{version}/"
+                f"{engine}-{version}-windows-x64-portable.zip",
+                100,
+                "a" * 64,
+            )
+
+        with (
+            patch("app.ui.craft_settings.bridge", bridge),
+            patch("app.ui.craft_settings.fetch_latest_release", side_effect=fetch) as check_release,
+        ):
+            widget = CraftSettings()
+            try:
+                widget.update_at_startup()
+                widget._future.result(timeout=5)
+                widget._poll()
+                self.assertEqual(
+                    [call.args[0] for call in check_release.call_args_list],
+                    ["pdfcraft", "wordcraft", "gridcraft"],
+                )
+                bridge.install_release.assert_called_once()
+                self.assertEqual(bridge.install_release.call_args.args[0], "wordcraft")
+                self.assertEqual(widget._labels["wordcraft"].text(), "0.20.0 · актуальна")
+                self.assertIn("PdfCraft: GitHub недоступен", widget.feedback.text())
+            finally:
+                widget.stop()
+                widget.deleteLater()
+
     def test_craft_settings_update_all_continues_after_engine_error(self):
         engines = ("pdfcraft", "deckcraft", "wordcraft", "gridcraft")
         releases = {
@@ -546,6 +608,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 QTest.keyClick(navigation[0], Qt.Key.Key_Down)
                 self.assertTrue(navigation[1].isChecked())
                 self.assertIs(window.settings_pages.currentWidget(), pages[1])
+                rename, convert, compress = (
+                    window.auto_clear_rename_checkbox,
+                    window.auto_clear_convert_checkbox,
+                    window.auto_clear_compress_checkbox,
+                )
+                self.assertEqual(rename.x(), convert.x())
+                self.assertEqual(convert.x(), compress.x())
+                self.assertLess(rename.y(), convert.y())
+                self.assertLess(convert.y(), compress.y())
                 QTest.keyClick(window.auto_clear_enabled_checkbox, Qt.Key.Key_Space)
                 self.assertTrue(window.auto_clear_rename_checkbox.isEnabled())
                 window.auto_clear_rename_checkbox.setChecked(True)

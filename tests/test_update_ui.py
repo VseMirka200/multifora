@@ -50,6 +50,7 @@ class UpdateUiTests(unittest.TestCase):
                 "current_version": "1.0.0",
                 "latest_version": "1.1.0",
                 "comparison": -1,
+                "installer_available": True,
             }
         )
         self.controller._future = check_future
@@ -94,6 +95,22 @@ class UpdateUiTests(unittest.TestCase):
 
         self.assertFalse(self.controller._silent)
 
+    def test_manual_check_reports_missing_installer_without_confirmation(self):
+        check_future = concurrent.futures.Future()
+        check_future.set_result(
+            {"current_version": "1.0.0", "latest_version": "v1.1.0", "comparison": -1, "installer_available": False}
+        )
+        self.controller._future = check_future
+        self.controller._timer.start()
+        with (
+            patch("app.ui.update_controller.QMessageBox.information") as information,
+            patch("app.ui.update_controller.QMessageBox.question") as question,
+        ):
+            self.controller._poll()
+        self.assertIn("нет установщика", information.call_args.args[2])
+        question.assert_not_called()
+        self.assertTrue(self.action.isEnabled())
+
     def test_silent_startup_check_does_not_require_help_menu_action(self):
         self.controller.action_enabled.disconnect(self.action.setEnabled)
         self.controller._executor = Mock()
@@ -105,6 +122,30 @@ class UpdateUiTests(unittest.TestCase):
         self.assertTrue(self.controller._timer.isActive())
         self.controller._timer.stop()
 
+    def test_manual_check_can_retry_after_network_error(self):
+        failed = concurrent.futures.Future()
+        failed.set_exception(OSError("GitHub недоступен"))
+        self.controller._future = failed
+        self.controller._timer.start()
+        self.controller._executor = Mock()
+        restart = concurrent.futures.Future()
+        self.controller._executor.submit.return_value = restart
+
+        with patch("app.ui.update_controller.show_app_choice", return_value="retry") as choice:
+            self.controller._poll()
+            self.app.processEvents()
+
+        self.assertIn("GitHub недоступен", choice.call_args.args[2])
+        self.assertIs(self.controller._future, restart)
+        self.assertFalse(self.action.isEnabled())
+        self.assertTrue(self.controller._timer.isActive())
+
+    def test_shutdown_ignores_delayed_startup_check(self):
+        self.controller.stop()
+        self.controller.check(silent=True)
+        self.assertIsNone(self.controller._executor)
+        self.assertFalse(self.controller._timer.isActive())
+
     def test_installed_app_requests_confirmation_before_update(self):
         from PySide6.QtWidgets import QMessageBox
 
@@ -114,6 +155,7 @@ class UpdateUiTests(unittest.TestCase):
                 "current_version": "1.0.3",
                 "latest_version": "v1.1.0",
                 "comparison": -1,
+                "installer_available": True,
             }
         )
         self.controller._future = check_future
@@ -150,6 +192,7 @@ class UpdateUiTests(unittest.TestCase):
                 "current_version": "1.0.3",
                 "latest_version": "v1.1.0",
                 "comparison": -1,
+                "installer_available": True,
             }
         )
         self.controller._future = check_future

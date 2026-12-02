@@ -33,6 +33,19 @@ class _DummyCheckbox:
 
 
 class SettingsResilienceTests(unittest.TestCase):
+    def test_engine_auto_update_setting_round_trips(self):
+        window = _DummyWindow()
+        window.auto_update_engines_checkbox = _DummyCheckbox(True)
+        settings._initialize_settings_defaults(window)
+        self.assertFalse(window.auto_update_engines_checkbox.isChecked())
+        self.assertFalse(normalize_settings({"auto_update_engines": "false"}).auto_update_engines)
+
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                settings._apply_settings_data(window, {"auto_update_engines": enabled})
+                self.assertEqual(window.auto_update_engines_checkbox.isChecked(), enabled)
+                self.assertEqual(settings._collect_settings_data(window)["auto_update_engines"], enabled)
+
     def test_normalization_preserves_legacy_settings(self):
         values = normalize_settings(
             {

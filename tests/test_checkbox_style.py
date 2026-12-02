@@ -9,6 +9,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QCheckBox, QMenu, QStyle
 
 from app.ui.checkbox_style import install_checkbox_style, paint_checkbox
+from app.ui.support_page import SettingsSwitch
 from app.ui.theme_styles import APPLICATION_STYLES
 from app.ui.ui_components import ScrollableFilterMenu
 
@@ -61,6 +62,32 @@ class CheckboxStyleTests(unittest.TestCase):
         menu._toggle_filter_item(menu.filter_list.item(0))
         self.assertFalse(action.isChecked())
         self.assertEqual(menu.filter_list.item(0).checkState(), Qt.CheckState.Unchecked)
+
+    def test_settings_switch_focus_outline_is_visible_on_all_sides(self):
+        switch = SettingsSwitch()
+        self.addCleanup(switch.deleteLater)
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme):
+                self.app.setStyleSheet(APPLICATION_STYLES[theme])
+                switch.theme_mode = theme
+                switch.show()
+                switch.activateWindow()
+                self.app.processEvents()
+                switch.clearFocus()
+                plain = switch.grab().toImage()
+                switch.setFocus(Qt.FocusReason.TabFocusReason)
+                self.assertTrue(switch.hasFocus())
+                focused = switch.grab().toImage()
+
+                width, height = focused.width(), focused.height()
+                edge = round(3 * focused.devicePixelRatio())
+                for side in (
+                    [(width // 2, y) for y in range(edge)],
+                    [(width // 2, y) for y in range(height - edge, height)],
+                    [(x, height // 2) for x in range(edge)],
+                    [(x, height // 2) for x in range(width - edge, width)],
+                ):
+                    self.assertTrue(any(focused.pixel(x, y) != plain.pixel(x, y) for x, y in side))
 
     def test_installation_can_repeat_without_replacing_style(self):
         self.app.setStyleSheet("")

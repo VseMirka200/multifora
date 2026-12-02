@@ -14,10 +14,11 @@ import pytest
 from app.ui.mixins.operation_lifecycle_mixin import OperationLifecycleMixin
 from app.workers.craft_worker import Cancelled, CraftWorker
 from core.craft_bridge import CraftBridge, CraftError
-from core.craft_install import ENGINES, EngineRelease
+from core.craft_install import BUNDLE_KEY_LENGTH, ENGINES, EngineRelease
 from core.craft_releases import ReleaseRateLimitError, fetch_latest_release
 from core.file_models import FileItem, OperationFile
 from core.operation_requests import ConversionRequest
+from scripts.bundle_engines import bundle_engines
 
 
 def test_manifest_only_lists_supported_engines():
@@ -82,6 +83,51 @@ def test_bundled_cli_skips_download(craft_package, monkeypatch, tmp_path):
     assert bridge.ensure("gridcraft", checkpoint=Mock(), status=Mock()) == cli
     assert not cache.exists()
     download.assert_not_called()
+
+
+def test_installer_bundle_prepares_all_pinned_engines_and_works_offline(tmp_path, monkeypatch):
+    root = tmp_path / "engines"
+    root.mkdir()
+    manifest = root / "releases.json"
+    archives = {}
+    releases = {}
+    for engine in ENGINES:
+        buffer = io.BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            for name in (f"{engine}-cli.exe", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md"):
+                archive.writestr(name, engine)
+        payload = buffer.getvalue()
+        url = (
+            f"https://github.com/storytold/{engine}/releases/download/v0.20.0/{engine}-0.20.0-windows-x64-portable.zip"
+        )
+        archives[url] = payload
+        releases[engine] = {"url": url, "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+    manifest.write_text(json.dumps(releases), encoding="utf-8")
+    download = Mock(side_effect=lambda url, **_kwargs: io.BytesIO(archives[url]))
+    monkeypatch.setattr("core.craft_install.urlopen", download)
+
+    staging = tmp_path / "staging"
+    manifest_hash = bundle_engines(manifest, staging)
+    assert download.call_count == len(ENGINES)
+    (staging / manifest_hash).rename(root / "bundled")
+    download.reset_mock()
+    bridge = CraftBridge(root, cache_root=tmp_path / "cache")
+    for engine in ENGINES:
+        cli = bridge.ensure(engine, checkpoint=Mock(), status=Mock())
+        assert cli == root / "bundled" / engine / releases[engine]["sha256"][:BUNDLE_KEY_LENGTH] / f"{engine}-cli.exe"
+        assert bridge.inspect_installation(engine) == (cli, "0.20.0")
+    download.assert_not_called()
+
+    for version in ("0.19.0", "0.20.0", "0.21.0"):
+        update = bridge.cache_root / "gridcraft" / "releases" / version / "gridcraft-cli.exe"
+        update.parent.mkdir(parents=True)
+        update.touch()
+        selected, current = bridge.inspect_installation("gridcraft")
+        if version == "0.21.0":
+            assert (selected, current) == (update, version)
+        else:
+            assert selected.is_relative_to(root / "bundled")
+            assert current == "0.20.0"
 
 
 @pytest.mark.parametrize(
