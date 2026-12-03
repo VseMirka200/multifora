@@ -366,10 +366,11 @@ class MainWindowSmokeTests(unittest.TestCase):
                         window.input_search,
                         window.btn_ext_filter,
                         window.btn_type_filter,
+                        window.btn_queue_reset,
                     )
                 ]
-                self.assertEqual([position[0] for position in header_positions], [0, 0, 0])
-                self.assertEqual([position[1] for position in header_positions], [3, 4, 5])
+                self.assertEqual(window._list_header_layout.count(), 4)
+                self.assertEqual([position[:2] for position in header_positions], [(0, column) for column in range(4)])
                 self.assertEqual(
                     window._clear_ext_filter_action.text(),
                     "Снять все отметки",
@@ -533,6 +534,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                     [page.findChild(QLabel, "settings_section_heading").text() for page in pages],
                     ["Основные настройки", "Очередь файлов", "Интеграция Windows", "Движки ArtCraft"],
                 )
+                craft_page_layout = pages[3].widget().layout()
+                craft_card = window.craft_settings.parentWidget()
+                feedback = window.craft_settings.feedback
+                self.assertIs(feedback.parentWidget(), craft_card.parentWidget())
+                self.assertEqual(craft_page_layout.indexOf(feedback), craft_page_layout.indexOf(craft_card) + 1)
+                self.assertTrue(feedback.isHidden())
                 for button, text, title in (
                     (window.desktop_shortcut_button, "Создать ярлык", "Ярлык на рабочем столе"),
                     (window.start_menu_shortcut_button, "Создать ярлык", "Ярлык в меню «Пуск»"),
@@ -1207,9 +1214,10 @@ class MainWindowSmokeTests(unittest.TestCase):
     def test_compression_type_follows_selected_files(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             image_path = os.path.join(tmp_dir, "photo.png")
+            jpeg_path = os.path.join(tmp_dir, "photo.jpg")
             pdf_path = os.path.join(tmp_dir, "document.pdf")
             presentation_path = os.path.join(tmp_dir, "slides.pptx")
-            for path in (image_path, pdf_path, presentation_path):
+            for path in (image_path, jpeg_path, pdf_path, presentation_path):
                 with open(path, "wb") as stream:
                     stream.write(b"test")
 
@@ -1255,6 +1263,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.combo_compress_type.setCurrentText("Изображения")
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
+                self.assertIs(window.image_compression_method.currentWidget(), window.image_optimization_method)
+                self.assertTrue(window.image_optimization_method.isReadOnly())
                 compression_worker = Mock()
                 compression_worker.isRunning.return_value = False
                 with (
@@ -1272,6 +1282,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.list_files.select_paths([pdf_path])
                 window.on_file_selection_changed()
                 self.assertEqual(window.combo_compress_type.currentText(), "PDF документы")
+                self.assertIs(window.compress_mode_stack.currentWidget(), window.pdf_mode_widget)
 
                 window.list_files.clearSelection()
                 window.list_files.select_paths([image_path])
@@ -1302,6 +1313,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.image_compression_output_path = tmp_dir
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
+
+                window.files = [FileItem(jpeg_path)]
+                window.update_file_list()
+                self.assertIs(window.image_compression_method.currentWidget(), window.combo_compression_level)
+                window.combo_compression_level.setCurrentIndex(window.combo_compression_level.findData(65))
+                self.assertEqual(window.combo_compression_level.currentData(), 65)
 
                 window.files = []
                 window.update_file_list()
@@ -1367,12 +1384,16 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertLessEqual(max(b.width() for b in buttons) - min(b.width() for b in buttons), 1)
                 self.assertEqual(
                     [right.x() - left.x() - left.width() for left, right in pairwise(buttons)],
-                    [SPACE_MD, SPACE_MD],
+                    [0, 0],
                 )
                 self.assertTrue(buttons[0].isChecked())
                 start = window.template_num_start
                 self.assertEqual(start.visibleRegion().boundingRect().height(), start.height())
                 QTest.mouseClick(buttons[1], Qt.MouseButton.LeftButton)
+                animation = mode._selection_animation
+                animation.setCurrentTime(animation.duration() // 2)
+                self.assertGreater(mode._selection_position, 0)
+                self.assertLess(mode._selection_position, 1)
                 self.assertTrue(window.template_prefix_field.isVisible())
                 self.assertFalse(window.template_separator_field.isVisible())
                 window.template_prefix_text.setText("ПР ")
@@ -1383,7 +1404,11 @@ class MainWindowSmokeTests(unittest.TestCase):
                     [window.list_files.model().preview_for(item).preview_name for item in window.files],
                     ["ПР 1.docx", "ПР 2.docx", "ПР 3.docx", "ПР 4.docx"],
                 )
+                previous_position = mode._selection_position
                 QTest.keyClick(buttons[1], Qt.Key.Key_Right)
+                self.assertEqual(animation.startValue(), previous_position)
+                animation.setCurrentTime(animation.duration())
+                self.assertEqual(mode._selection_position, 2)
                 self.assertTrue(buttons[2].isChecked())
                 self.assertTrue(window.template_date_field.isVisible())
                 date = window.template_date_format.findChildren(QPushButton, "choice_button")[1]
@@ -1397,14 +1422,13 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 window.combo_templates.setCurrentText("Удалить символы")
                 QApplication.processEvents()
-                positions = window.template_remove_position.findChildren(QPushButton, "choice_button")
-                controls = [rule, *positions, window.template_remove_count]
+                controls = [rule, window.template_remove_position, window.template_remove_count]
                 rects = [
                     control.rect().translated(control.mapTo(page, control.rect().topLeft())) for control in controls
                 ]
                 self.assertEqual(
                     [right.x() - left.x() - left.width() for left, right in pairwise(rects)],
-                    [SPACE_MD] * 3,
+                    [SPACE_MD] * 2,
                 )
 
                 window.combo_templates.setCurrentText("Нумерация")

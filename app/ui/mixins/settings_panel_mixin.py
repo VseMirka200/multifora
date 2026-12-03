@@ -474,6 +474,7 @@ class SettingsPanelMixin:
         self.craft_settings = CraftSettings()
         engines = self._add_settings_section(page)
         engines.addWidget(self.craft_settings)
+        page.addWidget(self.craft_settings.feedback)
 
     def _build_queue_settings(self, page: QVBoxLayout) -> None:
         auto_clear_layout = self._add_settings_section(page, "Автоочистка")

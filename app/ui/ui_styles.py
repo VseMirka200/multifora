@@ -111,23 +111,25 @@ def build_workspace_style(theme: str) -> str:
         QWidget#template_params_widget QFrame#template_numbering_card {{ background: transparent; }}
         QWidget#workspace QLabel {{ background: transparent; }}
         QCheckBox#check_all_files {{ background-color: transparent; border: none; }}
-        QPushButton#choice_button, QToolButton#theme_preview {{
+        QPushButton#choice_button {{
             background: transparent;
-            border: 1px solid {border};
+            color: {p["fg"]};
+            border: 1px solid transparent;
             border-radius: 5px;
+            outline: none;
             padding: 0 6px;
             font-size: {BODY_PX}px;
         }}
-        QPushButton#choice_button:hover:enabled {{ background: {p["hover_bg"]}; }}
-        QPushButton#choice_button:checked {{
-            background: {p["inactive_accent"]};
-            color: {p["accent"]};
-            border-color: {p["accent"]};
-        }}
-        QPushButton#choice_button:focus {{ border: 2px solid {p["accent"]}; padding: 0 5px; }}
-        QPushButton#choice_button:disabled {{ color: {p["disabled_fg"]}; border-color: {p["disabled_border"]}; }}
+        QPushButton#choice_button:hover:enabled, QPushButton#choice_button:checked {{ color: {p["accent"]}; }}
+        QPushButton#choice_button:focus:enabled:!checked {{ text-decoration: underline; }}
+        QPushButton#choice_button:disabled {{ color: {p["disabled_fg"]}; }}
         QToolButton#theme_preview {{
-            background: {p["nav_bg"]}; text-align: left; padding: 4px;
+            background: {p["nav_bg"]};
+            border: 1px solid {border};
+            border-radius: 5px;
+            padding: 4px;
+            font-size: {BODY_PX}px;
+            text-align: left;
         }}
         QToolButton#theme_preview:hover {{ background: {p["hover_bg"]}; }}
         QToolButton#theme_preview:checked, QToolButton#theme_preview:focus {{

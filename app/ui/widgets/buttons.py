@@ -211,7 +211,7 @@ class FilterToolButton(QToolButton):
     def sizeHint(self):
         hint = super().sizeHint()
         text_width = self.fontMetrics().horizontalAdvance(self.text())
-        hint.setWidth(max(hint.width(), text_width + 48))
+        hint.setWidth(max(hint.width(), text_width + 66))
         return hint
 
     def minimumSizeHint(self):

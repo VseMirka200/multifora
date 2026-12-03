@@ -19,14 +19,6 @@ from app.ui.ui_icons import ui_icon
 from app.ui.ui_styles import ACTION_BUTTON_HEIGHT, MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
 
-_ENGINE_FORMATS = {
-    "pdfcraft": "PDF",
-    "wordcraft": "Документы",
-    "deckcraft": "Презентации",
-    "gridcraft": "Таблицы",
-    "photocraft": "Изображения",
-}
-
 
 @dataclass(frozen=True)
 class EngineStatus:
@@ -95,18 +87,12 @@ class CraftSettings(QWidget):
             )
             title.setToolTip(f"Открыть репозиторий {name} на GitHub")
             title.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
-            category = QLabel(_ENGINE_FORMATS[engine])
-            category.setObjectName("settings_description")
-            identity = QVBoxLayout()
-            identity.setSpacing(0)
-            identity.addWidget(title)
-            identity.addWidget(category)
             icon = QLabel()
             icon.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             engine_row = QHBoxLayout()
             engine_row.setSpacing(SPACE_SM)
             engine_row.addWidget(icon)
-            engine_row.addLayout(identity, 1)
+            engine_row.addWidget(title, 1)
             self._repository_links[engine] = (title, icon)
             state = QLabel("—")
             state.setObjectName("settings_description")

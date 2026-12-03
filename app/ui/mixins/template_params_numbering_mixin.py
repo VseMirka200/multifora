@@ -77,7 +77,6 @@ class TemplateParamsNumberingMixin:
                 ("С датой", "Нумерация с датой"),
             ),
             accessible_name="Режим нумерации",
-            spacing=SPACE_MD,
         )
         field.hide()
         field.currentIndexChanged.connect(self._on_numbering_mode_changed)
@@ -157,7 +156,6 @@ class TemplateParamsNumberingMixin:
                 ("15-01-2024", "15-01-2024"),
             ),
             accessible_name="Формат даты",
-            spacing=SPACE_MD,
         )
         self.template_date_format.currentIndexChanged.connect(self._on_numbering_mode_changed)
         self.template_date_field = create_param_block("Формат даты:", self.template_date_format)
@@ -204,7 +202,6 @@ class TemplateParamsNumberingMixin:
                 ("15-01-2024_название", "15-01-2024_название"),
             ),
             accessible_name="Дата в начале названия",
-            spacing=SPACE_MD,
         )
         self.template_original_date_format.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         self.template_original_date_format.currentIndexChanged.connect(self._schedule_settings_save)

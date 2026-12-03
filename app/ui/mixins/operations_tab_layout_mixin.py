@@ -26,6 +26,7 @@ from app.ui.ui_styles import (
     APP_MARGINS,
     CHECKBOX_SIZE,
     CONTROL_HEIGHT,
+    DROPDOWN_HEIGHT,
     MAIN_BUTTON_HEIGHT,
     MARGINS_NONE,
     PAGE_SECTION_SPACING,
@@ -277,23 +278,25 @@ class OperationsTabLayoutMixin:
         image_mode_layout.setContentsMargins(*MARGINS_NONE)
         image_mode_layout.setSpacing(SPACE_SM)
 
-        self.compression_level_widget = QWidget()
-        level_layout = QVBoxLayout(self.compression_level_widget)
-        level_layout.setContentsMargins(*MARGINS_NONE)
-        level_layout.setSpacing(SPACE_NONE)
-
         self.combo_compression_level = ChoiceButtons(
-            tuple((f"{level}%", level) for level in (40, 65, 85, 95)), current=2
+            tuple((f"{level}%", level) for level in (40, 65, 85, 95)),
+            accessible_name="Качество JPEG и WebP",
+            current=2,
         )
         self.combo_compression_level.currentIndexChanged.connect(self._refresh_compression_preview_if_available)
-        add_labeled_field(
-            level_layout,
-            "Качество JPEG/WebP",
-            self.combo_compression_level,
-        )
+        self.image_optimization_method = QLineEdit("Автоматически")
+        self.image_optimization_method.setReadOnly(True)
+        self.image_optimization_method.setAccessibleName("Метод оптимизации PNG и TIFF")
+        setup_standard_line_input(self.image_optimization_method)
+        self.image_optimization_method.setFixedHeight(DROPDOWN_HEIGHT)
+
+        self.image_compression_method = QStackedWidget()
+        self.image_compression_method.addWidget(self.combo_compression_level)
+        self.image_compression_method.addWidget(self.image_optimization_method)
         fields = QHBoxLayout()
         fields.setSpacing(PAGE_SECTION_SPACING)
-        fields.addWidget(self.compression_level_widget, 1)
+        add_labeled_field(fields, "Сжатие изображений", self.image_compression_method)
+        fields.setStretch(0, 1)
         image_mode_layout.addLayout(fields)
 
         self.combo_image_output_mode = ChoiceButtons(
@@ -364,11 +367,6 @@ class OperationsTabLayoutMixin:
         self.btn_compress.clicked.connect(self.compress_files)
         self.btn_compress.setEnabled(False)
 
-        self.compress_tips_label = QLabel("PNG и TIFF оптимизируются без настройки качества.")
-        self.compress_tips_label.setProperty("sectionHint", True)
-        self.compress_tips_label.setWordWrap(True)
-        self.compress_tips_label.setVisible(False)
-
         self.compress_info_label = self._create_operation_hint_label("")
         self.compress_info_label.setWordWrap(True)
         self.compress_info_label.setVisible(False)
@@ -379,7 +377,6 @@ class OperationsTabLayoutMixin:
         add_labeled_field(page.row, "Тип файлов", self.combo_compress_type)
         page.row.addStretch(2)
         page.options_layout.addLayout(compress_layout)
-        page.options_layout.addWidget(self.compress_tips_label)
         self._add_operations_page(page, "Сжатие")
         self.on_compress_type_changed(self.combo_compress_type.currentIndex())
 
@@ -416,7 +413,6 @@ class OperationsTabLayoutMixin:
             self.sync_file_preview_columns()
         merge = self._active_operation_id() == "merge"
         self._update_file_panel_surface()
-        self.btn_queue_remove.setVisible(not merge)
         if hasattr(self, "merge_pages_panel"):
             self.list_files.setVisible(not merge)
             self.merge_pages_panel.setVisible(merge)

@@ -149,25 +149,6 @@ class QueueFiltersMixin:
         self.input_search.setMinimumWidth(0)
         self.input_search.textChanged.connect(self.on_search_text_changed)
 
-        for column, (attribute, label, icon, callback) in enumerate(
-            (
-                ("btn_queue_add_files", "Добавить файлы", "add-file", self.select_files),
-                ("btn_queue_add_folder", "Добавить папку", "add-folder", self.select_folder),
-                (
-                    "btn_queue_remove",
-                    "Убрать",
-                    "remove",
-                    lambda: self.remove_selected_files_from_list(items=self._queue_removal_items()),
-                ),
-            )
-        ):
-            button = IconButton(label)
-            button.setProperty("buttonIconName", icon)
-            setup_standard_secondary_button(button, expand=False)
-            button.clicked.connect(callback)
-            setattr(self, attribute, button)
-            list_header.addWidget(button, 0, column)
-        self.btn_queue_remove.setEnabled(False)
         self.btn_queue_reset = IconButton()
         self.btn_queue_reset.setProperty("buttonIconName", "reset-filters")
         self.btn_queue_reset.setToolTip("Сбросить фильтры")
@@ -176,10 +157,10 @@ class QueueFiltersMixin:
         self.btn_queue_reset.setFixedSize(self.btn_ext_filter.height(), self.btn_ext_filter.height())
         self.btn_queue_reset.setEnabled(False)
         self.btn_queue_reset.clicked.connect(self._reset_queue_filters)
-        list_header.addWidget(self.input_search, 0, 3)
-        list_header.addWidget(self.btn_ext_filter, 0, 4)
-        list_header.addWidget(self.btn_type_filter, 0, 5)
-        list_header.addWidget(self.btn_queue_reset, 0, 6)
+        list_header.addWidget(self.input_search, 0, 0)
+        list_header.addWidget(self.btn_ext_filter, 0, 1)
+        list_header.addWidget(self.btn_type_filter, 0, 2)
+        list_header.addWidget(self.btn_queue_reset, 0, 3)
         self.input_search.setAccessibleName("Поиск по имени файла")
         self.input_search.setToolTip("Поиск по имени файла (Ctrl+F)")
         self.btn_ext_filter.setAccessibleName("Фильтр по расширениям")
@@ -196,7 +177,7 @@ class QueueFiltersMixin:
         find_action.setShortcut(QKeySequence.StandardKey.Find)
         find_action.triggered.connect(self.input_search.setFocus)
         self.addAction(find_action)
-        list_header.setColumnStretch(3, 1)
+        list_header.setColumnStretch(0, 1)
         return list_header
 
     def _update_type_filter_button_text(self):

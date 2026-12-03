@@ -77,7 +77,6 @@ class TemplateParamsTextMixin:
         selector = ChoiceButtons(
             ((start_label, "start"), (end_label, "end")),
             accessible_name="Позиция",
-            spacing=SPACE_MD,
         )
         selector.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         selector.currentIndexChanged.connect(self._schedule_settings_save)
@@ -157,7 +156,6 @@ class TemplateParamsTextMixin:
                 ("иНВЕРСИЯ", "swap"),
             ),
             accessible_name="Преобразование регистра",
-            spacing=SPACE_MD,
         )
         self.template_case_mode.currentIndexChanged.connect(lambda _: self.refresh_rename_preview())
         self.template_case_mode.currentIndexChanged.connect(self._schedule_settings_save)

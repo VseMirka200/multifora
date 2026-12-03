@@ -130,7 +130,6 @@ class MultiforaMainWindow(
         self._pending_window_size = None
         self._pending_window_maximized = False
         self._geometry_restore_applied = False
-        self._header_compact_mode = None
         self._column_sort_section = None
         self._column_sort_order = Qt.SortOrder.AscendingOrder
         self._splitter_grip_label = None
@@ -297,7 +296,6 @@ class MultiforaMainWindow(
         self.list_files.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.list_files.setColumnHidden(self.list_files.model().COLUMN_STATUS, self._active_operation_id() != "rename")
         self.list_files.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.list_files.selectionModel().selectionChanged.connect(self._refresh_queue_remove_button)
 
         apply_standard_field_style(self.list_files)
         self.list_files.setProperty("preview_mode", True)
@@ -468,7 +466,7 @@ class MultiforaMainWindow(
         self.setMinimumSize(900, 550)
         self.apply_theme_mode(self.theme_mode)
         self.setup_system_theme_tracking()
-        self._update_header_compact_mode()
+        self._resize_queue_columns()
         self._schedule_filter_button_refresh()
 
     def showEvent(self, event):
@@ -589,16 +587,7 @@ class MultiforaMainWindow(
         except Exception as e:
             _debug_log(f"Ошибка автосохранения настроек: {e}")
 
-    def _update_header_compact_mode(self):
-        self._resize_queue_columns()
-        compact = self.width() < 960
-        if self._header_compact_mode == compact:
-            return
-        self._header_compact_mode = compact
-        self.btn_queue_add_files.setText("Файлы" if compact else "Добавить файлы")
-        self.btn_queue_add_folder.setText("Папка" if compact else "Добавить папку")
-
-    def _resize_queue_columns(self, *_args):
+    def _resize_queue_columns(self) -> None:
         table = getattr(self, "list_files", None)
         if table is not None and isValid(table):
             column = table.model().COLUMN_PATH
@@ -710,7 +699,7 @@ class MultiforaMainWindow(
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._update_header_compact_mode()
+        self._resize_queue_columns()
         self._update_drop_zone_controls()
         if not getattr(self, "_restoring_window_geometry", False) and getattr(self, "initial_load_complete", False):
             self._schedule_settings_save()
@@ -777,7 +766,6 @@ class MultiforaMainWindow(
 
     def on_file_selection_changed(self):
         """Обработчик изменения выбора файлов."""
-        self._refresh_queue_remove_button()
         if self._active_operation_id() == "merge":
             model = self.list_files.model()
             self.merge_pages_panel.set_source_queue(model.files(), model.is_checked)
@@ -793,13 +781,6 @@ class MultiforaMainWindow(
         elif callable(getattr(self, "refresh_preview_panel", None)):
             self.refresh_preview_panel()
         self._schedule_filter_button_refresh()
-
-    def _queue_removal_items(self):
-        indexes = self.list_files.selectionModel().selectedRows()
-        return [index.data(Qt.ItemDataRole.UserRole) for index in indexes] or self.list_files.checked_file_items()
-
-    def _refresh_queue_remove_button(self, *_args) -> None:
-        self.btn_queue_remove.setEnabled(bool(self._queue_removal_items()))
 
     def _sync_queue_operation_summary(self) -> None:
         if not hasattr(self, "launch_buttons"):

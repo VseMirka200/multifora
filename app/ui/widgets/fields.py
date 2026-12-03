@@ -1,13 +1,19 @@
 """Поля ввода, выпадающий выбор и подписи к полям."""
 
 from PySide6.QtCore import (
+    QEasingCurve,
+    QLineF,
+    QRectF,
     QSize,
     Qt,
+    QVariantAnimation,
     Signal,
 )
 from PySide6.QtGui import (
     QActionGroup,
+    QColor,
     QIcon,
+    QPainter,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -31,12 +37,12 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
+from app.ui.palette import standard_palette
 from app.ui.ui_styles import (
     DROPDOWN_HEIGHT,
     FIELD_HEIGHT,
     HEADER_FIELD_HEIGHT,
     MARGINS_NONE,
-    SPACE_SM,
     STANDARD_FORM_LABEL_STYLE,
     build_standard_field_style,
 )
@@ -257,7 +263,7 @@ class ChoiceButtons(QWidget):
         *,
         accessible_name: str = "",
         current: int = 0,
-        spacing: int = SPACE_SM,
+        spacing: int = 0,
         previews: tuple[QIcon, ...] = (),
     ):
         super().__init__()
@@ -266,8 +272,8 @@ class ChoiceButtons(QWidget):
         self.setAccessibleName(accessible_name)
         self._group = QButtonGroup(self)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(*MARGINS_NONE)
-        layout.setSpacing(spacing)
+        layout.setContentsMargins(*(MARGINS_NONE if previews else (2, 0, 2, 0)))
+        layout.setSpacing(spacing if previews else 0)
         for index, (label, _) in enumerate(choices):
             if previews:
                 button = QToolButton()
@@ -287,14 +293,22 @@ class ChoiceButtons(QWidget):
             self._group.addButton(button, index)
             layout.addWidget(button, 1)
         self.setCurrentIndex(current)
+        self._selection_position = float(self.currentIndex())
+        self._selection_animation = None
+        if not previews:
+            self._selection_animation = QVariantAnimation(self, duration=170)
+            self._selection_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._selection_animation.valueChanged.connect(self._move_selection)
         self.setFocusProxy(self._group.checkedButton())
         self._group.idToggled.connect(self._on_choice_toggled)
 
     def minimumSizeHint(self) -> QSize:
         buttons = self._group.buttons()
         width = max(button.sizeHint().width() for button in buttons)
-        spacing = self.layout().spacing()
-        return QSize(width * len(buttons) + spacing * (len(buttons) - 1), buttons[0].height())
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        width = width * len(buttons) + layout.spacing() * (len(buttons) - 1)
+        return QSize(width + margins.left() + margins.right(), buttons[0].height())
 
     def sizeHint(self) -> QSize:
         return self.minimumSizeHint()
@@ -302,8 +316,51 @@ class ChoiceButtons(QWidget):
     def _on_choice_toggled(self, index: int, checked: bool) -> None:
         if checked:
             self.setFocusProxy(self._group.button(index))
+            if self._selection_animation is not None:
+                animation = self._selection_animation
+                animation.stop()
+                if self.isVisible() and self._selection_position >= 0:
+                    animation.setStartValue(self._selection_position)
+                    animation.setEndValue(float(index))
+                    animation.start()
+                else:
+                    self._move_selection(float(index))
             self.currentIndexChanged.emit(index)
             self.currentTextChanged.emit(self._choices[index][0])
+
+    def _move_selection(self, position: float) -> None:
+        self._selection_position = position
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._selection_animation is None:
+            return
+
+        segments = [QRectF(button.geometry()) for button in self._group.buttons()]
+        field = QRectF(0, segments[0].top(), self.width(), segments[0].height())
+        palette = standard_palette(resolve_widget_theme_mode(self))
+        enabled = self.isEnabled()
+        border = QColor(palette["border" if enabled else "disabled_border"])
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(border)
+        painter.setBrush(QColor(palette["bg"]))
+        painter.drawRoundedRect(field.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+        for segment in sorted(segments, key=QRectF.left)[1:]:
+            painter.drawLine(QLineF(segment.left(), field.top() + 6, segment.left(), field.bottom() - 6))
+
+        if self._selection_position >= 0:
+            index = int(self._selection_position)
+            fraction = self._selection_position - index
+            start = segments[index]
+            end = segments[min(index + 1, len(segments) - 1)]
+            left = start.left() + (end.left() - start.left()) * fraction
+            width = start.width() + (end.width() - start.width()) * fraction
+            highlight = QRectF(left, start.top(), width, start.height()).adjusted(0.5, 2.5, -0.5, -2.5)
+            painter.setPen(QColor(palette["accent"]) if enabled else border)
+            painter.setBrush(QColor(palette["inactive_accent" if enabled else "bg"]))
+            painter.drawRoundedRect(highlight, 4, 4)
 
     def currentIndex(self) -> int:
         return self._group.checkedId()

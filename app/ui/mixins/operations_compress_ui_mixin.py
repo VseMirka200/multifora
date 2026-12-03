@@ -29,12 +29,11 @@ class OperationsCompressUiMixin:
         candidates = self._get_operation_file_items(files_only=True) if hasattr(self, "list_files") else []
         files = self._compression_files(candidates)
         can_compress = bool(files)
-        level = getattr(self, "compression_level_widget", None)
-        if level is not None:
-            show_quality = self._image_quality_applies(files)
-            if level.isHidden() == show_quality:
-                level.setVisible(show_quality)
-                self._sync_compress_mode_stack_height()
+        if self.combo_compress_type.currentData() == "image":
+            show_quality = not files or self._image_quality_applies(files)
+            self.image_compression_method.setCurrentWidget(
+                self.combo_compression_level if show_quality else self.image_optimization_method
+            )
 
         if (
             hasattr(self, "combo_compress_type")
@@ -137,9 +136,6 @@ class OperationsCompressUiMixin:
         if hasattr(self, "compress_mode_stack") and self.compress_mode_stack is not None:
             self.compress_mode_stack.setCurrentIndex(index)
             self._sync_compress_mode_stack_height()
-
-        if hasattr(self, "compress_tips_label") and self.compress_tips_label is not None:
-            self.compress_tips_label.setVisible(self.combo_compress_type.currentData() == "image")
 
         if hasattr(self, "compress_info_label") and self.compress_info_label is not None:
             self.compress_info_label.setVisible(False)
