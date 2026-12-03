@@ -51,7 +51,7 @@ py -3.15 -m venv .venv
 
 `requirements.txt` включает зависимости для работы приложения, разработки и Windows-сборки. Для конвертации, сжатия и объединения нужны соответствующие CLI ArtCraft из `engines/releases.json`.
 
-См. также [запуск из исходников](../../README.md#локальный-запуск-исходников) и [установку переносной версии](../../README.md#установка).
+См. также [запуск из исходников](https://github.com/VseMirka200/multifora/blob/main/README.md#локальный-запуск-исходников) и [установку переносной версии](https://github.com/VseMirka200/multifora/blob/main/README.md#установка).
 
 ## Организация исходного кода
 
@@ -59,27 +59,27 @@ py -3.15 -m venv .venv
 
 | Путь | Назначение |
 | --- | --- |
-| [`app/main.py`](../../app/main.py) и [`multifora_start.py`](../../multifora_start.py) | Запуск приложения, совместимая точка входа для батника и PyInstaller. |
-| [`app/ui/`](../../app/ui/) | Окно, очередь, параметры операций и результаты. |
-| [`app/workers/`](../../app/workers/) | Рабочие потоки Qt, сигналы и выбор обработчика. |
-| [`app/domain/`](../../app/domain/) и [`app/services/`](../../app/services/) | Данные операций, форматы, планирование и выполнение переименования. |
-| [`app/config/`](../../app/config/), [`app/infrastructure/`](../../app/infrastructure/) и [`app/integrations/`](../../app/integrations/) | Настройки, локальные ресурсы и хранилища, IPC, Craft CLI и обновления. |
-| [`assets/`](../../assets/) | Ресурсы интерфейса и значок для ярлыков Windows. |
+| [`app/main.py`](https://github.com/VseMirka200/multifora/blob/main/app/main.py) и [`multifora_start.py`](https://github.com/VseMirka200/multifora/blob/main/multifora_start.py) | Запуск приложения, совместимая точка входа для батника и PyInstaller. |
+| [`app/ui/`](https://github.com/VseMirka200/multifora/tree/main/app/ui) | Окно, очередь, параметры операций и результаты. |
+| [`app/workers/`](https://github.com/VseMirka200/multifora/tree/main/app/workers) | Рабочие потоки Qt, сигналы и выбор обработчика. |
+| [`app/domain/`](https://github.com/VseMirka200/multifora/tree/main/app/domain) и [`app/services/`](https://github.com/VseMirka200/multifora/tree/main/app/services) | Данные операций, форматы, планирование и выполнение переименования. |
+| [`app/config/`](https://github.com/VseMirka200/multifora/tree/main/app/config), [`app/infrastructure/`](https://github.com/VseMirka200/multifora/tree/main/app/infrastructure) и [`app/integrations/`](https://github.com/VseMirka200/multifora/tree/main/app/integrations) | Настройки, локальные ресурсы и хранилища, IPC, Craft CLI и обновления. |
+| [`assets/`](https://github.com/VseMirka200/multifora/tree/main/assets) | Ресурсы интерфейса и значок для ярлыков Windows. |
 
 ### Сборка и проверки
 
 | Путь | Назначение |
 | --- | --- |
-| [`engines/releases.json`](../../engines/releases.json) | Версии пакетов Craft, ссылки, размеры архивов и SHA-256. |
-| [`requirements/`](../../requirements/) | Зависимости запуска, сборки и разработки. |
-| [`scripts/`](../../scripts/) | Локальная установка Craft CLI, сборка приложения и установщика. |
-| [`tests/`](../../tests/) | Автоматические тесты. |
-| [`.github/workflows/`](../../.github/workflows/) | Триггеры, права и порядок задач CI, безопасности и выпуска. |
-| [`.github/actions/action.yml`](../../.github/actions/action.yml) | Общая установка зависимостей, линт и тесты для CI и релиза. |
-| [`.github/scripts/`](../../.github/scripts/) | Проверка тега, сверка установленной сборки и упаковка релиза. |
-| [`.github/ISSUE_TEMPLATE/`](../../.github/ISSUE_TEMPLATE/) | Шаблоны обращений пользователей. |
+| [`engines/releases.json`](https://github.com/VseMirka200/multifora/blob/main/engines/releases.json) | Версии пакетов Craft, ссылки, размеры архивов и SHA-256. |
+| [`requirements/`](https://github.com/VseMirka200/multifora/tree/main/requirements) | Зависимости запуска, сборки и разработки. |
+| [`scripts/`](https://github.com/VseMirka200/multifora/tree/main/scripts) | Локальная установка Craft CLI, сборка приложения и установщика. |
+| [`tests/`](https://github.com/VseMirka200/multifora/tree/main/tests) | Автоматические тесты. |
+| [`.github/workflows/`](https://github.com/VseMirka200/multifora/tree/main/.github/workflows) | Триггеры, права и порядок задач CI, безопасности и выпуска. |
+| [`.github/actions/action.yml`](https://github.com/VseMirka200/multifora/blob/main/.github/actions/action.yml) | Общая установка зависимостей, линт и тесты для CI и релиза. |
+| [`.github/scripts/`](https://github.com/VseMirka200/multifora/tree/main/.github/scripts) | Проверка тега, сверка установленной сборки и упаковка релиза. |
+| [`.github/ISSUE_TEMPLATE/`](https://github.com/VseMirka200/multifora/tree/main/.github/ISSUE_TEMPLATE) | Шаблоны обращений пользователей. |
 
-Границы слоёв и назначение модулей описаны в [архитектуре](../architecture.md). Ссылки на остальные документы собраны в [README](../../README.md#документация).
+Границы слоёв и назначение модулей описаны в [архитектуре](../architecture.md). Ссылки на остальные документы собраны в [README](https://github.com/VseMirka200/multifora/blob/main/README.md#документация).
 
 Перед изменением кода найдите существующие функции и тесты, относящиеся к нужному действию. Не создавайте параллельную реализацию, если можно безопасно улучшить существующую.
 
@@ -101,7 +101,25 @@ py -3.15 -m venv .venv
 
 ## Документация
 
-При изменении интерфейса сверяйте названия команд и сценарии с [руководством пользователя](../user/usage.md). Изменения установки отражайте в [README](../../README.md#установка), заметные изменения версии — в [журнале](../project/changelog.md). Ссылки меню «Справка» задаются в [app_identity.py](../../app/config/app_identity.py). Используйте относительные ссылки между документами.
+При изменении интерфейса сверяйте названия команд и сценарии с [руководством пользователя](../user/usage.md). Изменения установки отражайте в [README](https://github.com/VseMirka200/multifora/blob/main/README.md#установка), заметные изменения версии — в [журнале](../project/changelog.md). Ссылки меню «Справка» задаются в [app_identity.py](https://github.com/VseMirka200/multifora/blob/main/app/config/app_identity.py). Используйте относительные ссылки между документами.
+
+### Локальный просмотр сайта документации
+
+Сайт автоматически строится из Markdown-файлов каталога `docs/`. Отдельные HTML-страницы не нужны. Используйте Python 3.12 и отдельное виртуальное окружение для документации:
+
+```powershell
+py -3.12 -m venv .venv-docs
+.\.venv-docs\Scripts\python.exe -m pip install -r requirements/docs.txt
+.\.venv-docs\Scripts\python.exe -m mkdocs serve
+```
+
+Откройте http://127.0.0.1:8000. Для проверки перед отправкой PR выполните:
+
+```powershell
+.\.venv-docs\Scripts\python.exe -m mkdocs build --strict
+```
+
+Конфигурация навигации и темы находится в [mkdocs.yml](https://github.com/VseMirka200/multifora/blob/main/mkdocs.yml). Готовая сборка в `site/` не коммитится. Workflow проверяет сборку на PR и публикует её на GitHub Pages после слияния в `main`.
 
 ## Проверка изменений
 
@@ -122,7 +140,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 Если меняли работу файлов, дополнительно проверьте вручную соответствующую операцию на **копиях** небольшого набора файлов. Запуск `pytest` и `ruff` не заменяет проверки готовой Windows-сборки, если затронуты упаковка, установка, системная интеграция или запуск.
 
-В CI запускаются `pip check`, `ruff check` и `pytest`. [Проверка качества](../../.github/workflows/ci.yml).
+В CI запускаются `pip check`, `ruff check` и `pytest`. [Проверка качества](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/ci.yml).
 
 ## Изменения зависимостей
 
@@ -143,7 +161,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 2. Вносите небольшие логически связанные изменения. Не добавляйте автосгенерированные сборки, персональные файлы и секреты.
 3. Проверьте изменение локально, добавьте тесты и при необходимости обновите документацию.
 4. Подготовьте понятное описание: **что изменено**, **зачем**, **как проверено**, ссылка на Issue и снимки экрана для изменений интерфейса.
-5. Отправьте ветку в свой fork и откройте Pull Request в `main` основного репозитория. Заполните [шаблон PR](../../.github/pull_request_template.md) и ответьте на замечания при проверке.
+5. Отправьте ветку в свой fork и откройте Pull Request в `main` основного репозитория. Заполните [шаблон PR](https://github.com/VseMirka200/multifora/blob/main/.github/pull_request_template.md) и ответьте на замечания при проверке.
 
 Рекомендуемые сообщения коммитов: `fix: исправить конфликт имён при переименовании`, `docs: уточнить установку`, `test: добавить проверку конвертации`. Это примеры, а не обязательный формат.
 
@@ -156,11 +174,11 @@ $env:QT_QPA_PLATFORM = "offscreen"
 1. Определите версию приложения в `app/config/app_identity.py` (`APP_VERSION`) и обновите [журнал изменений](../project/changelog.md) при необходимости.
 2. Проверьте совместимость зависимостей, документацию и результаты CI. Тег выпуска должен соответствовать версии приложения в формате `v<версия>`, например `v1.0.3` для `APP_VERSION = "1.0.3"`.
 3. Для локальной сборки приложения используйте `.\scripts\build_app.bat`. Результат находится в `dist/Multifora/`.
-4. Для переносного ZIP используйте [workflow portable-сборки](../../.github/workflows/craft-portable.yml). Он публикует ZIP и SHA-256 в артефактах GitHub Actions.
+4. Для переносного ZIP используйте [workflow portable-сборки](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/craft-portable.yml). Он публикует ZIP и SHA-256 в артефактах GitHub Actions.
 5. Для упаковки готовой сборки в установщик используйте Inno Setup 6 и команду `.\scripts\build_installer.bat`. Чтобы сначала пересобрать приложение, передайте `--build-app`. Установщик и батник тихой установки находятся в `dist/installer/`.
-6. При выпуске по тегу `v*` CI сверяет `APP_VERSION`, собирает установщик и сравнивает файлы после тихой установки с результатом PyInstaller. Переносимая сборка содержит ресурсы интерфейса и манифест Craft. Установщик дополнительно включает все пять движков. Переносимое приложение загружает недостающие движки при запуске операции. [Workflow выпуска](../../.github/workflows/release.yml)
+6. При выпуске по тегу `v*` CI сверяет `APP_VERSION`, собирает установщик и сравнивает файлы после тихой установки с результатом PyInstaller. Переносимая сборка содержит ресурсы интерфейса и манифест Craft. Установщик дополнительно включает все пять движков. Переносимое приложение загружает недостающие движки при запуске операции. [Workflow выпуска](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/release.yml)
 
-Windows-задача запускает `verify_installed_app.ps1` и `package_release.ps1` из корня репозитория. Скрипты получают тег из `RELEASE_TAG`, а проверка установки использует `RUNNER_TEMP` для каталога установки и журнала. Задача публикации получает готовые артефакты и проверяет их SHA-256. [Скрипты выпуска](../../.github/scripts/)
+Windows-задача запускает `verify_installed_app.ps1` и `package_release.ps1` из корня репозитория. Скрипты получают тег из `RELEASE_TAG`, а проверка установки использует `RUNNER_TEMP` для каталога установки и журнала. Задача публикации получает готовые артефакты и проверяет их SHA-256. [Скрипты выпуска](https://github.com/VseMirka200/multifora/tree/main/.github/scripts)
 
 **Не создавайте релизы из непроверенных веток или кода неизвестного происхождения.** Не передавайте третьим лицам токены публикации и секреты CI.
 

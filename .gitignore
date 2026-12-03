@@ -24,6 +24,7 @@ Thumbs.db
 .venv-build/
 .venv-multifora/
 .venv-check/
+.venv-docs/
 venv/
 
 # Кэши тестов, проверки типов и линтера
