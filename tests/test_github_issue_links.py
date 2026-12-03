@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from app.core.app_identity import (
+from app.config.app_identity import (
     GITHUB_NEW_ISSUE_URL,
     GUIDE_URL,
     PROJECT_CONTRIBUTING_URL,

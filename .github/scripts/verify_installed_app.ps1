@@ -16,31 +16,7 @@ if ($setup.ExitCode -ne 0) {
   throw "Установщик завершился с кодом $($setup.ExitCode)."
 }
 
-function Assert-SameFile($source, $target) {
-  if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Файл отсутствует — $target" }
-  if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
-    throw "Содержимое файла отличается от сборки — $target"
-  }
-}
-
-$assets = (Resolve-Path assets).Path
-$installedAssets = Join-Path $installed '_internal/assets'
-Assert-SameFile (Join-Path $assets 'icon.ico') (Join-Path $installedAssets 'icon.ico')
-foreach ($file in Get-ChildItem -LiteralPath (Join-Path $assets 'ui') -Recurse -File) {
-  $relative = [IO.Path]::GetRelativePath($assets, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path $installedAssets $relative)
-}
-if (Test-Path -LiteralPath (Join-Path $installedAssets 'overview')) {
-  throw 'В установщик попали макеты из assets/overview.'
-}
-Assert-SameFile 'engines/releases.json' "$installed/_internal/engines/releases.json"
-Assert-SameFile 'LICENSE' "$installed/_internal/licenses/LICENSE"
-Assert-SameFile 'licenses/Multifora-and-ArtCraft.txt' "$installed/_internal/licenses/Multifora-and-ArtCraft.txt"
-$craftLicenses = (Resolve-Path 'licenses/craft').Path
-foreach ($file in Get-ChildItem -LiteralPath $craftLicenses -Recurse -File) {
-  $relative = [IO.Path]::GetRelativePath($craftLicenses, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path "$installed/_internal/licenses/craft" $relative)
-}
+. (Join-Path $PSScriptRoot '../../scripts/verify_application_bundle.ps1') -ApplicationPath $installed -Installed
 foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($bundle, $file.FullName)
   Assert-SameFile $file.FullName (Join-Path $installed $relative)

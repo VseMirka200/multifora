@@ -79,7 +79,7 @@ def _download(
     digest = hashlib.sha256()
     received = 0
     next_percent = 10
-    status(f"Загрузка {engine} ({release.size / 1024**2:.0f} МиБ)…")
+    status(f"Загрузка {engine} ({release.size / 1024**2:.0f} МиБ)")
     with urlopen(release.url, timeout=30) as response, archive.open("wb") as output:
         while True:
             checkpoint()
@@ -200,7 +200,7 @@ def install_engine(
             archive = temporary / "package.zip"
             content = temporary / "package"
             _download(release, archive, engine, checkpoint, status)
-            status(f"Распаковка {engine}…")
+            status(f"Распаковка {engine}")
             with ZipFile(archive) as package:
                 for member in package.infolist():
                     checkpoint()

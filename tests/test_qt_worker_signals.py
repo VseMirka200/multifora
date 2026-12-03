@@ -12,7 +12,7 @@ def test_rename_result_reaches_gui_thread_once():
 
         from PySide6.QtCore import QCoreApplication, QObject, QThread, QTimer, Slot
 
-        from core.file_models import FileItem
+        from app.domain.file_models import FileItem
         from app.workers.rename_worker import RenameWorker
 
         app = QCoreApplication([])

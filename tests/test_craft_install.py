@@ -11,13 +11,13 @@ from zipfile import ZipFile
 
 import pytest
 
-from app.ui.mixins.operation_lifecycle_mixin import OperationLifecycleMixin
+from app.domain.file_models import FileItem, OperationFile
+from app.domain.operation_requests import ConversionRequest
+from app.integrations.craft_bridge import CraftBridge, CraftError
+from app.integrations.craft_install import BUNDLE_KEY_LENGTH, ENGINES, EngineRelease
+from app.integrations.craft_releases import ReleaseRateLimitError, fetch_latest_release
+from app.ui.operations.lifecycle import OperationLifecycleMixin
 from app.workers.craft_worker import Cancelled, CraftWorker
-from core.craft_bridge import CraftBridge, CraftError
-from core.craft_install import BUNDLE_KEY_LENGTH, ENGINES, EngineRelease
-from core.craft_releases import ReleaseRateLimitError, fetch_latest_release
-from core.file_models import FileItem, OperationFile
-from core.operation_requests import ConversionRequest
 from scripts.bundle_engines import bundle_engines
 
 
@@ -56,7 +56,7 @@ def test_installs_and_reuses_only_selected_cli(craft_package, monkeypatch):
     monkeypatch.chdir(cache.parent)
     bridge.cache_root = Path(cache.name)
     download = Mock(return_value=io.BytesIO(archive))
-    monkeypatch.setattr("core.craft_install.urlopen", download)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", download)
     assert not bridge.available("gridcraft")
     download.assert_not_called()
 
@@ -78,7 +78,7 @@ def test_bundled_cli_skips_download(craft_package, monkeypatch, tmp_path):
     cli.parent.mkdir()
     cli.touch()
     download = Mock()
-    monkeypatch.setattr("core.craft_install.urlopen", download)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", download)
 
     assert bridge.ensure("gridcraft", checkpoint=Mock(), status=Mock()) == cli
     assert not cache.exists()
@@ -104,7 +104,7 @@ def test_installer_bundle_prepares_all_pinned_engines_and_works_offline(tmp_path
         releases[engine] = {"url": url, "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
     manifest.write_text(json.dumps(releases), encoding="utf-8")
     download = Mock(side_effect=lambda url, **_kwargs: io.BytesIO(archives[url]))
-    monkeypatch.setattr("core.craft_install.urlopen", download)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", download)
 
     staging = tmp_path / "staging"
     manifest_hash = bundle_engines(manifest, staging)
@@ -150,7 +150,7 @@ def test_repairs_existing_cli_with_offline_notices(engine, version, in_cache, cr
     probe = Mock(return_value=(f"{engine}-cli {version}", ""))
     network = Mock(side_effect=OSError("offline"))
     monkeypatch.setattr(bridge, "_execute_cli", probe)
-    monkeypatch.setattr("core.craft_install.urlopen", network)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", network)
 
     for _ in range(2):
         assert bridge.ensure(engine, checkpoint=Mock(), status=Mock()) == cli
@@ -177,7 +177,7 @@ def test_retries_missing_license_after_network_failure(craft_package, monkeypatc
     attribution = directory / "ATTRIBUTION.md"
     network = Mock(side_effect=[OSError("offline"), io.BytesIO(b"credits")])
     log = Mock()
-    monkeypatch.setattr("core.craft_install.urlopen", network)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", network)
     monkeypatch.setattr("app.integrations.craft_bridge._log_ignored_error", log)
 
     args = {"checkpoint": Mock(), "status": Mock()}
@@ -192,7 +192,7 @@ def test_retries_missing_license_after_network_failure(craft_package, monkeypatc
 def test_failed_or_cancelled_install_does_not_publish(craft_package, monkeypatch):
     bridge, cache, archive = craft_package
     download = Mock(side_effect=[io.BytesIO(b"truncated"), io.BytesIO(archive), io.BytesIO(archive)])
-    monkeypatch.setattr("core.craft_install.urlopen", download)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", download)
 
     with pytest.raises(CraftError, match="контрольная сумма"):
         bridge.ensure("gridcraft", checkpoint=Mock(), status=Mock())
@@ -235,7 +235,7 @@ def test_update_keeps_old_cli_and_publishes_with_original_notices(craft_package,
             io.BytesIO(assets),
         ]
     )
-    monkeypatch.setattr("core.craft_install.urlopen", download)
+    monkeypatch.setattr("app.integrations.craft_install.urlopen", download)
     callbacks = {"checkpoint": Mock(), "status": Mock()}
 
     with pytest.raises(CraftError, match="offline"):
@@ -273,7 +273,7 @@ def test_latest_release_checks_official_windows_asset_and_digest(asset_error, mo
     asset.update(asset_error or {})
     data = {"tag_name": "v0.20.0", "assets": [{"name": "gridcraft-0.20.0-windows-x64.msi"}, asset]}
     request = Mock(return_value=io.BytesIO(json.dumps(data).encode()))
-    monkeypatch.setattr("core.craft_releases.urlopen", request)
+    monkeypatch.setattr("app.integrations.craft_releases.urlopen", request)
     if asset_error is None:
         assert fetch_latest_release("gridcraft") == release
     else:
@@ -298,9 +298,9 @@ def test_github_rate_limit_pauses_requests_for_all_engines(code, reason, headers
     error = HTTPError("https://api.github.com", code, reason, response_headers, io.BytesIO(body))
     request = Mock(side_effect=[error, HTTPError("https://api.github.com", 404, "Not Found", None, None)])
     now = Mock(return_value=1000)
-    monkeypatch.setattr("core.craft_releases.urlopen", request)
-    monkeypatch.setattr("core.craft_releases.time", now)
-    monkeypatch.setattr("core.craft_releases._retry_at", 0)
+    monkeypatch.setattr("app.integrations.craft_releases.urlopen", request)
+    monkeypatch.setattr("app.integrations.craft_releases.time", now)
+    monkeypatch.setattr("app.integrations.craft_releases._retry_at", 0)
 
     with pytest.raises(ReleaseRateLimitError, match="временно ограничил"):
         fetch_latest_release("gridcraft")
@@ -318,8 +318,8 @@ def test_github_rate_limit_pauses_requests_for_all_engines(code, reason, headers
 def test_github_forbidden_without_rate_limit_does_not_pause_other_releases(monkeypatch):
     error = HTTPError("https://api.github.com", 403, "Forbidden", Message(), None)
     request = Mock(side_effect=[error, OSError("offline")])
-    monkeypatch.setattr("core.craft_releases.urlopen", request)
-    monkeypatch.setattr("core.craft_releases._retry_at", 0)
+    monkeypatch.setattr("app.integrations.craft_releases.urlopen", request)
+    monkeypatch.setattr("app.integrations.craft_releases._retry_at", 0)
 
     with pytest.raises(CraftError, match="HTTP Error 403"):
         fetch_latest_release("gridcraft")

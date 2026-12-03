@@ -6,12 +6,9 @@ import pytest
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
 
-from app.ui.mixins.appearance_mixin import AppearanceMixin
-from app.ui.ui_components import (
-    refresh_standard_button_styles,
-    setup_standard_action_button,
-)
-from app.ui.ui_icons import UI_ICON_SIZE, ui_icon
+from app.ui.theme.appearance import AppearanceMixin
+from app.ui.theme.icons import UI_ICON_SIZE, ui_icon
+from app.ui.widgets.buttons import refresh_standard_button_styles, setup_standard_action_button
 
 
 @pytest.fixture

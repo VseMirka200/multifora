@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.palette import standard_palette
-from app.ui.ui_styles import PAGE_SECTION_SPACING, SPACE_MD, SPACE_XS
+from app.ui.theme.control_styles import PAGE_SECTION_SPACING, SPACE_MD, SPACE_XS
+from app.ui.theme.palette import standard_palette
 from app.ui.widgets.theme import resolve_widget_theme_mode
 
 

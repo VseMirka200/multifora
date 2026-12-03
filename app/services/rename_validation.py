@@ -88,5 +88,5 @@ def format_rename_plan_issues(issues: list[RenamePlanIssue], limit: int = 5) -> 
     lines.extend(f"• {os.path.basename(issue.target)} — {issue.message}" for issue in issues[: max(0, limit)])
     remaining = len(issues) - max(0, limit)
     if remaining > 0:
-        lines.append(f"• …и ещё {remaining}")
+        lines.append(f"• И ещё {remaining}")
     return "\n".join(lines)

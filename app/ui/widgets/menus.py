@@ -31,11 +31,12 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.palette import standard_palette
-from app.ui.ui_icons import button_icon
-from app.ui.ui_styles import (
+from app.ui.theme.control_styles import (
     FIELD_HEIGHT,
 )
+from app.ui.theme.icons import button_icon
+from app.ui.theme.palette import standard_palette
+from app.ui.theme.typography import fit_caption
 from app.ui.widgets.theme import _refresh_widget_style, resolve_widget_theme_mode
 
 
@@ -237,7 +238,7 @@ class StandardPopupMenu(QMenu):
             label, separator, shortcut = str(text).partition("\t")
             shortcut_width = painter.fontMetrics().horizontalAdvance(shortcut) if separator else 0
             label_rect = text_rect.adjusted(0, 0, -(shortcut_width + (16 if separator else 0)), 0)
-            label = painter.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, max(0, label_rect.width()))
+            label = fit_caption(label, painter.fontMetrics(), label_rect.width())
             painter.drawText(label_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
             if separator:
                 painter.setPen(QColor(palette["disabled_fg"]))
@@ -249,6 +250,7 @@ class SmoothScrollListWidget(QListWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setTextElideMode(Qt.TextElideMode.ElideNone)
         self._scroll_animation = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
         self._scroll_animation.setDuration(180)
         self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutCubic)

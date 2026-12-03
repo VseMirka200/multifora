@@ -1,3 +1,4 @@
+import os
 import re
 from dataclasses import dataclass
 from datetime import date as calendar_date
@@ -225,3 +226,41 @@ def get_date_format(format_name: str) -> str:
         if example in format_name:
             return date_format
     return "%Y-%m-%d"
+
+
+def render_standard_name(rule: str, name: str, data: dict, offset: int, today: calendar_date) -> str:
+    """Применяет правило к имени с параметрами сохранённого шаблона."""
+    stem, suffix = os.path.splitext(name)
+    if rule == "Добавить текст":
+        text = data["text"]
+        return f"{stem}{text}{suffix}" if data["position"] == "end" else f"{text}{name}"
+    if rule == "Удалить символы":
+        count = data["count"]
+        if len(stem) <= count:
+            return name
+        shortened = stem[:-count] if data["position"] == "end" else stem[count:]
+        return shortened + suffix
+    if rule == "Удалить определенный текст":
+        return name.replace(data["remove_text"], "") if data["remove_text"] else name
+    if rule == "Заменить текст другим":
+        return name.replace(data["find"], data["replace"]) if data["find"] else name
+    if rule == "Изменить регистр":
+        return apply_case_mode(stem, data["case_mode"]) + suffix
+    if rule == "Дата в начале названия":
+        return f"{_date_from_choice(today, data['date_format'])}_{name}"
+    if rule not in (*NUMBERING_MODES, "Нумерация"):
+        return name
+
+    mode = data.get("numbering_mode", rule)
+    number = data["start"] + offset * data["step"]
+    number_text = f"{number:0{data['digits']}d}"
+    if mode == "Простая нумерация":
+        return f"{number_text}{data['separator']}{name}"
+    if mode == "Нумерация с префиксом":
+        return f"{data['prefix']}{number_text}{suffix}"
+    return f"{_date_from_choice(today, data['date_format'])}_{number_text}{suffix}"
+
+
+def _date_from_choice(today: calendar_date, index: int) -> str:
+    example = "15-01-2024" if index == 1 else "2024-01-15"
+    return today.strftime(get_date_format(example))

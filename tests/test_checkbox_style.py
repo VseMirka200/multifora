@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QMenu, QStyle
 
 from app.ui.checkbox_style import install_checkbox_style, paint_checkbox
 from app.ui.support_page import SettingsSwitch
-from app.ui.theme_styles import APPLICATION_STYLES
-from app.ui.ui_components import ScrollableFilterMenu
+from app.ui.theme.application_styles import APPLICATION_STYLES
+from app.ui.widgets.menus import ScrollableFilterMenu
 
 
 class CheckboxStyleTests(unittest.TestCase):

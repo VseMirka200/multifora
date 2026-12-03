@@ -8,16 +8,11 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QTextEdit, QWidget
 
-from app.ui.theme_styles import APPLICATION_STYLES
-from app.ui.ui_components import (
-    MenuLikeComboBox,
-    ScrollableFilterMenu,
-    StandardPopupMenu,
-    apply_standard_field_style,
-    setup_standard_dropdown,
-)
-from app.ui.ui_icons import button_icon
-from app.ui.ui_styles import FIELD_HEIGHT
+from app.ui.theme.application_styles import APPLICATION_STYLES
+from app.ui.theme.control_styles import FIELD_HEIGHT
+from app.ui.theme.icons import button_icon
+from app.ui.widgets.fields import MenuLikeComboBox, apply_standard_field_style, setup_standard_dropdown
+from app.ui.widgets.menus import ScrollableFilterMenu, StandardPopupMenu
 
 
 @pytest.fixture(params=["light", "dark"])

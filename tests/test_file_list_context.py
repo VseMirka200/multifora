@@ -5,12 +5,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app.ui.mixins.file_list_actions_mixin import FileListActionsMixin
-from app.ui.mixins.file_list_context_mixin import FileListContextMixin
-from app.ui.mixins.file_list_preview_mixin import FileListPreviewMixin
-from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
-from core.file_models import FileItem
-from core.operation_requests import ConversionRequest, RenameRequest
+from app.domain.file_models import FileItem
+from app.domain.operation_requests import ConversionRequest, RenameRequest
+from app.ui.operations.actions import WorkerOpsMixin
+from app.ui.queue.actions import FileListActionsMixin
+from app.ui.queue.context_menu import FileListContextMixin
+from app.ui.queue.preview import FileListPreviewMixin
 
 
 class _Host(FileListContextMixin):
@@ -51,7 +51,7 @@ class FileListContextTests(unittest.TestCase):
         host = _QueueRefreshHost([existing, missing, folder])
 
         with patch(
-            "app.ui.mixins.file_list_preview_mixin.os.path.isfile",
+            "app.ui.queue.preview.os.path.isfile",
             side_effect=lambda path: path == existing.path,
         ) as isfile:
             host.refresh_queue_paths()
@@ -77,7 +77,7 @@ class FileListContextTests(unittest.TestCase):
         files = [SimpleNamespace(path=rf"C:\queue\{index}.pdf", is_file=True) for index in range(10_000)]
         host = _QueueUpdateHost(files)
 
-        with patch("app.ui.mixins.file_list_preview_mixin.os.path.isfile") as isfile:
+        with patch("app.ui.queue.preview.os.path.isfile") as isfile:
             host.update_file_list()
 
         isfile.assert_not_called()
@@ -92,7 +92,7 @@ class FileListContextTests(unittest.TestCase):
             host = _Host([item], [item])
 
             with patch(
-                "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
+                "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
                 return_value=(True, False),
             ):
                 host.remove_selected_files_from_list()
@@ -115,11 +115,11 @@ class FileListContextTests(unittest.TestCase):
 
             with (
                 patch(
-                    "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
+                    "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
                     return_value=(True, True),
                 ),
                 patch(
-                    "app.ui.mixins.file_list_context_mixin.QFile.moveToTrash",
+                    "app.ui.queue.context_menu.QFile.moveToTrash",
                     side_effect=move_to_trash,
                 ),
             ):
@@ -135,18 +135,18 @@ class FileListContextTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
+                "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
                 return_value=(True, True),
             ),
             patch(
-                "app.ui.mixins.file_list_context_mixin.os.path.exists",
+                "app.ui.queue.context_menu.os.path.exists",
                 return_value=True,
             ),
             patch(
-                "app.ui.mixins.file_list_context_mixin.QFile.moveToTrash",
+                "app.ui.queue.context_menu.QFile.moveToTrash",
                 return_value=False,
             ),
-            patch("app.ui.mixins.file_list_context_mixin.QMessageBox.warning") as warning,
+            patch("app.ui.queue.context_menu.QMessageBox.warning") as warning,
         ):
             host.remove_selected_files_from_list()
 
@@ -159,10 +159,10 @@ class FileListContextTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
+                "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
                 return_value=(True, True),
             ),
-            patch("app.ui.mixins.file_list_context_mixin.QFile.moveToTrash") as move_to_trash,
+            patch("app.ui.queue.context_menu.QFile.moveToTrash") as move_to_trash,
         ):
             host.remove_selected_files_from_list()
 
@@ -174,7 +174,7 @@ class FileListContextTests(unittest.TestCase):
         host = _Host([item], [item])
 
         with patch(
-            "app.ui.mixins.file_list_context_mixin.show_app_confirmation_with_checkbox",
+            "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
             return_value=(False, True),
         ):
             host.remove_selected_files_from_list()
@@ -186,7 +186,7 @@ class FileListContextTests(unittest.TestCase):
 class FileMetadataTests(unittest.TestCase):
     def test_file_item_reads_type_and_size_with_one_stat_call(self):
         path_stat = SimpleNamespace(st_mode=stat.S_IFREG, st_size=4096)
-        with patch("core.file_models.os.stat", return_value=path_stat) as os_stat:
+        with patch("app.domain.file_models.os.stat", return_value=path_stat) as os_stat:
             item = FileItem(r"C:\queue\report.pdf")
 
         os_stat.assert_called_once_with(r"C:\queue\report.pdf")
@@ -195,14 +195,14 @@ class FileMetadataTests(unittest.TestCase):
         self.assertEqual(item.file_type, "document")
 
     def test_known_extension_does_not_repeat_directory_stat(self):
-        with patch("app.ui.mixins.file_list_actions_mixin.os.path.isdir") as isdir:
+        with patch("app.ui.queue.actions.os.path.isdir") as isdir:
             self.assertTrue(FileListActionsMixin._is_supported_queue_path(r"C:\queue\report.PDF"))
 
         isdir.assert_not_called()
 
     def test_unknown_extension_still_checks_for_directory(self):
         with patch(
-            "app.ui.mixins.file_list_actions_mixin.os.path.isdir",
+            "app.ui.queue.actions.os.path.isdir",
             return_value=True,
         ) as isdir:
             self.assertTrue(FileListActionsMixin._is_supported_queue_path(r"C:\queue\project.folder"))

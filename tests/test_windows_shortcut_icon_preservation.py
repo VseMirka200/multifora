@@ -1,29 +1,13 @@
-import importlib.util
 import tempfile
 import unittest
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from unittest.mock import patch
 
 from PySide6.QtGui import QImage
 
-from app.core import app_icons
-
-
-def _load_windows_integration_module():
-    module_name = "windows_integration_mixin_under_test"
-    loader = SourceFileLoader(
-        module_name,
-        str(Path("app/ui/mixins/windows_integration_mixin.py")),
-    )
-    spec = importlib.util.spec_from_loader(module_name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-windows_integration = _load_windows_integration_module()
-WindowsIntegrationMixin = windows_integration.WindowsIntegrationMixin
+from app.infrastructure import app_icons
+from app.infrastructure.windows import shortcuts
+from app.ui.settings.windows import WindowsIntegrationMixin
 
 
 class _ShortcutDummy(WindowsIntegrationMixin):
@@ -83,11 +67,11 @@ class WindowsShortcutIconPreservationTests(unittest.TestCase):
 
             with (
                 patch.object(
-                    windows_integration,
+                    shortcuts,
                     "_get_shortcut_icon_path",
                     return_value=None,
                 ),
-                patch.object(windows_integration.subprocess, "run") as run_mock,
+                patch.object(shortcuts.subprocess, "run") as run_mock,
             ):
                 result = dummy.create_windows_shortcut(str(shortcut_path), silent=True)
 

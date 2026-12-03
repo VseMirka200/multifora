@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.ui_icons import ui_icon
-from app.ui.ui_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
+from app.ui.theme.control_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
+from app.ui.theme.icons import ui_icon
 from app.ui.widgets.buttons import setup_standard_action_button
 from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
 from app.ui.widgets.theme import resolve_widget_theme_mode

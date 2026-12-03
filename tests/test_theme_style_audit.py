@@ -1,18 +1,17 @@
 import unittest
 from pathlib import Path
 
-from app.ui.mixins.appearance_mixin import AppearanceMixin
-from app.ui.theme_styles import DARK_APPLICATION_STYLE, LIGHT_APPLICATION_STYLE
-from app.ui.typography import APPLICATION_TYPOGRAPHY, BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SEMIBOLD_WEIGHT
-from app.ui.ui_styles import (
-    build_drop_zone_surface_style,
-    build_operations_help_button_style,
+from app.ui.theme.appearance import AppearanceMixin
+from app.ui.theme.application_styles import DARK_APPLICATION_STYLE, LIGHT_APPLICATION_STYLE
+from app.ui.theme.control_styles import (
     build_operations_tab_bar_style,
     build_settings_navigation_style,
     build_standard_button_style,
-    build_standard_field_style,
     standard_palette,
 )
+from app.ui.theme.field_styles import build_standard_field_style
+from app.ui.theme.typography import APPLICATION_TYPOGRAPHY, BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SEMIBOLD_WEIGHT
+from app.ui.theme.workspace_styles import build_drop_zone_surface_style, build_operations_help_button_style
 
 
 class _ThemeHost(AppearanceMixin):
@@ -230,7 +229,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
         components = "\n".join(
             Path(f"app/ui/widgets/{module}.py").read_text(encoding="utf-8") for module in ("fields", "menus")
         )
-        theme_source = Path("app/ui/theme_styles.py").read_text(encoding="utf-8")
+        theme_source = Path("app/ui/theme/application_styles.py").read_text(encoding="utf-8")
         self.assertIn("QMenu {", DARK_APPLICATION_STYLE)
         self.assertIn("QComboBox QAbstractItemView", DARK_APPLICATION_STYLE)
         self.assertEqual(theme_source.count("QMenu {{"), 1)

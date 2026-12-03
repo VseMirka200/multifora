@@ -23,41 +23,38 @@ from app.infrastructure.app_data import _debug_log, _log_ignored_error
 from app.infrastructure.app_icons import _get_app_icon_qt_path
 from app.infrastructure.app_ipc import _drain_queued_files
 from app.infrastructure.ipc_server import LocalFileServer
-from app.ui.conversion_formats import (
+from app.ui.message_boxes import install_warning_suppression_hook
+from app.ui.mixins.lifecycle_mixin import LifecycleMixin
+from app.ui.mixins.logging_mixin import LoggingMixin
+from app.ui.operations.actions import WorkerOpsMixin
+from app.ui.operations.controller import OperationController
+from app.ui.operations.conversion.actions import ConversionActionsMixin
+from app.ui.operations.conversion.formats import (
     build_file_dialog_filter,
     category_for_file_type,
     format_for_path,
     matches_format,
     source_formats_for_category,
 )
-from app.ui.file_table import FileListWidget
-from app.ui.message_boxes import install_warning_suppression_hook
-from app.ui.mixins import (
-    AppearanceMixin,
-    ConversionActionsMixin,
-    FileListActionsMixin,
-    FileListContextMixin,
-    FileListPreviewMixin,
-    LifecycleMixin,
-    LoggingMixin,
-    OperationLifecycleMixin,
-    OperationsCompressUiMixin,
-    OperationsTabLayoutMixin,
-    QueueFiltersMixin,
-    SettingsPanelMixin,
-    TemplateApplyMixin,
-    TemplateLibraryMixin,
-    TemplateParamsBaseMixin,
-    TemplateParamsNumberingMixin,
-    TemplateParamsTextMixin,
-    WindowsIntegrationMixin,
-    WorkerOpsMixin,
-)
-from app.ui.operation_controller import OperationController
-from app.ui.operation_result_panel import OperationResultPanel
+from app.ui.operations.lifecycle import OperationLifecycleMixin
+from app.ui.operations.rename.actions import TemplateApplyMixin
+from app.ui.operations.rename.library import TemplateLibraryMixin
+from app.ui.operations.rename.numbering import TemplateParamsNumberingMixin
+from app.ui.operations.rename.parameters import TemplateParamsBaseMixin
+from app.ui.operations.rename.text_parameters import TemplateParamsTextMixin
+from app.ui.operations.results import OperationResultPanel
+from app.ui.operations.tabs import OperationsTabLayoutMixin
 from app.ui.qt_utils import signals_blocked
-from app.ui.ui_icons import apply_window_icons
-from app.ui.ui_styles import (
+from app.ui.queue.actions import FileListActionsMixin
+from app.ui.queue.context_menu import FileListContextMixin
+from app.ui.queue.filters import QueueFiltersMixin
+from app.ui.queue.preview import FileListPreviewMixin
+from app.ui.queue.table import FileListWidget
+from app.ui.settings.panel import SettingsPanelMixin
+from app.ui.settings.updates import UpdateController
+from app.ui.settings.windows import WindowsIntegrationMixin
+from app.ui.theme.appearance import AppearanceMixin
+from app.ui.theme.control_styles import (
     APP_MARGINS,
     FILE_LIST_HEADER_HEIGHT,
     MARGINS_NONE,
@@ -65,10 +62,9 @@ from app.ui.ui_styles import (
     SPACE_NONE,
     SPACE_SM,
     SPLITTER_GRIP_LABEL_STYLE,
-    build_drop_zone_surface_style,
-    build_workspace_style,
 )
-from app.ui.update_controller import UpdateController
+from app.ui.theme.icons import apply_window_icons
+from app.ui.theme.workspace_styles import build_drop_zone_surface_style, build_workspace_style
 from app.ui.widgets.buttons import (
     refresh_standard_button_styles,
 )
@@ -92,7 +88,6 @@ class MultiforaMainWindow(
     AppearanceMixin,
     SettingsPanelMixin,
     OperationsTabLayoutMixin,
-    OperationsCompressUiMixin,
     ConversionActionsMixin,
     OperationLifecycleMixin,
     QueueFiltersMixin,
@@ -278,7 +273,6 @@ class MultiforaMainWindow(
         self.list_files.model().full_path_tooltip = True
         self.list_files.setFrameShape(QFrame.Shape.NoFrame)
         self.list_files.setWordWrap(False)
-        self.list_files.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.list_files.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.list_files.setColumnHidden(self.list_files.model().COLUMN_STATUS, self._active_operation_id() != "rename")
         self.list_files.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -301,14 +295,13 @@ class MultiforaMainWindow(
         self.list_files.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list_files.customContextMenuRequested.connect(self.show_file_context_menu)
         files_panel_layout.addWidget(self.list_files, 1)
-        from app.ui.merge_pages import MergePagesPanel
+        from app.ui.operations.merge.panel import MergePagesPanel
 
         self.merge_pages_panel = MergePagesPanel(self)
         self.merge_pages_panel.hide()
         self.merge_pages_panel.ready_changed.connect(self._update_merge_button_state)
         self.merge_pages_panel.ready_changed.connect(self._sync_queue_operation_summary)
         self.merge_pages_panel.source_checked.connect(self._set_merge_source_checked)
-        self.merge_pages_panel.queue_requested.connect(lambda: self.operations_tab_bar.setCurrentIndex(0))
         self.merge_pages_panel.page_selection_changed.connect(self._sync_queue_operation_summary)
         QApplication.instance().aboutToQuit.connect(self.merge_pages_panel.wait_for_shutdown)
         files_panel_layout.addWidget(self.merge_pages_panel, 1)
@@ -775,24 +768,25 @@ class MultiforaMainWindow(
         launch = self.launch_buttons.get(operation)
         if launch is None:
             return
-        files = self._get_operation_file_items(files_only=operation != "rename")
+        selection = self._get_queue_selection()
+        files = list(selection.items) if operation == "rename" else selection.files_only()
         if operation == "compress":
             files = self._compression_files(files)
         elif operation == "convert":
             source = self.from_convert_combo.currentText()
             target = self.to_convert_combo.currentText()
             if source and target:
-                files = self._collect_compatible_conversion_files(self._selected_convert_category(), source, target)
+                files = self._collect_compatible_conversion_files(
+                    self._selected_convert_category(), source, target, candidates=files
+                )
 
-        model = self.list_files.model()
-        hidden = sum(model.is_checked(item) for item in self.files) - len(self.list_files.checked_file_items())
         count = len(files)
         count_text = self._ru_files_label(count)
         size = sum(item.size for item in files) / (1024 * 1024)
         if operation == "merge" and self.merge_pages_panel.ready:
             count_text += f" · Страниц: {len(self.merge_pages_panel.page_order())}"
             size = 0
-        self.queue_summary.set_batch(count_text, size, hidden)
+        self.queue_summary.set_batch(count_text, size, selection.hidden_checked)
         ready = launch.isEnabled()
         self.queue_summary.set_rename_ready(visible=operation == "rename" and count > 0, ready=ready)
         message = ""

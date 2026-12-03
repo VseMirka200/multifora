@@ -27,7 +27,7 @@ from app.infrastructure.app_data import (
     append_log_line,
     format_log_line,
 )
-from app.ui.ui_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
+from app.ui.theme.control_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
 from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
 
@@ -90,7 +90,7 @@ class LoggingMixin:
         setup_standard_secondary_button(close, expand=False)
         close.clicked.connect(dialog.reject)
         footer.addWidget(close)
-        save = QPushButton("Сохранить журнал…", dialog)
+        save = QPushButton("Сохранить журнал", dialog)
         setup_standard_primary_button(save, expand=False, icon_name="save")
         save.clicked.connect(self.download_logs)
         footer.addWidget(save)
@@ -200,9 +200,7 @@ class LoggingMixin:
 
     def _normalize_log_value(self, value) -> str:
         text = str(value or "").replace("\n", " ").replace("\r", " ").strip()
-        if len(text) > 120:
-            return text[:117] + "..."
-        return text
+        return text[:120]
 
     def _widget_caption(self, widget: QWidget) -> str:
         if widget is None:

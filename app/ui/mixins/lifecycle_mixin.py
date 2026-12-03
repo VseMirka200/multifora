@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
-import app.ui.settings as app_settings
+import app.ui.settings.bindings as app_settings
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.app_ipc import _delete_ipc_token
 from app.ui.message_boxes import show_app_choice

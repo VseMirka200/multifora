@@ -4,8 +4,12 @@ import unittest
 
 from PySide6.QtWidgets import QApplication, QLabel, QPlainTextEdit, QWidget
 
-from app.ui.theme_styles import APPLICATION_STYLES
-from app.ui.typography import (
+from app.ui.theme.application_styles import APPLICATION_STYLES
+from app.ui.theme.control_styles import (
+    STANDARD_FORM_LABEL_STYLE,
+    build_tab_content_style_block,
+)
+from app.ui.theme.typography import (
     BODY_PX,
     CAPTION_PX,
     FONT_FAMILY,
@@ -14,10 +18,6 @@ from app.ui.typography import (
     REGULAR_WEIGHT,
     SECTION_PX,
     SEMIBOLD_WEIGHT,
-)
-from app.ui.ui_styles import (
-    STANDARD_FORM_LABEL_STYLE,
-    build_tab_content_style_block,
 )
 
 

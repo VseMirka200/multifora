@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.ui_styles import (
+from app.ui.theme.control_styles import (
     DIALOG_MARGINS,
     MARGINS_NONE,
     SPACE_SM,

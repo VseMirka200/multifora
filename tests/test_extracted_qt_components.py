@@ -5,15 +5,15 @@ from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
 
-from app.core.ipc_server import LocalFileServer
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import MergeRequest
 from app.infrastructure.filesystem import file_stamp
-from app.ui.conversion_panel import ConversionPanel
-from app.ui.file_table import FileListWidget
-from app.ui.merge_pages import MergePagesPanel
-from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
-from app.ui.operation_progress import OperationProgressDialog
+from app.infrastructure.ipc_server import LocalFileServer
+from app.ui.operations.actions import WorkerOpsMixin
+from app.ui.operations.conversion.panel import ConversionPanel
+from app.ui.operations.merge.panel import MergePagesPanel
+from app.ui.operations.progress import OperationProgressDialog
+from app.ui.queue.table import FileListWidget
 from app.ui.ribbon import RibbonNavigation
 from app.ui.ui_main import MultiforaMainWindow
 from app.ui.widgets.workspace import FileDropZone, FileQueueSummary
@@ -78,7 +78,7 @@ def test_ipc_authentication_queue_and_close(tmp_path):
     server = LocalFileServer(Mock())
     server.files_received.connect(received.append)
     server.files_queued.connect(lambda: queued.append(True))
-    with patch("app.core.ipc_server._load_ipc_token", return_value="secret"):
+    with patch("app.infrastructure.ipc_server._load_ipc_token", return_value="secret"):
         server._process_ipc_payload(f"TOKEN:wrong\nADD_FILE:{path}".encode())
         server._process_ipc_payload(f"TOKEN:secret\nADD_FILE:{path}\nADD_FILE:{tmp_path / 'missing'}".encode())
     assert received == []
@@ -135,13 +135,34 @@ def test_conversion_panel_emits_changes_without_main_window():
     panel.category_changed.connect(category_changed)
     panel.output_folder_requested.connect(folder_requested)
     panel.convert_file_type_combo.setCurrentIndex(1)
-    panel.btn_select_conversion_output_folder.click()
+    panel.output_folder.restore("custom", "")
+    panel.output_folder.browse_button.click()
     category_changed.assert_called_once_with()
     folder_requested.assert_called_once_with()
     assert not panel.btn_convert.isEnabled()
-    assert panel.row.count() == 3
+    assert panel.row.count() == 2
+    assert panel._formats_layout.count() == 3
     assert len(panel.findChildren(QFrame, "operation_options")) == 1
     assert not panel.findChildren(QFrame, "card")
+    panel.deleteLater()
+    assert app is not None
+
+
+def test_output_folder_keeps_previous_path_when_the_dialog_is_cancelled(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    panel = ConversionPanel()
+    field = panel.output_folder
+    field.restore("custom", str(tmp_path))
+    changed = Mock()
+    field.changed.connect(changed)
+    dialog = Mock(return_value="")
+    monkeypatch.setattr("app.ui.widgets.output_folder.QFileDialog.getExistingDirectory", dialog)
+
+    assert field.choose(panel, "Папка") == ""
+    assert field.mode == "custom"
+    assert field.path == str(tmp_path)
+    assert dialog.call_args.args[2] == str(tmp_path)
+    changed.assert_not_called()
     panel.deleteLater()
     assert app is not None
 
@@ -181,8 +202,8 @@ def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypa
             self.wait = Mock()
 
     app = QApplication.instance() or QApplication([])
-    monkeypatch.setattr("app.ui.merge_pages.ThumbnailLoader", Loader)
-    monkeypatch.setattr("app.ui.merge_pages.bridge.available", Mock(return_value=True))
+    monkeypatch.setattr("app.ui.operations.merge.panel.ThumbnailLoader", Loader)
+    monkeypatch.setattr("app.ui.operations.merge.panel.bridge.available", Mock(return_value=True))
     panel = MergePagesPanel()
     for name in ("old.pdf", "discarded.pdf", "latest.pdf"):
         (tmp_path / name).write_bytes(b"pdf")
@@ -239,7 +260,7 @@ def test_merge_uses_checked_files_in_preview_and_request(tmp_path, monkeypatch):
             return ""
 
     app = QApplication.instance() or QApplication([])
-    monkeypatch.setattr("app.ui.merge_pages.bridge.available", Mock(return_value=False))
+    monkeypatch.setattr("app.ui.operations.merge.panel.bridge.available", Mock(return_value=False))
     window = Window()
     window.list_files = FileListWidget()
     window.merge_pages_panel = MergePagesPanel()
