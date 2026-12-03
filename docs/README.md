@@ -32,6 +32,7 @@ Windows · пакетная обработка файлов
 
 ## Обратная связь
 
+- Электронная почта: [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
 - [Настройки](reference/settings.md)
 - [Проблемы и решения](user/troubleshooting.md)
 - [Сообщить об ошибке или предложить улучшение](https://github.com/VseMirka200/multifora/issues/new/choose)
@@ -48,4 +49,6 @@ Windows · пакетная обработка файлов
 
 ## Поддержать проект
 
-[Участвовать в разработке](development/contributing.md).
+Если Мультифора помогает вам в работе, вы можете поддержать её развитие добровольным донатом.
+
+[Поддержать проект на DonationAlerts](https://dalink.to/vsemirka200) · [Участвовать в разработке](development/contributing.md).

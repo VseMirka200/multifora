@@ -125,6 +125,16 @@ $env:QT_QPA_PLATFORM = "offscreen"
 - [Участие в разработке](docs/development/contributing.md), [архитектура](docs/architecture.md) и [стандарт кодирования](docs/development/coding-standard.md).
 - [Журнал изменений](docs/project/changelog.md), [кодекс поведения](docs/project/code-of-conduct.md) и [политика безопасности](docs/project/security.md).
 
+## Обратная связь
+
+- Электронная почта: [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
+- [Сообщить об ошибке или предложить улучшение](https://github.com/VseMirka200/multifora/issues/new/choose).
+- [Политика безопасности](docs/project/security.md).
+
+## Поддержать проект
+
+[Поддержать Мультифору на DonationAlerts](https://dalink.to/vsemirka200) · [Участвовать в разработке](docs/development/contributing.md).
+
 ## Лицензия и авторство
 
 Мультифора © 2026 VseMirka200 распространяется по [лицензии MIT](LICENSE). CLI разработаны командой ArtCraft и авторами соответствующих движков. Код движков доступен по MIT или Apache License 2.0 по выбору получателя. Шрифты, значки, словари и другие сторонние ресурсы сохраняют собственные лицензии.
