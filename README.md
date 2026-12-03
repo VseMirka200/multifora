@@ -120,6 +120,8 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 ## Документация
 
+[Сайт документации](https://vsemirka200.github.io/multifora/) · [Документация в репозитории](docs/README.md)
+
 - [Документация](docs/README.md) и [оглавление руководства](docs/guide/README.md).
 - [Полное руководство с анимациями](docs/guide/quick-start.md), [справочник пользователя](docs/user/usage.md), [установка и обновление](docs/guide/install.md), [настройки](docs/reference/settings.md) и [устранение неполадок](docs/user/troubleshooting.md).
 - [Участие в разработке](docs/development/contributing.md), [архитектура](docs/architecture.md) и [стандарт кодирования](docs/development/coding-standard.md).

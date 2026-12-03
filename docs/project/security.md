@@ -64,11 +64,11 @@
 - Не запускайте неизвестные файлы и внешние инструменты из недоверенных источников.
 - Если заметили подозрительное поведение, прекратите обработку и сохраните обезличенную информацию для приватного сообщения.
 
-Проект проверяет зависимости и анализирует код в GitHub Actions. [Проверки безопасности](../../.github/workflows/security.yml) · [Проверка изменений зависимостей](../../.github/workflows/dependency-review.yml).
+Проект проверяет зависимости и анализирует код в GitHub Actions. [Проверки безопасности](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/security.yml) · [Проверка изменений зависимостей](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/dependency-review.yml).
 
 ## Связанные документы
 
 - [Устранение неполадок](../user/troubleshooting.md)
 - [Правила участия в разработке](../development/contributing.md)
 - [Кодекс поведения сообщества](code-of-conduct.md)
-- [Установка и проверка контрольных сумм](../../README.md#установка)
+- [Установка и проверка контрольных сумм](../guide/install.md)
