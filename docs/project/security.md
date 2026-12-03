@@ -68,7 +68,7 @@
 
 ## Связанные документы
 
-- [Устранение неполадок](../reference/troubleshooting.html)
+- [Устранение неполадок](../user/troubleshooting.md)
 - [Правила участия в разработке](../development/contributing.md)
 - [Кодекс поведения сообщества](code-of-conduct.md)
 - [Установка и проверка контрольных сумм](../../README.md#установка)
