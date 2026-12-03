@@ -10,7 +10,7 @@
         <a href="https://github.com/VseMirka200/multifora/releases">
           <img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-2563EB?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Скачать Мультифору" height="28">
         </a>
-        <a href="docs/user/usage.md">
+        <a href="docs/README.md">
           <img src="https://img.shields.io/badge/%D0%A0%D1%83%D0%BA%D0%BE%D0%B2%D0%BE%D0%B4%D1%81%D1%82%D0%B2%D0%BE-334155?style=for-the-badge" alt="Открыть руководство пользователя" height="28">
         </a>
       </p>
@@ -62,7 +62,7 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 3. Отметьте нужные файлы в колонке **«В работу»**. Если отметок нет, обрабатываются все подходящие файлы, видимые в текущей вкладке с учётом поиска и фильтров.
 4. Нажмите кнопку запуска под очередью. В итоговой сводке откройте результат или просмотрите подробности.
 
-[Полное руководство](docs/user/usage.md) · [Список форматов конвертации](docs/user/usage.md#форматы-конвертации) · [Устранение неполадок](docs/user/troubleshooting.md)
+[Полное руководство с анимациями](docs/guide/quick-start.md) · [Список форматов конвертации](docs/user/usage.md#форматы-конвертации) · [Устранение неполадок](docs/user/troubleshooting.md)
 
 ## Локальные движки
 
@@ -120,7 +120,8 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 ## Документация
 
-- [Руководство пользователя](docs/user/usage.md), [настройки](docs/user/usage.md#настройки-и-справка) и [устранение неполадок](docs/user/troubleshooting.md).
+- [Документация](docs/README.md) и [оглавление руководства](docs/guide/README.md).
+- [Полное руководство с анимациями](docs/guide/quick-start.md), [справочник пользователя](docs/user/usage.md), [установка и обновление](docs/guide/install.md), [настройки](docs/reference/settings.md) и [устранение неполадок](docs/user/troubleshooting.md).
 - [Участие в разработке](docs/development/contributing.md), [архитектура](docs/architecture.md) и [стандарт кодирования](docs/development/coding-standard.md).
 - [Журнал изменений](docs/project/changelog.md), [кодекс поведения](docs/project/code-of-conduct.md) и [политика безопасности](docs/project/security.md).
 
