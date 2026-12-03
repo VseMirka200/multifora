@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget
 
-from app.ui.ui_styles import MARGINS_NONE, SPACE_NONE, SPACE_SM
+from app.ui.ui_styles import MARGINS_NONE, SPACE_NONE, SPACE_XS
 from app.ui.widgets.fields import setup_standard_form_label
 
 
@@ -10,7 +10,7 @@ def configure_layout(layout, *, margins=MARGINS_NONE, spacing=SPACE_NONE):
     return layout
 
 
-def create_param_block(label_text: str, field: QWidget, *, spacing: int = SPACE_SM) -> QWidget:
+def create_param_block(label_text: str, field: QWidget, *, spacing: int = SPACE_XS) -> QWidget:
     container = QWidget()
     layout = QVBoxLayout(container)
     configure_layout(layout, margins=MARGINS_NONE, spacing=spacing)

@@ -39,9 +39,7 @@ from PySide6.QtWidgets import (
 from app.infrastructure.app_data import _log_ignored_error
 from app.ui.palette import standard_palette
 from app.ui.ui_styles import (
-    DROPDOWN_HEIGHT,
     FIELD_HEIGHT,
-    HEADER_FIELD_HEIGHT,
     MARGINS_NONE,
     STANDARD_FORM_LABEL_STYLE,
     build_standard_field_style,
@@ -140,9 +138,7 @@ class ComboPopupItemDelegate(QStyledItemDelegate):
 
 
 def setup_standard_dropdown(widget, *, fixed_width: int | None = None):
-    header_fields = {"header_cell_tl", "header_cell_tr"}
-    height = HEADER_FIELD_HEIGHT if getattr(widget, "objectName", lambda: "")() in header_fields else DROPDOWN_HEIGHT
-    widget.setFixedHeight(height)
+    widget.setFixedHeight(FIELD_HEIGHT)
     widget.setMinimumWidth(0)
     if fixed_width is not None:
         widget.setFixedWidth(fixed_width)
@@ -184,8 +180,7 @@ def setup_standard_dropdown(widget, *, fixed_width: int | None = None):
 
 def setup_standard_line_input(widget, *, fixed_width: int | None = None):
     widget.setAlignment(Qt.AlignmentFlag.AlignLeft)
-    height = HEADER_FIELD_HEIGHT if widget.objectName() == "header_cell_br" else FIELD_HEIGHT
-    widget.setFixedHeight(height)
+    widget.setFixedHeight(FIELD_HEIGHT)
     widget.setMinimumWidth(0)
     if fixed_width is not None:
         widget.setFixedWidth(fixed_width)
@@ -219,7 +214,7 @@ def setup_standard_spin_input(widget, *, fixed_width: int | None = None):
 def setup_standard_header_dropdown(widget):
     widget.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     widget.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-    widget.setFixedHeight(HEADER_FIELD_HEIGHT)
+    widget.setFixedHeight(FIELD_HEIGHT)
     widget.setMinimumWidth(0)
     widget.setMaximumWidth(16777215)
     widget.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
@@ -269,6 +264,7 @@ class ChoiceButtons(QWidget):
         super().__init__()
         self._choices = choices
         self.setObjectName("choice_buttons")
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setAccessibleName(accessible_name)
         self._group = QButtonGroup(self)
         layout = QHBoxLayout(self)
@@ -286,7 +282,7 @@ class ChoiceButtons(QWidget):
             else:
                 button = QPushButton(label)
                 button.setObjectName("choice_button")
-                button.setFixedHeight(DROPDOWN_HEIGHT)
+                button.setFixedHeight(FIELD_HEIGHT)
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -431,13 +427,13 @@ class MenuLikeComboBox(QToolButton):
 
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        return QSize(0, max(DROPDOWN_HEIGHT, hint.height()))
+        return QSize(0, max(FIELD_HEIGHT, hint.height()))
 
     def sizeHint(self):
         hint = super().sizeHint()
         # Начальная ширина должна быть удобной, но не должна заставлять узкую
         # боковую панель выходить за доступные границы.
-        return QSize(min(max(120, hint.width()), 180), max(DROPDOWN_HEIGHT, hint.height()))
+        return QSize(min(max(120, hint.width()), 180), max(FIELD_HEIGHT, hint.height()))
 
     def paintEvent(self, event):
         option = QStyleOptionToolButton()

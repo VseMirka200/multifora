@@ -531,7 +531,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 )
                 pages = [window.settings_pages.widget(index) for index in range(window.settings_pages.count())]
                 self.assertEqual(
-                    [page.findChild(QLabel, "settings_section_heading").text() for page in pages],
+                    [page.accessibleName() for page in pages],
                     ["Основные настройки", "Очередь файлов", "Интеграция Windows", "Движки ArtCraft"],
                 )
                 craft_page_layout = pages[3].widget().layout()

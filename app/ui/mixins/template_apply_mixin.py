@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
 import app.domain.rename_templates as rt
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.rename_metadata import rename_metadata
-from app.ui.ui_styles import DROPDOWN_HEIGHT
 from app.ui.widgets.fields import setup_standard_dropdown
 
 
@@ -42,11 +41,8 @@ class TemplateApplyMixin:
         elif template_name == rt.CUSTOM_RENAME_RULE:
             self.create_custom_template_params()
 
-        for spinbox in self.template_params_widget.findChildren(QSpinBox):
-            spinbox.setFixedHeight(DROPDOWN_HEIGHT)
         for field in self.template_params_widget.findChildren(QLineEdit):
             if field.property("renameTemplateField"):
-                field.setFixedHeight(DROPDOWN_HEIGHT)
                 field.setTextMargins(5, 0, 5, 0)
 
         self.template_params_widget.setVisible(True)

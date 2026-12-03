@@ -1,6 +1,8 @@
 from PySide6.QtCore import (
+    QEvent,
     Qt,
     QUrl,
+    Signal,
 )
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -26,7 +28,7 @@ from app.ui.ui_styles import (
     APP_MARGINS,
     CHECKBOX_SIZE,
     CONTROL_HEIGHT,
-    DROPDOWN_HEIGHT,
+    FIELD_HEIGHT,
     MAIN_BUTTON_HEIGHT,
     MARGINS_NONE,
     PAGE_SECTION_SPACING,
@@ -46,6 +48,45 @@ from app.ui.widgets.fields import (
     setup_standard_line_input,
 )
 from app.ui.widgets.theme import resolve_widget_theme_mode
+
+
+class CompressionPage(RibbonPage):
+    options_reflowed = Signal()
+
+    def __init__(self, file_type: ChoiceButtons, mode_stack: QStackedWidget):
+        super().__init__("compress", with_card=True)
+        self.type_field = QWidget()
+        type_layout = QVBoxLayout(self.type_field)
+        type_layout.setContentsMargins(*MARGINS_NONE)
+        add_labeled_field(type_layout, "Тип файлов", file_type).setWordWrap(False)
+
+        self.mode_stack = mode_stack
+        # Ширину определяет текущий режим, иначе длинные варианты PDF вытесняют поля изображений.
+        mode_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.row.addWidget(self.type_field, alignment=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.row.addWidget(mode_stack, 1, Qt.AlignmentFlag.AlignTop)
+        mode_stack.currentChanged.connect(self._fit_options)
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.LayoutRequest):
+            self._fit_options()
+        return result
+
+    def _fit_options(self):
+        needed = (
+            self.type_field.sizeHint().width()
+            + self.row.spacing()
+            + self.mode_stack.currentWidget().minimumSizeHint().width()
+        )
+        direction = (
+            QHBoxLayout.Direction.LeftToRight
+            if self.options_layout.contentsRect().width() >= needed
+            else QHBoxLayout.Direction.TopToBottom
+        )
+        if direction != self.row.direction():
+            self.row.setDirection(direction)
+            self.options_reflowed.emit()
 
 
 class OperationsTabLayoutMixin:
@@ -147,19 +188,6 @@ class OperationsTabLayoutMixin:
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
         return page
 
-    def _update_operation_heading(self, index: int) -> None:
-        descriptions = {
-            "rename": "Настройте правило и проверьте будущие имена до запуска.",
-            "convert": "Выберите одну совместимую пару форматов для текущего пакета.",
-            "compress": "Выберите параметры и способ сохранения. Размер результата — после обработки.",
-            "merge": "Переставьте миниатюры. Порядок результата — слева направо, сверху вниз.",
-        }
-        operation = self.operations_tab_bar.tabData(index)
-        if operation in descriptions:
-            self.operation_title.setText(self.operations_tab_bar.tabText(index))
-            self.operation_description.setText(descriptions[operation])
-            self.operation_heading.show()
-
     def _toggle_ribbon(self, index):
         if 0 <= index < self._settings_tab_index and self.operations_tab_bar.tabData(index) != "merge":
             self._ribbon_collapsed = not self._ribbon_collapsed
@@ -259,7 +287,7 @@ class OperationsTabLayoutMixin:
             pdf_mode_layout,
             "Метод сжатия PDF",
             self.combo_pdf_method,
-        )
+        ).setWordWrap(False)
 
         self.checkbox_replace_pdf = QCheckBox()
         self.replace_pdf_row = self._create_replace_row(
@@ -288,21 +316,20 @@ class OperationsTabLayoutMixin:
         self.image_optimization_method.setReadOnly(True)
         self.image_optimization_method.setAccessibleName("Метод оптимизации PNG и TIFF")
         setup_standard_line_input(self.image_optimization_method)
-        self.image_optimization_method.setFixedHeight(DROPDOWN_HEIGHT)
 
         self.image_compression_method = QStackedWidget()
         self.image_compression_method.addWidget(self.combo_compression_level)
         self.image_compression_method.addWidget(self.image_optimization_method)
+        self.image_compression_method.setFixedHeight(FIELD_HEIGHT)
         fields = QHBoxLayout()
         fields.setSpacing(PAGE_SECTION_SPACING)
-        add_labeled_field(fields, "Сжатие изображений", self.image_compression_method)
-        fields.setStretch(0, 1)
+        add_labeled_field(fields, "Сжатие изображений", self.image_compression_method).setWordWrap(False)
         image_mode_layout.addLayout(fields)
 
         self.combo_image_output_mode = ChoiceButtons(
             (
-                ("Заменить оригиналы", "replace"),
-                ("Рядом с оригиналами", "alongside"),
+                ("Заменить исходные", "replace"),
+                ("Рядом с исходными", "alongside"),
                 ("В другую папку", "custom"),
             ),
             current=1,
@@ -312,8 +339,8 @@ class OperationsTabLayoutMixin:
             fields,
             "Способ сохранения",
             self.combo_image_output_mode,
-        )
-        fields.setStretch(1, 2)
+        ).setWordWrap(False)
+        fields.setStretch(1, 1)
 
         self.image_output_path_widget = QWidget()
         image_output_path_layout = QHBoxLayout(self.image_output_path_widget)
@@ -343,24 +370,16 @@ class OperationsTabLayoutMixin:
 
     def _create_compression_operation_page(self) -> None:
         """Создаёт страницу сжатия."""
-        compress_layout = QVBoxLayout()
-        compress_layout.setSpacing(SPACE_SM)
-
         self.combo_compress_type = ChoiceButtons((("Изображения", "image"), ("PDF документы", "pdf")))
         self.combo_compress_type.currentIndexChanged.connect(self.on_compress_type_changed)
 
         self.compress_mode_stack = QStackedWidget()
         self.compress_mode_stack.setContentsMargins(*MARGINS_NONE)
-        self.compress_mode_stack.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Minimum,
-        )
         image_mode = self._create_image_compression_mode()
         self.compress_mode_stack.addWidget(image_mode)
         self.compress_mode_stack.addWidget(self._create_pdf_compression_mode())
         self.compress_mode_stack.setCurrentWidget(image_mode)
         self.compress_mode_stack.setFixedHeight(image_mode.sizeHint().height())
-        compress_layout.addWidget(self.compress_mode_stack)
 
         self.btn_compress = IconButton("Сжать файлы")
         setup_standard_primary_button(self.btn_compress)
@@ -371,12 +390,10 @@ class OperationsTabLayoutMixin:
         self.compress_info_label.setWordWrap(True)
         self.compress_info_label.setVisible(False)
         self.compress_info_label.setMaximumHeight(0)
-        compress_layout.addWidget(self.compress_info_label)
 
-        page = RibbonPage("compress", with_card=True)
-        add_labeled_field(page.row, "Тип файлов", self.combo_compress_type)
-        page.row.addStretch(2)
-        page.options_layout.addLayout(compress_layout)
+        page = CompressionPage(self.combo_compress_type, self.compress_mode_stack)
+        page.options_layout.addWidget(self.compress_info_label)
+        page.options_reflowed.connect(self.operations_stack.fit_pages, Qt.ConnectionType.QueuedConnection)
         self._add_operations_page(page, "Сжатие")
         self.on_compress_type_changed(self.combo_compress_type.currentIndex())
 
@@ -395,7 +412,6 @@ class OperationsTabLayoutMixin:
         # из-за исключения в слоте Qt.
         if hasattr(self, "launch_buttons"):
             operation = self.operations_tab_bar.tabData(index)
-            self._update_operation_heading(index)
             self.queue_summary.rename_status_group.setVisible(operation == "rename")
             if operation in self.launch_buttons:
                 self.operation_result_panel.launch_stack.setCurrentWidget(self.launch_buttons[operation])

@@ -16,8 +16,7 @@ QWidget {{
     font-size: {BODY_PX}px;
     font-weight: {REGULAR_WEIGHT};
 }}
-QLabel#page_heading, QLabel#settings_section_heading, QLabel#dialog_heading,
-QLabel#about_title, QLabel#result_value {{
+QLabel#dialog_heading, QLabel#about_title, QLabel#result_value {{
     font-size: {PAGE_TITLE_PX}px;
     font-weight: {SEMIBOLD_WEIGHT};
 }}

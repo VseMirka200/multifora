@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QSizePolicy,
     QVBoxLayout,
@@ -254,19 +253,6 @@ class MultiforaMainWindow(
     def _create_ribbon(self, main_layout, content_layout):
         self.ribbon_panel = self.create_operations_tab()
         main_layout.addWidget(self.operations_header_widget)
-        self.operation_heading = QWidget()
-        heading_layout = QVBoxLayout(self.operation_heading)
-        heading_layout.setContentsMargins(*MARGINS_NONE)
-        heading_layout.setSpacing(2)
-        self.operation_title = QLabel()
-        self.operation_title.setObjectName("page_heading")
-        self.operation_description = QLabel()
-        self.operation_description.setObjectName("page_description")
-        self.operation_description.setWordWrap(True)
-        heading_layout.addWidget(self.operation_title)
-        heading_layout.addWidget(self.operation_description)
-        content_layout.addWidget(self.operation_heading)
-        self._update_operation_heading(self.operations_tab_bar.currentIndex())
         content_layout.addWidget(self.ribbon_panel)
         self.support_page = self._create_support_page()
         self.settings_panel_host_layout.addWidget(self.support_page)

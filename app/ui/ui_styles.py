@@ -24,8 +24,6 @@ FILE_PANEL_RADIUS = 7
 FILE_LIST_HEADER_HEIGHT = 32
 FILE_LIST_ROW_HEIGHT = 32
 FIELD_HEIGHT = CONTROL_HEIGHT
-DROPDOWN_HEIGHT = CONTROL_HEIGHT + 2
-HEADER_FIELD_HEIGHT = CONTROL_HEIGHT
 COMPACT_BUTTON_HEIGHT = CONTROL_HEIGHT
 MAIN_BUTTON_HEIGHT = 34
 ACTION_BUTTON_HEIGHT = COMPACT_BUTTON_HEIGHT
@@ -92,9 +90,6 @@ def build_workspace_style(theme: str) -> str:
     return f"""
         QWidget#workspace, QFrame#file_info_panel,
         QFrame#operation_result {{ background: {background}; }}
-        QLabel#page_heading, QLabel#settings_section_heading {{
-            color: {p["fg"]};
-        }}
         QLabel#page_description {{ color: {p["placeholder"]}; }}
         QLabel#empty_queue_icon, QLabel#support_icon {{
             background: {p["raised"]}; border-radius: 7px;
@@ -121,7 +116,7 @@ def build_workspace_style(theme: str) -> str:
             font-size: {BODY_PX}px;
         }}
         QPushButton#choice_button:hover:enabled, QPushButton#choice_button:checked {{ color: {p["accent"]}; }}
-        QPushButton#choice_button:focus:enabled:!checked {{ text-decoration: underline; }}
+        QPushButton#choice_button:focus:enabled:!checked {{ border-color: {p["accent"]}; }}
         QPushButton#choice_button:disabled {{ color: {p["disabled_fg"]}; }}
         QToolButton#theme_preview {{
             background: {p["nav_bg"]};

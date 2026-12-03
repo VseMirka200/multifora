@@ -14,6 +14,7 @@ from app.ui.ui_styles import (
     MARGINS_NONE,
     SPACE_MD,
     SPACE_SM,
+    SPACE_XS,
 )
 from app.ui.widgets.fields import (
     ChoiceButtons,
@@ -57,8 +58,8 @@ class TemplateParamsNumberingMixin:
     def _create_numbering_fields(self, *fields: tuple[str, QWidget]) -> QWidget:
         container = QWidget()
         layout = QGridLayout(container)
-        layout.setSpacing(SPACE_SM)
         layout.setHorizontalSpacing(SPACE_MD)
+        layout.setVerticalSpacing(SPACE_XS)
         layout.setContentsMargins(*MARGINS_NONE)
         for column, (text, field) in enumerate(fields):
             label = setup_standard_form_label(QLabel(text))

@@ -188,7 +188,6 @@ class SettingsPanelMixin:
             host.updateGeometry()
         self.queue_panel.hide()
         self.ribbon_panel.hide()
-        self.operation_heading.hide()
 
         tab_bar = getattr(self, "operations_tab_bar", None)
         if tab_bar is not None:
@@ -376,12 +375,6 @@ class SettingsPanelMixin:
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, SPACE_LG, 0)
         layout.setSpacing(PAGE_SECTION_SPACING)
-        heading = QLabel(title)
-        heading.setObjectName("settings_section_heading")
-        layout.addWidget(heading)
-        description = QLabel("Изменения сохраняются автоматически.")
-        description.setObjectName("page_description")
-        layout.addWidget(description)
         scroll.setWidget(content)
         self.settings_pages.addWidget(scroll)
         return layout
