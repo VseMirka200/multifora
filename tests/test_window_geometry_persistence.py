@@ -22,7 +22,7 @@ class WindowGeometryPersistenceTests(unittest.TestCase):
 
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(

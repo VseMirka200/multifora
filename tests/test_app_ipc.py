@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 
-from app.core import app_ipc
+from app.infrastructure import app_ipc
 
 
 class _SocketStub:

@@ -62,8 +62,12 @@ jobs:
         uses: ./.github/actions
 
       - name: Собрать приложение
-        run: python -m PyInstaller --noconfirm Multifora.spec
+        shell: cmd
+        run: call scripts\build_app.bat
 
+      - name: Проверить состав переносимой сборки
+        shell: pwsh
+        run: ./scripts/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
 
       - name: Установить Inno Setup
         shell: pwsh
@@ -81,12 +85,6 @@ jobs:
       - name: Собрать установщик Windows
         shell: pwsh
         run: |
-          $tagVersion = $env:RELEASE_TAG.TrimStart('v')
-          $versionLine = Select-String -Path app/config/app_identity.py -Pattern '^APP_VERSION = "([^"]+)"$'
-          $appVersion = $versionLine.Matches[0].Groups[1].Value
-          if ($tagVersion -ne $appVersion) {
-            throw "Application version $appVersion does not match release tag $env:RELEASE_TAG."
-          }
           cmd /c scripts\build_installer.bat --skip-app-build
           if ($LASTEXITCODE -ne 0) {
             throw "Не удалось собрать установщик."

@@ -3,22 +3,22 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.core.conversion_formats import (
+from app.domain.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
+from app.domain.craft_routes import route, route_for_path
+from app.domain.file_models import FileItem, OperationFile
+from app.domain.file_types import KNOWN_FILE_EXTENSIONS
+from app.domain.merge import plan_merge
+from app.domain.operation_requests import CompressionRequest, ConversionRequest
+from app.services.craft_operations import CraftOperations
+from app.ui.operations.actions import WorkerOpsMixin
+from app.ui.operations.conversion.formats import (
     CATEGORY_CONVERSION_TYPES,
     CONVERSION_CATEGORIES,
     compatible_targets_for_source,
     source_formats_for_category,
     target_formats_for_category,
 )
-from app.domain.merge import plan_merge
-from app.services.craft_operations import CraftOperations
-from app.ui.mixins.worker_ops_mixin import WorkerOpsMixin
 from app.workers.craft_worker import CraftWorker
-from core.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
-from core.craft_routes import route, route_for_path
-from core.file_models import FileItem, OperationFile
-from core.file_types import KNOWN_FILE_EXTENSIONS
-from core.operation_requests import CompressionRequest, ConversionRequest
 
 
 @pytest.mark.parametrize("category", CONVERSION_CATEGORIES)

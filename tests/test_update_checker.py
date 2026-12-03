@@ -3,8 +3,8 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from app.core import update_checker
-from app.core.app_identity import APP_VERSION
+from app.config.app_identity import APP_VERSION
+from app.integrations import update_checker
 
 
 class UpdateCheckerTests(unittest.TestCase):
@@ -18,14 +18,14 @@ class UpdateCheckerTests(unittest.TestCase):
         release = {
             "tag_name": "v1.2.0",
         }
-        with patch("app.core.update_checker._fetch_json", return_value=release):
+        with patch("app.integrations.update_checker._fetch_json", return_value=release):
             result = update_checker.fetch_github_latest()
 
         self.assertEqual(result, "v1.2.0")
 
     def test_check_for_updates_uses_mocked_latest_data(self):
         latest = "v1.2.0"
-        with patch("app.core.update_checker._fetch_json", return_value={"tag_name": latest}):
+        with patch("app.integrations.update_checker._fetch_json", return_value={"tag_name": latest}):
             result = update_checker.check_for_installable_updates(current_version="v1.1.0")
 
         self.assertEqual(result["comparison"], -1)

@@ -19,11 +19,12 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.ui_icons import UI_ICON_SIZE, apply_button_icon, button_icon
-from app.ui.ui_styles import (
+from app.ui.theme.control_styles import (
     ACTION_BUTTON_HEIGHT,
     build_standard_button_style,
 )
+from app.ui.theme.icons import UI_ICON_SIZE, apply_button_icon, button_icon
+from app.ui.theme.typography import fit_caption
 from app.ui.widgets.theme import _refresh_widget_style, resolve_widget_theme_mode
 
 
@@ -129,10 +130,8 @@ def draw_icon_caption(painter, rect, icon, icon_size, text, enabled, *, align_le
     size = icon.actualSize(icon_size)
     offset = size.width() + (5 if text else 0) if not size.isEmpty() else 0
     available = max(0, rect.width() - offset)
+    text = fit_caption(text, metrics, available)
     text_width = metrics.horizontalAdvance(text)
-    if text_width > available:
-        text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, available)
-        text_width = metrics.horizontalAdvance(text)
     width = offset + text_width
     left = rect.left() if align_left else round(rect.x() + (rect.width() - width) / 2)
     if not size.isEmpty():

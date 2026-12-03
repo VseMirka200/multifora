@@ -7,13 +7,10 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QToolButton
 
-from app.ui.theme_styles import DARK_APPLICATION_STYLE
-from app.ui.ui_components import (
-    MenuLikeComboBox,
-    ScrollableFilterMenu,
-    sync_standard_menu_width,
-)
-from app.ui.ui_styles import FIELD_HEIGHT
+from app.ui.theme.application_styles import DARK_APPLICATION_STYLE
+from app.ui.theme.control_styles import FIELD_HEIGHT
+from app.ui.widgets.fields import MenuLikeComboBox
+from app.ui.widgets.menus import ScrollableFilterMenu, sync_standard_menu_width
 
 
 class ScrollableFilterMenuTests(unittest.TestCase):

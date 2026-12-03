@@ -37,13 +37,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.infrastructure.app_data import _log_ignored_error
-from app.ui.palette import standard_palette
-from app.ui.ui_styles import (
-    FIELD_HEIGHT,
-    MARGINS_NONE,
-    STANDARD_FORM_LABEL_STYLE,
-    build_standard_field_style,
-)
+from app.ui.theme.control_styles import FIELD_HEIGHT, MARGINS_NONE, STANDARD_FORM_LABEL_STYLE
+from app.ui.theme.field_styles import build_standard_field_style
+from app.ui.theme.palette import standard_palette
+from app.ui.theme.typography import fit_caption
 from app.ui.widgets.buttons import draw_dropdown_arrow
 from app.ui.widgets.menus import StandardPopupMenu, setup_standard_popup_menu, sync_standard_menu_width
 from app.ui.widgets.theme import _refresh_widget_style, resolve_widget_theme_mode
@@ -62,14 +59,6 @@ def apply_standard_field_style(widget):
         return widget
     if isinstance(widget, QComboBox):
         widget.setStyleSheet(build_standard_field_style(theme, "combo"))
-        try:
-            view = QListView(widget)
-            view.setSpacing(0)
-            view.setUniformItemSizes(True)
-            view.setItemDelegate(ComboPopupItemDelegate(widget))
-            widget.setView(view)
-        except Exception as error:
-            _log_ignored_error("apply_standard_field_style", error)
         return widget
     if isinstance(widget, QAbstractSpinBox):
         widget.setStyleSheet(build_standard_field_style(theme, "spin"))
@@ -166,6 +155,7 @@ def setup_standard_dropdown(widget, *, fixed_width: int | None = None):
 
     try:
         view = QListView(widget)
+        view.setTextElideMode(Qt.TextElideMode.ElideNone)
         view.setSpacing(0)
         view.setUniformItemSizes(True)
         view.setItemDelegate(ComboPopupItemDelegate(widget))
@@ -447,7 +437,7 @@ class MenuLikeComboBox(QToolButton):
         # В узкой панели оставляем место под стрелку меню и сокращаем только
         # отображаемый текст. Полное значение остаётся доступно в подсказке и меню.
         text_rect = self.rect().adjusted(10, 0, -24, 0)
-        caption = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, max(0, text_rect.width()))
+        caption = fit_caption(text, painter.fontMetrics(), text_rect.width())
         painter.drawItemText(
             text_rect,
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),

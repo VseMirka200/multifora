@@ -18,15 +18,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.palette import standard_palette
-from app.ui.ui_icons import UI_ICON_SIZE, apply_button_icon, ui_icon
-from app.ui.ui_styles import (
-    FILE_INFO_LABEL_STYLE,
-    MARGINS_NONE,
-    SPACE_LG,
-    SPACE_MD,
-    SPACE_SM,
-    SPACE_XS,
+from app.ui.theme.control_styles import FILE_INFO_LABEL_STYLE, MARGINS_NONE, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS
+from app.ui.theme.icons import UI_ICON_SIZE, apply_button_icon, ui_icon
+from app.ui.theme.palette import standard_palette
+from app.ui.theme.workspace_styles import (
     build_drop_action_tile_style,
     build_drop_action_tile_text_style,
     build_drop_zone_hint_style,

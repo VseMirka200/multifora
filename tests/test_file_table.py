@@ -9,9 +9,9 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView
 
-from app.ui.file_table import FileListModel, FileListWidget
-from app.ui.ui_styles import build_standard_field_style
-from core.file_models import FileItem
+from app.domain.file_models import FileItem
+from app.ui.queue.table import FileListModel, FileListWidget
+from app.ui.theme.field_styles import build_standard_field_style
 
 
 class FileTableTests(unittest.TestCase):
@@ -142,7 +142,7 @@ class FileTableTests(unittest.TestCase):
             widget.selectionBehavior(),
             QAbstractItemView.SelectionBehavior.SelectRows,
         )
-        self.assertEqual(widget.textElideMode(), Qt.TextElideMode.ElideRight)
+        self.assertEqual(widget.textElideMode(), Qt.TextElideMode.ElideNone)
         self.assertTrue(widget.horizontalHeader().stretchLastSection())
         header = widget.horizontalHeader()
         self.assertTrue(header.sectionsClickable())

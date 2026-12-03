@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request
 
-from app.core import auto_updater, update_checker
+from app.integrations import auto_updater, update_checker
 
 
 def _release(tag="v1.1.0", *, installer_size=9, checksum_size=93):

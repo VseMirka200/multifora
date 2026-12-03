@@ -24,15 +24,16 @@ from PySide6.QtWidgets import (
     QStyleOptionButton,
 )
 
-from app.core.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
-from app.core.ipc_server import LocalFileServer
-from app.core.settings import _collect_settings_data
+from app.config.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
+from app.domain.file_models import FileItem
+from app.domain.operation_requests import CompressionRequest
 from app.domain.rename_templates import CUSTOM_RENAME_RULE, RENAME_RULES
-from app.ui.craft_settings import CraftSettings
-from app.ui.typography import BODY_PX
-from app.ui.ui_components import ScrollableFilterMenu
-from app.ui.ui_main import MultiforaMainWindow
-from app.ui.ui_styles import (
+from app.infrastructure.ipc_server import LocalFileServer
+from app.integrations.craft_install import CraftError, EngineRelease
+from app.integrations.craft_releases import ReleaseRateLimitError
+from app.ui.settings.bindings import _collect_settings_data
+from app.ui.settings.engines import CraftSettings
+from app.ui.theme.control_styles import (
     ACTION_BUTTON_HEIGHT,
     DIALOG_MARGINS,
     FIELD_HEIGHT,
@@ -41,10 +42,9 @@ from app.ui.ui_styles import (
     TAB_BAR_HEIGHT,
     build_standard_button_style,
 )
-from core.craft_install import CraftError, EngineRelease
-from core.craft_releases import ReleaseRateLimitError
-from core.file_models import FileItem
-from core.operation_requests import CompressionRequest
+from app.ui.theme.typography import BODY_PX
+from app.ui.ui_main import MultiforaMainWindow
+from app.ui.widgets.menus import ScrollableFilterMenu
 
 
 class MainWindowSmokeTests(unittest.TestCase):
@@ -62,7 +62,7 @@ class MainWindowSmokeTests(unittest.TestCase):
         token = uuid4().hex
         with (
             tempfile.TemporaryDirectory() as folder,
-            patch("app.core.ipc_server._load_ipc_token", return_value=token),
+            patch("app.infrastructure.ipc_server._load_ipc_token", return_value=token),
         ):
             path = os.path.join(folder, "sample file.pdf")
             with open(path, "wb") as stream:
@@ -80,7 +80,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 [
                     "-c",
                     (
-                        "import sys; from app.core import app_ipc; "
+                        "import sys; from app.infrastructure import app_ipc; "
                         "app_ipc._load_ipc_token = lambda: sys.argv[1]; "
                         "sys.exit(not app_ipc.send_files_to_running_instance([sys.argv[2]], retries=1))"
                     ),
@@ -126,8 +126,8 @@ class MainWindowSmokeTests(unittest.TestCase):
             raise CraftError("GitHub недоступен")
 
         with (
-            patch("app.ui.craft_settings.bridge", bridge),
-            patch("app.ui.craft_settings.fetch_latest_release", side_effect=fetch) as check_release,
+            patch("app.ui.settings.engines.bridge", bridge),
+            patch("app.ui.settings.engines.fetch_latest_release", side_effect=fetch) as check_release,
         ):
             widget = CraftSettings()
             try:
@@ -182,7 +182,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 settings_file.write_text(json.dumps({"auto_update_engines": enabled}), encoding="utf-8")
                 with (
                     self.subTest(enabled=enabled),
-                    patch("app.core.settings.get_settings_file_path", return_value=str(settings_file)),
+                    patch("app.ui.settings.bindings.get_settings_file_path", return_value=str(settings_file)),
                     patch.object(MultiforaMainWindow, "create_ipc_server"),
                     patch.object(MultiforaMainWindow, "apply_shortcut_settings"),
                     patch.object(CraftSettings, "update_at_startup") as update,
@@ -217,8 +217,8 @@ class MainWindowSmokeTests(unittest.TestCase):
             )
 
         with (
-            patch("app.ui.craft_settings.bridge", bridge),
-            patch("app.ui.craft_settings.fetch_latest_release", side_effect=fetch) as check_release,
+            patch("app.ui.settings.engines.bridge", bridge),
+            patch("app.ui.settings.engines.fetch_latest_release", side_effect=fetch) as check_release,
         ):
             widget = CraftSettings()
             try:
@@ -261,8 +261,8 @@ class MainWindowSmokeTests(unittest.TestCase):
 
         bridge.install_release.side_effect = install
         with (
-            patch("app.ui.craft_settings.bridge", bridge),
-            patch("app.ui.craft_settings.fetch_latest_release", side_effect=releases.get),
+            patch("app.ui.settings.engines.bridge", bridge),
+            patch("app.ui.settings.engines.fetch_latest_release", side_effect=releases.get),
         ):
             widget = CraftSettings()
             try:
@@ -300,7 +300,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -486,7 +486,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 credits = next(
                     label for label in about_page.findChildren(QLabel) if "командой ArtCraft" in label.text()
                 )
-                with patch("app.ui.mixins.settings_panel_mixin.QDesktopServices.openUrl") as open_notice:
+                with patch("app.ui.settings.panel.QDesktopServices.openUrl") as open_notice:
                     credits.linkActivated.emit("licenses")
                 self.assertTrue(Path(open_notice.call_args.args[0].toLocalFile()).is_file())
                 self.assertEqual(
@@ -569,7 +569,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 guide = window.support_page.commands["guide"]
                 self.assertEqual(guide.accessibleName(), "Руководство")
                 with patch(
-                    "app.ui.mixins.operations_tab_layout_mixin.QDesktopServices.openUrl",
+                    "app.ui.operations.tabs.QDesktopServices.openUrl",
                     return_value=True,
                 ) as open_url:
                     QTest.keyClick(guide, Qt.Key.Key_Space)
@@ -580,7 +580,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 )
                 self.assertFalse(hasattr(window, "_support_help_row"))
                 with patch(
-                    "app.ui.mixins.operations_tab_layout_mixin.QDesktopServices.openUrl",
+                    "app.ui.operations.tabs.QDesktopServices.openUrl",
                     return_value=True,
                 ) as open_url:
                     window.support_page.commands["bug"].click()
@@ -668,7 +668,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.desktop_shortcut_button.click()
                 self.assertTrue(window.windows_integration_status.isVisible())
                 self.assertEqual(window.windows_integration_status.text(), "Ярлык на рабочем столе создан.")
-                window.status_bar.showMessage("Проверяем обновления…")
+                window.status_bar.showMessage("Проверяем обновления")
                 QApplication.processEvents()
                 settings_height_with_message = pages[2].height()
                 self.assertTrue(window.status_bar.isHidden())
@@ -697,7 +697,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     buttons = dialog.findChildren(QPushButton)
                     self.assertIn(window.about_github_button, buttons)
                     self.assertIn(window.about_guide_button, buttons)
-                    with patch("app.ui.mixins.settings_panel_mixin.QDesktopServices.openUrl") as open_url:
+                    with patch("app.ui.settings.panel.QDesktopServices.openUrl") as open_url:
                         window.about_github_button.click()
                         self.assertEqual(
                             open_url.call_args.args[0].toString(),
@@ -771,7 +771,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -835,7 +835,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -906,7 +906,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -961,7 +961,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             source_log_path = os.path.join(tmp_dir, "source_logs.txt")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1016,7 +1016,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1063,7 +1063,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(window.btn_convert.isEnabled())
                 self.assertEqual(target_combo.findText("SVG"), -1)
                 self.assertEqual(target_combo.findText("DOCX"), -1)
-                with patch("app.ui.mixins.conversion_actions_mixin.QMessageBox.warning") as warning:
+                with patch("app.ui.operations.conversion.actions.QMessageBox.warning") as warning:
                     self.assertFalse(window._validate_conversion_selection("Документы", "DOCX", "SVG"))
                 self.assertIn("DOCX → SVG", warning.call_args.args[-1])
                 conversion_files = window._collect_compatible_conversion_files("Документы", "DOCX", "PDF")
@@ -1124,7 +1124,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window._settings_save_timer.stop()
                 window.deleteLater()
 
-    @patch("app.ui.merge_pages.bridge.available", return_value=False)
+    @patch("app.ui.operations.merge.panel.bridge.available", return_value=False)
     def test_merge_button_follows_detected_format(self, _available):
         with tempfile.TemporaryDirectory() as tmp_dir:
             pdf_paths = [os.path.join(tmp_dir, name) for name in ("first.pdf", "second.pdf")]
@@ -1135,7 +1135,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1162,17 +1162,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 bar.setCurrentIndex(merge_index)
                 QApplication.processEvents()
                 panel = window.merge_pages_panel
-                header = panel.preview_body.findChild(QLabel, "merge_pages_header")
-                self.assertEqual(header.text(), "Страницы результата")
-                self.assertTrue(header.isVisible())
+                self.assertIsNone(panel.preview_body.findChild(QLabel, "merge_pages_header"))
                 self.assertTrue(window.ribbon_panel.isHidden())
                 self.assertFalse(window.list_files.isVisible())
                 self.assertEqual(window.files_panel.layout().contentsMargins().left(), 0)
                 self.assertIn("border: none", window.files_panel.styleSheet())
                 drop_zone = window.drop_zone_controls
                 drop_zone_y = drop_zone.mapTo(window.files_panel, drop_zone.rect().topLeft()).y()
-                header_bottom = header.mapTo(window.files_panel, header.rect().bottomLeft()).y()
-                self.assertGreater(drop_zone_y, header_bottom)
+                preview_top = panel.preview_area.mapTo(window.files_panel, panel.preview_area.rect().topLeft()).y()
+                self.assertGreaterEqual(drop_zone_y, preview_top)
                 bar.setCurrentIndex(window._settings_tab_index)
                 window.hide_settings_panel()
                 self.assertEqual(bar.currentIndex(), merge_index)
@@ -1224,7 +1222,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1346,7 +1344,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1465,7 +1463,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 )
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(
@@ -1519,9 +1517,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(preview.preview_name, "IMG_0042.JPG")
                 window.template_custom.setText("архив_{name:lower}")
                 with (
-                    patch("app.core.settings.get_settings_file_path", return_value=settings_path),
+                    patch("app.ui.settings.bindings.get_settings_file_path", return_value=settings_path),
                     patch(
-                        "app.ui.mixins.template_library_mixin.get_russian_text_input",
+                        "app.ui.operations.rename.library.get_russian_text_input",
                         return_value=("Архив", True),
                     ),
                 ):
@@ -1546,13 +1544,13 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 export_path = str(Path(tmp_dir) / "templates.json")
                 with (
-                    patch("app.core.settings.get_settings_file_path", return_value=settings_path),
+                    patch("app.ui.settings.bindings.get_settings_file_path", return_value=settings_path),
                     patch(
-                        "app.ui.mixins.template_library_mixin.QFileDialog.getSaveFileName",
+                        "app.ui.operations.rename.library.QFileDialog.getSaveFileName",
                         return_value=(export_path, ""),
                     ),
                     patch(
-                        "app.ui.mixins.template_library_mixin.QFileDialog.getOpenFileName",
+                        "app.ui.operations.rename.library.QFileDialog.getOpenFileName",
                         return_value=(export_path, ""),
                     ),
                 ):
@@ -1644,7 +1642,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             settings_path = os.path.join(tmp_dir, "settings.json")
             with (
                 patch(
-                    "app.core.settings.get_settings_file_path",
+                    "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
                 patch.object(

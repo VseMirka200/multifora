@@ -15,7 +15,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.ui_styles import PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_MD, SPACE_SM, SPACE_XS, TAB_BAR_HEIGHT
+from app.ui.theme.control_styles import (
+    PAGE_CONTENT_MARGINS,
+    PAGE_SECTION_SPACING,
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XS,
+    TAB_BAR_HEIGHT,
+)
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button
 from app.ui.widgets.dialogs import setup_standard_dialog
 
@@ -143,7 +150,7 @@ class RibbonPage(QWidget):
             layout.addWidget(card, 1)
         self.row.setSpacing(PAGE_SECTION_SPACING)
 
-    def options_button(self, title, content, text="Параметры…"):
+    def options_button(self, title, content, text="Параметры"):
         content.setParent(self)
         content.hide()
         button = IconButton(text)
@@ -173,3 +180,24 @@ class RibbonPage(QWidget):
             content.setParent(self)
             content.hide()
             dialog.deleteLater()
+
+
+class ResponsiveRibbonPage(RibbonPage):
+    """Переносит параметры на второй ряд, когда им не хватает ширины."""
+
+    options_reflowed = Signal()
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.LayoutRequest):
+            self._fit_options()
+        return result
+
+    def _fit_options(self) -> None:
+        raise NotImplementedError
+
+    def _set_options_direction(self, horizontal: bool) -> None:
+        direction = QHBoxLayout.Direction.LeftToRight if horizontal else QHBoxLayout.Direction.TopToBottom
+        if direction != self.row.direction():
+            self.row.setDirection(direction)
+            self.options_reflowed.emit()

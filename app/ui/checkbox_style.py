@@ -4,9 +4,9 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QProxyStyle, QStyle
 
-from app.ui.palette import standard_palette
-from app.ui.ui_icons import UI_ICON_SIZE
-from app.ui.ui_styles import CHECKBOX_SIZE
+from app.ui.theme.control_styles import CHECKBOX_SIZE
+from app.ui.theme.icons import UI_ICON_SIZE
+from app.ui.theme.palette import standard_palette
 
 
 def paint_checkbox(painter, option):

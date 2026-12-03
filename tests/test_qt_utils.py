@@ -1,7 +1,23 @@
+from importlib import import_module
+
 import pytest
 from PySide6.QtCore import QObject
 
-from app.core.app_utils import signals_blocked
+from app.ui.qt_utils import signals_blocked
+
+
+@pytest.mark.parametrize(
+    ("legacy", "canonical", "name"),
+    [
+        ("core.craft_install", "app.integrations.craft_install", "install_engine"),
+        ("app.core.settings", "app.ui.settings.bindings", "load_settings"),
+        ("app.core.conversion_formats", "app.ui.operations.conversion.formats", "compatible_targets_for_source"),
+        ("app.core.app_utils", "app.ui.qt_utils", "signals_blocked"),
+        ("app.ui.ui_components", "app.ui.queue.table", "FileListWidget"),
+    ],
+)
+def test_legacy_imports_expose_canonical_implementation(legacy, canonical, name):
+    assert getattr(import_module(legacy), name) is getattr(import_module(canonical), name)
 
 
 @pytest.mark.parametrize("initially_blocked", [False, True])

@@ -1,12 +1,12 @@
 """Совместимость с прежним расположением общих компонентов Qt."""
 
-from app.ui.file_table import FileListItemAdapter as FileListItemAdapter
-from app.ui.file_table import FileListItemDelegate as FileListItemDelegate
-from app.ui.file_table import FileListModel as FileListModel
-from app.ui.file_table import FileListWidget as FileListWidget
-from app.ui.file_table import FilePreview as FilePreview
-from app.ui.file_table import operation_file_items as operation_file_items
-from app.ui.file_table import selected_file_items as selected_file_items
+from app.ui.queue.table import FileListItemAdapter as FileListItemAdapter
+from app.ui.queue.table import FileListItemDelegate as FileListItemDelegate
+from app.ui.queue.table import FileListModel as FileListModel
+from app.ui.queue.table import FileListWidget as FileListWidget
+from app.ui.queue.table import FilePreview as FilePreview
+from app.ui.queue.table import operation_file_items as operation_file_items
+from app.ui.queue.table import selected_file_items as selected_file_items
 from app.ui.widgets.buttons import FilterToolButton as FilterToolButton
 from app.ui.widgets.buttons import IconButton as IconButton
 from app.ui.widgets.buttons import draw_dropdown_arrow as draw_dropdown_arrow

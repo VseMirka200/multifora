@@ -8,8 +8,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEventLoop, QObject, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
-from app.ui.mixins.file_list_actions_mixin import FileListActionsMixin
 from app.ui.mixins.lifecycle_mixin import LifecycleMixin
+from app.ui.queue.actions import FileListActionsMixin
 from app.ui.ui_main import MultiforaMainWindow
 from app.workers.file_metadata_worker import (
     FileMetadataWorker,
@@ -77,7 +77,7 @@ class FileMetadataWorkerTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.mixins.file_list_actions_mixin.os.path.isdir",
+                "app.ui.queue.actions.os.path.isdir",
                 return_value=False,
             ),
             patch(
@@ -153,7 +153,7 @@ class FileMetadataWorkerTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.mixins.file_list_actions_mixin.os.path.isdir",
+                "app.ui.queue.actions.os.path.isdir",
                 side_effect=lambda path: path == root,
             ),
             patch(

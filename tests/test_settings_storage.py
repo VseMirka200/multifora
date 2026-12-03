@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.core import settings_storage
+from app.infrastructure import settings_storage
 
 
 def test_settings_round_trip_and_invalid_root(tmp_path):

@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 
-from app.core import settings
-from app.core.settings_values import normalize_settings
+from app.config.settings_values import normalize_settings
+from app.ui.settings import bindings as settings
 
 
 class _DummyWindow:
@@ -101,8 +101,8 @@ class SettingsResilienceTests(unittest.TestCase):
     def test_settings_are_stored_in_the_current_user_profile(self):
         profile_dir = r"C:\\Users\\Test\\AppData\\Roaming\\Multifora"
         with (
-            patch("app.core.settings_storage._get_app_data_dir", return_value=profile_dir),
-            patch("app.core.settings_storage._migrate_legacy_settings") as migrate,
+            patch("app.infrastructure.settings_storage._get_app_data_dir", return_value=profile_dir),
+            patch("app.infrastructure.settings_storage._migrate_legacy_settings") as migrate,
         ):
             settings_path = settings.get_settings_file_path()
 
@@ -120,7 +120,7 @@ class SettingsResilienceTests(unittest.TestCase):
 
             window = _DummyWindow()
             with patch(
-                "app.core.settings.get_settings_file_path",
+                "app.ui.settings.bindings.get_settings_file_path",
                 return_value=settings_path,
             ):
                 settings.load_settings(window)
@@ -146,7 +146,7 @@ class SettingsResilienceTests(unittest.TestCase):
 
             window = _DummyWindow()
             with patch(
-                "app.core.settings.get_settings_file_path",
+                "app.ui.settings.bindings.get_settings_file_path",
                 return_value=settings_path,
             ):
                 settings.load_settings(window)

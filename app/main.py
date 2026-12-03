@@ -16,7 +16,7 @@ from app.infrastructure.app_ipc import (
     send_files_to_running_instance,
 )
 from app.infrastructure.runtime_logging import install_runtime_logging
-from app.ui.typography import BODY_PX, FONT_FAMILY
+from app.ui.theme.typography import BODY_PX, FONT_FAMILY
 from app.ui.ui_main import MultiforaMainWindow
 
 

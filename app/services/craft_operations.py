@@ -266,7 +266,7 @@ class CraftOperations:
                 else:
                     raise CraftError("Объединение поддерживает PDF и DOCX → PDF")
                 self.progress(index * 70 // len(files))
-            self.status("Объединение страниц…")
+            self.status("Объединение страниц")
             return self._produce(
                 req.output_path,
                 "pdfcraft",

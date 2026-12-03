@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QWidget
 
-from app.ui.update_controller import UpdateController
+from app.ui.settings.updates import UpdateController
 
 
 class UpdateUiTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class UpdateUiTests(unittest.TestCase):
     def test_update_check_creates_real_executor(self):
         result = {"comparison": 0}
         with patch(
-            "app.ui.update_controller.check_for_updates",
+            "app.ui.settings.updates.check_for_updates",
             return_value=result,
         ) as check:
             try:
@@ -56,7 +56,7 @@ class UpdateUiTests(unittest.TestCase):
         self.controller._future = check_future
         self.controller._timer.start()
 
-        with patch("app.ui.update_controller.QMessageBox.information") as information:
+        with patch("app.ui.settings.updates.QMessageBox.information") as information:
             self.controller._poll()
 
         information.assert_called_once_with(
@@ -78,7 +78,7 @@ class UpdateUiTests(unittest.TestCase):
         self.controller._future = check_future
         self.controller._timer.start()
 
-        with patch("app.ui.update_controller.QMessageBox.information") as information:
+        with patch("app.ui.settings.updates.QMessageBox.information") as information:
             self.controller._poll()
 
         information.assert_called_once_with(
@@ -103,8 +103,8 @@ class UpdateUiTests(unittest.TestCase):
         self.controller._future = check_future
         self.controller._timer.start()
         with (
-            patch("app.ui.update_controller.QMessageBox.information") as information,
-            patch("app.ui.update_controller.QMessageBox.question") as question,
+            patch("app.ui.settings.updates.QMessageBox.information") as information,
+            patch("app.ui.settings.updates.QMessageBox.question") as question,
         ):
             self.controller._poll()
         self.assertIn("нет установщика", information.call_args.args[2])
@@ -131,7 +131,7 @@ class UpdateUiTests(unittest.TestCase):
         restart = concurrent.futures.Future()
         self.controller._executor.submit.return_value = restart
 
-        with patch("app.ui.update_controller.show_app_choice", return_value="retry") as choice:
+        with patch("app.ui.settings.updates.show_app_choice", return_value="retry") as choice:
             self.controller._poll()
             self.app.processEvents()
 
@@ -165,11 +165,11 @@ class UpdateUiTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.update_controller.automatic_updates_supported",
+                "app.ui.settings.updates.automatic_updates_supported",
                 return_value=True,
             ),
             patch(
-                "app.ui.update_controller.QMessageBox.question",
+                "app.ui.settings.updates.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.Yes,
             ) as question,
         ):
@@ -202,11 +202,11 @@ class UpdateUiTests(unittest.TestCase):
 
         with (
             patch(
-                "app.ui.update_controller.automatic_updates_supported",
+                "app.ui.settings.updates.automatic_updates_supported",
                 return_value=True,
             ),
             patch(
-                "app.ui.update_controller.QMessageBox.question",
+                "app.ui.settings.updates.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.No,
             ) as question,
         ):

@@ -22,7 +22,7 @@ def append_log_line(path: str, line: str) -> None:
 
 
 def _debug_log(message: str, level: str = "DEBUG") -> None:
-    """Пишет диагностику в журнал, доступный через «Сохранить журнал…»."""
+    """Пишет диагностику в журнал, доступный через «Сохранить журнал»."""
     try:
         base_dir = _profile_directory()
         logs_dir = os.path.join(base_dir, LOG_DIRECTORY_NAME)

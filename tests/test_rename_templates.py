@@ -2,7 +2,7 @@ import unittest
 
 from PIL import Image
 
-import app.core.rename_templates as rt
+import app.domain.rename_templates as rt
 from app.infrastructure.rename_metadata import rename_metadata
 
 

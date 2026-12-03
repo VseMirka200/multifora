@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from app.core import runtime_logging
+from app.infrastructure import runtime_logging
 
 
 class RuntimeLoggingTests(unittest.TestCase):

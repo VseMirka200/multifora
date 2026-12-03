@@ -1,0 +1,34 @@
+"""Разметка карточек и подписей на страницах операций."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QBoxLayout, QLabel, QVBoxLayout, QWidget
+
+from app.ui.theme.control_styles import MARGINS_NONE, SPACE_XS
+from app.ui.widgets.fields import setup_standard_form_label
+
+
+def create_operation_label(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName("tab_section_label")
+    setup_standard_form_label(label)
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    return label
+
+
+def labeled_field_layout(label_text: str, field: QWidget, *, spacing: int = SPACE_XS) -> tuple[QVBoxLayout, QLabel]:
+    field_layout = QVBoxLayout()
+    field_layout.setContentsMargins(*MARGINS_NONE)
+    field_layout.setSpacing(spacing)
+    label = create_operation_label(label_text)
+    label.setBuddy(field)
+    if not field.accessibleName():
+        field.setAccessibleName(label_text.rstrip(":"))
+    field_layout.addWidget(label)
+    field_layout.addWidget(field)
+    return field_layout, label
+
+
+def add_labeled_field(layout: QBoxLayout, label_text: str, field: QWidget) -> QLabel:
+    field_layout, label = labeled_field_layout(label_text, field)
+    layout.addLayout(field_layout)
+    return label

@@ -111,7 +111,7 @@ class CraftBridge:
             checkpoint()
             if version is None:
                 return
-            status(f"Восстановление лицензионных файлов {engine}…")
+            status(f"Восстановление лицензионных файлов {engine}")
             complete_engine_licenses(cli, engine, version, checkpoint=checkpoint, repair=True)
         except (CraftError, OSError, UnicodeError) as error:
             checkpoint()
