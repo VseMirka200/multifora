@@ -182,7 +182,7 @@ class ConversionActionsMixin:
         self._conversion_source_override = (category, self.from_convert_combo.currentText())
         self.update_file_list()
 
-    def update_convert_button_state(self) -> None:
+    def update_convert_button_state(self, *, update_preview: bool = True) -> None:
         """Синхронизирует доступность кнопки с текущим выбором пользователя."""
         button = getattr(self, "btn_convert", None)
         if button is None:
@@ -221,7 +221,7 @@ class ConversionActionsMixin:
             )
         )
         refresh_preview = getattr(self, "refresh_conversion_preview", None)
-        if callable(refresh_preview):
+        if update_preview and callable(refresh_preview):
             refresh_preview(show_empty_warning=False, compatible_files=files)
 
     def _validate_conversion_selection(

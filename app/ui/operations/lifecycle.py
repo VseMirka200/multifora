@@ -67,6 +67,9 @@ class OperationLifecycleMixin:
                 button.setToolTip(reason)
             self._sync_queue_operation_summary()
             return
+        if self._active_operation_id() != "rename":
+            self.refresh_rename_preview()
+        self.update_convert_button_state(update_preview=False)
         self.on_file_selection_changed()
 
     def _on_operation_thread_finished(self) -> None:

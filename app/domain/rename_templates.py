@@ -247,7 +247,7 @@ def render_standard_name(rule: str, name: str, data: dict, offset: int, today: c
     if rule == "Изменить регистр":
         return apply_case_mode(stem, data["case_mode"]) + suffix
     if rule == "Дата в начале названия":
-        return _date_from_choice(today, data["date_format"]) + name
+        return f"{_date_from_choice(today, data['date_format'])}_{name}"
     if rule not in (*NUMBERING_MODES, "Нумерация"):
         return name
 

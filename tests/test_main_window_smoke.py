@@ -1100,6 +1100,11 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.conversion_output_path = tmp_dir
                 window.update_convert_button_state()
                 self.assertTrue(window.btn_convert.isEnabled())
+                with patch.object(window, "_operation_is_running", return_value=True):
+                    window._refresh_launch_button_states()
+                self.assertFalse(window.btn_convert.isEnabled())
+                window._on_operation_thread_finished()
+                self.assertTrue(window.btn_convert.isEnabled())
 
                 window.from_convert_combo.setCurrentText("PDF")
                 self.assertEqual(window.from_convert_combo.currentText(), "PDF")

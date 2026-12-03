@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from PIL import Image
 
@@ -7,6 +8,22 @@ from app.infrastructure.rename_metadata import rename_metadata
 
 
 class RenameTemplateTests(unittest.TestCase):
+    def test_date_rules_keep_the_single_separator(self):
+        today = date(2026, 12, 3)
+        for index, prefix in enumerate(("2026-12-03", "03-12-2026")):
+            with self.subTest(index=index):
+                self.assertEqual(
+                    rt.render_standard_name("Дата в начале названия", "report.pdf", {"date_format": index}, 0, today),
+                    f"{prefix}_report.pdf",
+                )
+                self.assertEqual(
+                    rt.render_standard_name(
+                        "Нумерация с датой", "report.pdf",
+                        {"date_format": index, "start": 1, "step": 1, "digits": 3}, 0, today,
+                    ),
+                    f"{prefix}_001.pdf",
+                )
+
     def test_regex_replace_supports_groups_and_ignore_case(self):
         self.assertEqual(
             rt.regex_replace("IMG_0042", r"^img_(\d+)$", r"Фото_\1", ignore_case=True),
