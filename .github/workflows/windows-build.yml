@@ -1,0 +1,14 @@
+name: Сборка portable-версии для Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    name: Собрать приложение для Windows
+    uses: ./.github/workflows/craft-portable.yml

@@ -1,0 +1,4 @@
+# Полное окружение разработки для Windows x64 и Python 3.15.
+-r requirements/runtime.txt
+-r requirements/build.txt
+-r requirements/dev.txt

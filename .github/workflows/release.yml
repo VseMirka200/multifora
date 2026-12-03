@@ -1,0 +1,175 @@
+name: Выпуск версии
+
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    name: Подготовить выпуск
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - name: Получить исходный код выпуска
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Проверить принадлежность релизного коммита защищённой main
+        shell: bash
+        run: python .github/scripts/verify_release_commit.py --tag "$GITHUB_REF_NAME"
+
+      - name: Определить версию и коммит выпуска
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="$(sed -nE 's/^APP_VERSION = "([^"]+)"$/\1/p' app/config/app_identity.py)"
+          if [[ -z "$version" || "$tag" != "v$version" ]]; then
+            echo "Тег $tag должен соответствовать APP_VERSION (ожидается v$version)." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    name: Собрать версию для Windows
+    needs: prepare-release
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+
+    steps:
+      - name: Получить полную историю изменений
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare-release.outputs.commit }}
+
+      - name: Проверить зависимости, стиль и тесты
+        uses: ./.github/actions
+
+      - name: Собрать приложение
+        run: python -m PyInstaller --noconfirm Multifora.spec
+
+
+      - name: Установить Inno Setup
+        shell: pwsh
+        run: |
+          $knownPaths = @(
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          )
+          if (-not ($knownPaths | Where-Object { Test-Path $_ })) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Не удалось установить Inno Setup." }
+          }
+
+      - name: Собрать установщик Windows
+        shell: pwsh
+        run: |
+          $tagVersion = $env:RELEASE_TAG.TrimStart('v')
+          $versionLine = Select-String -Path app/config/app_identity.py -Pattern '^APP_VERSION = "([^"]+)"$'
+          $appVersion = $versionLine.Matches[0].Groups[1].Value
+          if ($tagVersion -ne $appVersion) {
+            throw "Application version $appVersion does not match release tag $env:RELEASE_TAG."
+          }
+          cmd /c scripts\build_installer.bat --skip-app-build
+          if ($LASTEXITCODE -ne 0) {
+            throw "Не удалось собрать установщик."
+          }
+
+      - name: Проверить установку и операции приложения
+        shell: pwsh
+        run: ./.github/scripts/verify_installed_app.ps1
+
+      - name: Сохранить журналы проверки при ошибке
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Multifora-install-diagnostics
+          path: ${{ runner.temp }}/Multifora-install-diagnostics/
+          if-no-files-found: ignore
+
+      - name: Упаковать файлы и подготовить данные выпуска
+        shell: pwsh
+        run: ./.github/scripts/package_release.ps1
+
+      - name: Загрузить артефакты сборки
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Multifora-${{ needs.prepare-release.outputs.tag }}-windows-x64
+          path: |
+            dist/Multifora-${{ needs.prepare-release.outputs.tag }}-windows-x64.zip
+            dist/Multifora-${{ needs.prepare-release.outputs.tag }}-windows-x64.sha256
+            dist/installer/Multifora-Setup-*.exe
+            dist/installer/Multifora-Setup-*.sha256
+            dist/installer/Multifora-Silent-Install-*.bat
+            dist/installer/Multifora-Silent-Install-*.sha256
+            dist/CHANGELOG.md
+  
+  # Публикация изолирована от установки зависимостей, тестов и Windows-сборки.
+  publish-release:
+    name: Опубликовать выпуск
+    needs: [prepare-release, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Скачать артефакты сборки
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Multifora-${{ needs.prepare-release.outputs.tag }}-windows-x64
+          path: release-assets
+
+      - name: Проверить контрольные суммы и опубликовать выпуск
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          TARGET: ${{ needs.prepare-release.outputs.commit }}
+        run: |
+          set -euo pipefail
+          root="release-assets"
+          archive="$root/Multifora-$TAG-windows-x64.zip"
+          archive_sum="$root/Multifora-$TAG-windows-x64.sha256"
+          notes="$root/CHANGELOG.md"
+          mapfile -t installers < <(find "$root/installer" -maxdepth 1 -type f -name 'Multifora-Setup-*.exe')
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "Expected exactly one installer" >&2
+            exit 1
+          fi
+          installer="${installers[0]}"
+          installer_sum="${installer%.exe}.sha256"
+          mapfile -t silent_installers < <(find "$root/installer" -maxdepth 1 -type f -name 'Multifora-Silent-Install-*.bat')
+          if [ "${#silent_installers[@]}" -ne 1 ]; then
+            echo "Expected exactly one silent-install script" >&2
+            exit 1
+          fi
+          silent_installer="${silent_installers[0]}"
+          silent_installer_sum="${silent_installer%.bat}.sha256"
+          test -f "$archive" && test -f "$archive_sum" && test -f "$notes" && test -f "$installer_sum" && test -f "$silent_installer_sum"
+          (cd "$root" && sha256sum -c "$(basename "$archive_sum")")
+          (cd "$root/installer" && sha256sum -c "$(basename "$installer_sum")")
+          (cd "$root/installer" && sha256sum -c "$(basename "$silent_installer_sum")")
+          assets=("$archive" "$archive_sum" "$installer" "$installer_sum" "$silent_installer" "$silent_installer_sum")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Релиз $TAG уже опубликован. Перезапись файлов запрещена." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "${assets[@]}" --target "$TARGET" --title "Мультифора $TAG" --notes-file "$notes"

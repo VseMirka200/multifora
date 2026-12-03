@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1128" height="844" viewBox="0 0 1128 844">
+<rect x="0" y="0" width="1128" height="844" rx="10" fill="#191B20" stroke="none"/>
+<text x="24" y="45.75" font-family="Inter, DejaVu Sans, sans-serif" font-size="25" font-weight="600" fill="#F2F4F7">Мультифора · UI Kit</text>
+<text x="24" y="73.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#A7B0BF">Размеры 4 / 8 / 12 / 16 / 24 · Segoe UI · базовый текст 14 px</text>
+<rect x="24" y="105" width="196" height="48" rx="6" fill="#191B20" stroke="#383E48"/>
+<text x="24" y="168.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">bg · #191B20</text>
+<rect x="240" y="105" width="196" height="48" rx="6" fill="#14161A" stroke="#383E48"/>
+<text x="240" y="168.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">nav · #14161A</text>
+<rect x="456" y="105" width="196" height="48" rx="6" fill="#22252C" stroke="#383E48"/>
+<text x="456" y="168.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">panel · #22252C</text>
+<rect x="672" y="105" width="196" height="48" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="672" y="168.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">raised · #2B3039</text>
+<rect x="888" y="105" width="196" height="48" rx="6" fill="#383E48" stroke="#383E48"/>
+<text x="888" y="168.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">line · #383E48</text>
+<rect x="24" y="199" width="196" height="48" rx="6" fill="#F2F4F7" stroke="#383E48"/>
+<text x="24" y="262.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">text · #F2F4F7</text>
+<rect x="240" y="199" width="196" height="48" rx="6" fill="#A7B0BF" stroke="#383E48"/>
+<text x="240" y="262.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">muted · #A7B0BF</text>
+<rect x="456" y="199" width="196" height="48" rx="6" fill="#95B9FF" stroke="#383E48"/>
+<text x="456" y="262.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">accent · #95B9FF</text>
+<rect x="672" y="199" width="196" height="48" rx="6" fill="#293B57" stroke="#383E48"/>
+<text x="672" y="262.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">select · #293B57</text>
+<rect x="888" y="199" width="196" height="48" rx="6" fill="#14243E" stroke="#383E48"/>
+<text x="888" y="262.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">ink · #14243E</text>
+<rect x="24" y="293" width="196" height="48" rx="6" fill="#84D5A5" stroke="#383E48"/>
+<text x="24" y="356.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">green · #84D5A5</text>
+<rect x="240" y="293" width="196" height="48" rx="6" fill="#F2C277" stroke="#383E48"/>
+<text x="240" y="356.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">amber · #F2C277</text>
+<rect x="456" y="293" width="196" height="48" rx="6" fill="#F29B9B" stroke="#383E48"/>
+<text x="456" y="356.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">red · #F29B9B</text>
+<rect x="672" y="293" width="196" height="48" rx="6" fill="#FFFFFF" stroke="#383E48"/>
+<text x="672" y="356.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">paper · #FFFFFF</text>
+<rect x="888" y="293" width="196" height="48" rx="6" fill="#374151" stroke="#383E48"/>
+<text x="888" y="356.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">paperink · #374151</text>
+<text x="24" y="525.77" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="600" fill="#F2F4F7">Компоненты и состояния</text>
+<rect x="24" y="552" width="182" height="36" rx="6" fill="#95B9FF" stroke="none"/>
+<text x="36" y="572.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#14243E">Основное действие</text>
+<rect x="218" y="552" width="182" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="230" y="572.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Вторичное действие</text>
+<rect x="412" y="552" width="180" height="36" rx="6" fill="#2B3039" stroke="none"/>
+<text x="424" y="572.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Недоступно</text>
+<rect x="604" y="552" width="182" height="36" rx="6" fill="#442C35" stroke="#82515B"/>
+<text x="616" y="572.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F29B9B">Опасное действие</text>
+<text x="24" y="619.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="500" fill="#A7B0BF">Выпадающий список</text>
+<rect x="24" y="631" width="280" height="36" rx="6" fill="#14161A" stroke="#383E48"/>
+<text x="35" y="651.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Значение</text>
+<g transform="translate(279 640) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9L12 15L18 9"/></g>
+<text x="320" y="619.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="500" fill="#A7B0BF">Текстовое поле</text>
+<rect x="320" y="631" width="280" height="36" rx="6" fill="#14161A" stroke="#383E48"/>
+<text x="331" y="651.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Пример</text>
+<rect x="630" y="634" width="16" height="16" rx="3" fill="#95B9FF" stroke="none"/>
+<g transform="translate(631 635) scale(0.5833333333333334)" fill="none" stroke="#14243E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12L10 17L19 7"/></g>
+<rect x="670" y="634" width="16" height="16" rx="3" fill="#14161A" stroke="#383E48"/>
+<rect x="720" y="630" width="44" height="24" rx="12" fill="#95B9FF" stroke="none"/>
+<rect x="744" y="634" width="16" height="16" rx="8" fill="#14243E" stroke="none"/>
+<rect x="776" y="630" width="44" height="24" rx="12" fill="#2B3039" stroke="#383E48"/>
+<rect x="780" y="634" width="16" height="16" rx="8" fill="#A7B0BF" stroke="none"/>
+<text x="24" y="722.09" font-family="Inter, DejaVu Sans, sans-serif" font-size="23" font-weight="600" fill="#F2F4F7">Заголовок 23 px</text>
+<text x="24" y="752.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Основной текст 14 px</text>
+<text x="24" y="777.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Вспомогательный текст 12 px</text>
+</svg>

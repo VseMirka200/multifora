@@ -1,0 +1,26 @@
+# Действия GitHub Actions закреплены полными SHA проверенных коммитов.
+name: Проверка качества
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    name: Проверка качества в Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Проверить зависимости, стиль и тесты
+        uses: ./.github/actions

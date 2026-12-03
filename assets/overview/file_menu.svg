@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="218" viewBox="0 0 540 218">
+<rect x="0" y="0" width="540" height="218" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="540" height="218" rx="8" fill="#22252C" stroke="#383E48"/>
+<text x="16" y="29.28" font-family="Inter, DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#F2F4F7">Контекстное меню файла</text>
+<path d="M16 48L524 48" stroke="#383E48"/>
+<rect x="8" y="54" width="524" height="33" rx="4" fill="#293B57" stroke="none"/>
+<text x="18" y="72.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Открыть</text>
+<text x="320" y="71.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Enter</text>
+<text x="18" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Скопировать</text>
+<text x="320" y="108.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Ctrl+C</text>
+<text x="18" y="146.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Переименовать</text>
+<text x="320" y="145.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">F2</text>
+<text x="18" y="183.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Удалить</text>
+<text x="320" y="182.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Delete</text>
+</svg>

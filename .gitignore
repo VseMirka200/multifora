@@ -1,0 +1,67 @@
+# Журналы
+logs/
+*.log
+*.log.*
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Временные файлы и файлы редакторов
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# Виртуальные окружения
+.venv/
+.venv-build/
+.venv-multifora/
+.venv-check/
+venv/
+
+# Кэши тестов, проверки типов и линтера
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Покрытие кода тестами
+.coverage
+htmlcov/
+
+# Артефакты сборки
+build/
+dist/
+site/
+*.egg-info/
+
+# Конфигурации PyInstaller
+*.spec
+!Multifora.spec
+
+# Настройки IDE и редакторов
+.idea/
+.vscode/
+
+# Локальные и временные ресурсы интерфейса
+app/ui/assets/
+
+# Локальные настройки и учётные данные
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+
+
+.native-build/
+engines/*/

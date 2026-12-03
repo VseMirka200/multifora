@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1128" height="844" viewBox="0 0 1128 844">
+<rect x="0" y="0" width="1128" height="844" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="1128" height="86" rx="0" fill="#14161A" stroke="none"/>
+<rect x="18" y="10" width="26" height="26" rx="6" fill="#293B57" stroke="none"/>
+<g transform="translate(23 15) scale(0.6666666666666666)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H15L20 8V21H9Z"/><path d="M15 3V8H20"/><path d="M5 17H3V3H6"/></g>
+<text x="54" y="25.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#F2F4F7">Мультифора</text>
+<g transform="translate(1015 15) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H19"/></g>
+<g transform="translate(1054 15) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5H19V19H5Z"/></g>
+<g transform="translate(1092 15) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<g transform="translate(27 53) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L5 14L16 3L21 8L10 19Z"/><path d="M14 5L19 10"/></g>
+<text x="49" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Переименование</text>
+<g transform="translate(209 53) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8H20L16 4"/><path d="M20 16H4L8 20"/></g>
+<text x="231" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Конвертация</text>
+<g transform="translate(365 53) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3L9 9"/><path d="M3 9H9V3"/><path d="M21 21L15 15"/><path d="M21 15H15V21"/></g>
+<text x="387" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Сжатие</text>
+<g transform="translate(481 53) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4V9Q5 12 12 12V20"/><path d="M19 4V9Q19 12 12 12"/><path d="M8 16L12 20L16 16"/></g>
+<text x="503" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Объединение</text>
+<rect x="864" y="45" width="132" height="34" rx="5" fill="#293B57" stroke="none"/>
+<rect x="872" y="83" width="116" height="3" rx="1" fill="#95B9FF" stroke="none"/>
+<g transform="translate(873 53) scale(0.6666666666666666)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8"/><path d="M12 2V5"/><path d="M12 19V22"/><path d="M2 12H5"/><path d="M19 12H22"/><path d="M5 5L7 7"/><path d="M17 17L19 19"/><path d="M19 5L17 7"/><path d="M7 17L5 19"/></g>
+<text x="895" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="600" fill="#95B9FF">Настройки</text>
+<g transform="translate(1011 53) scale(0.6666666666666666)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3"/><path d="M9 9A3 3 0 1 1 14 11Q12 12 12 15"/><path d="M12 18V18.1"/></g>
+<text x="1033" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Справка</text>
+<path d="M0 86L1128 86" stroke="#383E48"/>
+<rect x="24" y="106" width="210" height="710" rx="8" fill="#22252C" stroke="none"/>
+<rect x="36" y="122" width="186" height="39" rx="6" fill="none" stroke="none"/>
+<g transform="translate(46 132.5) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8"/><path d="M12 2V5"/><path d="M12 19V22"/><path d="M2 12H5"/><path d="M19 12H22"/><path d="M5 5L7 7"/><path d="M17 17L19 19"/><path d="M19 5L17 7"/><path d="M7 17L5 19"/></g>
+<text x="72" y="143.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Основные</text>
+<rect x="36" y="169" width="186" height="39" rx="6" fill="none" stroke="none"/>
+<g transform="translate(46 179.5) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H15L20 8V21H9Z"/><path d="M15 3V8H20"/><path d="M5 17H3V3H6"/></g>
+<text x="72" y="190.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Очередь файлов</text>
+<rect x="36" y="216" width="186" height="39" rx="6" fill="#293B57" stroke="#95B9FF"/>
+<g transform="translate(46 226.5) scale(0.75)" fill="none" stroke="#95B9FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v13h18V8H12l-2-3H3z"/></g>
+<text x="72" y="237.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#95B9FF">Windows</text>
+<rect x="36" y="263" width="186" height="39" rx="6" fill="none" stroke="none"/>
+<g transform="translate(46 273.5) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8H20L16 4"/><path d="M20 16H4L8 20"/></g>
+<text x="72" y="284.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#A7B0BF">Движки</text>
+<text x="258" y="132.09" font-family="Inter, DejaVu Sans, sans-serif" font-size="23" font-weight="600" fill="#F2F4F7">Интеграция Windows</text>
+<text x="258" y="156.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#A7B0BF">Изменения сохраняются автоматически.</text>
+<rect x="258" y="176" width="846" height="184" rx="8" fill="#22252C" stroke="none"/>
+<text x="278" y="206.11" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#F2F4F7">Ярлыки</text>
+<text x="278" y="234.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Ярлык на рабочем столе</text>
+<rect x="900" y="211" width="184" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="912" y="231.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Создать ярлык</text>
+<path d="M278 274L1084 274" stroke="#383E48"/>
+<text x="278" y="308.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Ярлык в меню «Пуск»</text>
+<rect x="900" y="286" width="184" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="912" y="306.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Создать ярлык</text>
+<rect x="258" y="376" width="846" height="156" rx="8" fill="#22252C" stroke="none"/>
+<text x="278" y="406.11" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#F2F4F7">Проводник</text>
+<text x="278" y="434.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">«Добавить в Мультифору»</text>
+<text x="278" y="457.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Команда в контекстном меню файлов и папок.</text>
+<rect x="900" y="420" width="184" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="912" y="440.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Добавить пункт</text>
+<text x="278" y="499.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Статус: пункт не установлен</text>
+</svg>
