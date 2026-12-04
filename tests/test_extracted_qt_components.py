@@ -3,16 +3,18 @@ from unittest.mock import Mock, patch
 from PySide6.QtCore import QItemSelectionModel, QObject, Qt, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QBoxLayout, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
 
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import MergeRequest
+from app.domain.operation_result import CompressionSize, OperationResult
 from app.infrastructure.filesystem import file_stamp
 from app.infrastructure.ipc_server import LocalFileServer
 from app.ui.operations.actions import WorkerOpsMixin
 from app.ui.operations.conversion.panel import ConversionPanel
 from app.ui.operations.merge.panel import MergePagesPanel
 from app.ui.operations.progress import OperationProgressDialog
+from app.ui.operations.results import OperationResultPanel
 from app.ui.queue.table import FileListWidget
 from app.ui.ribbon import RibbonNavigation
 from app.ui.ui_main import MultiforaMainWindow
@@ -148,6 +150,49 @@ def test_conversion_panel_emits_changes_without_main_window():
     assert app is not None
 
 
+def test_conversion_fields_keep_geometry_when_menu_values_change():
+    app = QApplication.instance() or QApplication([])
+    panel = ConversionPanel()
+    category = panel.convert_file_type_combo
+    source = panel.from_convert_combo
+    target = panel.to_convert_combo
+    fields = (category, source, target)
+    source.setEnabled(True)
+    target.setEnabled(True)
+    panel.resize(1200, 160)
+    panel.show()
+    app.processEvents()
+    try:
+        for fits in (False, True):
+            source.clear()
+            target.clear()
+            source.addItem("DOCX")
+            target.addItem("PDF")
+            category.setCurrentIndex(0)
+            app.processEvents()
+
+            formats_width = panel._formats_layout.sizeHint().width()
+            saving_width = panel.combo_conversion_output_mode.minimumSizeHint().width()
+            margins = panel.options_layout.contentsMargins()
+            breakpoint = formats_width + panel.row.spacing() + saving_width + margins.left() + margins.right()
+            panel.resize(breakpoint if fits else breakpoint - 1, 160)
+            app.processEvents()
+            direction = QBoxLayout.Direction.LeftToRight if fits else QBoxLayout.Direction.TopToBottom
+            assert panel.row.direction() == direction
+            geometries = [(field.mapTo(panel, field.rect().topLeft()), field.size()) for field in fields]
+
+            for field, index in zip(fields, (1, 0, 0), strict=True):
+                field.menu().actions()[index].trigger()
+                app.processEvents()
+                assert field.currentIndex() == index
+                assert panel._formats_layout.sizeHint().width() == formats_width
+                assert panel.row.direction() == direction
+                assert [(combo.mapTo(panel, combo.rect().topLeft()), combo.size()) for combo in fields] == geometries
+    finally:
+        panel.close()
+        panel.deleteLater()
+
+
 def test_output_folder_keeps_previous_path_when_the_dialog_is_cancelled(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     panel = ConversionPanel()
@@ -179,13 +224,28 @@ def test_workspace_widgets_can_update_and_emit_actions_without_the_main_window()
     assert drop_zone.drop_zone_hint_label.text() == "Добавьте файлы"
 
     summary = FileQueueSummary()
-    summary.set_counts(total_files=3, visible=2, checked_count=1, checked_size=1.5, total_size=2.0)
+    summary.set_counts(total_files=3, visible=2, checked_count=1, checked_size=1536, total_size=2 * 1024**2)
+    summary.set_batch("1 файл", 512, 0)
     assert summary.label_count.text() == "Видно: 2 из 3"
-    assert summary.label_item_size.text() == "Отмечено: 1 · 1.50 МБ"
-    assert "Всего: 2.00 МБ" in summary.label_batch.toolTip()
+    assert summary.label_item_size.text() == "Отмечено: 1 · 1,5 КБ"
+    assert summary.label_batch.text() == "В работу: 1 файл · 512 Б"
+    assert "Всего: 2 МБ" in summary.label_batch.toolTip()
     summary.deleteLater()
     surface.deleteLater()
     assert app is not None
+
+
+def test_compression_summary_displays_savings_in_megabytes():
+    app = QApplication.instance() or QApplication([])
+    panel = OperationResultPanel()
+    try:
+        result = OperationResult(compression_sizes=[CompressionSize("report.pdf", 3 * 1024**2, 1536 * 1024)])
+        panel.set_result(result, can_retry=False)
+        assert panel.summary.text() == "Экономия 1,5 МБ"
+    finally:
+        panel.close()
+        panel.deleteLater()
+        app.processEvents()
 
 
 def test_merge_preview_replaces_loading_queue_without_waiting(tmp_path, monkeypatch):

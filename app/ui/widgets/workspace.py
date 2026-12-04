@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.formatting import format_file_size
 from app.ui.theme.control_styles import FILE_INFO_LABEL_STYLE, MARGINS_NONE, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS
 from app.ui.theme.icons import UI_ICON_SIZE, apply_button_icon, ui_icon
 from app.ui.theme.palette import standard_palette
@@ -268,23 +269,23 @@ class FileQueueSummary(QFrame):
         total_files: int,
         visible: int,
         checked_count: int,
-        checked_size: float,
-        total_size: float,
+        checked_size: int,
+        total_size: int,
     ) -> None:
         self.label_count.setText(
             f"Файлов: {total_files}" if visible == total_files else f"Видно: {visible} из {total_files}"
         )
         self.label_count.setVisible(visible != total_files)
         self.label_item_size.setText(
-            f"Отмечено: {checked_count} · {checked_size:.2f} МБ" if checked_count else "Отмечено: 0"
+            f"Отмечено: {checked_count} · {format_file_size(checked_size)}" if checked_count else "Отмечено: 0"
         )
         self.label_item_size.setVisible(bool(checked_count))
         self.label_batch.setToolTip(
-            "\n".join((self.label_count.text(), self.label_item_size.text(), f"Всего: {total_size:.2f} МБ"))
+            "\n".join((self.label_count.text(), self.label_item_size.text(), f"Всего: {format_file_size(total_size)}"))
         )
 
-    def set_batch(self, count_text: str, size: float, hidden_marks: int) -> None:
-        size_text = f" · {size:.2f} МБ" if size else ""
+    def set_batch(self, count_text: str, size: int, hidden_marks: int) -> None:
+        size_text = f" · {format_file_size(size)}" if size else ""
         self.label_batch.setText(f"В работу: {count_text}{size_text}")
         self.hidden_marks.setText(f"Скрыто отмеченных: {hidden_marks}")
         self.hidden_marks.setVisible(bool(hidden_marks))

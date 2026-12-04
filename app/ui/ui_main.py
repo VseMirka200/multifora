@@ -390,9 +390,6 @@ class MultiforaMainWindow(
         self.queue_summary = FileQueueSummary()
         self.queue_summary.rename_status_group.setVisible(self._active_operation_id() == "rename")
         self.queue_summary.locate_rename_issue_requested.connect(self._locate_rename_issue)
-        self._filter_button_timer = QTimer(self)
-        self._filter_button_timer.setSingleShot(True)
-        self._filter_button_timer.timeout.connect(self._refresh_filter_button)
         self.operation_result_panel = OperationResultPanel()
         self.operation_result_panel.retry_requested.connect(self._retry_failed_operation)
         self.launch_buttons = {
@@ -446,7 +443,6 @@ class MultiforaMainWindow(
         self.apply_theme_mode(self.theme_mode)
         self.setup_system_theme_tracking()
         self._resize_queue_columns()
-        self._schedule_filter_button_refresh()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -759,7 +755,6 @@ class MultiforaMainWindow(
             self.refresh_active_file_preview()
         elif callable(getattr(self, "refresh_preview_panel", None)):
             self.refresh_preview_panel()
-        self._schedule_filter_button_refresh()
 
     def _sync_queue_operation_summary(self) -> None:
         if not hasattr(self, "launch_buttons"):
@@ -782,7 +777,7 @@ class MultiforaMainWindow(
 
         count = len(files)
         count_text = self._ru_files_label(count)
-        size = sum(item.size for item in files) / (1024 * 1024)
+        size = sum(item.size for item in files)
         if operation == "merge" and self.merge_pages_panel.ready:
             count_text += f" · Страниц: {len(self.merge_pages_panel.page_order())}"
             size = 0

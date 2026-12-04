@@ -178,6 +178,8 @@ class CraftOperations:
         folder = item.folder
         if compression_type == "pdf":
             engine, options, replace = "pdfcraft", {"method": req.pdf_method}, req.replace_pdf
+            if not replace and req.pdf_output_dir:
+                folder = req.pdf_output_dir
         else:
             if self.image_count(item.path) > 1:
                 self.warn(item, "Сжатие изображения с несколькими кадрами пропущено; оригинал сохранён.")

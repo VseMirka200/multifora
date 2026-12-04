@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.operation_result import OperationResult
+from app.ui.formatting import format_file_size
 from app.ui.theme.control_styles import (
     DIALOG_MARGINS,
     FILE_LIST_ROW_HEIGHT,
@@ -105,7 +106,7 @@ class OperationResultPanel(QFrame):
             summary.append(f"Ошибок {len(result.errors)}")
         if result.compression_sizes:
             saved = sum(size.before - size.after for size in result.compression_sizes)
-            summary.append(f"Экономия {saved:,} Б".replace(",", " "))
+            summary.append(f"Экономия {format_file_size(saved)}")
         self.summary.setText(" · ".join(summary))
         self.summary.setVisible(bool(summary))
         self._set_path_menu(self.open_result, outputs)
@@ -186,7 +187,7 @@ class OperationResultPanel(QFrame):
             (
                 {
                     "path": size.path,
-                    "message": f"{size.before:,} → {size.after:,} Б".replace(",", " "),
+                    "message": f"{format_file_size(size.before)} → {format_file_size(size.after)}",
                 },
                 "Сжато" if size.after < size.before else "Без изменений",
             )
@@ -216,8 +217,7 @@ class OperationResultPanel(QFrame):
             ("Ошибки", str(len(self.result.errors)), "error_fg"),
         ]
         if self.result.compression_sizes:
-            size = f"{savings / (1024 * 1024):.2f}".replace(".", ",")
-            figures.append(("Экономия", f"{size} МБ", "accent"))
+            figures.append(("Экономия", format_file_size(savings), "accent"))
         for caption, value, color in figures:
             card = QFrame()
             card.setObjectName("result_metric")

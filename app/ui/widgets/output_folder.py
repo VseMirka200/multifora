@@ -3,24 +3,28 @@
 import os
 from pathlib import Path
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import QEasingCurve, Signal, QVariantAnimation
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from app.ui.operations.layout import create_operation_label
 from app.ui.qt_utils import signals_blocked
-from app.ui.theme.control_styles import MARGINS_NONE, SPACE_SM
+from app.ui.theme.control_styles import SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_secondary_button
 from app.ui.widgets.fields import ChoiceButtons, setup_standard_line_input
 
 
 class OutputFolderField(QWidget):
     changed = Signal()
+    height_changed = Signal()
 
-    def __init__(self, mode_selector: ChoiceButtons, *, expand_button: bool = False):
+    def __init__(self, mode_selector: ChoiceButtons, *, top_spacing: int = 0):
         super().__init__()
         self.mode_selector = mode_selector
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(*MARGINS_NONE)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._reveal_height: int | None = None
+        self._content = QWidget(self)
+        layout = QVBoxLayout(self._content)
+        layout.setContentsMargins(0, top_spacing, 0, 0)
         layout.setSpacing(SPACE_SM)
         layout.addWidget(create_operation_label("Папка сохранения:"))
 
@@ -33,9 +37,14 @@ class OutputFolderField(QWidget):
         row.addWidget(self.path_input, 1)
 
         self.browse_button = IconButton("Выбрать папку")
-        setup_standard_secondary_button(self.browse_button, expand=expand_button)
-        row.addWidget(self.browse_button, int(expand_button))
+        setup_standard_secondary_button(self.browse_button, expand=False)
+        row.addWidget(self.browse_button)
         layout.addLayout(row)
+
+        self._reveal_animation = QVariantAnimation(self, duration=220)
+        self._reveal_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._reveal_animation.valueChanged.connect(self._set_reveal_height)
+        self._reveal_animation.finished.connect(self._finish_reveal)
         mode_selector.currentIndexChanged.connect(self._on_mode_changed)
         self.path_input.textChanged.connect(self.changed)
         self._sync_visibility()
@@ -69,11 +78,60 @@ class OutputFolderField(QWidget):
         return normalized
 
     def _on_mode_changed(self) -> None:
-        self._sync_visibility()
+        self._sync_visibility(animate=self.mode_selector.isVisible())
         self.changed.emit()
 
-    def _sync_visibility(self) -> None:
+    def sizeHint(self):
+        hint = self._content.sizeHint()
+        if self._reveal_height is not None:
+            hint.setHeight(self._reveal_height)
+        return hint
+
+    def minimumSizeHint(self):
+        hint = self._content.minimumSizeHint()
+        if self._reveal_height is not None:
+            hint.setHeight(self._reveal_height)
+        return hint
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Содержимое выезжает из-за верхнего края, сохраняя высоту полей.
+        content_height = self._content.sizeHint().height()
+        self._content.setGeometry(0, self.height() - content_height, self.width(), content_height)
+
+    def _set_reveal_height(self, height: int) -> None:
+        if self._reveal_height != height:
+            self._reveal_height = height
+            self.updateGeometry()
+            self.height_changed.emit()
+
+    def _finish_reveal(self) -> None:
+        self.setVisible(self.mode == "custom")
+        self._reveal_height = None
+        self.updateGeometry()
+        self.height_changed.emit()
+
+    def _sync_visibility(self, *, animate: bool = False) -> None:
         visible = self.mode == "custom"
-        self.setVisible(visible)
         self.path_input.setEnabled(visible)
         self.browse_button.setEnabled(visible)
+        self._reveal_animation.stop()
+        if not animate:
+            self._finish_reveal()
+            return
+
+        full_height = self._content.sizeHint().height()
+        start = self._reveal_height
+        if start is None:
+            start = 0 if self.isHidden() else full_height
+        end = full_height if visible else 0
+        if start == end:
+            self._finish_reveal()
+            return
+
+        self._reveal_height = start
+        self.show()
+        with signals_blocked(self._reveal_animation):
+            self._reveal_animation.setStartValue(start)
+            self._reveal_animation.setEndValue(end)
+        self._reveal_animation.start()

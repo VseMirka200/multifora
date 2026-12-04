@@ -376,10 +376,13 @@ class MenuLikeComboBox(QToolButton):
     currentIndexChanged = Signal(int)
     currentTextChanged = Signal(str)
 
-    def __init__(self, parent=None, *, show_value_tooltip=True, placeholder_text: str = ""):
+    def __init__(
+        self, parent=None, *, show_value_tooltip=True, placeholder_text: str = "", preferred_width: int | None = None
+    ):
         super().__init__(parent)
         self._show_value_tooltip = show_value_tooltip
         self._placeholder_text = placeholder_text
+        self._preferred_width = preferred_width
         self.setObjectName("menu_like_combo")
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -423,7 +426,8 @@ class MenuLikeComboBox(QToolButton):
         hint = super().sizeHint()
         # Начальная ширина должна быть удобной, но не должна заставлять узкую
         # боковую панель выходить за доступные границы.
-        return QSize(min(max(120, hint.width()), 180), max(FIELD_HEIGHT, hint.height()))
+        width = self._preferred_width if self._preferred_width is not None else min(max(120, hint.width()), 180)
+        return QSize(width, max(FIELD_HEIGHT, hint.height()))
 
     def paintEvent(self, event):
         option = QStyleOptionToolButton()

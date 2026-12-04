@@ -112,6 +112,7 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
         panel.source_changed.connect(self.on_conversion_source_changed)
         panel.target_changed.connect(self.update_convert_button_state)
         panel.output_mode_changed.connect(self.on_conversion_output_mode_changed)
+        panel.output_folder.height_changed.connect(self.operations_stack.fit_pages, Qt.ConnectionType.QueuedConnection)
         panel.output_folder_requested.connect(self.select_conversion_output_folder)
         panel.conversion_requested.connect(self.convert_files_dual_combo)
         self.on_conversion_output_mode_changed()

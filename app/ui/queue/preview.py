@@ -38,8 +38,6 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
             self.list_files.refresh()
         if callable(getattr(self, "refresh_preview_panel", None)):
             self.refresh_preview_panel()
-        if callable(getattr(self, "_schedule_filter_button_refresh", None)):
-            self._schedule_filter_button_refresh()
         if callable(getattr(self, "_sync_queue_operation_summary", None)):
             self._sync_queue_operation_summary()
 

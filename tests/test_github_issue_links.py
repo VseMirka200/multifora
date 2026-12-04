@@ -19,9 +19,9 @@ class GitHubLinksTests(unittest.TestCase):
     def test_reporting_opens_template_chooser(self):
         self.assertEqual(GITHUB_NEW_ISSUE_URL, REPO_PAGE + "/issues/new/choose")
 
-    def test_documentation_links_to_the_repository_guide(self):
-        self.assertEqual(GUIDE_URL, f"{REPO_PAGE}/blob/main/docs/user/usage.md")
-        self.assertTrue(Path("docs/user/usage.md").is_file())
+    def test_documentation_links_to_the_published_guide(self):
+        self.assertEqual(GUIDE_URL, "https://vsemirka200.github.io/multifora/guide/quick-start/")
+        self.assertIn(f"({GUIDE_URL})", Path("README.md").read_text(encoding="utf-8"))
 
     def test_five_russian_issue_templates_exist(self):
         directory = Path(__file__).resolve().parent.parent / ".github/ISSUE_TEMPLATE"

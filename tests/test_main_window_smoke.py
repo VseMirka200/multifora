@@ -366,11 +366,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                         window.input_search,
                         window.btn_ext_filter,
                         window.btn_type_filter,
-                        window.btn_queue_reset,
+                        window.btn_queue_clear,
                     )
                 ]
                 self.assertEqual(window._list_header_layout.count(), 4)
                 self.assertEqual([position[:2] for position in header_positions], [(0, column) for column in range(4)])
+                self.assertEqual(window.btn_queue_clear.text(), "Очистить")
+                self.assertTrue(window.btn_queue_clear.icon().isNull())
+                self.assertEqual(window.btn_queue_clear.height(), FIELD_HEIGHT)
+                self.assertFalse(window.btn_queue_clear.isEnabled())
                 self.assertEqual(
                     window._clear_ext_filter_action.text(),
                     "Снять все отметки",
@@ -393,6 +397,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     stream.write(b"test")
                 window.files = [FileItem(filter_path)]
                 window.update_file_list()
+                self.assertTrue(window.btn_queue_clear.isEnabled())
 
                 window._clear_type_filter_action.trigger()
                 self.assertTrue(all(not action.isChecked() for action in window._type_filter_actions.values()))
@@ -436,9 +441,21 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window._clear_ext_filter_action.trigger()
                 window._ext_filter_actions["__otherext__"].setChecked(True)
                 self.assertEqual(window.list_files.model().files(), [rename_only_item])
-                window._select_all_ext_filter_action.trigger()
-                window.files = []
-                window.update_file_list()
+                window.input_search.setText("несуществующий файл")
+                self.assertEqual(window.list_files.model().files(), [])
+                self.assertTrue(window.btn_queue_clear.isEnabled())
+                with patch(
+                    "app.ui.queue.context_menu.show_app_confirmation_with_checkbox",
+                    side_effect=[(False, False), (True, False)],
+                ) as confirm:
+                    window.btn_queue_clear.click()
+                    self.assertEqual(len(window.files), 2)
+                    window.btn_queue_clear.click()
+                self.assertEqual(confirm.call_count, 2)
+                self.assertEqual(window.files, [])
+                self.assertTrue(os.path.isfile(filter_path))
+                self.assertTrue(os.path.isfile(rename_only_path))
+                self.assertFalse(window.btn_queue_clear.isEnabled())
                 self.assertFalse(window.btn_compress.isEnabled())
                 self.assertFalse(window.progress_dialog.isModal())
                 self.assertEqual(
@@ -610,9 +627,11 @@ class MainWindowSmokeTests(unittest.TestCase):
                 )
                 self.assertEqual(window.btn_apply_rename.text(), "Переименовать")
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
-                self.assertFalse(window.checkbox_replace_pdf.isChecked())
-                QTest.mouseClick(window.replace_pdf_row.findChild(QLabel), Qt.MouseButton.LeftButton)
-                self.assertTrue(window.checkbox_replace_pdf.isChecked())
+                pdf_output = window.pdf_output_path_section
+                self.assertEqual(pdf_output.mode, "alongside")
+                replace_button = pdf_output.mode_selector.findChildren(QPushButton, "choice_button")[0]
+                QTest.mouseClick(replace_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(pdf_output.mode, "replace")
                 original_index = window.operations_tab_bar.currentIndex()
                 window.operations_tab_bar.setCurrentIndex(window._settings_tab_index)
                 self.assertFalse(window.settings_panel_host.isHidden())
@@ -1089,12 +1108,23 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 conversion_choices = window.combo_conversion_output_mode.findChildren(QPushButton, "choice_button")
                 self.assertEqual(len(conversion_choices), 4)
+                window.show()
+                QApplication.processEvents()
+                compact_height = window.operations_stack.height()
                 conversion_choices[-1].click()
                 self.assertEqual(window.combo_conversion_output_mode.currentData(), "custom")
                 self.assertFalse(window.conversion_output_path_section.isHidden())
                 self.assertTrue(window.input_conversion_output_path.isEnabled())
                 self.assertTrue(window.btn_select_conversion_output_folder.isEnabled())
                 self.assertFalse(window.btn_convert.isEnabled())
+                animation = window.conversion_output_path_section._reveal_animation
+                animation.setCurrentTime(animation.duration() // 2)
+                QTest.qWait(20)
+                intermediate_height = window.operations_stack.height()
+                animation.setCurrentTime(animation.duration())
+                QTest.qWait(20)
+                self.assertLess(compact_height, intermediate_height)
+                self.assertLess(intermediate_height, window.operations_stack.height())
 
                 window.input_conversion_output_path.setText(tmp_dir)
                 window.conversion_output_path = tmp_dir
@@ -1266,6 +1296,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.combo_compress_type.setCurrentText("Изображения")
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
+                window.show()
+                window.resize(1000, 600)
+                QApplication.processEvents()
+                compression_page = window.operations_stack.currentWidget()
+                image_output = window.image_output_path_section.mode_selector
+                image_output_geometry = (
+                    image_output.mapTo(compression_page, image_output.rect().topLeft()),
+                    image_output.size(),
+                )
                 self.assertIs(window.image_compression_method.currentWidget(), window.image_optimization_method)
                 self.assertTrue(window.image_optimization_method.isReadOnly())
                 compression_worker = Mock()
@@ -1286,6 +1325,28 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.on_file_selection_changed()
                 self.assertEqual(window.combo_compress_type.currentText(), "PDF документы")
                 self.assertIs(window.compress_mode_stack.currentWidget(), window.pdf_mode_widget)
+                QApplication.processEvents()
+                pdf_output = window.pdf_output_path_section
+                selector = pdf_output.mode_selector
+                self.assertEqual(
+                    (selector.mapTo(compression_page, selector.rect().topLeft()), selector.size()),
+                    image_output_geometry,
+                )
+                selector.setCurrentIndex(selector.findData("custom"))
+                self.assertFalse(window.btn_compress.isEnabled())
+                pdf_output.path_input.setText(tmp_dir)
+                self.assertTrue(window.btn_compress.isEnabled())
+                pdf_item = next(item for item in window.files if item.path == pdf_path)
+                self.assertEqual(window.list_files.model().preview_for(pdf_item).preview_folder, tmp_dir)
+                with (
+                    patch.object(window, "_start_operation", return_value=False) as start_operation,
+                    patch.object(window, "show_russian_message_box", return_value=True),
+                ):
+                    window.compress_files()
+                pdf_request, pdf_files = start_operation.call_args.args
+                self.assertEqual(pdf_request.pdf_output_dir, tmp_dir)
+                self.assertFalse(pdf_request.replace_pdf)
+                self.assertEqual(pdf_files, [pdf_item])
 
                 window.list_files.clearSelection()
                 window.list_files.select_paths([image_path])
@@ -1303,10 +1364,19 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(window.btn_select_image_output_path.isEnabled())
                 self.assertFalse(window.image_output_path_section.isHidden())
                 self.assertFalse(window.btn_compress.isEnabled())
+                animation = window.image_output_path_section._reveal_animation
+                animation.setCurrentTime(animation.duration() // 2)
+                intermediate_height = window.compress_mode_stack.height()
+                animation.setCurrentTime(animation.duration())
                 self.assertGreater(
-                    window.compress_mode_stack.height(),
+                    intermediate_height,
                     compact_stack_height,
                 )
+                self.assertGreater(window.compress_mode_stack.height(), intermediate_height)
+                QApplication.processEvents()
+                browse_button = window.btn_select_image_output_path
+                self.assertEqual(browse_button.width(), window.btn_select_conversion_output_folder.sizeHint().width())
+                self.assertGreater(window.input_image_output_path.width(), browse_button.width())
                 self.assertEqual(
                     window.compress_mode_stack.height(),
                     window.image_mode_widget.sizeHint().height(),
@@ -1316,6 +1386,17 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.image_compression_output_path = tmp_dir
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
+                image_mode = window.combo_image_output_mode
+                image_mode.setCurrentIndex(image_mode.findData("alongside"))
+                animation.setCurrentTime(animation.duration() // 2)
+                self.assertEqual(window.compress_mode_stack.height(), intermediate_height)
+                image_mode.setCurrentIndex(image_mode.findData("custom"))
+                self.assertEqual(window.compress_mode_stack.height(), intermediate_height)
+                animation.setCurrentTime(animation.duration())
+                image_mode.setCurrentIndex(image_mode.findData("alongside"))
+                animation.setCurrentTime(animation.duration())
+                self.assertTrue(window.image_output_path_section.isHidden())
+                self.assertEqual(window.compress_mode_stack.height(), compact_stack_height)
 
                 window.files = [FileItem(jpeg_path)]
                 window.update_file_list()

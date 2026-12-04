@@ -320,9 +320,10 @@ class FileListActionsMixin:
     def update_file_info(self):
         """Обновляет счётчики очереди и размер отмеченных файлов."""
         total_files = len(self.files)
-        total_size = sum(f.size for f in self.files) / (1024 * 1024)
+        self.btn_queue_clear.setEnabled(bool(total_files))
+        total_size = sum(f.size for f in self.files)
         checked = self.list_files.checked_file_items()
-        checked_size = sum(item.size for item in checked) / (1024 * 1024)
+        checked_size = sum(item.size for item in checked)
         visible = len(self.list_files.model().files())
 
         self.queue_summary.set_counts(total_files, visible, len(checked), checked_size, total_size)

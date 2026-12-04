@@ -58,6 +58,7 @@ class CompressionRequest:
     replace_pdf: bool
     image_output_mode: str
     image_output_dir: str
+    pdf_output_dir: str = ""
 
 
 @dataclass(frozen=True, slots=True)

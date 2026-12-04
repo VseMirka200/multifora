@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 
 from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
 from app.ui.checkbox_style import paint_checkbox
+from app.ui.formatting import format_file_size
 from app.ui.queue.selection import operation_file_items
 from app.ui.theme.control_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
@@ -169,21 +170,10 @@ class FileListModel(QAbstractTableModel):
             self.merge_order_visible = visible
             self.headerDataChanged.emit(Qt.Orientation.Horizontal, self.COLUMN_OLD_NAME, self.COLUMN_OLD_NAME)
 
-    @staticmethod
-    def _format_file_size(size: int) -> str:
-        value = max(0, int(size))
-        if value < 1024:
-            return f"{value} Б"
-        for unit in ("КБ", "МБ", "ГБ", "ТБ"):
-            value /= 1024
-            if value < 1024 or unit == "ТБ":
-                return f"{value:.1f} {unit}".replace(".", ",")
-        return ""
-
     def _compression_size_label(self, file_item) -> str:
         if not getattr(file_item, "is_file", False):
             return "—"
-        return self._format_file_size(getattr(file_item, "size", 0))
+        return format_file_size(max(0, int(getattr(file_item, "size", 0))))
 
     def set_folder_header(self, text: str) -> None:
         """Меняет заголовок папки в соответствии с предпросмотром операции."""

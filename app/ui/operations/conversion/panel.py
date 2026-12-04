@@ -11,6 +11,8 @@ from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
 from app.ui.widgets.fields import ChoiceButtons, MenuLikeComboBox, setup_standard_dropdown
 from app.ui.widgets.output_folder import OutputFolderField
 
+FORMAT_FIELD_WIDTH = 150
+
 
 class ConversionPanel(ResponsiveRibbonPage):
     """Владеет элементами управления конвертацией и их сигналами Qt."""
@@ -33,19 +35,20 @@ class ConversionPanel(ResponsiveRibbonPage):
         self._formats_layout.setSpacing(self.row.spacing())
         self.row.addWidget(formats, 1)
 
-        self.convert_file_type_combo = MenuLikeComboBox()
+        # Выбранный пункт не должен менять ширину полей и переносить способ сохранения.
+        self.convert_file_type_combo = MenuLikeComboBox(preferred_width=FORMAT_FIELD_WIDTH)
         self.convert_file_type_combo.addItems(["Выберите тип", *CONVERSION_CATEGORIES])
         setup_standard_dropdown(self.convert_file_type_combo)
         self.convert_file_type_combo.currentIndexChanged.connect(self.category_changed)
         add_labeled_field(self._formats_layout, "Тип файла", self.convert_file_type_combo).setWordWrap(False)
 
-        self.from_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
+        self.from_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат", preferred_width=FORMAT_FIELD_WIDTH)
         self.from_convert_combo.setEnabled(False)
         setup_standard_dropdown(self.from_convert_combo)
         self.from_convert_combo.currentIndexChanged.connect(self.source_changed)
         add_labeled_field(self._formats_layout, "Исходный формат", self.from_convert_combo).setWordWrap(False)
 
-        self.to_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
+        self.to_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат", preferred_width=FORMAT_FIELD_WIDTH)
         setup_standard_dropdown(self.to_convert_combo)
         self.to_convert_combo.currentIndexChanged.connect(self.target_changed)
         self.to_convert_combo.setEnabled(False)
@@ -66,7 +69,8 @@ class ConversionPanel(ResponsiveRibbonPage):
             self.combo_conversion_output_mode,
         ).setWordWrap(False)
 
-        self.output_folder = OutputFolderField(self.combo_conversion_output_mode)
+        self.output_folder = OutputFolderField(self.combo_conversion_output_mode, top_spacing=self.options_layout.spacing())
+        self.options_layout.setSpacing(0)
         self.output_folder.changed.connect(self.output_mode_changed)
         self.output_folder.browse_button.clicked.connect(self.output_folder_requested)
         self.options_layout.addWidget(self.output_folder)
@@ -79,7 +83,10 @@ class ConversionPanel(ResponsiveRibbonPage):
     def _fit_options(self):
         formats_width = self._formats_layout.sizeHint().width()
         saving_width = self.combo_conversion_output_mode.minimumSizeHint().width()
-        fits = self.options_layout.contentsRect().width() >= formats_width + self.row.spacing() + saving_width
+        margins = self.options_layout.contentsMargins()
+        # При смене текста Qt может сбросить геометрию layout до следующего прохода.
+        available_width = self.options_layout.parentWidget().contentsRect().width() - margins.left() - margins.right()
+        fits = available_width >= formats_width + self.row.spacing() + saving_width
         if fits:
             self.row.setStretch(0, formats_width)
             self.row.setStretch(1, saving_width)
