@@ -121,9 +121,9 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 В разделе **«Настройки → Движки»** можно проверить установленные версии, установить или обновить движок, включить автоматическое обновление. Для ручной установки из исходников выполните:
 
 ```powershell
-.\scripts\INSTALL_ENGINES.bat
+.\scripts\engines\install.bat
 # Или только выбранные движки:
-.\scripts\INSTALL_ENGINES.bat pdfcraft wordcraft
+.\scripts\engines\install.bat pdfcraft wordcraft
 ```
 
 [Манифест движков](engines/releases.json) фиксирует версии, размеры и SHA-256 архивов. Загруженные CLI и их лицензионные файлы сохраняются в пользовательском кеше `%LOCALAPPDATA%\Multifora\engines`.
@@ -173,9 +173,9 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 | Команда | Результат |
 | --- | --- |
-| `.\scripts\build_app.bat` | Переносимая сборка в `dist/Multifora/`. |
-| `.\scripts\build_installer.bat` | Установщик и батник тихой установки в `dist/installer/`. |
-| `.\scripts\build_installer.bat --build-app` | Сборка приложения и установщика за один запуск. |
+| `.\scripts\build\build_app.bat` | Переносимая сборка в `dist/Multifora/`. |
+| `.\scripts\build\build_installer.bat` | Установщик и батник тихой установки в `dist/installer/`. |
+| `.\scripts\build\build_installer.bat --build-app` | Сборка приложения и установщика за один запуск. |
 
 ### Локальный просмотр документации
 
@@ -205,20 +205,20 @@ py -3.12 -m venv .venv-docs
 | Каталог | Назначение |
 | --- | --- |
 | [app/](app/) | Интерфейс, бизнес-логика, рабочие потоки, настройки и интеграции. |
-| [assets/](assets/) | Ресурсы интерфейса и значки. |
+| [assets/](assets/) | Ресурсы интерфейса и значки для программы. |
+| [design/](design/) | Макеты интерфейса. |
 | [docs/](docs/) | Исходники Markdown-документации и изображения. |
 | [engines/](engines/) | Манифест закреплённых выпусков ArtCraft. |
 | [requirements/](requirements/) | Зависимости приложения, разработки, сборки и документации. |
-| [scripts/](scripts/) | Сценарии запуска, установки движков и сборки. |
-| [tests/](tests/) | Автоматические тесты. |
-| [.github/](.github/) | Workflow, шаблоны Issues и Pull Request. |
+| [scripts/](scripts/) | Сборочные сценарии в `build/`, установка и подготовка движков в `engines/`. |
+| [tests/](tests/) | Проверки интерфейса, файловых операций, интеграций и выпуска. |
+| [.github/](.github/) | Workflow и шаблон Pull Request. |
 
 [Архитектура](docs/architecture.md) · [Участие в разработке](docs/development/contributing.md) · [Стандарт кодирования](docs/development/coding-standard.md) · [Конфигурация MkDocs](mkdocs.yml)
 
 ## Обратная связь
 
-- [Сообщить об ошибке или предложить улучшение](https://github.com/VseMirka200/multifora/issues/new/choose).
-- Электронная почта: [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
+- Ошибки, идеи и вопросы можно отправить на [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
 - Уязвимости сообщайте конфиденциально согласно [политике безопасности](docs/project/security.md).
 - При участии в проекте соблюдайте [кодекс поведения](docs/project/code-of-conduct.md).
 

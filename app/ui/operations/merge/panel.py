@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from app.domain.craft_routes import MERGE_EXTENSIONS
 from app.domain.operation_requests import FileStamp
 from app.infrastructure.filesystem import file_stamp
-from app.integrations.craft_bridge import bridge
+from app.integrations.craft.bridge import bridge
 from app.ui.operations.layout import add_vertical_divider
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import MARGINS_NONE, PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_SM

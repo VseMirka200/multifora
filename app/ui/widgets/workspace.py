@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.formatting import format_file_size
 from app.ui.theme.control_styles import FILE_INFO_LABEL_STYLE, MARGINS_NONE, SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS
 from app.ui.theme.icons import UI_ICON_SIZE, apply_button_icon, ui_icon
 from app.ui.theme.palette import standard_palette
@@ -29,6 +28,7 @@ from app.ui.theme.workspace_styles import (
     build_drop_zone_overlay_style,
 )
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
+from app.ui.widgets.formatting import format_file_size
 
 
 class DropZoneOverlay(QWidget):

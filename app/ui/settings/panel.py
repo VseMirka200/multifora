@@ -23,7 +23,7 @@ from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.app_icons import _get_app_icon_qt_path
 from app.infrastructure.assets import asset_path, license_notice_path
 from app.ui.settings.engines import CraftSettings
-from app.ui.support_page import SettingsSwitch
+from app.ui.settings.switch import SettingsSwitch
 from app.ui.theme.control_styles import (
     DIALOG_MARGINS,
     MAIN_BUTTON_HEIGHT,
@@ -37,7 +37,7 @@ from app.ui.theme.control_styles import (
     SPACE_SM,
 )
 from app.ui.widgets.buttons import setup_standard_secondary_button
-from app.ui.widgets.dialogs import setup_standard_dialog
+from app.ui.widgets.dialogs import set_dialog_button_shortcut, setup_standard_dialog
 from app.ui.widgets.fields import ChoiceButtons, setup_clickable_checkbox_label
 
 
@@ -338,7 +338,8 @@ class SettingsPanelMixin:
         self.about_guide_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(DOCUMENTATION_URL)))
         copy_version = QPushButton("Скопировать версию")
         copy_version.clicked.connect(lambda: QApplication.clipboard().setText(f"{APP_DISPLAY_NAME} {APP_VERSION}"))
-        for button in (self.about_github_button, self.about_guide_button, copy_version):
+        for button, key in ((self.about_github_button, "G"), (self.about_guide_button, "D"), (copy_version, "C")):
+            set_dialog_button_shortcut(button, key)
             setup_standard_secondary_button(button)
             links.addWidget(button, 1)
         layout.addLayout(links)

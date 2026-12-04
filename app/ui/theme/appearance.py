@@ -8,13 +8,13 @@ from PySide6.QtWidgets import (
 
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.assets import asset_path
-from app.ui.checkbox_style import install_checkbox_style
-from app.ui.message_boxes import show_app_confirmation
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.application_styles import APPLICATION_STYLES
+from app.ui.theme.checkbox import install_checkbox_style
 from app.ui.theme.control_styles import build_settings_navigation_style, build_tab_content_style_block
 from app.ui.theme.palette import standard_palette
 from app.ui.widgets.fields import apply_standard_field_style
+from app.ui.widgets.message_boxes import show_app_confirmation
 
 
 class AppearanceMixin:

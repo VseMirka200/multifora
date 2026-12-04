@@ -37,8 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
-from app.ui.checkbox_style import paint_checkbox
-from app.ui.formatting import format_file_size
+from app.ui.theme.checkbox import paint_checkbox
 from app.ui.theme.control_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
     FILE_LIST_HEADER_STYLE,
@@ -48,6 +47,7 @@ from app.ui.theme.control_styles import (
 from app.ui.theme.palette import standard_palette
 from app.ui.theme.typography import fit_caption
 from app.ui.widgets.fields import apply_standard_field_style
+from app.ui.widgets.formatting import format_file_size
 from app.ui.widgets.theme import resolve_widget_theme_mode
 
 

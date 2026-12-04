@@ -49,9 +49,7 @@ from app.ui.widgets.theme import _refresh_widget_style, resolve_widget_theme_mod
 
 def apply_standard_field_style(widget):
     theme = resolve_widget_theme_mode(widget)
-    # В приложении не используется стандартное контекстное меню редактирования
-    # Qt (Undo/Redo/Cut/Copy/Paste). Контекстные меню приложения остаются
-    # доступны на списках и таблицах.
+    # Команды редактирования остаются доступны через сочетания клавиш.
     if isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)):
         widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
     name = widget.objectName() if hasattr(widget, "objectName") else ""

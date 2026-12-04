@@ -4,10 +4,10 @@ from PySide6.QtCore import Signal
 
 from app.ui.operations.conversion.formats import CONVERSION_CATEGORIES
 from app.ui.operations.layout import add_labeled_field, add_vertical_divider
-from app.ui.ribbon import RibbonPage
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
 from app.ui.widgets.fields import MenuLikeComboBox, setup_standard_dropdown
 from app.ui.widgets.output_folder import OUTPUT_MODE_LABEL, OutputFolderField
+from app.ui.window.ribbon import RibbonPage
 
 
 class ConversionPanel(RibbonPage):

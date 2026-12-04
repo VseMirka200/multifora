@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.operation_result import OperationResult
-from app.ui.formatting import format_file_size
 from app.ui.theme.control_styles import (
     DIALOG_MARGINS,
     FILE_LIST_ROW_HEIGHT,
@@ -35,7 +34,13 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.theme.palette import standard_palette
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
-from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
+from app.ui.widgets.dialogs import (
+    add_dialog_divider,
+    add_dialog_heading,
+    set_dialog_button_shortcut,
+    setup_standard_dialog,
+)
+from app.ui.widgets.formatting import format_file_size
 from app.ui.widgets.menus import StandardPopupMenu, setup_standard_popup_menu
 from app.ui.widgets.theme import resolve_widget_theme_mode
 
@@ -167,6 +172,7 @@ class OperationResultPanel(QFrame):
         view.activated.connect(lambda index: self._open_path(index.data()))
         layout.addWidget(view)
         close = QPushButton("Закрыть", dialog)
+        set_dialog_button_shortcut(close, "Esc")
         setup_standard_secondary_button(close, expand=True, icon_name="close")
         close.clicked.connect(dialog.reject)
         layout.addWidget(close)
@@ -290,7 +296,13 @@ class OperationResultPanel(QFrame):
         retry.setVisible(bool(self.retryable))
         close = QPushButton("Закрыть", dialog)
         close.clicked.connect(dialog.reject)
-        for button, icon_name in ((expand, "details"), (copy, "copy"), (close, "close"), (retry, "retry")):
+        for button, icon_name, key in (
+            (expand, "details", "D"),
+            (copy, "copy", "C"),
+            (close, "close", "Esc"),
+            (retry, "retry", "R"),
+        ):
+            set_dialog_button_shortcut(button, key)
             setup_standard_action_button(
                 button, variant="primary" if button is retry else "secondary", icon_name=icon_name
             )

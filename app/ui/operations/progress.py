@@ -6,7 +6,12 @@ from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar
 from app.ui.theme.control_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.theme.palette import standard_palette
 from app.ui.widgets.buttons import setup_standard_secondary_button
-from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
+from app.ui.widgets.dialogs import (
+    add_dialog_divider,
+    add_dialog_heading,
+    set_dialog_button_shortcut,
+    setup_standard_dialog,
+)
 
 _DEFAULT_STATUS = "Выполняется операция"
 
@@ -56,8 +61,9 @@ class OperationProgressDialog(QDialog):
         footer = QHBoxLayout()
         footer.addStretch()
         self.cancel_button = QPushButton("Отмена", self)
+        set_dialog_button_shortcut(self.cancel_button, "Esc")
         setup_standard_secondary_button(self.cancel_button, expand=True)
-        self.cancel_button.setFixedWidth(116)
+        self.cancel_button.setMinimumWidth(116)
         self.cancel_button.clicked.connect(self._request_cancel)
         footer.addWidget(self.cancel_button)
         layout.addLayout(footer)

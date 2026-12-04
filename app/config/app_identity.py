@@ -14,5 +14,3 @@ RELEASES_URL = f"{REPO_PAGE}/releases"
 DOCUMENTATION_URL = "https://vsemirka200.github.io/multifora/"
 PROJECT_CONTRIBUTING_URL = f"{DOCUMENTATION_URL}development/contributing/"
 GUIDE_URL = f"{DOCUMENTATION_URL}guide/quick-start/"
-# Страница выбора шаблона обращения GitHub Issues.
-GITHUB_NEW_ISSUE_URL = f"{REPO_PAGE}/issues/new/choose"

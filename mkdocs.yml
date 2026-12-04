@@ -8,10 +8,6 @@ docs_dir: docs
 site_dir: site
 strict: true
 
-# Служебные инструкции остаются в репозитории, но не публикуются.
-exclude_docs: |
-  AGENTS.md
-
 theme:
   name: material
   language: ru

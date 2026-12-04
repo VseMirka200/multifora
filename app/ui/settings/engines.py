@@ -11,9 +11,9 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app.infrastructure.assets import license_notice_path
-from app.integrations.craft_bridge import bridge
-from app.integrations.craft_install import ENGINE_NAMES, CraftError, EngineRelease, release_version
-from app.integrations.craft_releases import ReleaseRateLimitError, fetch_latest_release, version_key
+from app.integrations.craft.bridge import bridge
+from app.integrations.craft.install import ENGINE_NAMES, CraftError, EngineRelease, release_version
+from app.integrations.craft.releases import ReleaseRateLimitError, fetch_latest_release, version_key
 from app.ui.theme.control_styles import ACTION_BUTTON_HEIGHT, MARGINS_NONE, PAGE_SECTION_SPACING, SPACE_SM
 from app.ui.theme.icons import ui_icon
 from app.ui.theme.palette import standard_palette

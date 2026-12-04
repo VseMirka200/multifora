@@ -59,15 +59,15 @@ jobs:
           ref: ${{ needs.prepare-release.outputs.commit }}
 
       - name: Проверить зависимости, стиль и тесты
-        uses: ./.github/actions
+        uses: ./.github/actions/python-quality
 
       - name: Собрать приложение
         shell: cmd
-        run: call scripts\build_app.bat
+        run: call scripts\build\build_app.bat
 
       - name: Проверить состав переносимой сборки
         shell: pwsh
-        run: ./scripts/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
+        run: ./scripts/build/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
 
       - name: Установить Inno Setup
         shell: pwsh
@@ -85,7 +85,7 @@ jobs:
       - name: Собрать установщик Windows
         shell: pwsh
         run: |
-          cmd /c scripts\build_installer.bat --skip-app-build
+          cmd /c scripts\build\build_installer.bat --skip-app-build
           if ($LASTEXITCODE -ne 0) {
             throw "Не удалось собрать установщик."
           }

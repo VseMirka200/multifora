@@ -3,6 +3,7 @@
 from PySide6.QtCore import (
     Qt,
 )
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -24,6 +25,24 @@ from app.ui.theme.control_styles import (
 from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
 from app.ui.widgets.fields import setup_standard_form_label, setup_standard_line_input
 from app.ui.widgets.theme import resolve_widget_theme_mode
+
+_RUSSIAN_KEYS = dict(zip("QWERTYUIOPASDFGHJKLZXCVBNM", "ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ", strict=True))
+
+
+def set_dialog_button_shortcut(button: QPushButton, key: str) -> None:
+    """Показывает клавишу и нажимает кнопку в пределах её активного окна."""
+    button.setText(f"{button.text()} ({key})")
+    keys = [QKeySequence.fromString(key, QKeySequence.SequenceFormat.PortableText)]
+    if key == "Enter":
+        keys.append(QKeySequence(Qt.Key.Key_Return))
+    elif key in _RUSSIAN_KEYS:
+        # Подходит та же физическая клавиша, когда включена русская раскладка.
+        keys.append(QKeySequence(ord(_RUSSIAN_KEYS[key])))
+
+    shortcut = QShortcut(button)
+    shortcut.setKeys(keys)
+    shortcut.setAutoRepeat(False)
+    shortcut.activated.connect(button.click)
 
 
 def setup_standard_dialog(
@@ -91,8 +110,10 @@ def get_russian_text_input(parent, *, title: str, label: str, text: str = "") ->
     buttons_layout.setContentsMargins(*MARGINS_NONE)
     buttons_layout.setSpacing(SPACE_SM)
     ok_button = QPushButton("Сохранить", dialog)
+    set_dialog_button_shortcut(ok_button, "Enter")
     setup_standard_primary_button(ok_button, expand=True)
     cancel_button = QPushButton("Отмена", dialog)
+    set_dialog_button_shortcut(cancel_button, "Esc")
     setup_standard_secondary_button(cancel_button, expand=True)
     buttons_layout.addWidget(ok_button, 1)
     buttons_layout.addWidget(cancel_button, 1)

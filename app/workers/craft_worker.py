@@ -8,8 +8,8 @@ from PySide6.QtGui import QImageReader
 
 from app.domain.file_models import OperationSource
 from app.domain.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
-from app.integrations.craft_bridge import bridge
-from app.integrations.craft_install import CraftError
+from app.integrations.craft.bridge import bridge
+from app.integrations.craft.install import CraftError
 from app.services.craft_operations import CraftOperations
 
 from .operation_worker import OperationWorker

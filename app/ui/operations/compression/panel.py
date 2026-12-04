@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
 )
 
 from app.ui.operations.layout import add_labeled_field, add_vertical_divider
-from app.ui.ribbon import RibbonPage
 from app.ui.theme.control_styles import (
     FIELD_HEIGHT,
     MARGINS_NONE,
@@ -18,6 +17,7 @@ from app.ui.theme.control_styles import (
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
 from app.ui.widgets.fields import ChoiceButtons, setup_standard_line_input
 from app.ui.widgets.output_folder import OUTPUT_MODE_LABEL, OutputFolderField
+from app.ui.window.ribbon import RibbonPage
 
 
 class CompressionPage(RibbonPage):

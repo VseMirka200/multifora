@@ -32,10 +32,9 @@ Windows · пакетная обработка файлов
 
 ## Обратная связь
 
-- Электронная почта: [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
+- Ошибки, идеи и вопросы можно отправить на [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
 - [Настройки](reference/settings.md)
 - [Проблемы и решения](user/troubleshooting.md)
-- [Сообщить об ошибке или предложить улучшение](https://github.com/VseMirka200/multifora/issues/new/choose)
 
 ## Проект и участие
 

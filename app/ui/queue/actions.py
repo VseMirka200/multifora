@@ -12,11 +12,11 @@ from app.domain.file_models import (
 from app.domain.file_types import KNOWN_FILE_EXTENSIONS
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.filesystem import normalized_path_key
-from app.ui.message_boxes import show_app_choice
 from app.ui.operations.conversion.formats import (
     CONVERSION_CATEGORIES,
     matches_format,
 )
+from app.ui.widgets.message_boxes import show_app_choice
 
 
 class FileListActionsMixin:

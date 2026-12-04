@@ -5,7 +5,6 @@ from PySide6.QtWidgets import QMessageBox
 from app.domain.craft_routes import route_for_path
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import ConversionRequest
-from app.ui.message_boxes import show_app_choice
 from app.ui.operations.conversion.formats import (
     CONVERSION_CATEGORIES,
     PRESENTATION_CATEGORY,
@@ -17,6 +16,7 @@ from app.ui.operations.conversion.formats import (
 )
 from app.ui.qt_utils import signals_blocked
 from app.ui.queue.selection import operation_file_items
+from app.ui.widgets.message_boxes import show_app_choice
 from app.ui.widgets.output_folder import OUTPUT_MODE_LABELS
 
 _CATEGORY_PLACEHOLDER = "Выберите тип"

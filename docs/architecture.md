@@ -11,18 +11,20 @@
 | [`app/domain/`](https://github.com/VseMirka200/multifora/tree/main/app/domain) | `file_models` описывает метаданные и снимки файлов. `operation_requests` и `operation_result` задают контракты операций. `conversion_formats`, `file_types` и `craft_routes` определяют расширения, классификацию и доступные операции. `rename_templates` преобразует текст и даты для шаблонов. |
 | [`app/services/`](https://github.com/VseMirka200/multifora/tree/main/app/services) | `rename_plan` рассчитывает итоговые пути для предпросмотра и выполнения. `rename_validation` проверяет имена и коллизии. `rename_transaction` выполняет пакетное переименование и откат. |
 | [`app/infrastructure/`](https://github.com/VseMirka200/multifora/tree/main/app/infrastructure) | `filesystem` нормализует пути, подбирает имена и публикует результаты. `assets` определяет расположение ресурсов и точки повторного запуска. `app_data` и `runtime_logging` обслуживают локальный профиль и журнал. `settings_storage` читает, мигрирует и записывает JSON. `app_ipc` обслуживает запуск единственного экземпляра, токен и очередь, а `ipc_server` принимает пути через Qt Local Socket. `app_icons` загружает иконки и готовит ICO для Windows. |
-| [`app/integrations/`](https://github.com/VseMirka200/multifora/tree/main/app/integrations) | `craft_bridge` находит CLI и преобразует операции в команды. `craft_install` проверяет архивы и устанавливает CLI, `craft_releases` ищет выпуски движков. `update_checker` ищет выпуски Multifora, `auto_updater` проверяет и загружает установщик. |
+| [`app/integrations/craft/`](https://github.com/VseMirka200/multifora/tree/main/app/integrations/craft) | `bridge` находит CLI и преобразует операции в команды. `install` проверяет архивы и устанавливает CLI, `releases` ищет выпуски движков. |
+| [`app/integrations/updates/`](https://github.com/VseMirka200/multifora/tree/main/app/integrations/updates) | `checker` ищет выпуски Мультифоры. `installer` загружает и проверяет установщик. |
 | [`app/workers/`](https://github.com/VseMirka200/multifora/tree/main/app/workers) | `factory` выбирает рабочий поток для задачи. `operation_worker` отвечает за отмену, сбор ошибок и передачу результата. `rename_worker` переименовывает файлы, `craft_worker` запускает Craft, а `file_metadata_worker` читает сведения о файлах в очереди. |
 | [`app/infrastructure/windows/`](https://github.com/VseMirka200/multifora/tree/main/app/infrastructure/windows) | Регистрирует команды Проводника и создаёт ярлыки. Панель настроек отображает результаты этих действий. |
 | [`app/ui/operations/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/operations) | Пакеты `rename`, `conversion`, `compression` и `merge` содержат параметры, предпросмотр и запуск соответствующих операций. Общие модули управляют рабочим потоком, вкладками, прогрессом и результатами. |
-| [`app/ui/queue/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/queue) | Таблица, поиск и фильтрация, контекстные действия и выбор рабочего набора файлов. |
+| [`app/ui/queue/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/queue) | Таблица, поиск и фильтры, выбор рабочего набора файлов и команды для выбранных строк. |
 | [`app/ui/settings/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/settings) | Страницы настроек, привязка интерфейса к сохранённым данным и управление обновлениями приложения и движков. |
 | [`app/ui/theme/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/theme) | Палитра, типографика, иконки и стили приложения. |
 | [`app/ui/widgets/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/widgets) | Общие кнопки, поля, меню, диалоги и поле выбора папки. `workspace` содержит зону перетаскивания и сводку очереди. |
-| [`app/ui/`](https://github.com/VseMirka200/multifora/tree/main/app/ui) | `ui_main` собирает главное окно. `ribbon` и `support_page` отвечают за навигацию и справку. В `mixins` остаются жизненный цикл окна и журналирование. |
-| [`tests/`](https://github.com/VseMirka200/multifora/tree/main/tests) | Проверки Qt, IPC, настроек, файловых транзакций, маршрутов Craft, обновлений и правил выпуска. `conftest.py` обрабатывает отложенное удаление объектов Qt. |
-| [`scripts/`](https://github.com/VseMirka200/multifora/tree/main/scripts), [`.github/`](https://github.com/VseMirka200/multifora/tree/main/.github) | Установка Craft CLI, упаковка PyInstaller и Inno Setup, проверки CI и выпуск. |
-| [`assets/`](https://github.com/VseMirka200/multifora/tree/main/assets), [`engines/`](https://github.com/VseMirka200/multifora/tree/main/engines), [`docs/`](README.md) | Ресурсы приложения, закреплённые выпуски Craft, документация в Markdown. |
+| [`app/ui/window/`](https://github.com/VseMirka200/multifora/tree/main/app/ui/window) | Главное окно и его жизненный цикл, навигация, справка и журнал операций. |
+| [`app/diagnostics/`](https://github.com/VseMirka200/multifora/tree/main/app/diagnostics) | Сценарий проверки установленной сборки. |
+| [`tests/`](https://github.com/VseMirka200/multifora/tree/main/tests) | `ui` проверяет интерфейс, `operations` — файловые операции, `integrations` — системные и внешние интеграции, `project` — структуру проекта и выпуск. Общая настройка Qt находится в `conftest.py`. |
+| [`scripts/`](https://github.com/VseMirka200/multifora/tree/main/scripts), [`.github/`](https://github.com/VseMirka200/multifora/tree/main/.github) | `scripts/engines` устанавливает Craft CLI и готовит комплект движков для установщика. `scripts/build` хранит настройки и сценарии сборки. В `.github` находятся workflow и сценарии CI. |
+| [`assets/`](https://github.com/VseMirka200/multifora/tree/main/assets), [`engines/`](https://github.com/VseMirka200/multifora/tree/main/engines), [`docs/`](README.md), [`design/`](https://github.com/VseMirka200/multifora/tree/main/design) | Ресурсы приложения, манифест Craft, документация и макеты интерфейса соответственно. |
 
 ## Что происходит после нажатия кнопки запуска
 
@@ -37,12 +39,12 @@
 
 ## Запуск, ресурсы и проверка
 
-- `start_multifora.bat` и `Multifora.spec` используют `multifora_start.py`. Из корня репозитория доступен `python -m app.main`. Ярлыки и меню Проводника при таком запуске ссылаются на корневой скрипт.
-- `python -m scripts.install_engines --help` показывает интерфейс установки движков. В рабочем дереве используются корневые `assets/` и `engines/`. Собранное приложение читает их из каталога PyInstaller `_internal`.
-- В `assets/ui/` хранятся иконки интерфейса, стрелки прокрутки и миниатюры тем. Исходный логотип приложения находится в `assets/icon.ico`, на этот путь также ссылаются ярлыки Windows. Макеты из `assets/overview/` хранятся в репозитории отдельно от ресурсов сборки.
+- `start_multifora.bat` и `scripts/build/Multifora.spec` используют `multifora_start.py`. Из корня репозитория доступен `python -m app.main`. Ярлыки и меню Проводника при таком запуске ссылаются на корневой скрипт.
+- `python -m scripts.engines.install --help` показывает интерфейс установки движков. В рабочем дереве используются корневые `assets/` и `engines/`. Собранное приложение читает их из каталога PyInstaller `_internal`.
+- В `assets/ui/` хранятся иконки интерфейса, стрелки прокрутки и миниатюры тем. Исходный логотип приложения находится в `assets/icon.ico`, на этот путь также ссылаются ярлыки Windows. Макеты из `design/overview/` хранятся в репозитории отдельно от ресурсов сборки.
 - Версию для релиза и установщика определяет `APP_VERSION` в `app/config/app_identity.py`. Настройки, журналы и IPC используют профиль Windows. Зависимости закреплены в `requirements/`, а Ruff и pytest настроены в `pyproject.toml`. При необходимости `MULTIFORA_VERSION` задаётся в окружении процесса для проверки обновлений.
 - Проект запускается из рабочего дерева и собирается через PyInstaller. Зависимости, настройки Ruff и pytest и исключения `.gitignore` подходят для этой схемы. Приложение читает значения окружения напрямую, поэтому пример файла `.env` не требуется. Mypy в текущий набор проверок не входит.
-- Для проверки используйте `python -m ruff check .`, `python -m pytest -q` с `QT_QPA_PLATFORM=offscreen` и сборку через `python -m PyInstaller Multifora.spec`. Используйте копии исходных файлов для ручной проверки операций.
+- Для проверки используйте `python -m ruff check .`, `python -m pytest -q` с `QT_QPA_PLATFORM=offscreen` и сборку через `python -m PyInstaller scripts/build/Multifora.spec`. Используйте копии исходных файлов для ручной проверки операций.
 
 
 ## Состояние операций и сборка
@@ -50,4 +52,4 @@
 - Конвертация и сжатие берут названия способов сохранения из `app/ui/widgets/output_folder.py`. Предпросмотр, запуск и настройки используют один и тот же выбранный режим и путь. Прежние ключи JSON сохраняются.
 - Переименование берёт параметры из той же схемы, по которой сохраняются шаблоны. Предпросмотр и обработка используют один расчёт новых имён.
 - Журнал содержит действия пользователя, итог файловых операций и технические сообщения. Например, при сбое связи с GitHub окно показывает короткое объяснение, а причина ошибки остаётся в журнале.
-- Локальная и автоматическая переносимые сборки запускают [общий сценарий сборки](https://github.com/VseMirka200/multifora/blob/main/scripts/build_app.bat). [Проверка состава](https://github.com/VseMirka200/multifora/blob/main/scripts/verify_application_bundle.ps1) сверяет иконку, ресурсы, лицензии и манифест. Установщик дополнительно включает пять закреплённых движков и проверяется в изолированном профиле.
+- Локальная и автоматическая переносимые сборки запускают [общий сценарий сборки](https://github.com/VseMirka200/multifora/blob/main/scripts/build/build_app.bat). [Проверка состава](https://github.com/VseMirka200/multifora/blob/main/scripts/build/verify_application_bundle.ps1) сверяет иконку, ресурсы, лицензии и манифест. Установщик дополнительно включает пять закреплённых движков и проверяется в изолированном профиле.

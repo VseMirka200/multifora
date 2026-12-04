@@ -23,10 +23,10 @@ jobs:
         run: python -m pip install -r requirements/runtime.txt -r requirements/build.txt
       - name: Build portable application
         shell: cmd
-        run: call scripts\build_app.bat
+        run: call scripts\build\build_app.bat
       - name: Verify portable application
         shell: pwsh
-        run: ./scripts/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
+        run: ./scripts/build/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
       - name: Package portable application
         shell: pwsh
         run: |

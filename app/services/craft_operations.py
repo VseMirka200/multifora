@@ -36,7 +36,7 @@ from app.infrastructure.filesystem import (
     normalized_path_key,
     publish_new_file,
 )
-from app.integrations.craft_install import CraftError
+from app.integrations.craft.install import CraftError
 
 
 class CraftCall(Protocol):

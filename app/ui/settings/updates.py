@@ -5,9 +5,9 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-from app.integrations.auto_updater import automatic_updates_supported, download_and_launch_latest_installer
-from app.integrations.update_checker import check_for_installable_updates as check_for_updates
-from app.ui.message_boxes import show_app_choice
+from app.integrations.updates.checker import check_for_installable_updates as check_for_updates
+from app.integrations.updates.installer import automatic_updates_supported, download_and_launch_latest_installer
+from app.ui.widgets.message_boxes import show_app_choice
 
 
 class UpdateController(QObject):

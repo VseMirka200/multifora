@@ -9,15 +9,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config.app_identity import (
-    GITHUB_NEW_ISSUE_URL,
-    GUIDE_URL,
-)
+from app.config.app_identity import GUIDE_URL
 from app.ui.operations.compression.panel import CompressionPanelMixin
 from app.ui.operations.conversion.panel import ConversionPanel
 from app.ui.operations.rename.panel import RenamePanelMixin
-from app.ui.ribbon import RibbonNavigation, RibbonPage, RibbonStack
-from app.ui.support_page import SupportPage
 from app.ui.theme.control_styles import (
     APP_MARGINS,
     MAIN_BUTTON_HEIGHT,
@@ -27,6 +22,8 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
 from app.ui.widgets.theme import resolve_widget_theme_mode
+from app.ui.window.ribbon import RibbonNavigation, RibbonPage, RibbonStack
+from app.ui.window.support import SupportPage
 
 
 class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
@@ -83,7 +80,6 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
         self.check_updates_action.clicked.connect(self.check_updates_now)
         page.commands["save"].clicked.connect(self.show_operation_log)
         page.commands["help"].clicked.connect(self.show_help_modal)
-        page.commands["bug"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_NEW_ISSUE_URL)))
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
         return page
 
