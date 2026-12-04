@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from PySide6.QtCore import QItemSelectionModel, QObject, Qt, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QBoxLayout, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
 
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import MergeRequest
@@ -142,8 +142,8 @@ def test_conversion_panel_emits_changes_without_main_window():
     category_changed.assert_called_once_with()
     folder_requested.assert_called_once_with()
     assert not panel.btn_convert.isEnabled()
-    assert panel.row.count() == 2
-    assert panel._formats_layout.count() == 3
+    assert panel.row.count() == 6
+    assert len(panel.findChildren(QFrame, "section_line")) == 2
     assert len(panel.findChildren(QFrame, "operation_options")) == 1
     assert not panel.findChildren(QFrame, "card")
     panel.deleteLater()
@@ -156,37 +156,35 @@ def test_conversion_fields_keep_geometry_when_menu_values_change():
     category = panel.convert_file_type_combo
     source = panel.from_convert_combo
     target = panel.to_convert_combo
-    fields = (category, source, target)
+    saving = panel.combo_conversion_output_mode
+    fields = (category, source, target, saving)
     source.setEnabled(True)
     target.setEnabled(True)
     panel.resize(1200, 160)
     panel.show()
     app.processEvents()
     try:
-        for fits in (False, True):
+        for width in (900, 1200):
             source.clear()
             target.clear()
             source.addItem("DOCX")
             target.addItem("PDF")
             category.setCurrentIndex(0)
+            saving.setCurrentIndex(saving.findData("ask"))
+            panel.resize(width, 160)
             app.processEvents()
 
-            formats_width = panel._formats_layout.sizeHint().width()
-            saving_width = panel.combo_conversion_output_mode.minimumSizeHint().width()
-            margins = panel.options_layout.contentsMargins()
-            breakpoint = formats_width + panel.row.spacing() + saving_width + margins.left() + margins.right()
-            panel.resize(breakpoint if fits else breakpoint - 1, 160)
-            app.processEvents()
-            direction = QBoxLayout.Direction.LeftToRight if fits else QBoxLayout.Direction.TopToBottom
-            assert panel.row.direction() == direction
             geometries = [(field.mapTo(panel, field.rect().topLeft()), field.size()) for field in fields]
+            assert len({point.y() for point, _size in geometries}) == 1
+            assert [point.x() for point, _size in geometries] == sorted(point.x() for point, _size in geometries)
+            if width == 1200:
+                field_widths = [size.width() for _point, size in geometries]
+                assert max(field_widths) - min(field_widths) <= 1
 
-            for field, index in zip(fields, (1, 0, 0), strict=True):
+            for field, index in zip(fields, (1, 0, 0, saving.findData("alongside")), strict=True):
                 field.menu().actions()[index].trigger()
                 app.processEvents()
                 assert field.currentIndex() == index
-                assert panel._formats_layout.sizeHint().width() == formats_width
-                assert panel.row.direction() == direction
                 assert [(combo.mapTo(panel, combo.rect().topLeft()), combo.size()) for combo in fields] == geometries
     finally:
         panel.close()
@@ -375,7 +373,7 @@ def test_merge_does_not_publish_if_source_changes_during_cli_call(tmp_path, monk
 
     monkeypatch.setattr(worker, "_call", merge)
     results = []
-    worker.finished.connect(results.append)
+    worker.result_ready.connect(results.append)
     worker.run()
     assert not dest.exists()
     assert "first.pdf" in results[0].errors[0]["message"]
@@ -393,7 +391,7 @@ def test_worker_unhandled_error_emits_one_result():
     worker = FailingWorker()
     worker._prepare_operation("test", [])
     results, errors = [], []
-    worker.finished.connect(results.append)
+    worker.result_ready.connect(results.append)
     worker.error.connect(errors.append)
     worker.run()
     assert errors == ["engine failed"]

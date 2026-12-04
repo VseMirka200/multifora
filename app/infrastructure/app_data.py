@@ -1,4 +1,4 @@
-"""Пути к профилю и локальный журнал приложения."""
+"""Папка Мультифоры в профиле Windows и запись в журнал."""
 
 import os
 from datetime import datetime
@@ -22,7 +22,7 @@ def append_log_line(path: str, line: str) -> None:
 
 
 def _debug_log(message: str, level: str = "DEBUG") -> None:
-    """Пишет диагностику в журнал, доступный через «Сохранить журнал»."""
+    """Добавляет техническое сообщение в тот же файл, который открывается из справки."""
     try:
         base_dir = _profile_directory()
         logs_dir = os.path.join(base_dir, LOG_DIRECTORY_NAME)
@@ -38,7 +38,7 @@ def _log_ignored_error(context: str, error: Exception) -> None:
 
 
 def _get_app_data_dir() -> str:
-    """Базовый каталог данных приложения в AppData."""
+    """Возвращает папку программы в AppData и создаёт её при необходимости."""
     base_dir = _profile_directory()
     try:
         os.makedirs(base_dir, exist_ok=True)

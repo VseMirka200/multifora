@@ -14,7 +14,7 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.widgets.buttons import FilterToolButton, setup_standard_secondary_button
 from app.ui.widgets.fields import setup_standard_header_dropdown, setup_standard_line_input
-from app.ui.widgets.menus import ScrollableFilterMenu, sync_standard_menu_width
+from app.ui.widgets.menus import ScrollableFilterMenu
 
 
 class QueueFiltersMixin:
@@ -77,7 +77,6 @@ class QueueFiltersMixin:
         setup_standard_header_dropdown(button)
         menu = ScrollableFilterMenu(button, title=title)
         menu.setObjectName("header_dropdown_popup")
-        menu.setProperty("preferredPopupWidth", 252)
         actions: dict[str, QAction] = {}
         clear, select_all = self._add_filter_selection_actions(menu, actions, changed)
         for label, value in options:
@@ -89,7 +88,6 @@ class QueueFiltersMixin:
             actions[value] = action
 
         button.setMenu(menu)
-        menu.aboutToShow.connect(lambda: sync_standard_menu_width(menu, button))
         self._bind_header_menu_state(button, menu)
         return button, menu, actions, clear, select_all
 

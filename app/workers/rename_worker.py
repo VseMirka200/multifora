@@ -1,4 +1,4 @@
-"""Обработчик переименования без зависимостей конвертации и сжатия."""
+"""Фоновое переименование файлов без движков Craft."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from app.domain.file_models import OperationSource
 from app.services.rename_plan import resolve_rename_targets
 from app.services.rename_transaction import rename_batch
 
-from .common import emit_progress, record_file_error
 from .operation_worker import OperationWorker
 
 
@@ -37,11 +36,11 @@ class RenameWorker(OperationWorker):
         self.new_names = new_names
 
     def _rename_files(self) -> None:
-        """Сначала рассчитывает всю пачку, затем безопасно меняет имена."""
+        """Проверяет новые имена для всего списка, затем переименовывает файлы."""
         try:
             targets = resolve_rename_targets(self.files, self.new_names)
         except ValueError as error:
-            record_file_error(self, None, f"Ошибка плана переименования: {error}")
+            self._record_error(None, f"Ошибка плана переименования: {error}")
             self._emit_finished([], [])
             return
 
@@ -49,7 +48,7 @@ class RenameWorker(OperationWorker):
 
         def on_done(index: int) -> None:
             self.status.emit(f"Переименование: {self.files[index].name}")
-            emit_progress(self, index, total)
+            self.progress.emit((index + 1) * 100 // total)
 
         successes, errors = rename_batch(
             [file.path for file in self.files],
@@ -58,8 +57,7 @@ class RenameWorker(OperationWorker):
             on_done=on_done,
         )
         for index, error in errors:
-            record_file_error(
-                self,
+            self._record_error(
                 self.files[index] if 0 <= index < total else None,
                 _format_rename_error(error),
                 cause=error,

@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from app.ui.operations.layout import add_labeled_field
+from app.ui.operations.layout import add_labeled_field, add_vertical_divider
 from app.ui.ribbon import RibbonPage
 from app.ui.theme.control_styles import MARGINS_NONE, SPACE_MD, SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
@@ -39,6 +39,8 @@ class RenamePanelMixin:
         self.template_numbering_mode_field = self.create_numbering_mode_field()
         rule_column.addWidget(self.template_numbering_mode_field)
         row.addLayout(rule_column)
+        self.template_params_divider = add_vertical_divider(row)
+        self.template_params_divider.hide()
         parameters = QVBoxLayout()
         parameters.setSpacing(SPACE_SM)
         parameters.addWidget(self.template_params_widget)

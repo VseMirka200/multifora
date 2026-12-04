@@ -1,4 +1,4 @@
-"""Файловые операции через Craft CLI и публикация их результатов."""
+"""Конвертация, сжатие и объединение через инструменты Craft."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class CraftCall(Protocol):
 
 
 class CraftOperations:
-    """Выполняет файловые сценарии без зависимости от Qt."""
+    """Запускает движки Craft и переносит проверенные результаты на конечные пути."""
 
     def __init__(
         self,
@@ -80,7 +80,7 @@ class CraftOperations:
         os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
         allow_empty = op in {"convert", "text"} and Path(dest).suffix.lower() in {".txt", ".md"}
         with atomic_output_path(dest, allow_empty=allow_empty) as tmp:
-            # Некоторые движки отклоняют существующие выходные файлы. Этот пустой файл зарезервирован операцией.
+            # Мы заняли временное имя, но некоторые движки умеют писать только в новый файл.
             result = self.call(engine, op, output=tmp, **kwargs)
             if validate is not None:
                 validate()
@@ -195,7 +195,7 @@ class CraftOperations:
         source_stat = os.stat(item.path)
         dest = item.path if replace else get_unique_path(os.path.join(folder, compressed_name(item.name, extension)))
         with tempfile.TemporaryDirectory(prefix=".multifora-compress-", dir=folder) as temp:
-            # Некоторые JPEG-алиасы распознаются при чтении, но не при записи.
+            # Некоторые расширения JPEG работают при чтении, но для записи движку нужен обычный JPEG.
             output_extension = ".jpg" if extension in JPEG_EXTENSIONS else extension
             candidate = os.path.join(temp, "output" + output_extension)
             result = self.call(engine, "compress", input=item.path, output=candidate, **options)

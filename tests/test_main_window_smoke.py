@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QStyleOptionButton,
 )
 
-from app.config.app_identity import APP_VERSION, GITHUB_NEW_ISSUE_URL, GUIDE_URL
+from app.config.app_identity import APP_VERSION, DOCUMENTATION_URL, GITHUB_NEW_ISSUE_URL, GUIDE_URL
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import CompressionRequest
 from app.domain.rename_templates import CUSTOM_RENAME_RULE, RENAME_RULES
@@ -184,7 +184,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                     self.subTest(enabled=enabled),
                     patch("app.ui.settings.bindings.get_settings_file_path", return_value=str(settings_file)),
                     patch.object(MultiforaMainWindow, "create_ipc_server"),
-                    patch.object(MultiforaMainWindow, "apply_shortcut_settings"),
                     patch.object(CraftSettings, "update_at_startup") as update,
                 ):
                     window = MultiforaMainWindow()
@@ -303,19 +302,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
                 patch.object(MultiforaMainWindow, "context_menu_installed", return_value=False),
                 patch.object(MultiforaMainWindow, "_save_settings_if_ready"),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -629,8 +618,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 pdf_output = window.pdf_output_path_section
                 self.assertEqual(pdf_output.mode, "alongside")
-                replace_button = pdf_output.mode_selector.findChildren(QPushButton, "choice_button")[0]
-                QTest.mouseClick(replace_button, Qt.MouseButton.LeftButton)
+                pdf_output.mode_selector.menu().actions()[0].trigger()
                 self.assertEqual(pdf_output.mode, "replace")
                 original_index = window.operations_tab_bar.currentIndex()
                 window.operations_tab_bar.setCurrentIndex(window._settings_tab_index)
@@ -725,7 +713,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                         window.about_guide_button.click()
                         self.assertEqual(
                             open_url.call_args.args[0].toString(),
-                            GUIDE_URL,
+                            DOCUMENTATION_URL,
                         )
                     self.assertEqual(dialog.minimumSize(), dialog.maximumSize())
                     self.assertFalse(dialog.isSizeGripEnabled())
@@ -768,7 +756,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                 running_worker.isRunning.return_value = True
                 window.file_worker = running_worker
                 with patch("app.ui.ui_main.QMessageBox.warning") as warning:
-                    self.assertFalse(window.create_file_worker())
                     for callback in (
                         window.apply_rename,
                         window.convert_files_dual_combo,
@@ -776,7 +763,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                         window.merge_files,
                     ):
                         callback()
-                    self.assertEqual(warning.call_count, 5)
+                    self.assertEqual(warning.call_count, 4)
                 self.assertIs(window.file_worker, running_worker)
             finally:
                 if hasattr(window, "queue_timer"):
@@ -793,17 +780,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -857,17 +834,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -928,17 +895,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -983,17 +940,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1038,17 +985,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1106,12 +1043,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertEqual(window.combo_conversion_output_mode.currentData(), "ask")
                 self.assertTrue(window.conversion_output_path_section.isHidden())
 
-                conversion_choices = window.combo_conversion_output_mode.findChildren(QPushButton, "choice_button")
-                self.assertEqual(len(conversion_choices), 4)
+                conversion_choices = window.combo_conversion_output_mode.menu().actions()
+                self.assertEqual(
+                    [action.text() for action in conversion_choices],
+                    ["Спрашивать", "Рядом с исходными", "В подпапку «Конвертированные»", "В другую папку"],
+                )
                 window.show()
                 QApplication.processEvents()
                 compact_height = window.operations_stack.height()
-                conversion_choices[-1].click()
+                conversion_choices[-1].trigger()
                 self.assertEqual(window.combo_conversion_output_mode.currentData(), "custom")
                 self.assertFalse(window.conversion_output_path_section.isHidden())
                 self.assertTrue(window.input_conversion_output_path.isEnabled())
@@ -1127,7 +1067,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertLess(intermediate_height, window.operations_stack.height())
 
                 window.input_conversion_output_path.setText(tmp_dir)
-                window.conversion_output_path = tmp_dir
                 window.update_convert_button_state()
                 self.assertTrue(window.btn_convert.isEnabled())
                 with patch.object(window, "_operation_is_running", return_value=True):
@@ -1173,17 +1112,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1260,17 +1189,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1293,14 +1212,23 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 window.files = [FileItem(image_path), FileItem(pdf_path), presentation]
                 window.update_file_list()
-                window.combo_compress_type.setCurrentText("Изображения")
+                compression_type.setCurrentIndex(compression_type.findData("image"))
                 window._update_compress_button()
                 self.assertTrue(window.btn_compress.isEnabled())
                 window.show()
-                window.resize(1000, 600)
+                window.resize(900, 600)
                 QApplication.processEvents()
                 compression_page = window.operations_stack.currentWidget()
                 image_output = window.image_output_path_section.mode_selector
+                self.assertEqual(
+                    [action.text() for action in image_output.menu().actions()],
+                    ["Заменить исходные", "Рядом с исходными", "В другую папку"],
+                )
+                image_controls = (compression_type, window.image_compression_method, image_output)
+                self.assertEqual(
+                    len({control.mapTo(compression_page, control.rect().topLeft()).y() for control in image_controls}),
+                    1,
+                )
                 image_output_geometry = (
                     image_output.mapTo(compression_page, image_output.rect().topLeft()),
                     image_output.size(),
@@ -1323,17 +1251,36 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 window.list_files.select_paths([pdf_path])
                 window.on_file_selection_changed()
-                self.assertEqual(window.combo_compress_type.currentText(), "PDF документы")
+                self.assertEqual(compression_type.currentData(), "pdf")
                 self.assertIs(window.compress_mode_stack.currentWidget(), window.pdf_mode_widget)
+                pdf_method = window.combo_pdf_method
+                self.assertEqual(pdf_method.currentData(), "auto")
+                method_buttons = pdf_method.findChildren(QPushButton, "choice_button")
+                self.assertEqual(
+                    [button.text() for button in method_buttons], ["Авто", "Максимум", "Качество", "Оптимизация"]
+                )
+                maximum = method_buttons[pdf_method.findData("max")]
+                self.assertEqual(maximum.toolTip(), "Максимальное сжатие")
+                QTest.mouseClick(maximum, Qt.MouseButton.LeftButton)
+                self.assertEqual(pdf_method.currentData(), "max")
                 QApplication.processEvents()
                 pdf_output = window.pdf_output_path_section
                 selector = pdf_output.mode_selector
+                pdf_controls = (compression_type, window.combo_pdf_method, selector)
+                self.assertEqual(
+                    len({control.mapTo(compression_page, control.rect().topLeft()).y() for control in pdf_controls}),
+                    1,
+                )
                 self.assertEqual(
                     (selector.mapTo(compression_page, selector.rect().topLeft()), selector.size()),
                     image_output_geometry,
                 )
-                selector.setCurrentIndex(selector.findData("custom"))
+                selector.menu().actions()[selector.findData("custom")].trigger()
                 self.assertFalse(window.btn_compress.isEnabled())
+                pdf_animation = pdf_output._reveal_animation
+                pdf_animation.setCurrentTime(pdf_animation.duration())
+                QApplication.processEvents()
+                self.assertEqual(pdf_output.width(), compression_page.row.geometry().width())
                 pdf_output.path_input.setText(tmp_dir)
                 self.assertTrue(window.btn_compress.isEnabled())
                 pdf_item = next(item for item in window.files if item.path == pdf_path)
@@ -1344,6 +1291,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                 ):
                     window.compress_files()
                 pdf_request, pdf_files = start_operation.call_args.args
+                self.assertEqual(pdf_request.pdf_method, "max")
                 self.assertEqual(pdf_request.pdf_output_dir, tmp_dir)
                 self.assertFalse(pdf_request.replace_pdf)
                 self.assertEqual(pdf_files, [pdf_item])
@@ -1351,13 +1299,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.list_files.clearSelection()
                 window.list_files.select_paths([image_path])
                 window.on_file_selection_changed()
-                self.assertEqual(window.combo_compress_type.currentText(), "Изображения")
+                self.assertEqual(compression_type.currentData(), "image")
                 self.assertEqual(window.combo_image_output_mode.currentData(), "alongside")
                 self.assertTrue(window.image_output_path_section.isHidden())
+                self.assertTrue(pdf_output.isHidden())
                 self.assertFalse(window.input_image_output_path.isEnabled())
                 self.assertFalse(window.btn_select_image_output_path.isEnabled())
                 self.assertTrue(window.btn_compress.isEnabled())
-                compact_stack_height = window.compress_mode_stack.height()
+                QApplication.processEvents()
+                compact_stack_height = window.operations_stack.height()
 
                 window.combo_image_output_mode.setCurrentIndex(window.combo_image_output_mode.findData("custom"))
                 self.assertTrue(window.input_image_output_path.isEnabled())
@@ -1366,37 +1316,50 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertFalse(window.btn_compress.isEnabled())
                 animation = window.image_output_path_section._reveal_animation
                 animation.setCurrentTime(animation.duration() // 2)
-                intermediate_height = window.compress_mode_stack.height()
+                QApplication.processEvents()
+                intermediate_height = window.operations_stack.height()
                 animation.setCurrentTime(animation.duration())
+                QApplication.processEvents()
                 self.assertGreater(
                     intermediate_height,
                     compact_stack_height,
                 )
-                self.assertGreater(window.compress_mode_stack.height(), intermediate_height)
-                QApplication.processEvents()
+                self.assertGreater(window.operations_stack.height(), intermediate_height)
                 browse_button = window.btn_select_image_output_path
                 self.assertEqual(browse_button.width(), window.btn_select_conversion_output_folder.sizeHint().width())
                 self.assertGreater(window.input_image_output_path.width(), browse_button.width())
                 self.assertEqual(
-                    window.compress_mode_stack.height(),
-                    window.image_mode_widget.sizeHint().height(),
+                    window.image_output_path_section.width(),
+                    compression_page.row.geometry().width(),
                 )
 
-                window.input_image_output_path.setText(tmp_dir)
-                window.image_compression_output_path = tmp_dir
-                window._update_compress_button()
+                image_folder = os.path.join(tmp_dir, "image-output")
+                os.mkdir(image_folder)
+                image_output_field = window.image_output_path_section
+                window.input_image_output_path.setText(image_folder)
+                compression_type.setCurrentIndex(compression_type.findData("pdf"))
+                self.assertTrue(image_output_field.isHidden())
+                self.assertFalse(pdf_output.isHidden())
+                self.assertEqual((pdf_output.mode, pdf_output.path), ("custom", tmp_dir))
+                compression_type.setCurrentIndex(compression_type.findData("image"))
+                self.assertTrue(pdf_output.isHidden())
+                self.assertFalse(image_output_field.isHidden())
+                self.assertEqual((image_output_field.mode, image_output_field.path), ("custom", image_folder))
                 self.assertTrue(window.btn_compress.isEnabled())
                 image_mode = window.combo_image_output_mode
                 image_mode.setCurrentIndex(image_mode.findData("alongside"))
                 animation.setCurrentTime(animation.duration() // 2)
-                self.assertEqual(window.compress_mode_stack.height(), intermediate_height)
+                closing_height = animation.currentValue()
+                self.assertGreater(closing_height, 0)
+                self.assertLess(closing_height, animation.startValue())
                 image_mode.setCurrentIndex(image_mode.findData("custom"))
-                self.assertEqual(window.compress_mode_stack.height(), intermediate_height)
+                self.assertEqual(animation.startValue(), closing_height)
                 animation.setCurrentTime(animation.duration())
                 image_mode.setCurrentIndex(image_mode.findData("alongside"))
                 animation.setCurrentTime(animation.duration())
                 self.assertTrue(window.image_output_path_section.isHidden())
-                self.assertEqual(window.compress_mode_stack.height(), compact_stack_height)
+                QApplication.processEvents()
+                self.assertEqual(window.operations_stack.height(), compact_stack_height)
 
                 window.files = [FileItem(jpeg_path)]
                 window.update_file_list()
@@ -1433,17 +1396,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1510,9 +1463,12 @@ class MainWindowSmokeTests(unittest.TestCase):
                 rects = [
                     control.rect().translated(control.mapTo(page, control.rect().topLeft())) for control in controls
                 ]
+                divider = window.template_params_divider
+                self.assertTrue(divider.isVisible())
+                self.assertEqual(divider.width(), 1)
                 self.assertEqual(
                     [right.x() - left.x() - left.width() for left, right in pairwise(rects)],
-                    [SPACE_MD] * 2,
+                    [2 * SPACE_MD + divider.width(), SPACE_MD],
                 )
 
                 window.combo_templates.setCurrentText("Нумерация")
@@ -1552,17 +1508,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 
@@ -1731,17 +1677,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
 

@@ -14,8 +14,7 @@ from app.ui.qt_utils import signals_blocked
 from app.ui.theme.application_styles import APPLICATION_STYLES
 from app.ui.theme.control_styles import build_settings_navigation_style, build_tab_content_style_block
 from app.ui.theme.palette import standard_palette
-from app.ui.widgets.buttons import refresh_standard_button_styles
-from app.ui.widgets.fields import apply_standard_field_style, refresh_standard_field_styles
+from app.ui.widgets.fields import apply_standard_field_style
 
 
 class AppearanceMixin:
@@ -23,18 +22,6 @@ class AppearanceMixin:
     def _theme_asset_url(self, filename: str) -> str:
         """Возвращает QSS-совместимый путь к ресурсу общей темы."""
         return asset_path(f"ui/scrollbar/{filename}").as_posix()
-
-    def _apply_detached_theme_style(self, style: str):
-        """Применяет тему к отдельным окнам, не входящим в иерархию главного окна."""
-        dialog = getattr(self, "_settings_dialog", None)
-        if dialog is None:
-            return
-        try:
-            dialog.setStyleSheet("")
-            refresh_standard_button_styles(dialog)
-            refresh_standard_field_styles(dialog)
-        except Exception as error:
-            _log_ignored_error("AppearanceMixin._apply_detached_theme_style", error)
 
     def apply_dark_style(self):
         """Применяет тёмную тему к главному окну и диалогам."""
@@ -81,7 +68,6 @@ class AppearanceMixin:
             self.setStyleSheet("")
         else:
             self.setStyleSheet(style)
-        self._apply_detached_theme_style(style)
         self._refresh_combo_popup_styles()
 
     def _refresh_combo_popup_styles(self):

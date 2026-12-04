@@ -1,13 +1,13 @@
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
-    QLabel,
     QLineEdit,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from app.ui.operations.layout import create_operation_label
 from app.ui.operations.rename.layout import create_param_block
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import (
@@ -18,7 +18,6 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.widgets.fields import (
     ChoiceButtons,
-    setup_standard_form_label,
     setup_standard_line_input,
     setup_standard_spin_input,
 )
@@ -70,7 +69,7 @@ class TemplateParamsNumberingMixin:
         layout.setVerticalSpacing(SPACE_XS)
         layout.setContentsMargins(*MARGINS_NONE)
         for column, (text, field) in enumerate(fields):
-            label = setup_standard_form_label(QLabel(text))
+            label = create_operation_label(text)
             label.setBuddy(field)
             if isinstance(field, QSpinBox):
                 field.setProperty("renameTemplateField", True)

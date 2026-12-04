@@ -48,7 +48,7 @@ def format_for_path(path: str) -> str | None:
 
 
 def suffix_for_format(format_label: str) -> str:
-    """Возвращает каноническое расширение выходного файла."""
+    """Возвращает расширение, которое приложение добавляет к имени результата."""
     label = _normalize_label(format_label)
     if label in _CANONICAL_SUFFIXES:
         return _CANONICAL_SUFFIXES[label]

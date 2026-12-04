@@ -20,6 +20,8 @@ class Cancelled(Exception):
 
 
 class CraftWorker(OperationWorker):
+    """Конвертирует, сжимает и объединяет файлы через Craft в фоне."""
+
     def __init__(
         self,
         request: ConversionRequest | CompressionRequest | MergeRequest,
@@ -46,6 +48,7 @@ class CraftWorker(OperationWorker):
         return result
 
     def _prepare_engine(self, engine: str) -> None:
+        # Запоминаем и успех, и ошибку установки, чтобы не повторять загрузку для каждого файла.
         if engine not in self._prepared_engines:
             self._check_cancel()
             try:

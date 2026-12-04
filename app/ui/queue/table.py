@@ -1,7 +1,6 @@
 """Модель, делегат и виджет таблицы файлов."""
 
 import os
-from collections.abc import Sequence
 from dataclasses import dataclass
 from weakref import WeakKeyDictionary
 
@@ -40,7 +39,6 @@ from PySide6.QtWidgets import (
 from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
 from app.ui.checkbox_style import paint_checkbox
 from app.ui.formatting import format_file_size
-from app.ui.queue.selection import operation_file_items
 from app.ui.theme.control_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
     FILE_LIST_HEADER_STYLE,
@@ -122,20 +120,6 @@ class FileListModel(QAbstractTableModel):
 
     def is_checked(self, item):
         return bool(getattr(self.preview_for(item), "checked", False))
-
-    def operation_items(
-        self,
-        queue: Sequence[FileItem],
-        visible_files: Sequence[FileItem],
-        *,
-        files_only: bool = False,
-    ) -> list[FileItem]:
-        return operation_file_items(
-            queue,
-            visible_files=visible_files,
-            files_only=files_only,
-            is_checked=self.is_checked,
-        )
 
     def set_checked(self, item, checked):
         state = self.preview_for(item)
@@ -472,9 +456,7 @@ class FileListWidget(QTableView):
         self.setColumnHidden(self.model().COLUMN_ORDER, True)
         self.setColumnHidden(self.model().COLUMN_STATUS, True)
         header.setStretchLastSection(True)
-        # Измерение каждой ячейки заметно замедляет сброс модели для больших
-        # пакетов. Репрезентативная выборка сохраняет полезную автоширину и
-        # ограничивает работу при замене видимой модели фильтром.
+        # Измеряем часть строк, чтобы автоподбор ширины не тормозил при переключении фильтра.
         header.setResizeContentsPrecision(self._COLUMN_RESIZE_PRECISION)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(self.model().COLUMN_CHECK, QHeaderView.ResizeMode.Fixed)
@@ -599,7 +581,7 @@ class FileListWidget(QTableView):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # Заголовок и viewport рисуются отдельно от скруглённой внешней рамки.
+        # Заголовок и область строк рисуем отдельно, чтобы сохранить скруглённые углы рамки.
         inner_radius = FILE_PANEL_RADIUS - 1
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(self.rect()), inner_radius, inner_radius)

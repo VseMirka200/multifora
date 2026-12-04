@@ -16,7 +16,7 @@ from app.config.app_identity import (
 from app.ui.operations.compression.panel import CompressionPanelMixin
 from app.ui.operations.conversion.panel import ConversionPanel
 from app.ui.operations.rename.panel import RenamePanelMixin
-from app.ui.ribbon import ResponsiveRibbonPage, RibbonNavigation, RibbonPage, RibbonStack
+from app.ui.ribbon import RibbonNavigation, RibbonPage, RibbonStack
 from app.ui.support_page import SupportPage
 from app.ui.theme.control_styles import (
     APP_MARGINS,
@@ -130,8 +130,6 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
         self._add_operations_page(RibbonPage("merge"), "Объединение")
 
     def _add_operations_page(self, page: QWidget, label: str) -> None:
-        if isinstance(page, ResponsiveRibbonPage):
-            page.options_reflowed.connect(self.operations_stack.fit_pages, Qt.ConnectionType.QueuedConnection)
         self.operations_stack.addWidget(page)
         tab_index = self.operations_tab_bar.addTab(label)
         # Не привязываем логику операций к переводу видимых названий вкладок.
@@ -141,9 +139,8 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
             self.operations_stack.setCurrentIndex(0)
 
     def _on_operations_tab_changed(self, index: int) -> None:
-        # Добавление первой вкладки может вызвать currentChanged до создания
-        # списка файлов. Обновление списка в этот момент завершило бы процесс
-        # из-за исключения в слоте Qt.
+        # Qt сообщает о выборе первой вкладки ещё при сборке окна.
+        # Пока списка файлов нет, обновлять очередь рано.
         if hasattr(self, "launch_buttons"):
             operation = self.operations_tab_bar.tabData(index)
             self.queue_summary.rename_status_group.setVisible(operation == "rename")

@@ -24,7 +24,7 @@ def _set_widget_value_without_signals(widget, setter, context: str) -> None:
 
 
 def _set_checkbox_state(checkbox, checked: bool) -> None:
-    """Безопасно устанавливает состояние чекбокса без генерации сигналов."""
+    """Меняет флажок без запуска действий, которые обычно вызывает щелчок пользователя."""
     _set_widget_value_without_signals(
         checkbox,
         lambda: checkbox.setChecked(bool(checked)),
@@ -92,9 +92,6 @@ def _initialize_settings_defaults(window) -> None:
     window.custom_templates = {}
 
     for attribute_name in (
-        "context_menu_checkbox",
-        "desktop_shortcut_checkbox",
-        "start_menu_shortcut_checkbox",
         "disable_warning_dialogs_checkbox",
         "auto_update_check_checkbox",
         "auto_update_engines_checkbox",
@@ -182,14 +179,11 @@ def _apply_settings(window, values: SavedSettings) -> None:
     for operation, checkbox_name in AUTO_CLEAR_CHECKBOXES.items():
         _set_checkbox_state(getattr(window, checkbox_name, None), values.auto_clear_by_operation[operation])
     _set_checkbox_state(getattr(window, "auto_clear_enabled_checkbox", None), values.auto_clear_enabled)
-    for value, attribute, checkbox in (
-        (values.disable_warning_dialogs, "disable_warning_dialogs", "disable_warning_dialogs_checkbox"),
-        (values.windows_context_menu, "windows_context_menu_enabled", "context_menu_checkbox"),
-        (values.desktop_shortcut, "desktop_shortcut_enabled", "desktop_shortcut_checkbox"),
-        (values.start_menu_shortcut, "start_menu_shortcut_enabled", "start_menu_shortcut_checkbox"),
-    ):
-        setattr(window, attribute, value)
-        _set_checkbox_state(getattr(window, checkbox, None), value)
+    window.windows_context_menu_enabled = values.windows_context_menu
+    window.desktop_shortcut_enabled = values.desktop_shortcut
+    window.start_menu_shortcut_enabled = values.start_menu_shortcut
+    window.disable_warning_dialogs = values.disable_warning_dialogs
+    _set_checkbox_state(getattr(window, "disable_warning_dialogs_checkbox", None), values.disable_warning_dialogs)
     _set_checkbox_state(getattr(window, "auto_update_check_checkbox", None), values.auto_check_updates)
     _set_checkbox_state(getattr(window, "auto_update_engines_checkbox", None), values.auto_update_engines)
 
@@ -213,7 +207,7 @@ def _apply_settings(window, values: SavedSettings) -> None:
 
 
 def load_settings(window) -> None:
-    """Загрузка настроек из файла БЕЗ уведомлений."""
+    """Загружает настройки и оставляет значения по умолчанию, если файл не читается."""
     _initialize_settings_defaults(window)
     settings_file = get_settings_file_path()
 
@@ -342,7 +336,7 @@ def _collect_settings_data(window) -> dict:
 
 
 def save_settings(window, *, force: bool = False) -> bool:
-    """Сохранение настроек в файл."""
+    """Собирает параметры окна и записывает их в профиль пользователя."""
     if (
         not force
         and not getattr(window, "initial_load_complete", False)

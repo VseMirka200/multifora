@@ -1,4 +1,4 @@
-"""Выбор рабочего набора и подсчёт скрытых отметок."""
+"""Определяет, какие файлы обрабатывать при отметках и включённых фильтрах."""
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ def resolve_selection(
     visible_files: Iterable[FileItem] | None,
     is_checked: Callable[[FileItem], bool],
 ) -> QueueSelection:
+    """Берёт видимые отмеченные строки. Если отметок нет, берёт все видимые строки."""
     queue = tuple(files)
     visible = queue if visible_files is None else tuple(visible_files)
     checked = {id(item) for item in queue if is_checked(item)}
@@ -30,7 +31,7 @@ def resolve_selection(
 
 
 def operation_file_items(files, *, files_only=False, visible_files=None, is_checked=None):
-    """Отметки задают область операции, фильтры ограничивают видимую очередь."""
+    """Возвращает выбранные элементы и при необходимости исключает папки."""
     checked = is_checked if is_checked is not None else lambda item: getattr(item, "checked", False)
     selection = resolve_selection(files, visible_files, checked)
     return selection.files_only() if files_only else list(selection.items)

@@ -1,4 +1,4 @@
-"""Установка и обновление Craft CLI из настроек Multifora."""
+"""Проверка, установка и обновление движков Craft из настроек Мультифоры."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -255,6 +255,7 @@ class CraftSettings(QWidget):
         else:
             for engine, state in states.items():
                 previous = self._states.get(engine)
+                # Если GitHub ограничил запросы, продолжаем показывать ранее найденную версию.
                 if state.rate_limited and previous is not None:
                     state = replace(state, latest=previous.latest)
                 self._states[engine] = state

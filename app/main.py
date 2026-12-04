@@ -1,3 +1,5 @@
+"""Запуск Мультифоры и передача файлов уже открытому окну."""
+
 import sys
 from pathlib import Path
 
@@ -28,6 +30,7 @@ def _configure_application_font(application: QApplication) -> None:
 
 
 def main() -> None:
+    """Открывает главное окно или передаёт файлы запущенной копии приложения."""
     smoke_directory = None
     if len(sys.argv) == 3 and sys.argv[1] == "--release-smoke-test":
         smoke_directory = Path(sys.argv[2]).resolve(strict=True)
@@ -54,6 +57,7 @@ def main() -> None:
         sent = send_files_to_running_instance(startup_files)
         if startup_files and not sent:
             _debug_log("Не удалось передать стартовые файлы уже запущенному экземпляру")
+            # Если окно ещё не открыло соединение, оно заберёт файлы из очереди позже.
             _enqueue_files(startup_files)
         sys.exit(0)
 

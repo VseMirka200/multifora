@@ -10,7 +10,7 @@ from app.domain.operation_requests import PageExportProgress
 
 
 class OperationIssue(TypedDict):
-    """Сообщение об ошибке или предупреждении с необязательными данными файла."""
+    """Описывает проблему с файлом или со всей операцией."""
 
     message: str
     path: NotRequired[str | None]
@@ -29,7 +29,7 @@ class CompressionSize:
 
 @dataclass(slots=True)
 class OperationResult:
-    """Новые и изменённые файлы, ошибки и предупреждения фоновой операции."""
+    """Собирает всё, что окно получит после обработки: файлы, проблемы и отметку об отмене."""
 
     new_files: list[FileItem] = field(default_factory=list)
     updated_files: list[tuple[OperationSource, str]] = field(default_factory=list)
@@ -40,28 +40,9 @@ class OperationResult:
 
     @property
     def outcome(self) -> str:
+        """Выбирает итог для окна и журнала. Отмена важнее остальных признаков."""
         if self.cancelled:
             return "cancelled"
         if self.errors:
             return "partial" if self.new_files or self.updated_files else "failed"
         return "warning" if self.warnings else "success"
-
-    def as_dict(self) -> dict[str, object]:
-        """Возвращает совместимое со старым API словарное представление."""
-        return {
-            "new_files": self.new_files,
-            "updated_files": self.updated_files,
-            "errors": self.errors,
-            "warnings": self.warnings,
-            "cancelled": self.cancelled,
-            "compression_sizes": self.compression_sizes,
-        }
-
-    def get(self, key: str, default: object = None) -> object:
-        return self.as_dict().get(key, default)
-
-    def __getitem__(self, key: str) -> object:
-        return self.as_dict()[key]
-
-    def __contains__(self, key: object) -> bool:
-        return key in self.as_dict()

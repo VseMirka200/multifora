@@ -8,7 +8,7 @@ from app.ui.message_boxes import show_app_choice
 
 
 class LifecycleMixin:
-    # Сохраняет состояние окна и не даёт закрыть его посреди файловой операции.
+    """Загрузка настроек окна и остановка фоновых задач при выходе."""
     def on_status_message_logged(self, message: str):
         self.log_event(message, "STATUS")
 
@@ -23,16 +23,15 @@ class LifecycleMixin:
         return app_settings.get_settings_file_path()
 
     def load_settings(self):
-        """Загрузка настроек из файла без уведомлений."""
+        """Восстанавливает настройки окна из профиля без лишних уведомлений."""
         app_settings.load_settings(self)
-        self.apply_shortcut_settings(silent=True)
 
     def save_settings(self, *, force: bool = False) -> bool:
-        """Сохранение настроек в файл."""
+        """Сохраняет состояние окна и выбранные параметры в профиле."""
         return app_settings.save_settings(self, force=force)
 
     def closeEvent(self, event):
-        """Обработчик закрытия окна."""
+        """Откладывает выход до остановки фоновых задач, затем сохраняет настройки."""
         metadata_worker = getattr(self, "_file_metadata_worker", None)
         if metadata_worker is not None and metadata_worker.isRunning():
             metadata_worker.requestInterruption()
@@ -101,4 +100,5 @@ class LifecycleMixin:
         craft_settings = getattr(self, "craft_settings", None)
         if craft_settings is not None:
             craft_settings.stop()
+        self.log_event("Штатное завершение работы программы")
         event.accept()

@@ -1,4 +1,4 @@
-"""Загрузка переносимых пакетов Craft, используемых для конвертации."""
+"""Загрузка, проверка и установка отдельных движков Craft."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ ENGINE_NAMES = {
 }
 ENGINES = tuple(ENGINE_NAMES)
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
-# Короткие имена каталогов оставляют запас до ограничения MAX_PATH компилятора Inno Setup 6.
+# Короткие имена папок помогают уложиться в ограничение Inno Setup 6 на длину пути.
 BUNDLE_KEY_LENGTH = 24
 _INSTALL_LOCKS = {engine: Lock() for engine in ENGINES}
 _CORE_LICENSE_FILES = ("LICENSE-MIT", "LICENSE-APACHE", "NOTICE")
@@ -155,7 +155,7 @@ def _read_or_restore_license(
 def complete_engine_licenses(
     cli: Path, engine: str, version: str, *, checkpoint: Callable[[], None], repair: bool = False
 ) -> None:
-    """Сохраняет отсутствующие уведомления из соответствующего тега движка."""
+    """Добавляет недостающие лицензии из выпуска той версии движка, которая установлена."""
     directory = cli.parent
     try:
         for name in _CORE_LICENSE_FILES:
@@ -181,7 +181,7 @@ def install_engine(
     checkpoint: Callable[[], None],
     status: Callable[[str], None],
 ) -> Path:
-    """Публикует полностью распакованный CLI в кеше одной операцией."""
+    """Проверяет архив и переносит в кеш только полностью готовую папку движка."""
     lock = _INSTALL_LOCKS[engine]
     while not lock.acquire(timeout=0.2):
         checkpoint()

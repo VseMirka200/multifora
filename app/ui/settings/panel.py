@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config.app_identity import APP_DISPLAY_NAME, APP_VERSION, GUIDE_URL, REPO_PAGE
+from app.config.app_identity import APP_DISPLAY_NAME, APP_VERSION, DOCUMENTATION_URL, REPO_PAGE
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.app_icons import _get_app_icon_qt_path
 from app.infrastructure.assets import asset_path, license_notice_path
@@ -266,7 +266,7 @@ class SettingsPanelMixin:
         self._sync_ribbon_visibility()
 
     def _ensure_about_help_page(self):
-        """Страница со стандартной для настольных приложений информацией."""
+        """Показывает сведения о Мультифоре, версии и лицензии."""
         if hasattr(self, "_about_help_row"):
             return
         self._about_help_row = self.help_stack.count()
@@ -334,8 +334,8 @@ class SettingsPanelMixin:
         links = QHBoxLayout()
         self.about_github_button = QPushButton("GitHub")
         self.about_github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_PAGE)))
-        self.about_guide_button = QPushButton("Руководство")
-        self.about_guide_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
+        self.about_guide_button = QPushButton("Документация")
+        self.about_guide_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(DOCUMENTATION_URL)))
         copy_version = QPushButton("Скопировать версию")
         copy_version.clicked.connect(lambda: QApplication.clipboard().setText(f"{APP_DISPLAY_NAME} {APP_VERSION}"))
         for button in (self.about_github_button, self.about_guide_button, copy_version):
@@ -538,7 +538,7 @@ class SettingsPanelMixin:
         page.addWidget(self.windows_integration_status)
 
     def create_help_tab(self):
-        """Создает отдельную панель справки со сведениями о программе."""
+        """Собирает панель справки и ссылки для пользователя."""
         tab = QWidget()
         tab.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         root_layout = QHBoxLayout(tab)

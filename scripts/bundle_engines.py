@@ -1,4 +1,4 @@
-"""Подготавливает зафиксированные версии Craft для автономной установки."""
+"""Собирает версии движков Craft из манифеста для установщика, который работает без сети."""
 
 import hashlib
 import re
@@ -15,7 +15,7 @@ from app.integrations.craft_install import (
 
 
 def bundle_engines(manifest: Path, output: Path) -> str:
-    """Сохраняет проверенные пакеты в каталоге, соответствующем манифесту."""
+    """Собирает проверенные движки в отдельную папку для этого манифеста."""
     releases = read_engine_releases(manifest)
     bundle_key = hashlib.sha256(manifest.read_bytes()).hexdigest()[:BUNDLE_KEY_LENGTH]
     for engine, release in releases.items():

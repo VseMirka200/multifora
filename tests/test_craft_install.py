@@ -1,12 +1,13 @@
 import hashlib
 import io
 import json
+import ssl
 import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
 from unittest.mock import Mock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from zipfile import ZipFile
 
 import pytest
@@ -321,10 +322,29 @@ def test_github_forbidden_without_rate_limit_does_not_pause_other_releases(monke
     monkeypatch.setattr("app.integrations.craft_releases.urlopen", request)
     monkeypatch.setattr("app.integrations.craft_releases._retry_at", 0)
 
-    with pytest.raises(CraftError, match="HTTP Error 403"):
+    with pytest.raises(CraftError, match="GitHub вернул ошибку 403"):
         fetch_latest_release("gridcraft")
-    with pytest.raises(CraftError, match="offline"):
+    with pytest.raises(CraftError, match="не удалось связаться с GitHub"):
         fetch_latest_release("pdfcraft")
+
+
+def test_github_ssl_disconnect_has_a_readable_message(monkeypatch):
+    error = URLError(ssl.SSLEOFError(ssl.SSL_ERROR_EOF, "UNEXPECTED_EOF_WHILE_READING"))
+    monkeypatch.setattr("app.integrations.craft_releases.urlopen", Mock(side_effect=error))
+    monkeypatch.setattr("app.integrations.craft_releases._retry_at", 0)
+    debug_log = Mock()
+    monkeypatch.setattr("app.integrations.craft_releases._debug_log", debug_log)
+
+    with pytest.raises(CraftError) as caught:
+        fetch_latest_release("wordcraft")
+
+    assert str(caught.value) == (
+        "wordcraft: не удалось связаться с GitHub. Проверьте подключение к интернету и повторите проверку обновлений."
+    )
+    assert caught.value.__cause__ is error
+    message, level = debug_log.call_args.args
+    assert "UNEXPECTED_EOF_WHILE_READING" in message
+    assert level == "WARNING"
 
 
 def test_craft_cli_cancellation_stops_running_process(tmp_path, monkeypatch):

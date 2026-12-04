@@ -21,10 +21,11 @@ class ScrollableFilterMenuTests(unittest.TestCase):
     def test_long_menu_is_compact_scrollable_and_keeps_actions_checkable(self):
         previous_style = self.app.styleSheet()
         self.app.setStyleSheet(DARK_APPLICATION_STYLE)
-        menu = ScrollableFilterMenu(max_visible_items=8)
+        menu = ScrollableFilterMenu(max_visible_items=8, title="Расширения")
         self.assertTrue(menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
         self.assertTrue(menu.windowFlags() & Qt.WindowType.FramelessWindowHint)
         menu.addAction("Снять все отметки")
+        longest_command = menu.addAction("Вернуть все отметки")
         menu.addSeparator()
         actions = []
         for index in range(12):
@@ -50,6 +51,8 @@ class ScrollableFilterMenuTests(unittest.TestCase):
         menu.show()
         self.app.processEvents()
         self.assertEqual(menu.styleSheet(), "")
+        command_width = menu.fontMetrics().horizontalAdvance(longest_command.text())
+        self.assertEqual(menu.width(), max(anchor.width(), command_width + 44))
         self.assertEqual(filter_list.width(), menu.width() - 2)
         self.assertTrue(filter_list.verticalScrollBar().isVisible())
         self.assertEqual(filter_list.verticalScrollBar().width(), 14)
@@ -57,7 +60,8 @@ class ScrollableFilterMenuTests(unittest.TestCase):
         scroll_bar_right = scroll_bar.mapTo(menu, QPoint(0, 0)).x() + scroll_bar.width()
         self.assertLessEqual(scroll_bar_right, menu.width())
 
-        menu._update_filter_list_height(FIELD_HEIGHT * 5)
+        heading_height = menu.actions()[0].defaultWidget().sizeHint().height()
+        menu._update_filter_list_height(FIELD_HEIGHT * 6 + heading_height)
         self.assertEqual(filter_list.height(), FIELD_HEIGHT * 3 + 2)
 
         scroll_bar.setRange(0, 300)

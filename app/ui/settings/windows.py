@@ -1,18 +1,17 @@
 import os
 
-from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QMessageBox
 
 from app.config.app_identity import APP_DISPLAY_NAME
 from app.infrastructure.app_data import _debug_log, _log_ignored_error
 from app.infrastructure.windows import context_menu, shortcuts
-from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import SETTINGS_ACTION_BUTTON_MIN_WIDTH
 from app.ui.widgets.buttons import setup_standard_action_button
 
 
 class WindowsIntegrationMixin:
-    # Поддерживает ярлыки и меню Проводника с учётом запуска из исходников или сборки.
+    """Обрабатывает кнопки настройки ярлыков и меню Проводника в Windows."""
     def register_context_menu(self) -> bool:
         try:
             self.log_event("Регистрирую контекстное меню")
@@ -59,58 +58,6 @@ class WindowsIntegrationMixin:
             except Exception as error:
                 _log_ignored_error("WindowsIntegrationMixin.unregister_context_menu", error)
             return False
-
-    def toggle_context_menu(self, state):
-        """Вкл/выкл пункта контекстного меню."""
-        if not getattr(self, "initial_load_complete", False):
-            return
-        checked = state == Qt.CheckState.Checked.value
-        if getattr(self, "_context_menu_toggle_in_progress", False):
-            return
-
-        self._context_menu_toggle_in_progress = True
-        try:
-            if checked:
-                success = self.register_context_menu()
-                if success:
-                    self.windows_context_menu_enabled = True
-                    self.save_settings()
-                    self.status_bar.showMessage("✓ Контекстное меню добавлено")
-                    self.refresh_shell_context_menu()
-                    QMessageBox.information(
-                        self,
-                        "Контекстное меню добавлено",
-                        "Пункт «Добавить в Мультифору» добавлен в контекстное меню.\n\n"
-                        "Теперь вы можете:\n"
-                        "1. Выделить файлы или папки.\n"
-                        "2. Нажать правой кнопкой мыши.\n"
-                        "3. Выбрать «Добавить в Мультифору».",
-                    )
-                else:
-                    with signals_blocked(self.context_menu_checkbox):
-                        self.context_menu_checkbox.setChecked(False)
-                    QMessageBox.warning(
-                        self,
-                        "Ошибка",
-                        "Не удалось добавить контекстное меню. Проверьте права доступа.",
-                    )
-            else:
-                success = self.unregister_context_menu()
-                if success:
-                    self.windows_context_menu_enabled = False
-                    self.save_settings()
-                    self.status_bar.showMessage("✓ Контекстное меню удалено")
-                    self.refresh_shell_context_menu()
-                else:
-                    with signals_blocked(self.context_menu_checkbox):
-                        self.context_menu_checkbox.setChecked(True)
-                    QMessageBox.warning(
-                        self,
-                        "Ошибка",
-                        "Не удалось удалить контекстное меню. Возможно, нет прав доступа.",
-                    )
-        finally:
-            self._context_menu_toggle_in_progress = False
 
     def refresh_shell_context_menu(self) -> None:
         try:
@@ -220,31 +167,6 @@ class WindowsIntegrationMixin:
                 QMessageBox.warning(self, "Ошибка", f"Не удалось удалить ярлык: {exc}")
             self.log_event(f"Ошибка удаления ярлыка: {exc}", "ERROR")
             return False
-
-    def apply_shortcut_settings(self, silent: bool = False):
-        """Применяет настройки ярлыков без запуска PowerShell без необходимости."""
-        if not silent:
-            self.status_bar.showMessage("Настройки ярлыков применены")
-
-    def toggle_desktop_shortcut(self, state):
-        enabled = state == Qt.CheckState.Checked.value
-        self.desktop_shortcut_enabled = enabled
-        if enabled:
-            ok = self.create_windows_shortcut(self.get_desktop_shortcut_path())
-        else:
-            ok = self.remove_windows_shortcut(self.get_desktop_shortcut_path())
-        if ok:
-            self.save_settings()
-
-    def toggle_start_menu_shortcut(self, state):
-        enabled = state == Qt.CheckState.Checked.value
-        self.start_menu_shortcut_enabled = enabled
-        if enabled:
-            ok = self.create_windows_shortcut(self.get_start_menu_shortcut_path())
-        else:
-            ok = self.remove_windows_shortcut(self.get_start_menu_shortcut_path())
-        if ok:
-            self.save_settings()
 
     def create_start_menu_shortcut(self):
         if self.create_windows_shortcut(self.get_start_menu_shortcut_path()):

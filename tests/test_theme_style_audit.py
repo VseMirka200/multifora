@@ -125,22 +125,14 @@ class ThemeStyleAuditTests(unittest.TestCase):
             menu_hover = style.split("QMenu QListWidget#scrollable_filter_list::item:hover {", 1)[1].split("}", 1)[0]
             self.assertIn(f"background-color: {hover}", menu_hover)
 
-    def test_header_dropdown_commands_use_compact_horizontal_padding(self):
+    def test_filter_rows_use_consistent_height_and_padding(self):
         for style in (LIGHT_APPLICATION_STYLE, DARK_APPLICATION_STYLE):
             selector = "QMenu QListWidget#scrollable_filter_list::item {"
             self.assertIn(selector, style)
             menu_items = style.split(selector, 1)[1].split("}", 1)[0]
             self.assertIn("padding: 0px 8px", menu_items)
-            self.assertIn("min-height: 28px", menu_items)
-
-    def test_help_menu_matches_compact_help_button(self):
-        for style in (LIGHT_APPLICATION_STYLE, DARK_APPLICATION_STYLE):
-            selector = "QMenu QListWidget#scrollable_filter_list::item {"
-            self.assertIn(selector, style)
-            menu_items = style.split(selector, 1)[1].split("}", 1)[0]
             self.assertIn("min-height: 28px", menu_items)
             self.assertIn("max-height: 28px", menu_items)
-            self.assertIn("padding: 0px 8px", menu_items)
 
     def test_help_button_uses_larger_text(self):
         for theme in ("light", "dark"):
@@ -221,9 +213,6 @@ class ThemeStyleAuditTests(unittest.TestCase):
         source = Path("app/ui/ui_main.py").read_text(encoding="utf-8")
         self.assertIn("refresh_standard_button_styles(self)", source)
         self.assertIn("self._apply_operations_tab_bar_theme(mode)", source)
-
-    def test_light_menu_popup_uses_white_surface(self):
-        self.assertIn(f"background-color: {standard_palette('light')['bg']}", LIGHT_APPLICATION_STYLE)
 
     def test_dropdown_styles_are_global_instead_of_assigned_to_each_menu(self):
         components = "\n".join(

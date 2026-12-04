@@ -1,6 +1,6 @@
 # Руководство пользователя
 
-[Документация](../README.md) · [Полное руководство с анимациями](../guide/quick-start.md) · [Установка и обновление](../guide/install.md) · [Скачать](https://github.com/VseMirka200/multifora/releases/latest) · [Устранение неполадок](troubleshooting.md)
+[Документация](../README.md) · [Полное руководство с анимациями](../guide/quick-start.md) · [Установка и обновление](../guide/install.md) · [Скачать](https://github.com/VseMirka200/multifora/releases) · [Устранение неполадок](troubleshooting.md)
 
 Мультифора переименовывает, конвертирует, объединяет и сжимает файлы локально на Windows 10 или 11 x64. Файлы не отправляются на внешние серверы. Для первой загрузки недостающих движков ArtCraft требуется доступ к GitHub; установщик Windows включает их сразу.
 

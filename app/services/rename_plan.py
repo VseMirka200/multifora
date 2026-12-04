@@ -1,7 +1,7 @@
-"""Единый расчёт реальных имён для предпросмотра и рабочего потока.
+"""Один расчёт новых имён для предпросмотра и обработки.
 
-Никогда не заменяет существующие файлы. Зависимые переименования (A↔B)
-выполняются рабочим потоком через временные имена.
+Занятые имена учитываются при составлении плана. Если два файла меняются именами,
+рабочий поток сначала перемещает их под временные имена.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def resolve_rename_targets(
     *,
     exists: Callable[[str], bool] = os.path.lexists,
 ) -> list[str]:
-    """Возвращает полные конечные пути, учитывая всю пачку, а не только первый файл."""
+    """Подбирает полные пути с учётом занятых имён и порядка файлов во всём списке."""
     if len(files) != len(new_names):
         raise ValueError("Количество файлов и новых имён не совпадает")
     originals = [str(item.path) for item in files]
@@ -36,7 +36,7 @@ def resolve_rename_targets(
             raise ValueError(f"Недопустимое имя «{name}»: {error}")
         requested.append(os.path.join(str(item.folder), name))
 
-    # Только действительно освобождаемые исходные пути можно использовать как цели.
+    # Путь можно занять повторно только тогда, когда другой файл действительно уйдёт с него.
     vacated = {source_key for source_key, target in zip(keys, requested, strict=True) if source_key != path_key(target)}
     reserved: set[str] = set()
     result: list[str] = []

@@ -1,13 +1,10 @@
-"""Вкладка ленты с горизонтальными группами команд."""
+"""Верхние вкладки и общая карточка параметров операции."""
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QDialog,
-    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QToolButton,
@@ -23,8 +20,6 @@ from app.ui.theme.control_styles import (
     SPACE_XS,
     TAB_BAR_HEIGHT,
 )
-from app.ui.widgets.buttons import IconButton, setup_standard_action_button
-from app.ui.widgets.dialogs import setup_standard_dialog
 
 
 class RibbonNavigation(QWidget):
@@ -102,7 +97,7 @@ class RibbonNavigation(QWidget):
 
 
 class RibbonStack(QStackedWidget):
-    """Подбирает высоту панели по содержимому открытой вкладки."""
+    """Показывает панель текущей вкладки и подгоняет высоту под её поля."""
 
     def heightForWidth(self, width):
         page = self.currentWidget()
@@ -149,55 +144,3 @@ class RibbonPage(QWidget):
             body.addLayout(self.row, 1)
             layout.addWidget(card, 1)
         self.row.setSpacing(PAGE_SECTION_SPACING)
-
-    def options_button(self, title, content, text="Параметры"):
-        content.setParent(self)
-        content.hide()
-        button = IconButton(text)
-        setup_standard_action_button(button, variant="command", expand=False)
-        button.clicked.connect(lambda: self.show_options(title, content))
-        return button
-
-    def show_options(self, title, content):
-        dialog = QDialog(self.window())
-        setup_standard_dialog(dialog, title=title, width=550, height=400)
-        layout = QVBoxLayout(dialog)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        scroll.setWidget(content)
-        content.show()
-        layout.addWidget(scroll)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Закрыть")
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        try:
-            dialog.exec()
-        finally:
-            scroll.takeWidget()
-            content.setParent(self)
-            content.hide()
-            dialog.deleteLater()
-
-
-class ResponsiveRibbonPage(RibbonPage):
-    """Переносит параметры на второй ряд, когда им не хватает ширины."""
-
-    options_reflowed = Signal()
-
-    def event(self, event):
-        result = super().event(event)
-        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.LayoutRequest):
-            self._fit_options()
-        return result
-
-    def _fit_options(self) -> None:
-        raise NotImplementedError
-
-    def _set_options_direction(self, horizontal: bool) -> None:
-        direction = QHBoxLayout.Direction.LeftToRight if horizontal else QHBoxLayout.Direction.TopToBottom
-        if direction != self.row.direction():
-            self.row.setDirection(direction)
-            self.options_reflowed.emit()

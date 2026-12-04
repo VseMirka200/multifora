@@ -1,4 +1,4 @@
-"""Общий жизненный цикл Qt-воркеров файловых операций."""
+"""Общие правила для файловых операций в фоне: запуск, отмена и результат."""
 
 from __future__ import annotations
 
@@ -12,13 +12,12 @@ from app.domain.operation_result import CompressionSize, OperationIssue, Operati
 
 
 class OperationWorker(QThread):
-    """Предоставляет отмену, сбор результата и уведомления Qt."""
+    """Выполняет файловую задачу в фоне и сообщает окну, как она прошла."""
 
     progress = Signal(int)
     status = Signal(str)
-    finished = Signal(object)
+    result_ready = Signal(object)
     error = Signal(str)
-    file_error = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -57,6 +56,7 @@ class OperationWorker(QThread):
             self._emit_finished([], [])
 
     def request_cancel(self) -> None:
+        """Отмечает отмену и просит остановить внешний процесс, если он ещё работает."""
         with self._cancel_lock:
             self._cancel_requested = True
             cancel_action = self._active_cancel_action
@@ -80,7 +80,7 @@ class OperationWorker(QThread):
         try:
             action()
         except Exception:
-            # Отмена является best-effort: рабочий поток сам завершит очистку.
+            # Даже если внешний процесс не удалось прервать сразу, поток сам завершит очистку.
             pass
 
     def _clear_active_cancel_action(self, action: Callable[[], None]) -> None:
@@ -113,7 +113,8 @@ class OperationWorker(QThread):
         new_files: Iterable[FileItem] | None = None,
         updated_files: Iterable[tuple[OperationSource, str]] | None = None,
     ) -> None:
-        self.finished.emit(
+        # Результат нужен окну для сводки. Сигнал QThread.finished приходит после остановки потока.
+        self.result_ready.emit(
             OperationResult(
                 new_files=list(new_files or []),
                 updated_files=list(updated_files or []),

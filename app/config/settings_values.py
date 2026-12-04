@@ -1,4 +1,4 @@
-"""Нормализация сохранённых настроек без обращения к виджетам и файлам."""
+"""Обработка настроек, которые уже прочитаны из файла."""
 
 from dataclasses import dataclass
 
@@ -60,7 +60,7 @@ def _mapping(value: object) -> dict | None:
 
 
 def normalize_settings(data: dict) -> SavedSettings:
-    """Читает текущие и прежние ключи JSON, заменяя повреждённые поля значениями по умолчанию."""
+    """Понимает настройки старых версий и подставляет значения вместо неверных."""
     operation_values = _mapping(data.get("auto_clear_by_operation"))
     legacy_auto_clear = bool(data.get("auto_clear"))
     if operation_values is None:

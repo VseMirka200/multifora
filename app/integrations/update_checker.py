@@ -5,13 +5,13 @@ from typing import TypedDict
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from app.config.app_identity import APP_VERSION, RELEASES_LATEST_API, REPO, TAGS_API
+from app.config.app_identity import APP_VERSION, RELEASES_LATEST_API, RELEASES_URL, TAGS_API
 
 _INSTALLER_PREFIX = "Multifora-Setup-"
 _MAX_INSTALLER_BYTES = 750 * 1024 * 1024
 _MAX_CHECKSUM_BYTES = 4096
 _RELEASE_TAG_PATTERN = re.compile(r"v[0-9]+(?:\.[0-9]+){2}(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?\Z")
-_RELEASE_ASSET_ROOT = f"https://github.com/{REPO}/releases/download"
+_RELEASE_ASSET_ROOT = f"{RELEASES_URL}/download"
 
 
 class UpdateCheckResult(TypedDict):

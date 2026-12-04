@@ -3,7 +3,7 @@ import os
 from app.ui.operations.compression.preview import CompressionPreviewMixin
 from app.ui.operations.conversion.preview import ConversionPreviewMixin
 from app.ui.operations.rename.preview import RenamePreviewMixin
-from app.ui.queue.table import operation_file_items
+from app.ui.queue.selection import operation_file_items
 
 
 class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, RenamePreviewMixin):
@@ -81,7 +81,7 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
                 file_list._resize_columns_to_contents()
 
     def refresh_active_file_preview(self):
-        """Обновляет предпросмотр независимо от пользовательского языка интерфейса."""
+        """Вызывает предпросмотр нужной операции по её внутреннему имени."""
         operation = self._active_operation_id()
         self.sync_file_preview_columns()
         if operation == "rename":
@@ -122,7 +122,7 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
             self.update_file_info()
 
     def update_file_list(self):
-        """Обновление отображения списка."""
+        """Пересобирает видимую очередь с учётом фильтров и выбранной операции."""
         update_formats = getattr(self, "update_converter_from_format", None)
         if callable(update_formats):
             update_formats()

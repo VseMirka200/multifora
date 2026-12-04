@@ -8,7 +8,7 @@
 
 | Версия | Рассмотрение сообщений о безопасности |
 | --- | --- |
-| Последняя опубликованная версия из [GitHub Releases](https://github.com/VseMirka200/multifora/releases/latest) | В первую очередь |
+| Последняя опубликованная версия из [GitHub Releases](https://github.com/VseMirka200/multifora/releases), если доступна | В первую очередь |
 | Актуальная ветка [`main`](https://github.com/VseMirka200/multifora/tree/main) | Рассматривается для исправлений в разработке |
 | Более ранние версии | По возможности; исправление или выпуск для них не гарантируется |
 

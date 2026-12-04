@@ -1,4 +1,4 @@
-"""Функциональная проверка установленного приложения в релизном CI."""
+"""Проверка установленной Мультифоры перед выпуском."""
 
 import traceback
 from collections.abc import Callable
@@ -33,7 +33,7 @@ def _run_operation(
         loop.quit()
 
     worker.status.connect(log, Qt.ConnectionType.QueuedConnection)
-    worker.finished.connect(finished, Qt.ConnectionType.QueuedConnection)
+    worker.result_ready.connect(finished, Qt.ConnectionType.QueuedConnection)
     worker.start()
     loop.exec()
     worker.wait()
@@ -45,7 +45,7 @@ def _run_operation(
 
 
 def run_release_smoke_test(window: QWidget, directory: Path) -> int:
-    """Проверяет запуск окна, переименование и объединение с закреплённым PdfCraft."""
+    """Проверяет окно, затем переименовывает тестовый файл и собирает PDF из тестовых страниц."""
     with (directory / "smoke.log").open("x", encoding="utf-8", buffering=1) as report:
 
         def log(message: str) -> None:

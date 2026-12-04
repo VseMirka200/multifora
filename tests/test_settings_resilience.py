@@ -5,17 +5,16 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
 from app.config.settings_values import normalize_settings
 from app.ui.settings import bindings as settings
+from app.ui.widgets.output_folder import OutputFolderField
 
 
 class _DummyWindow:
     def apply_theme_mode(self, mode="system"):
         self.applied_theme_mode = mode
-
-    def apply_shortcut_settings(self, silent=False):
-        self.shortcut_settings_silent = silent
 
 
 class _DummyCheckbox:
@@ -128,7 +127,6 @@ class SettingsResilienceTests(unittest.TestCase):
         self.assertEqual(window.theme_mode, "system")
         self.assertFalse(window.windows_context_menu_enabled)
         self.assertFalse(hasattr(window, "auto_update_check_enabled"))
-        self.assertFalse(hasattr(window, "shortcut_settings_silent"))
 
     def test_load_settings_ignores_persisted_rename_history(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -154,29 +152,42 @@ class SettingsResilienceTests(unittest.TestCase):
         self.assertFalse(hasattr(window, "_rename_history"))
         self.assertNotIn("rename_history", settings._collect_settings_data(window))
 
-    def test_image_compression_destination_is_persisted(self):
+    def test_saved_destinations_restore_both_output_controls_and_keep_json_keys(self):
+        app = QApplication.instance() or QApplication([])
         window = _DummyWindow()
-        settings._initialize_settings_defaults(window)
-        settings._apply_settings_data(
-            window,
-            {
-                "image_compression_output_mode": "custom",
-                "image_compression_output_path": r"C:\output",
-            },
+        conversion = window.conversion_output_path_section = OutputFolderField(
+            ("ask", "alongside", "source_subfolder", "custom"), default_mode="ask"
         )
-        self.assertEqual(window.image_compression_output_mode, "custom")
-        self.assertEqual(window.image_compression_output_path, r"C:\output")
-
-        data = settings._collect_settings_data(window)
-        self.assertEqual(data["image_compression_output_mode"], "custom")
-        self.assertEqual(data["image_compression_output_path"], r"C:\output")
+        compression = window.image_output_path_section = OutputFolderField(
+            ("replace", "alongside", "custom"), default_mode="alongside"
+        )
+        stored = {
+            "conversion_output_mode": "source_subfolder",
+            "conversion_output_path": r"C:\converted",
+            "image_compression_output_mode": "custom",
+            "image_compression_output_path": r"C:\compressed",
+        }
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "settings.json")
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump(stored, stream)
+                with patch.object(settings, "get_settings_file_path", return_value=path):
+                    settings.load_settings(window)
+            self.assertEqual((conversion.mode, conversion.path), ("source_subfolder", r"C:\converted"))
+            self.assertTrue(conversion.isHidden())
+            self.assertEqual((compression.mode, compression.path), ("custom", r"C:\compressed"))
+            self.assertFalse(compression.isHidden())
+            collected = settings._collect_settings_data(window)
+            self.assertEqual({key: collected[key] for key in stored}, stored)
+        finally:
+            conversion.deleteLater()
+            compression.deleteLater()
+        self.assertIsNotNone(app)
 
     def test_auto_clear_has_master_switch_and_operation_choices(self):
         window = _DummyWindow()
         for attribute_name in (
-            "context_menu_checkbox",
-            "desktop_shortcut_checkbox",
-            "start_menu_shortcut_checkbox",
             "disable_warning_dialogs_checkbox",
             "auto_update_check_checkbox",
             "auto_clear_enabled_checkbox",
@@ -194,9 +205,6 @@ class SettingsResilienceTests(unittest.TestCase):
             all(
                 not getattr(window, attribute_name).isChecked()
                 for attribute_name in (
-                    "context_menu_checkbox",
-                    "desktop_shortcut_checkbox",
-                    "start_menu_shortcut_checkbox",
                     "disable_warning_dialogs_checkbox",
                     "auto_update_check_checkbox",
                     "auto_clear_enabled_checkbox",
@@ -254,23 +262,6 @@ class SettingsResilienceTests(unittest.TestCase):
 
         self.assertFalse(data["auto_check_updates"])
         self.assertNotIn("current_tab_index", data)
-
-    def test_conversion_destination_is_persisted(self):
-        window = _DummyWindow()
-        settings._initialize_settings_defaults(window)
-        settings._apply_settings_data(
-            window,
-            {
-                "conversion_output_mode": "custom",
-                "conversion_output_path": r"C:\converted",
-            },
-        )
-        self.assertEqual(window.conversion_output_mode, "custom")
-        self.assertEqual(window.conversion_output_path, r"C:\converted")
-
-        data = settings._collect_settings_data(window)
-        self.assertEqual(data["conversion_output_mode"], "custom")
-        self.assertEqual(data["conversion_output_path"], r"C:\converted")
 
     def test_removed_rename_options_are_ignored(self):
         window = _DummyWindow()

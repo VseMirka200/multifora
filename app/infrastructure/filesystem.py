@@ -1,4 +1,4 @@
-"""Безопасное создание выходного файла рядом с конечным расположением."""
+"""Проверка путей и запись готовых файлов без случайной перезаписи."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def file_stamp(path: str) -> FileStamp:
 
 
 def normalized_path_key(path: object) -> str:
-    """Возвращает устойчивый к регистру ключ пути для сравнений."""
+    """Приводит путь к виду, в котором можно сравнить его с другим без учёта регистра."""
     try:
         normalized = os.path.abspath(os.fspath(path))
     except (OSError, TypeError, ValueError):
@@ -42,11 +42,11 @@ def publish_new_file(source: str | os.PathLike[str], destination: str | os.PathL
 
 @contextmanager
 def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterator[str]:
-    """Пишет во временный файл и публикует результат только при полном успехе.
+    """Даёт временный путь рядом с местом сохранения результата.
 
-    Вызывающий код должен проверить корректность созданного файла перед выходом
-    из блока. Если конечный путь уже занят, публикация завершается ошибкой.
-    При ошибке временный файл удаляется, старый результат не меняется.
+    Внутри блока вызывающий код записывает файл и проверяет его содержимое.
+    При выходе готовый файл получает конечное имя, только если имя свободно.
+    При ошибке временный файл удаляется, а существующий остаётся на месте.
     """
     folder = os.path.dirname(os.path.abspath(destination))
     suffix = os.path.splitext(destination)[1]
@@ -65,7 +65,7 @@ def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterat
 
 
 def get_unique_path(path: str) -> str:
-    """Подбирает незанятый путь с числовым суффиксом, не резервируя его."""
+    """Подбирает свободное имя, добавляя _1, _2 и далее. Имя займёт только запись файла."""
     base, extension = os.path.splitext(path)
     counter = 1
     candidate = path

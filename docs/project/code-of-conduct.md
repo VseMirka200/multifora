@@ -76,11 +76,10 @@
 
 ## Указание источника
 
-Настоящий Кодекс поведения адаптирован на основе [Contributor Covenant](https://www.contributor-covenant.org/), версия 2.0. Оригинал доступен по адресу:
-https://www.contributor-covenant.org/version/2/0/code_of_conduct.html.
+Настоящий Кодекс поведения адаптирован на основе [Contributor Covenant версии 2.0](https://www.contributor-covenant.org/version/2/0/code_of_conduct/).
 
-Рекомендации по оценке влияния нарушений на сообщество основаны на [системе мер по обеспечению соблюдения Кодекса поведения Mozilla](https://github.com/mozilla/diversity).
+Рекомендации по оценке влияния нарушений на сообщество основаны на [системе мер по обеспечению соблюдения Кодекса поведения Mozilla](https://github.com/mozilla/inclusion#code-of-conduct-enforcement).
 
-Ответы на часто задаваемые вопросы о данном Кодексе поведения доступны в [FAQ Contributor Covenant](https://www.contributor-covenant.org/faq).
+Ответы на часто задаваемые вопросы о данном Кодексе поведения доступны в [FAQ Contributor Covenant](https://www.contributor-covenant.org/faq/).
 
-Переводы на другие языки доступны на [странице переводов Contributor Covenant](https://www.contributor-covenant.org/translations).
+Переводы на другие языки доступны на [странице переводов Contributor Covenant](https://www.contributor-covenant.org/translations/).

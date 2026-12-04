@@ -14,9 +14,9 @@ from app.ui.widgets.fields import refresh_standard_field_styles
 
 
 class TemplateApplyMixin:
-    # Применяет параметры шаблона к именам для предпросмотра и последующего переименования.
+    """Применяет одно и то же правило в предпросмотре и при переименовании."""
     def on_template_selected(self, template_name):
-        """Обработчик выбора шаблона."""
+        """Заменяет поля параметров после выбора правила и обновляет предпросмотр."""
         self.current_template = template_name
         self._loaded_template_name = None
 
@@ -41,6 +41,7 @@ class TemplateApplyMixin:
                 field.setTextMargins(5, 0, 5, 0)
 
         self.template_params_widget.setVisible(True)
+        self.template_params_divider.setVisible(builder is not None)
         self._apply_template_params_theme()
         QTimer.singleShot(0, self.operations_stack, self.operations_stack.fit_pages)
         self._connect_template_param_preview_signals()
@@ -51,7 +52,7 @@ class TemplateApplyMixin:
             self._schedule_settings_save()
 
     def apply_template_logic(self):
-        """Логика применения шаблона."""
+        """Обновляет будущие имена в очереди по текущим параметрам правила."""
         self._rename_template_error = ""
         rule = self.current_template
         data = self.get_current_template_data()

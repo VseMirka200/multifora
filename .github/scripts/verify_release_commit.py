@@ -1,4 +1,4 @@
-"""Проверяет, что релизный тег относится к истории origin/main."""
+"""Проверяет, что тег выпуска указывает на коммит из истории основной ветки."""
 
 import argparse
 import subprocess
@@ -12,6 +12,7 @@ def _git(cwd, *arguments):
 
 
 def verify_release_commit(tag: str, *, cwd: Path | None = None) -> str:
+    """Возвращает хеш, если тег указывает на текущий коммит из истории origin/main."""
     ref = f"refs/tags/{tag}"
     if _git(cwd, "check-ref-format", ref).returncode:
         raise RuntimeError(f"Некорректный тег {ref}")

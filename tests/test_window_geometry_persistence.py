@@ -25,17 +25,7 @@ class WindowGeometryPersistenceTests(unittest.TestCase):
                     "app.ui.settings.bindings.get_settings_file_path",
                     return_value=settings_path,
                 ),
-                patch.object(
-                    MultiforaMainWindow,
-                    "apply_shortcut_settings",
-                    return_value=None,
-                ),
                 patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-                patch.object(
-                    MultiforaMainWindow,
-                    "create_file_worker",
-                    return_value=True,
-                ),
             ):
                 window = MultiforaMainWindow()
                 try:

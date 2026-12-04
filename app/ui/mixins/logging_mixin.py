@@ -2,6 +2,7 @@ import os
 from datetime import datetime
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractButton,
     QCheckBox,
@@ -30,17 +31,18 @@ from app.infrastructure.app_data import (
 from app.ui.theme.control_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.widgets.buttons import setup_standard_primary_button, setup_standard_secondary_button
 from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
+from app.ui.widgets.fields import MenuLikeComboBox
 
 
 class LoggingMixin:
-    # Собирает сообщения приложения и действия пользователя в файл и панель журнала.
+    """Запись действий и сообщений, просмотр журнала и сохранение копии."""
     def init_logging(self):
-        """Инициализация логирования."""
+        """Запоминает место хранения журнала и пишет запись о запуске."""
         self._log_file_path = self.get_log_file_path()
         self.log_event("Запуск программы")
 
     def get_logs_dir(self):
-        """Возвращает папку логов только в AppData пользователя."""
+        """Создаёт папку журнала в AppData и переносит старую папку, если она найдена."""
         base_dir = _get_app_data_dir()
         logs_dir = os.path.join(base_dir, LOG_DIRECTORY_NAME)
         legacy_logs_dir = os.path.join(base_dir, "lods")
@@ -56,7 +58,7 @@ class LoggingMixin:
         return logs_dir
 
     def get_log_file_path(self):
-        """Возвращает путь к файлу логов."""
+        """Возвращает полный путь к общему журналу Мультифоры."""
         return os.path.join(self.get_logs_dir(), LOG_FILENAME)
 
     def _read_operation_log(self):
@@ -132,9 +134,7 @@ class LoggingMixin:
             self._log_lines = self._log_lines[-self.max_log_lines :]
         try:
             log_path = self._log_file_path or self.get_log_file_path()
-            # Этот файл также используют общие обработчики исключений и Qt.
-            # Лимит журнала действий в памяти не должен обрезать диагностику,
-            # записанную этими обработчиками.
+            # Ограничиваем только список в памяти. В файле могут быть важные записи от Qt и фоновых задач.
             append_log_line(log_path, line)
         except Exception as error:
             _log_ignored_error("LoggingMixin.log_event", error)
@@ -168,6 +168,9 @@ class LoggingMixin:
             if isinstance(widget, QComboBox):
                 widget.setProperty("_last_logged_value", widget.currentText())
                 widget.currentTextChanged.connect(lambda text, w=widget: self._log_combo_action(w, text))
+                return
+            if isinstance(widget, MenuLikeComboBox):
+                widget.menu().triggered.connect(lambda action, w=widget: self._log_menu_choice(w, action))
                 return
             if isinstance(widget, QLineEdit):
                 widget.setProperty("_last_logged_value", widget.text())
@@ -313,6 +316,14 @@ class LoggingMixin:
             return
         widget.setProperty("_last_logged_value", text)
         caption = self._widget_caption(widget)
+        self.log_event(f"Изменен список: {caption} -> {value}")
+
+    def _log_menu_choice(self, widget: MenuLikeComboBox, action: QAction) -> None:
+        """Записывает выбор пункта меню. Восстановление настроек сюда не попадает."""
+        if not self._is_action_logging_ready():
+            return
+        caption = widget.accessibleName() or self._find_caption_in_parent_layout(widget) or "Выпадающий список"
+        value = self._normalize_log_value(action.property("fullText") or action.text())
         self.log_event(f"Изменен список: {caption} -> {value}")
 
     def _log_line_edit_action(self, widget: QLineEdit):

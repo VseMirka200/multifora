@@ -51,7 +51,7 @@ class SavedRenameTemplate(TypedDict):
 
 
 def migrate_rename_rule(rule: str, data: dict) -> tuple[str, dict]:
-    """Переносит параметры старых правил в текущие поля."""
+    """Приводит правила из старых настроек к названиям и полям новой версии."""
     if legacy := _LEGACY_RULES.get(rule.casefold()):
         rule, position, field, old_field, default = legacy
         data = {"position": position, field: data.get(old_field, default)}
@@ -215,7 +215,7 @@ def apply_case_mode(value: str, mode: str) -> str:
 
 
 def regex_replace(value: str, pattern: str, replacement: str, *, ignore_case: bool = False) -> str:
-    """Выполняет regex-замену и оставляет сообщения об ошибках вызывающему коду."""
+    """Заменяет текст по регулярному выражению. Ошибку в выражении обрабатывает вызывающий код."""
     flags = re.IGNORECASE if ignore_case else 0
     return re.sub(pattern, replacement, value, flags=flags)
 

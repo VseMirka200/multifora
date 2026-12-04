@@ -5,11 +5,10 @@ from PySide6.QtWidgets import QMessageBox
 
 from app.domain.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
 from app.domain.operation_requests import CompressionRequest
-from app.infrastructure.app_data import _log_ignored_error
 
 
 class OperationsCompressUiMixin:
-    # Согласует параметры сжатия с типами выбранных файлов и доступными средствами.
+    """Выбирает параметры сжатия для файлов, которые пользователь взял в работу."""
     def _auto_select_compress_type(self):
         if not hasattr(self, "list_files") or not hasattr(self, "combo_compress_type"):
             return
@@ -40,8 +39,7 @@ class OperationsCompressUiMixin:
         if output.mode == "custom":
             can_compress = can_compress and bool(output.path)
 
-        # Не импортируем библиотеки конвертации при запуске интерфейса.
-        # Рабочий поток проверяет наличие нужного движка при запуске операции.
+        # Наличие движка проверит фоновая задача. При открытии вкладки ничего не скачиваем.
         reason = self._operation_start_block_reason()
         self.btn_compress.setEnabled(can_compress and not reason)
         self.btn_compress.setToolTip(
@@ -52,29 +50,6 @@ class OperationsCompressUiMixin:
         if self.combo_compress_type.currentData() == "pdf":
             return self.pdf_output_path_section
         return self.image_output_path_section
-
-    def _sync_compress_mode_stack_height(self, target=None) -> None:
-        """Подстраивает размер области под элементы текущей страницы."""
-        stack = getattr(self, "compress_mode_stack", None)
-        if stack is None:
-            return
-        target = target or stack.currentWidget()
-        if target is None:
-            return
-
-        try:
-            target_layout = target.layout()
-            if target_layout is not None:
-                target_layout.invalidate()
-                target_layout.activate()
-            target.updateGeometry()
-            stack.setFixedHeight(target.sizeHint().height())
-            stack.updateGeometry()
-        except Exception as error:
-            _log_ignored_error(
-                "OperationsCompressUiMixin._sync_compress_mode_stack_height",
-                error,
-            )
 
     def on_image_output_mode_changed(self) -> None:
         self.on_compression_output_changed()
@@ -92,7 +67,9 @@ class OperationsCompressUiMixin:
     def on_compress_type_changed(self, index: int) -> None:
         if hasattr(self, "compress_mode_stack") and self.compress_mode_stack is not None:
             self.compress_mode_stack.setCurrentIndex(index)
-            self._sync_compress_mode_stack_height()
+            active_folder = self._compression_output_field()
+            self.image_output_path_section.set_active(active_folder is self.image_output_path_section)
+            self.pdf_output_path_section.set_active(active_folder is self.pdf_output_path_section)
 
         self._update_compress_button()
         if callable(getattr(self, "refresh_compression_preview", None)):
@@ -108,7 +85,7 @@ class OperationsCompressUiMixin:
         return [item for item in candidates if os.path.splitext(item.path)[1].lower() in extensions]
 
     def compress_files(self):
-        """Сжатие файлов."""
+        """Проверяет выбранные файлы и папку, запрашивает подтверждение и запускает сжатие."""
         if not self._ensure_operation_can_start():
             return
         selected_files = self._get_operation_file_items(files_only=True)
@@ -117,7 +94,7 @@ class OperationsCompressUiMixin:
             return
 
         compression_type = self.combo_compress_type.currentData()
-        file_type = self.combo_compress_type.currentText().lower()
+        file_type = "изображения" if compression_type == "image" else "PDF-документы"
         files = self._compression_files(selected_files)
 
         if not files:

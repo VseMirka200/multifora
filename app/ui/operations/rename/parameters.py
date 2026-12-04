@@ -42,7 +42,7 @@ class TemplateParamsBaseMixin:
         self.combo_templates.setMinimumWidth(max(metrics.horizontalAdvance(name) for name in RENAME_RULES) + 64)
 
     def get_template_session_state(self):
-        """Возвращает текущее состояние выбранного шаблона для восстановления сессии."""
+        """Собирает выбранное правило и его параметры для сохранения между запусками."""
         template_name = ""
         if hasattr(self, "combo_templates") and self.combo_templates is not None:
             try:
@@ -126,7 +126,7 @@ class TemplateParamsBaseMixin:
             QMessageBox.warning(self, "Ошибка", f"Не удалось восстановить параметры правила: {error}")
 
     def clear_template_params_container(self):
-        """Очищает контейнер с параметрами шаблона."""
+        """Убирает поля предыдущего правила, чтобы на их месте показать новые."""
         while self.template_params_layout.count():
             item = self.template_params_layout.takeAt(0)
             if widget := item.widget():
@@ -136,7 +136,7 @@ class TemplateParamsBaseMixin:
                 self.clear_layout(item.layout())
 
     def clear_layout(self, layout):
-        """Рекурсивно очищает layout и все его виджеты."""
+        """Удаляет поля из разметки, в том числе из вложенных групп."""
         if layout is not None:
             while layout.count():
                 item = layout.takeAt(0)

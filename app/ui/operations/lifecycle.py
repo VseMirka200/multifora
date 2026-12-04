@@ -9,12 +9,12 @@ from PySide6.QtWidgets import (
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import ConversionRequest, MergeRequest, OperationRequest, RenameRequest
 from app.infrastructure.app_data import _debug_log
-from app.ui.operations.controller import bind_operation_worker, connect_operation_worker
+from app.ui.operations.controller import connect_operation_worker
 from app.ui.operations.progress import OperationProgressDialog
 
 
 class OperationLifecycleMixin:
-    """Запуск, прогресс, отмена и повтор файловых операций."""
+    """Управляет запуском, ходом, отменой и повтором файловых задач из окна."""
 
     @property
     def file_worker(self):
@@ -27,15 +27,6 @@ class OperationLifecycleMixin:
     @property
     def _last_operation_request(self) -> OperationRequest | None:
         return self._operations.last_request
-
-    def create_file_worker(self, operation=None):
-        """Создаёт обработчик операции и подключает сигналы."""
-        if not self._ensure_operation_can_start():
-            return False
-        from app.workers.factory import create_operation_worker
-
-        bind_operation_worker(self, create_operation_worker(operation))
-        return True
 
     def _start_operation(self, request: OperationRequest, files: list[FileItem]) -> bool:
         started = self._operations.start(
@@ -100,7 +91,7 @@ class OperationLifecycleMixin:
         return False
 
     def cancel_operation(self):
-        """Запрашивает отмену текущей операции."""
+        """Просит поток остановиться и отключает кнопку, пока он завершает работу."""
         if self.file_worker and self.file_worker.isRunning():
             self.file_worker.request_cancel()
             self.progress_dialog.cancel_button.setEnabled(False)
@@ -151,6 +142,7 @@ class OperationLifecycleMixin:
         return items
 
     def _retry_failed_operation(self, errors: list[dict]) -> None:
+        """Повторяет обработку только для файлов, по которым произошла ошибка."""
         request = self._last_operation_request
         if request is None or isinstance(request, MergeRequest):
             return

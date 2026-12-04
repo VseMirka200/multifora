@@ -1,25 +1,41 @@
-"""Выбор и восстановление папки результата для панели операции."""
+"""Общее меню сохранения и поле папки для конвертации и сжатия."""
 
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, Signal, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from app.ui.operations.layout import create_operation_label
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_secondary_button
-from app.ui.widgets.fields import ChoiceButtons, setup_standard_line_input
+from app.ui.widgets.fields import MenuLikeComboBox, setup_standard_dropdown, setup_standard_line_input
+
+OUTPUT_MODE_LABEL = "Способ сохранения"
+OUTPUT_MODE_LABELS = {
+    "ask": "Спрашивать",
+    "replace": "Заменить исходные",
+    "alongside": "Рядом с исходными",
+    "source_subfolder": "В подпапку «Конвертированные»",
+    "custom": "В другую папку",
+}
 
 
 class OutputFolderField(QWidget):
+    """Хранит способ сохранения и показывает путь, когда нужна отдельная папка."""
+
     changed = Signal()
     height_changed = Signal()
 
-    def __init__(self, mode_selector: ChoiceButtons, *, top_spacing: int = 0):
+    def __init__(self, modes: tuple[str, ...], *, default_mode: str, top_spacing: int = 0):
         super().__init__()
-        self.mode_selector = mode_selector
+        self.mode_selector = MenuLikeComboBox()
+        for mode in modes:
+            self.mode_selector.addItem(OUTPUT_MODE_LABELS[mode], mode)
+        self.mode_selector.setCurrentIndex(self.mode_selector.findData(default_mode))
+        setup_standard_dropdown(self.mode_selector)
+        self._active = True
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self._reveal_height: int | None = None
         self._content = QWidget(self)
@@ -45,7 +61,7 @@ class OutputFolderField(QWidget):
         self._reveal_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._reveal_animation.valueChanged.connect(self._set_reveal_height)
         self._reveal_animation.finished.connect(self._finish_reveal)
-        mode_selector.currentIndexChanged.connect(self._on_mode_changed)
+        self.mode_selector.currentIndexChanged.connect(self._on_mode_changed)
         self.path_input.textChanged.connect(self.changed)
         self._sync_visibility()
 
@@ -57,7 +73,14 @@ class OutputFolderField(QWidget):
     def path(self) -> str:
         return self.path_input.text().strip()
 
+    def set_active(self, active: bool) -> None:
+        """Скрывает поле другого типа файлов и сохраняет его выбранную папку."""
+        if self._active != active:
+            self._active = active
+            self._sync_visibility()
+
     def restore(self, mode: str, path: str) -> None:
+        """Загружает режим и путь из настроек, затем сообщает об изменении один раз."""
         with signals_blocked(self.mode_selector), signals_blocked(self.path_input):
             index = self.mode_selector.findData(mode)
             if index >= 0:
@@ -106,13 +129,13 @@ class OutputFolderField(QWidget):
             self.height_changed.emit()
 
     def _finish_reveal(self) -> None:
-        self.setVisible(self.mode == "custom")
+        self.setVisible(self._active and self.mode == "custom")
         self._reveal_height = None
         self.updateGeometry()
         self.height_changed.emit()
 
     def _sync_visibility(self, *, animate: bool = False) -> None:
-        visible = self.mode == "custom"
+        visible = self._active and self.mode == "custom"
         self.path_input.setEnabled(visible)
         self.browse_button.setEnabled(visible)
         self._reveal_animation.stop()
@@ -129,6 +152,7 @@ class OutputFolderField(QWidget):
             self._finish_reveal()
             return
 
+        # При смене выбора во время анимации продолжаем с текущей высоты.
         self._reveal_height = start
         self.show()
         with signals_blocked(self._reveal_animation):

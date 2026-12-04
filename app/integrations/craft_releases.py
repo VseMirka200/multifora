@@ -1,4 +1,4 @@
-"""Метаданные стабильных Windows-релизов из официальных репозиториев Craft."""
+"""Поиск последних стабильных выпусков движков Craft для Windows."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from time import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from app.infrastructure.app_data import _debug_log
 from app.integrations.craft_install import ENGINES, VERSION, CraftError, EngineRelease
 
 _request_lock = Lock()
@@ -22,6 +23,7 @@ class ReleaseRateLimitError(CraftError):
 
 
 def _rate_limit_deadline(error: HTTPError) -> float | None:
+    """Отличает ограничение запросов от других ошибок GitHub и рассчитывает время ожидания."""
     if error.code not in (403, 429):
         return None
 
@@ -67,6 +69,7 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def fetch_latest_release(engine: str) -> EngineRelease:
+    """Проверяет официальный выпуск и возвращает данные архива для установки."""
     if engine not in ENGINES:
         raise CraftError(f"Неизвестный движок: {engine}")
     request = Request(
@@ -88,5 +91,16 @@ def fetch_latest_release(engine: str) -> EngineRelease:
         if digest is None or type(size) is not int or size <= 0 or asset["browser_download_url"] != expected_url:
             raise ValueError("GitHub не предоставил корректные URL, размер или SHA-256 архива")
         return EngineRelease(expected_url, size, digest[1])
-    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError) as error:
+    except HTTPError as error:
+        raise CraftError(
+            f"{engine}: GitHub вернул ошибку {error.code}. Повторите проверку обновлений позже."
+        ) from error
+    except (OSError, HTTPException) as error:
+        # Подробности SSL нужны для диагностики, а в настройках достаточно короткого объяснения.
+        _debug_log(f"{engine}: запрос обновлений GitHub завершился ошибкой: {error!r}", "WARNING")
+        raise CraftError(
+            f"{engine}: не удалось связаться с GitHub. "
+            "Проверьте подключение к интернету и повторите проверку обновлений."
+        ) from error
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise CraftError(f"{engine}: не удалось проверить выпуск GitHub: {error}") from error

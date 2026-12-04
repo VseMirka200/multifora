@@ -1,4 +1,6 @@
 
+import os
+
 from PySide6.QtCore import QTimer
 
 from app.domain.file_models import FileItem, OperationFile, OperationSource
@@ -11,9 +13,23 @@ from app.ui.operations.merge.actions import MergeActionsMixin
 from app.ui.queue.selection import QueueSelection, resolve_selection
 from app.ui.settings.bindings import AUTO_CLEAR_CHECKBOXES
 
+_OPERATION_NAMES = {
+    "rename": "Переименование",
+    "convert": "Конвертация",
+    "compress": "Сжатие",
+    "merge": "Объединение",
+}
+_RESULT_LOG = {
+    "success": ("успешно завершена", "INFO"),
+    "warning": ("завершена с предупреждениями", "WARNING"),
+    "partial": ("часть файлов не обработана", "WARNING"),
+    "failed": ("не выполнена", "ERROR"),
+    "cancelled": ("отменена", "INFO"),
+}
+
 
 class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
-    # Передаёт выбранные файлы рабочему потоку и обновляет UI по результатам операций.
+    """Выбирает файлы для обработки и применяет результат операции в окне."""
     def _get_operation_file_items(
         self, *, files_only: bool = False, apply_operation_filter: bool = True
     ) -> list[FileItem]:
@@ -40,30 +56,17 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
         checkbox = getattr(self, AUTO_CLEAR_CHECKBOXES.get(operation, ""), None)
         return bool(checkbox is not None and checkbox.isChecked())
 
-    def on_operation_finished(self, result):
-        """Завершение операции."""
-        if not isinstance(result, OperationResult):
-            result = OperationResult(
-                new_files=result.get("new_files", []) if hasattr(result, "get") else result,
-                updated_files=result.get("updated_files", []) if hasattr(result, "get") else [],
-                errors=result.get("errors", []) if hasattr(result, "get") else [],
-                warnings=result.get("warnings", []) if hasattr(result, "get") else [],
-                cancelled=bool(result.get("cancelled")) if hasattr(result, "get") else False,
-            )
+    def on_operation_finished(self, result: OperationResult) -> None:
+        """Передаёт итог в журнал и сводку и обновляет файлы в очереди."""
         if not result.errors and self._operation_errors:
             result.errors = self._operation_errors
+        self._log_operation_result(result)
         self._operation_errors = []
         new_files, updated_files = result.new_files, result.updated_files
         request = self._last_operation_request
         self.operation_result_panel.set_result(
             result,
             can_retry=request is not None and not isinstance(request, MergeRequest),
-        )
-
-        self.log_event(
-            f"Операция завершена. Получено {self._ru_files_label(len(new_files))} новых, "
-            f"обновлено {self._ru_files_label(len(updated_files))}.",
-            "INFO",
         )
 
         self.progress_dialog.reset()
@@ -104,6 +107,26 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
 
         self._close_after_operation()
 
+    def _log_operation_result(self, result: OperationResult) -> None:
+        request = self._last_operation_request
+        operation = f" «{_OPERATION_NAMES[request.kind]}»" if request is not None else ""
+        status, level = _RESULT_LOG[result.outcome]
+        self.log_event(
+            f"Операция{operation}: {status}. Новых файлов: {len(result.new_files)}, "
+            f"обновлено: {len(result.updated_files)}, ошибок: {len(result.errors)}, "
+            f"предупреждений: {len(result.warnings)}.",
+            level,
+        )
+        # Критическая ошибка уже записана при получении отдельного сигнала. Не повторяем её в сводке.
+        reported_errors = {issue["message"] for issue in self._operation_errors}
+        for issues, issue_level in ((result.errors, "ERROR"), (result.warnings, "WARNING")):
+            for issue in issues:
+                message = issue["message"]
+                name = issue.get("name") or os.path.basename(issue.get("path") or "")
+                if issue_level == "ERROR" and not name and message in reported_errors:
+                    continue
+                self.log_event(f"{name}: {message}" if name else message, issue_level)
+
     def _close_after_operation(self):
         if not self._pending_close or self._operation_is_running():
             return
@@ -124,6 +147,6 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
                 _debug_log(f"Не удалось обновить метаданные {new_path}: {exc}")
 
     def on_operation_error(self, error_msg):
-        """Аварийная ошибка: сообщаем при окончательном сигнале finished."""
+        """Сразу пишет критическую ошибку в журнал и передаёт её в итог операции."""
         self._operation_errors.append({"message": str(error_msg)})
         self.log_event(f"Критическая ошибка операции: {error_msg}", "ERROR")

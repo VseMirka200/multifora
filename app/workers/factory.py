@@ -9,8 +9,10 @@ from .operation_worker import OperationWorker
 
 
 def create_worker_for_request(request: OperationRequest, sources: Sequence[OperationFile]) -> OperationWorker:
-    """Подготавливает обработчик типизированного запроса к запуску."""
+    """Создаёт рабочий поток по виду операции и проверяет входные файлы переименования."""
     if isinstance(request, RenameRequest):
+        from .rename_worker import RenameWorker
+
         names = dict(request.pairs)
         if (
             len(names) != len(request.pairs)
@@ -18,17 +20,9 @@ def create_worker_for_request(request: OperationRequest, sources: Sequence[Opera
             or {source.path for source in sources} != names.keys()
         ):
             raise ValueError("Файлы переименования не соответствуют запросу")
-        worker = create_operation_worker(request.kind)
+        worker = RenameWorker()
         worker.set_rename(sources, [names[source.path] for source in sources])
         return worker
     from .craft_worker import CraftWorker
 
     return CraftWorker(request, sources)
-
-
-def create_operation_worker(operation: str | None) -> OperationWorker:
-    from .rename_worker import RenameWorker
-
-    if operation in (None, "rename"):
-        return RenameWorker()
-    raise RuntimeError("Для обработки используйте типизированный запрос операции.")
