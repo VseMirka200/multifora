@@ -26,6 +26,7 @@ class UpdateController(QObject):
         self._timer.timeout.connect(self._poll)
 
     def check(self, *, silent: bool = False) -> None:
+        """Запускает фоновую проверку, а при ручном запросе сообщает результат настройкам."""
         if self._stopped:
             return
         if self._future is not None:

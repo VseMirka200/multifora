@@ -778,7 +778,7 @@ QMessageBox {
 QMessageBox QLabel {
     color: $fg;
 }
-/* Neutral button interaction states for light theme */
+/* Состояния нейтральных кнопок в светлой теме. */
 QPushButton,
 QFrame#card QPushButton {
     border: none;

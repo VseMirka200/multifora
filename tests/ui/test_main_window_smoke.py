@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -41,6 +42,7 @@ from app.ui.theme.control_styles import (
     MAIN_BUTTON_HEIGHT,
     SPACE_MD,
     TAB_BAR_HEIGHT,
+    build_operations_tab_bar_style,
     build_standard_button_style,
 )
 from app.ui.theme.typography import BODY_PX
@@ -761,6 +763,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 for theme in ("light", "dark"):
                     window.apply_theme_mode(theme)
                     QApplication.processEvents()
+                    self.assertEqual(window.operations_tab_bar.styleSheet(), build_operations_tab_bar_style(theme))
+                    self.assertEqual(
+                        window.btn_apply_rename.styleSheet(), build_standard_button_style(theme, "primary")
+                    )
                     self.assertTrue(guide.isVisible())
                     self.assertTrue(feedback.isVisible())
                     self.assertFalse(window.support_page.icons["feedback"].pixmap().isNull())
@@ -1050,6 +1056,40 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.queue_timer.stop()
                 if hasattr(window, "_settings_save_timer"):
                     window._settings_save_timer.stop()
+                window.deleteLater()
+
+    def test_journal_opens_from_help_with_the_current_log(self):
+        journal = []
+
+        def inspect_dialog(dialog):
+            viewer = dialog.findChild(QPlainTextEdit, "diagnostic_text")
+            journal.append((dialog.windowTitle(), viewer.toPlainText(), viewer.isReadOnly()))
+            return QDialog.DialogCode.Rejected
+
+        with (
+            patch.object(MultiforaMainWindow, "context_menu_installed", return_value=False),
+            patch.object(MultiforaMainWindow, "create_ipc_server"),
+            patch.object(MultiforaMainWindow, "init_logging"),
+            patch.object(MultiforaMainWindow, "load_settings"),
+            patch.object(MultiforaMainWindow, "process_startup_queue"),
+            patch.object(MultiforaMainWindow, "_read_operation_log", return_value="Запись журнала"),
+            patch.object(QDialog, "exec", new=inspect_dialog),
+        ):
+            window = MultiforaMainWindow()
+            try:
+                window.show()
+                window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
+                self.app.processEvents()
+                card = window.support_page.commands["save"]
+                self.assertTrue(card.isVisible())
+                card.setFocus()
+                QTest.keyClick(card, Qt.Key.Key_Space)
+                self.assertEqual(len(journal), 1)
+                title, text, read_only = journal[0]
+                self.assertIn("Журнал операций", title)
+                self.assertEqual(text, "Запись журнала")
+                self.assertTrue(read_only)
+            finally:
                 window.deleteLater()
 
     def test_download_logs_saves_log_file(self):

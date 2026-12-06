@@ -25,7 +25,7 @@ def _git(cwd: Path, *arguments: str) -> str:
     return completed.stdout.strip()
 
 
-@unittest.skipUnless(shutil.which("git"), "Git required for release ancestry tests")
+@unittest.skipUnless(shutil.which("git"), "Для проверки истории выпуска нужен Git")
 class ReleaseCommitTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="multifora-release-test-")

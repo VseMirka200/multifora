@@ -77,6 +77,7 @@ class LoggingMixin:
         return logs
 
     def show_operation_log(self):
+        """Открывает журнал для просмотра и сохранения копии в выбранный файл."""
         dialog = QDialog(self)
         setup_standard_dialog(dialog, title="Журнал операций", width=760, height=480)
         layout = QVBoxLayout(dialog)

@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -33,4 +34,21 @@ def test_cancelled_write_cleans_only_its_temporary_file(tmp_path):
     with pytest.raises(InterruptedError), atomic_output_path(destination):
         raise InterruptedError
     assert destination.read_bytes() == b"existing"
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_empty_output_is_rejected_and_cleaned_up(tmp_path: Path) -> None:
+    destination = tmp_path / "result.txt"
+    with pytest.raises(OSError, match="не создала корректный выходной файл"), atomic_output_path(str(destination)):
+        pass
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_empty_output_can_be_published_when_explicitly_allowed(tmp_path: Path) -> None:
+    destination = tmp_path / "result.txt"
+    with atomic_output_path(str(destination), allow_empty=True):
+        pass
+
+    assert destination.read_bytes() == b""
     assert list(tmp_path.iterdir()) == [destination]

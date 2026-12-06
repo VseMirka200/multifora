@@ -10,8 +10,8 @@ from app.ui.theme.control_styles import (
     standard_palette,
 )
 from app.ui.theme.field_styles import build_standard_field_style
-from app.ui.theme.typography import APPLICATION_TYPOGRAPHY, BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SEMIBOLD_WEIGHT
-from app.ui.theme.workspace_styles import build_drop_zone_surface_style, build_operations_help_button_style
+from app.ui.theme.typography import APPLICATION_TYPOGRAPHY, BODY_PX, REGULAR_WEIGHT, SEMIBOLD_WEIGHT
+from app.ui.theme.workspace_styles import build_drop_zone_surface_style
 
 
 class _ThemeHost(AppearanceMixin):
@@ -134,12 +134,6 @@ class ThemeStyleAuditTests(unittest.TestCase):
             self.assertIn("min-height: 28px", menu_items)
             self.assertIn("max-height: 28px", menu_items)
 
-    def test_help_button_uses_larger_text(self):
-        for theme in ("light", "dark"):
-            style = build_operations_help_button_style(theme)
-            base_button = style.split("QPushButton {", 1)[1].split("}", 1)[0]
-            self.assertIn(f"font-size: {CAPTION_PX}px", base_button)
-
     def test_scrollable_dropdown_has_vertical_arrow_buttons(self):
         for style, track, handle in (
             (
@@ -208,11 +202,6 @@ class ThemeStyleAuditTests(unittest.TestCase):
             )
         )
         self.assertNotIn(standard_palette("dark")["bg"], light)
-
-    def test_runtime_refreshes_buttons_and_operation_tabs(self):
-        source = Path("app/ui/window/main.py").read_text(encoding="utf-8")
-        self.assertIn("refresh_standard_button_styles(self)", source)
-        self.assertIn("self._apply_operations_tab_bar_theme(mode)", source)
 
     def test_dropdown_styles_are_global_instead_of_assigned_to_each_menu(self):
         components = "\n".join(
