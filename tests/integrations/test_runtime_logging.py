@@ -27,6 +27,16 @@ class RuntimeLoggingTests(unittest.TestCase):
             ("Qt: warning (widget.cpp:12)", "WARNING"),
         )
 
+    def test_only_reported_qt_font_warning_is_ignored(self):
+        message = "QFont::setPointSize: Point size <= 0 (-1), must be greater than 0"
+        with patch.object(runtime_logging, "_debug_log") as debug_log:
+            runtime_logging._log_qt_message(runtime_logging.QtMsgType.QtWarningMsg, None, message)
+            debug_log.assert_not_called()
+
+            other_message = message.replace("(-1)", "(0)")
+            runtime_logging._log_qt_message(runtime_logging.QtMsgType.QtWarningMsg, None, other_message)
+            debug_log.assert_called_once_with(f"Qt: {other_message}", "WARNING")
+
     def test_install_is_idempotent(self):
         original_state = runtime_logging._runtime_logging_installed
         runtime_logging._runtime_logging_installed = False

@@ -144,13 +144,19 @@ class AppearanceMixin:
         if getattr(self, "theme_mode", "system") == "system":
             self.apply_theme_mode("system")
 
-    def show_russian_message_box(self, title, text, icon=QMessageBox.Icon.Question, default_no=True, **button_options):
+    def show_russian_message_box(
+        self, title, text, icon=QMessageBox.Icon.Question, default_no=True,
+        *, can_skip: bool = False, destructive: bool = False, **button_options,
+    ) -> bool:
         """Показывает диалог подтверждения с русскими кнопками Да/Нет."""
+        if can_skip and not destructive and getattr(self, "skip_copy_confirmations", False):
+            return True
         return show_app_confirmation(
             self,
             title,
             text,
             icon=icon,
             default_no=default_no,
+            destructive=destructive,
             **button_options,
         )

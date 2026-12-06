@@ -55,6 +55,9 @@ class ReleaseCommitTests(unittest.TestCase):
         _git(self.checkout, "checkout", "--detach", "v1.0.4")
         self.assertEqual(verify_release_commit("v1.0.4", cwd=self.checkout), commit)
 
+    def test_untagged_main_commit_is_allowed(self) -> None:
+        self.assertEqual(verify_release_commit(cwd=self.checkout), _git(self.checkout, "rev-parse", "HEAD"))
+
     def test_annotated_tag_on_main_is_allowed(self) -> None:
         commit = _git(self.checkout, "rev-parse", "HEAD")
         _git(self.checkout, "tag", "-a", "v1.0.4", "-m", "release")
@@ -76,6 +79,8 @@ class ReleaseCommitTests(unittest.TestCase):
         _git(self.checkout, "checkout", "--detach", "v1.0.4")
         with self.assertRaisesRegex(RuntimeError, "не входит в историю"):
             verify_release_commit("v1.0.4", cwd=self.checkout)
+        with self.assertRaisesRegex(RuntimeError, "не входит в историю"):
+            verify_release_commit(cwd=self.checkout)
 
     def test_checkout_different_from_tag_is_rejected(self) -> None:
         _git(self.checkout, "tag", "v1.0.4")
@@ -102,6 +107,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         script_path = GATE_SCRIPT.relative_to(GITHUB_DIR.parent).as_posix()
         gate = f'python {script_path} --tag "$GITHUB_REF_NAME"'
         self.assertIn(gate, workflow)
+        self.assertIn(f"python {script_path}\n", workflow)
         self.assertLess(workflow.index(gate), workflow.index("  build-windows:"))
         self.assertIn("needs: prepare-release", workflow)
 

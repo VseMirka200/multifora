@@ -31,7 +31,6 @@ from app.domain.craft_routes import MERGE_EXTENSIONS
 from app.domain.operation_requests import FileStamp
 from app.infrastructure.filesystem import file_stamp
 from app.integrations.craft.bridge import bridge
-from app.ui.operations.layout import add_vertical_divider
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import MARGINS_NONE, PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_SM
 from app.ui.theme.icons import button_icon, ui_icon
@@ -364,7 +363,6 @@ class MergePagesPanel(QWidget):
         self.sources.itemChanged.connect(self._on_source_check)
         source_layout.addWidget(self.sources, 1)
         layout.addWidget(sidebar, 1)
-        add_vertical_divider(layout)
 
         self.preview_body = QFrame()
         self.preview_body.setObjectName("merge_preview")

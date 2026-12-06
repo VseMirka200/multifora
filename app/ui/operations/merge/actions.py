@@ -93,6 +93,9 @@ class MergeActionsMixin:
             f"Объединить документы в {output_kind.upper()}?\n{output}{warning}",
             QMessageBox.Icon.Question,
             True,
+            yes_text="Объединить",
+            no_text="Отмена",
+            can_skip=not review_required,
         ):
             return
         if panel is not None:

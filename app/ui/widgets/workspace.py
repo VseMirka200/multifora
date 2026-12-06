@@ -92,10 +92,25 @@ class DropActionTile(QFrame):
 class LoggingStatusBar(QStatusBar):
     messageLogged = Signal(str)
 
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._warning_text: str | None = None
+        self.messageChanged.connect(self._hide_expired_warning)
+
     def showMessage(self, text: str, timeout: int = 0):
         super().showMessage(text, timeout)
         if text:
             self.messageLogged.emit(text)
+
+    def show_warning(self, text: str) -> None:
+        self._warning_text = text
+        super().showMessage(text, 6000)
+        self.show()
+
+    def _hide_expired_warning(self, message: str) -> None:
+        if self._warning_text is not None and message != self._warning_text:
+            self._warning_text = None
+            self.hide()
 
 
 class FileDropZone(QWidget):

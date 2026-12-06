@@ -23,6 +23,12 @@ def log_unhandled_exception(exc_type, exc_value, exc_traceback, source: str) -> 
 
 
 def _log_qt_message(message_type, context, message: str) -> None:
+    # Для шрифта с размером в пикселях Qt возвращает -1 из pointSize().
+    if (
+        message_type == QtMsgType.QtWarningMsg
+        and message == "QFont::setPointSize: Point size <= 0 (-1), must be greater than 0"
+    ):
+        return
     levels = {
         QtMsgType.QtDebugMsg: "DEBUG",
         QtMsgType.QtInfoMsg: "INFO",

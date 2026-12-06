@@ -4,9 +4,9 @@ param(
 )
 
 function Assert-SameFile($source, $target) {
-  if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing file: $target" }
+  if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Не найден файл $target" }
   if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
-    throw "File differs from the source: $target"
+    throw "Файл $target отличается от исходного."
   }
 }
 
@@ -15,7 +15,7 @@ $applicationRoot = (Resolve-Path -LiteralPath $ApplicationPath).Path
 $internal = Join-Path $applicationRoot '_internal'
 
 if (-not (Test-Path -LiteralPath (Join-Path $applicationRoot 'Multifora.exe') -PathType Leaf)) {
-  throw 'Multifora.exe is missing from the application bundle.'
+  throw 'В сборке отсутствует Multifora.exe.'
 }
 
 foreach ($file in @('assets/icon.ico', 'engines/releases.json', 'licenses/Multifora-and-ArtCraft.txt')) {
@@ -32,9 +32,9 @@ foreach ($directory in @('assets/ui', 'licenses/craft')) {
 }
 foreach ($directory in @('design', 'assets/overview')) {
   if (Test-Path -LiteralPath (Join-Path $internal $directory)) {
-    throw "The application bundle includes design references: $directory"
+    throw "В сборку попал каталог с макетами интерфейса $directory."
   }
 }
 if (-not $Installed -and (Test-Path -LiteralPath (Join-Path $internal 'engines/bundled'))) {
-  throw 'The portable bundle includes engines intended for the installer.'
+  throw 'В портативную сборку попали движки, предназначенные для установщика.'
 }

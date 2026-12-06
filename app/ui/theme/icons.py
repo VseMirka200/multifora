@@ -13,6 +13,7 @@ SUPPORT_ICON_SIZE = QSize(22, 22)
 _ICON_ALIASES = {
     "copy": "document",
     "details": "help",
+    "feedback": "queue",
     "files-and-folders": "queue",
     "open": "choose-folder",
     "reset-filters": "updates",

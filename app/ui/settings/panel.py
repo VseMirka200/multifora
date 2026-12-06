@@ -75,7 +75,7 @@ class SettingsPanelMixin:
 
     def _create_settings_checkbox_row(self, title: str, detail: str = "") -> tuple[QWidget, SettingsSwitch]:
         checkbox = SettingsSwitch()
-        checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save())
+        checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save(notify=True))
         return self._create_settings_control_row(title, checkbox, detail), checkbox
 
     def _create_windows_action_row(
@@ -399,6 +399,12 @@ class SettingsPanelMixin:
 
         self.settings_pages = QStackedWidget()
         root_layout.addWidget(self.settings_pages, 1)
+        self.settings_feedback = QLabel()
+        self.settings_feedback.setObjectName("settings_feedback")
+        self.settings_feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.settings_feedback.setWordWrap(True)
+        self.settings_feedback.hide()
+        self._pending_update_feedback = ""
         for index, (name, title, icon, build_page) in enumerate(
             (
                 ("Основные", "Основные настройки", "settings", self._build_general_settings),
@@ -420,8 +426,29 @@ class SettingsPanelMixin:
             build_page(page)
             page.addStretch()
         navigation.addStretch()
+        self.settings_pages.currentChanged.connect(self._place_settings_feedback)
+        self._place_settings_feedback(self.settings_pages.currentIndex())
         group.idToggled.connect(lambda index, checked: checked and self.settings_pages.setCurrentIndex(index))
         return tab
+
+    def _place_settings_feedback(self, index: int) -> None:
+        self.settings_feedback.hide()
+        page = self.settings_pages.widget(index)
+        layout = page.widget().layout()
+        layout.insertWidget(layout.count() - 1, self.settings_feedback)
+        if index == 0 and self._pending_update_feedback:
+            self._show_settings_feedback(self._pending_update_feedback)
+            self._pending_update_feedback = ""
+
+    def _show_settings_feedback(self, message: str) -> None:
+        self.settings_feedback.setText(message)
+        self.settings_feedback.show()
+
+    def _show_update_check_feedback(self, message: str) -> None:
+        if self.settings_pages.currentIndex() == 0:
+            self._show_settings_feedback(message)
+        else:
+            self._pending_update_feedback = message
 
     def _build_general_settings(self, page: QVBoxLayout) -> None:
         appearance_layout = self._add_settings_section(page, "Оформление")
@@ -449,14 +476,24 @@ class SettingsPanelMixin:
             "Предупреждения в строке состояния",
             "Показывать предупреждения внизу окна без всплывающих диалогов.",
         )
-        self.disable_warning_dialogs_checkbox.stateChanged.connect(self._on_disable_warning_dialogs_changed)
+        self.disable_warning_dialogs_checkbox.toggled.connect(self._on_disable_warning_dialogs_changed)
         alerts.addWidget(disable_warning_row)
+        skip_copy_row, self.skip_copy_confirmations_checkbox = self._create_settings_checkbox_row(
+            "Пропускать подтверждение при сохранении копий",
+            "Действует для конвертации, объединения и сжатия с сохранением исходников.",
+        )
+        self.skip_copy_confirmations_checkbox.toggled.connect(self._on_skip_copy_confirmations_changed)
+        alerts.addWidget(skip_copy_row)
 
         updates = self._add_settings_section(page, "Обновления")
         auto_update_row, self.auto_update_check_checkbox = self._create_settings_checkbox_row(
             "Проверять обновления при запуске",
         )
         updates.addWidget(auto_update_row)
+        self.check_updates_button = QPushButton("Проверить обновления")
+        setup_standard_secondary_button(self.check_updates_button, expand=False)
+        self.check_updates_button.clicked.connect(self.check_updates_now)
+        updates.addWidget(self.check_updates_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def _build_craft_settings(self, page: QVBoxLayout) -> None:
         section = self._add_settings_section(page, "Обновления движков")
@@ -497,7 +534,7 @@ class SettingsPanelMixin:
             operation = self.operations_tab_bar.tabData(index)
             checkbox = QCheckBox(self.operations_tab_bar.tabText(index))
             setattr(self, f"auto_clear_{operation}_checkbox", checkbox)
-            checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save())
+            checkbox.stateChanged.connect(lambda _state: self._schedule_settings_save(notify=True))
             if operation == "merge":
                 # Для объединения очередь сохраняется даже после успешного завершения.
                 checkbox.setParent(self.auto_clear_options)
@@ -532,12 +569,6 @@ class SettingsPanelMixin:
         )
         explorer_layout.addWidget(context_row)
 
-        self.windows_integration_status = QLabel()
-        self.windows_integration_status.setObjectName("settings_feedback")
-        self.windows_integration_status.setWordWrap(True)
-        self.windows_integration_status.hide()
-        page.addWidget(self.windows_integration_status)
-
     def create_help_tab(self):
         """Собирает панель справки и ссылки для пользователя."""
         tab = QWidget()
@@ -560,14 +591,14 @@ class SettingsPanelMixin:
         except Exception as error:
             _log_ignored_error("SettingsPanelMixin._on_theme_mode_changed", error)
         self.apply_theme_mode(mode)
-        self._schedule_settings_save()
+        self._schedule_settings_save(notify=True)
 
     def _sync_auto_clear_controls(self, *_args):
         if hasattr(self, "auto_clear_options"):
             self.auto_clear_options.setEnabled(self.auto_clear_enabled_checkbox.isChecked())
 
-    def _on_disable_warning_dialogs_changed(self, state):
-        checkbox = getattr(self, "disable_warning_dialogs_checkbox", None)
-        self.disable_warning_dialogs = bool(
-            checkbox.isChecked() if checkbox is not None else state == Qt.CheckState.Checked.value
-        )
+    def _on_disable_warning_dialogs_changed(self, checked: bool) -> None:
+        self.disable_warning_dialogs = checked
+
+    def _on_skip_copy_confirmations_changed(self, checked: bool) -> None:
+        self.skip_copy_confirmations = checked

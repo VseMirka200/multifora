@@ -32,6 +32,23 @@ class _DummyCheckbox:
 
 
 class SettingsResilienceTests(unittest.TestCase):
+    def test_skip_copy_confirmations_round_trips_independently_of_warnings(self):
+        window = _DummyWindow()
+        window.skip_copy_confirmations_checkbox = _DummyCheckbox(True)
+        settings._initialize_settings_defaults(window)
+        self.assertFalse(window.skip_copy_confirmations_checkbox.isChecked())
+        self.assertFalse(normalize_settings({"skip_copy_confirmations": "false"}).skip_copy_confirmations)
+
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                settings._apply_settings_data(
+                    window, {"skip_copy_confirmations": enabled, "disable_warning_dialogs": not enabled}
+                )
+                self.assertEqual(window.skip_copy_confirmations_checkbox.isChecked(), enabled)
+                saved = settings._collect_settings_data(window)
+                self.assertEqual(saved["skip_copy_confirmations"], enabled)
+                self.assertEqual(saved["disable_warning_dialogs"], not enabled)
+
     def test_engine_auto_update_setting_round_trips(self):
         window = _DummyWindow()
         window.auto_update_engines_checkbox = _DummyCheckbox(True)

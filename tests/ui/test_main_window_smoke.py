@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QLabel,
     QListWidget,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -584,6 +585,15 @@ class MainWindowSmokeTests(unittest.TestCase):
                     open_url.call_args.args[0].toString(),
                     GUIDE_URL,
                 )
+                feedback = window.support_page.commands["feedback"]
+                self.assertEqual(feedback.accessibleName(), "Обратная связь")
+                with patch("app.ui.operations.tabs.QDesktopServices.openUrl", return_value=True) as open_url:
+                    QTest.keyClick(feedback, Qt.Key.Key_Space)
+                open_url.assert_called_once()
+                self.assertEqual(
+                    open_url.call_args.args[0].toString(),
+                    "https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/",
+                )
                 self.assertFalse(hasattr(window, "_support_help_row"))
                 behavior_labels = [label.text() for label in pages[0].findChildren(QLabel)]
                 self.assertIn("Проверять обновления при запуске", behavior_labels)
@@ -604,7 +614,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.operation_result_panel.launch_stack.currentWidget(),
                     window.btn_apply_rename,
                 )
-                self.assertEqual(window.btn_apply_rename.text(), "Переименовать")
+                self.assertEqual(window.btn_apply_rename.text(), "Переименовать (F5)")
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 pdf_output = window.pdf_output_path_section
                 self.assertEqual(pdf_output.mode, "alongside")
@@ -620,6 +630,20 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.resize(900, 550)
                 QApplication.processEvents()
                 self.assertTrue(navigation[0].isChecked())
+                check_updates = window.check_updates_button
+                self.assertEqual(check_updates.text(), "Проверить обновления")
+                self.assertTrue(check_updates.isVisible())
+                self.assertTrue(pages[0].isAncestorOf(check_updates))
+                heading = check_updates.parentWidget().findChild(QLabel, "settings_group_heading")
+                self.assertEqual(heading.text(), "Обновления")
+                with patch.object(window._updates, "check") as check:
+                    check_updates.setFocus()
+                    QTest.keyClick(check_updates, Qt.Key.Key_Space)
+                    check.assert_called_once_with()
+                    window._updates.action_enabled.emit(False)
+                    self.assertFalse(check_updates.isEnabled())
+                    window._updates.action_enabled.emit(True)
+                    self.assertTrue(check_updates.isEnabled())
                 navigation[0].setFocus()
                 QTest.keyClick(navigation[0], Qt.Key.Key_Down)
                 self.assertTrue(navigation[1].isChecked())
@@ -663,8 +687,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                         self.assertGreaterEqual(content.width(), option.fontMetrics.horizontalAdvance(button.text()))
                 with patch.object(window, "create_windows_shortcut", return_value=True):
                     window.desktop_shortcut_button.click()
-                self.assertTrue(window.windows_integration_status.isVisible())
-                self.assertEqual(window.windows_integration_status.text(), "Ярлык на рабочем столе создан.")
+                self.assertTrue(window.settings_feedback.isVisible())
+                self.assertEqual(window.settings_feedback.text(), "Ярлык на рабочем столе создан.")
                 window.status_bar.showMessage("Проверяем обновления")
                 QApplication.processEvents()
                 settings_height_with_message = pages[2].height()
@@ -727,19 +751,22 @@ class MainWindowSmokeTests(unittest.TestCase):
 
                 window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
                 guide = window.support_page.commands["guide"]
-                updates = window.support_page.commands["updates"]
+                save = window.support_page.commands["save"]
                 guide_card = guide.parentWidget()
-                other_card = updates.parentWidget()
+                other_card = save.parentWidget()
                 self.assertIsNot(guide_card, other_card)
-                self.assertEqual(len({button.parentWidget() for button in window.support_page.commands.values()}), 5)
+                self.assertEqual(set(window.support_page.commands), {"guide", "save", "feedback", "help"})
+                self.assertEqual(len({button.parentWidget() for button in window.support_page.commands.values()}), 4)
                 self.assertFalse(window.support_page.icons["guide"].pixmap().isNull())
                 for theme in ("light", "dark"):
                     window.apply_theme_mode(theme)
                     QApplication.processEvents()
                     self.assertTrue(guide.isVisible())
+                    self.assertTrue(feedback.isVisible())
+                    self.assertFalse(window.support_page.icons["feedback"].pixmap().isNull())
                     self.assertGreater(other_card.y(), guide_card.y() + guide_card.height())
-                    self.assertEqual(guide.objectName(), updates.objectName())
-                    self.assertEqual(guide.minimumHeight(), updates.minimumHeight())
+                    self.assertEqual(guide.objectName(), save.objectName())
+                    self.assertEqual(guide.minimumHeight(), save.minimumHeight())
                 window.hide_settings_panel()
 
                 running_worker = Mock()
@@ -760,6 +787,111 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.queue_timer.stop()
                 if hasattr(window, "_settings_save_timer"):
                     window._settings_save_timer.stop()
+                window.deleteLater()
+
+    def test_settings_feedback_reports_save_and_shortcut_results(self):
+        with (
+            patch.object(MultiforaMainWindow, "context_menu_installed", return_value=False),
+            patch.object(MultiforaMainWindow, "create_ipc_server"),
+            patch.object(MultiforaMainWindow, "init_logging"),
+            patch.object(MultiforaMainWindow, "load_settings"),
+            patch.object(MultiforaMainWindow, "process_startup_queue"),
+            patch("app.ui.settings.bindings.get_settings_file_path", return_value="settings.json"),
+            patch("app.ui.settings.bindings.write_settings") as write_settings,
+            patch("app.ui.settings.bindings._log_settings_error"),
+        ):
+            window = MultiforaMainWindow()
+            try:
+                window.show()
+                window.initial_load_complete = True
+                window._settings_save_timer.setInterval(0)
+                window.operations_tab_bar.setCurrentIndex(window._settings_tab_index)
+                QApplication.processEvents()
+                feedback = window.settings_feedback
+                self.assertTrue(feedback.isHidden())
+                self.assertIs(feedback.parentWidget(), window.settings_pages.currentWidget().widget())
+
+                QTest.keyClick(window.disable_warning_dialogs_checkbox, Qt.Key.Key_Space)
+                QApplication.processEvents()
+                self.assertTrue(write_settings.call_args.args[1]["disable_warning_dialogs"])
+                self.assertTrue(feedback.isVisible())
+                self.assertEqual(feedback.text(), "Настройки применены.")
+
+                window.settings_pages.setCurrentIndex(1)
+                self.assertTrue(feedback.isHidden())
+                write_settings.side_effect = OSError("ошибка записи")
+                QTest.keyClick(window.auto_clear_enabled_checkbox, Qt.Key.Key_Space)
+                QApplication.processEvents()
+                self.assertEqual(feedback.text(), "Не удалось сохранить настройки.")
+
+                write_settings.side_effect = None
+                QTest.keyClick(window.auto_clear_enabled_checkbox, Qt.Key.Key_Space)
+                window.settings_pages.setCurrentIndex(2)
+                windows_page = window.settings_pages.currentWidget().widget()
+                self.assertIs(feedback.parentWidget(), windows_page)
+                windows_layout = windows_page.layout()
+                self.assertEqual(windows_layout.indexOf(feedback), 2)
+                explorer_card = windows_layout.itemAt(1).widget()
+                with patch.object(window, "create_windows_shortcut", side_effect=(True, False)):
+                    window.start_menu_shortcut_button.click()
+                    QApplication.processEvents()
+                    self.assertTrue(feedback.isVisible())
+                    self.assertGreater(feedback.y(), explorer_card.geometry().bottom())
+                    self.assertEqual(feedback.text(), "Ярлык в меню «Пуск» создан.")
+                    window.desktop_shortcut_button.click()
+                    self.assertEqual(feedback.text(), "Не удалось создать ярлык на рабочем столе.")
+                    window._updates.check_feedback.emit("Не удалось проверить обновления. GitHub недоступен")
+                    self.assertEqual(feedback.text(), "Не удалось создать ярлык на рабочем столе.")
+                window.settings_pages.setCurrentIndex(0)
+                self.assertIs(feedback.parentWidget(), window.settings_pages.currentWidget().widget())
+                self.assertTrue(feedback.isVisible())
+                self.assertEqual(feedback.text(), "Не удалось проверить обновления. GitHub недоступен")
+            finally:
+                window.deleteLater()
+
+    def test_function_keys_launch_only_the_active_operation(self):
+        with (
+            patch.object(MultiforaMainWindow, "apply_rename") as rename,
+            patch.object(MultiforaMainWindow, "convert_files_dual_combo") as convert,
+            patch.object(MultiforaMainWindow, "compress_files") as compress,
+            patch.object(MultiforaMainWindow, "merge_files") as merge,
+            patch.object(MultiforaMainWindow, "create_ipc_server"),
+            patch.object(MultiforaMainWindow, "init_logging"),
+            patch.object(MultiforaMainWindow, "load_settings"),
+            patch.object(MultiforaMainWindow, "process_startup_queue"),
+            patch.object(MultiforaMainWindow, "context_menu_installed", return_value=False),
+            patch.object(MultiforaMainWindow, "_save_settings_if_ready"),
+        ):
+            window = MultiforaMainWindow()
+            try:
+                window.show()
+                window.activateWindow()
+                QApplication.processEvents()
+                actions = {"rename": rename, "convert": convert, "compress": compress, "merge": merge}
+                keys = {"rename": Qt.Key.Key_F5, "convert": Qt.Key.Key_F6,
+                        "compress": Qt.Key.Key_F7, "merge": Qt.Key.Key_F8}
+                for index in range(window.operations_tab_bar.count()):
+                    operation = window.operations_tab_bar.tabData(index)
+                    if operation not in actions:
+                        continue
+                    with self.subTest(operation=operation):
+                        window.operations_tab_bar.setCurrentIndex(index)
+                        for button in window.launch_buttons.values():
+                            button.setEnabled(True)
+                        window.input_search.setFocus()
+                        QApplication.processEvents()
+                        window._sync_queue_operation_summary()
+                        launch = window.launch_buttons[operation]
+                        self.assertTrue(launch.text().endswith(f"({keys[operation].name.removeprefix('Key_')})"))
+                        for key in keys.values():
+                            QTest.keyClick(window.input_search, key)
+                        QTest.keyClick(window.input_search, Qt.Key.Key_Return)
+                        launch.setEnabled(False)
+                        QTest.keyClick(window.input_search, keys[operation])
+                        for name, action in actions.items():
+                            self.assertEqual(action.call_count, 1 if name == operation else 0)
+                            action.reset_mock()
+            finally:
                 window.deleteLater()
 
     def test_progress_dialog_expands_for_wrapped_status(self):
@@ -1059,6 +1191,42 @@ class MainWindowSmokeTests(unittest.TestCase):
                 window.input_conversion_output_path.setText(tmp_dir)
                 window.update_convert_button_state()
                 self.assertTrue(window.btn_convert.isEnabled())
+                with (
+                    patch("app.ui.theme.appearance.show_app_confirmation", return_value=False) as confirm,
+                    patch("app.ui.widgets.message_boxes._show_localized_message_box") as warning_dialog,
+                    patch.object(window, "_start_operation", return_value=False) as start_operation,
+                    patch.object(window, "_show_operation_starting"),
+                    patch.object(window, "_schedule_settings_save") as save_settings,
+                ):
+                    QMessageBox.warning(window, "Проверка", "Предупреждение")
+                    warning_dialog.assert_called_once()
+                    warning_dialog.reset_mock()
+                    window.disable_warning_dialogs_checkbox.setChecked(True)
+                    save_settings.assert_called_once_with(notify=True)
+                    QMessageBox.warning(window, "Проверка", "Предупреждение")
+                    warning_dialog.assert_not_called()
+                    self.assertTrue(window.status_bar.isVisible())
+                    self.assertEqual(window.status_bar.currentMessage(), "Предупреждение")
+                    window.status_bar.clearMessage()
+                    self.assertTrue(window.status_bar.isHidden())
+                    window.btn_convert.click()
+                    self.assertIn("из DOCX в PDF", confirm.call_args.args[2])
+                    self.assertIn(tmp_dir, confirm.call_args.args[2])
+                    start_operation.assert_not_called()
+
+                    save_settings.reset_mock()
+                    window.skip_copy_confirmations_checkbox.setChecked(True)
+                    save_settings.assert_called_once_with(notify=True)
+                    window._conversion_category_override = None
+                    window.btn_convert.click()
+                    confirm.assert_called_once()
+                    request, files = start_operation.call_args.args
+                    self.assertEqual(request.output_dir, tmp_dir)
+                    self.assertEqual([item.path for item in files], [source_docx])
+                    self.assertEqual(window._conversion_category_override, "Документы")
+
+                    self.assertFalse(window.show_russian_message_box("Замена", "Заменить файлы?", destructive=True))
+                    self.assertEqual(confirm.call_count, 2)
                 with patch.object(window, "_operation_is_running", return_value=True):
                     window._refresh_launch_button_states()
                 self.assertFalse(window.btn_convert.isEnabled())
@@ -1556,7 +1724,9 @@ class MainWindowSmokeTests(unittest.TestCase):
                     listing = dialog.findChild(QListWidget)
                     selected = listing.findItems("Архив", Qt.MatchFlag.MatchExactly)[0]
                     listing.setCurrentItem(selected)
-                    button = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Применить")
+                    button = next(
+                        button for button in dialog.findChildren(QPushButton) if button.text() == "Применить (Enter)"
+                    )
                     button.click()
                     return dialog.result()
 

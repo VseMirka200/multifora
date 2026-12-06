@@ -85,6 +85,7 @@ def _initialize_settings_defaults(window) -> None:
     window.desktop_shortcut_enabled = False
     window.start_menu_shortcut_enabled = False
     window.disable_warning_dialogs = False
+    window.skip_copy_confirmations = False
     window.theme_mode = DEFAULT_THEME_MODE
     _restore_output_settings(window, "conversion", "conversion_output_path_section", "ask", "")
     _restore_output_settings(window, "image_compression", "image_output_path_section", "alongside", "")
@@ -93,6 +94,7 @@ def _initialize_settings_defaults(window) -> None:
 
     for attribute_name in (
         "disable_warning_dialogs_checkbox",
+        "skip_copy_confirmations_checkbox",
         "auto_update_check_checkbox",
         "auto_update_engines_checkbox",
         "auto_clear_enabled_checkbox",
@@ -184,6 +186,8 @@ def _apply_settings(window, values: SavedSettings) -> None:
     window.start_menu_shortcut_enabled = values.start_menu_shortcut
     window.disable_warning_dialogs = values.disable_warning_dialogs
     _set_checkbox_state(getattr(window, "disable_warning_dialogs_checkbox", None), values.disable_warning_dialogs)
+    window.skip_copy_confirmations = values.skip_copy_confirmations
+    _set_checkbox_state(getattr(window, "skip_copy_confirmations_checkbox", None), values.skip_copy_confirmations)
     _set_checkbox_state(getattr(window, "auto_update_check_checkbox", None), values.auto_check_updates)
     _set_checkbox_state(getattr(window, "auto_update_engines_checkbox", None), values.auto_update_engines)
 
@@ -312,6 +316,7 @@ def _collect_settings_data(window) -> dict:
         "desktop_shortcut": window.desktop_shortcut_enabled,
         "start_menu_shortcut": window.start_menu_shortcut_enabled,
         "disable_warning_dialogs": getattr(window, "disable_warning_dialogs", False),
+        "skip_copy_confirmations": getattr(window, "skip_copy_confirmations", False),
         "auto_check_updates": (auto_update_checkbox.isChecked() if auto_update_checkbox is not None else False),
         "auto_update_engines": auto_update_engines is not None and auto_update_engines.isChecked(),
         "theme_mode": getattr(window, "theme_mode", DEFAULT_THEME_MODE),

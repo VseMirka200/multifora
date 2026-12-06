@@ -405,6 +405,9 @@ def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch
     host._collect_file_items_by_paths = Mock(return_value=[item])
     host._show_operation_starting = Mock()
     host._start_operation = Mock(return_value=False)
+    host.show_russian_message_box = Mock(side_effect=[False, True])
+    host._retry_failed_operation(worker.errors)
+    host._start_operation.assert_not_called()
     host._retry_failed_operation(worker.errors)
     retry_request = host._start_operation.call_args.args[0]
     retry = CraftWorker(retry_request, [OperationFile.from_item(item)])
@@ -436,9 +439,18 @@ def test_conversion_prepares_engines_once_per_batch(source, target, engines, tmp
     monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
     monkeypatch.setattr("app.workers.craft_worker.bridge.call", convert)
     worker = CraftWorker(ConversionRequest("auto_document", target, "alongside", ""), sources)
+    statuses = []
+    worker.status.connect(statuses.append)
     worker.run()
 
     assert not worker.errors
+    assert statuses[:3] == [
+        "Получено файлов: 2",
+        "Проверка форматов и маршрутов конвертации",
+        f"1/2: document-0.{source} → {target}",
+    ]
+    for engine in engines:
+        assert statuses.count(f"Подготовка движка {engine}") == 1
     assert [call.args[0] for call in ensure.call_args_list] == engines
     assert sorted(path.name for path in tmp_path.glob(f"*.{target.lower()}")) == [
         f"document-{i}.{target.lower()}" for i in range(2)

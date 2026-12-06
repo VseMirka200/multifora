@@ -73,6 +73,7 @@ nav:
   - Помощь:
       - Настройки: reference/settings.md
       - Устранение неполадок: user/troubleshooting.md
+      - Обратная связь: user/feedback.md
   - Разработка:
       - Участие в разработке: development/contributing.md
       - Архитектура: architecture.md
@@ -88,7 +89,7 @@ extra:
       link: https://github.com/VseMirka200/multifora
       name: Репозиторий GitHub
     - icon: material/email
-      link: mailto:vsemirka200@bk.ru
+      link: https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/
       name: Обратная связь
     - icon: material/heart
       link: https://dalink.to/vsemirka200

@@ -29,20 +29,31 @@ from app.ui.widgets.theme import resolve_widget_theme_mode
 _RUSSIAN_KEYS = dict(zip("QWERTYUIOPASDFGHJKLZXCVBNM", "ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ", strict=True))
 
 
-def set_dialog_button_shortcut(button: QPushButton, key: str) -> None:
-    """Показывает клавишу и нажимает кнопку в пределах её активного окна."""
+def set_dialog_button_shortcut(button: QPushButton, key: str, *, aliases: tuple[str, ...] = ()) -> None:
+    """Показывает сочетание и выполняет действие кнопки в её активном окне."""
     button.setText(f"{button.text()} ({key})")
-    keys = [QKeySequence.fromString(key, QKeySequence.SequenceFormat.PortableText)]
-    if key == "Enter":
-        keys.append(QKeySequence(Qt.Key.Key_Return))
-    elif key in _RUSSIAN_KEYS:
-        # Подходит та же физическая клавиша, когда включена русская раскладка.
-        keys.append(QKeySequence(ord(_RUSSIAN_KEYS[key])))
+    keys = []
+    for shortcut_key in (key, *aliases):
+        keys.append(QKeySequence.fromString(shortcut_key, QKeySequence.SequenceFormat.PortableText))
+        if shortcut_key == "Enter":
+            keys.append(QKeySequence(Qt.Key.Key_Return))
+        elif shortcut_key in _RUSSIAN_KEYS:
+            # Qt использует код заглавной буквы и при вводе строчной.
+            keys.append(QKeySequence(ord(_RUSSIAN_KEYS[shortcut_key].upper())))
 
     shortcut = QShortcut(button)
     shortcut.setKeys(keys)
     shortcut.setAutoRepeat(False)
-    shortcut.activated.connect(button.click)
+
+    def activate() -> None:
+        if not button.isEnabled():
+            return
+        if button.menu() is not None:
+            button.showMenu()
+        else:
+            button.click()
+
+    shortcut.activated.connect(activate)
 
 
 def setup_standard_dialog(

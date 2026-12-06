@@ -1,7 +1,7 @@
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QItemSelectionModel, QObject, Qt, Signal
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QItemSelectionModel, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QLineEdit, QVBoxLayout, QWidget
 
@@ -130,6 +130,39 @@ def test_progress_dialog_emits_cancel_and_resets():
     assert app is not None
 
 
+def test_conversion_terminal_keeps_the_log_until_completion_is_dismissed():
+    app = QApplication.instance() or QApplication([])
+    dialog = OperationProgressDialog(None, "dark")
+    cancel = Mock()
+    dialog.cancel_requested.connect(cancel)
+    dialog.start_conversion_terminal()
+    dialog.show_progress("Конвертация")
+    dialog.set_status("Получено файлов: 2")
+    dialog.set_status("1/2: <файл>.png → JPG")
+    dialog.apply_theme("light")
+    assert dialog.status_scroll.isHidden()
+    assert dialog.terminal.isVisible()
+    assert dialog.terminal.toPlainText().splitlines() == [
+        "> Запуск модуля конвертации",
+        "> Получено файлов: 2",
+        "> 1/2: <файл>.png → JPG",
+    ]
+
+    dialog.finish_conversion_terminal("Конвертация завершена")
+    assert dialog.terminal.toPlainText().endswith("> Конвертация завершена")
+    assert dialog.cancel_button.text() == "Закрыть"
+    dialog.cancel_button.click()
+    cancel.assert_not_called()
+    assert not dialog.isVisible()
+    dialog.show_progress("Сжатие")
+    assert dialog.terminal.isHidden()
+    assert dialog.terminal.toPlainText() == ""
+    assert dialog.status_label.text() == "Сжатие"
+    dialog.reset()
+    dialog.deleteLater()
+    assert app is not None
+
+
 def test_conversion_panel_emits_changes_without_main_window():
     app = QApplication.instance() or QApplication([])
     panel = ConversionPanel()
@@ -240,6 +273,46 @@ def test_compression_summary_displays_savings_in_megabytes():
         result = OperationResult(compression_sizes=[CompressionSize("report.pdf", 3 * 1024**2, 1536 * 1024)])
         panel.set_result(result, can_retry=False)
         assert panel.summary.text() == "Экономия 1,5 МБ"
+    finally:
+        panel.close()
+        panel.deleteLater()
+        app.processEvents()
+
+
+def test_result_shortcuts_open_files_folders_and_details(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    open_path = Mock()
+    show_details = Mock()
+    monkeypatch.setattr(OperationResultPanel, "_open_path", open_path)
+    monkeypatch.setattr(OperationResultPanel, "_show_details", show_details)
+    panel = OperationResultPanel()
+    panel.show()
+    panel.activateWindow()
+    app.processEvents()
+    keys = [QKeySequence(f"Ctrl+{index}") for index in (1, 2, 3)]
+    try:
+        for key in keys:
+            QTest.keySequence(panel, key)
+        open_path.assert_not_called()
+        show_details.assert_not_called()
+
+        result = FileItem("results/first.pdf")
+        panel.set_result(OperationResult(new_files=[result]), can_retry=False)
+        for key in keys:
+            QTest.keySequence(panel, key)
+        assert [call.args[0] for call in open_path.call_args_list] == [result.path, result.folder]
+        show_details.assert_called_once_with()
+
+        panel.set_result(OperationResult(new_files=[result, FileItem("archive/second.pdf")]), can_retry=False)
+        for key, button in zip(keys[:2], panel.action_buttons[:2], strict=True):
+            panel.activateWindow()
+            app.processEvents()
+            menu = button.menu()
+            shown = Mock()
+            menu.aboutToShow.connect(shown)
+            QTimer.singleShot(0, menu.close)
+            QTest.keySequence(panel, key)
+            assert shown.call_count == 1, button.text()
     finally:
         panel.close()
         panel.deleteLater()

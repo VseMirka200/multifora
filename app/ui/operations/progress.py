@@ -1,10 +1,21 @@
 """Диалог прогресса файловой операции."""
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+)
 
 from app.ui.theme.control_styles import DIALOG_MARGINS, PAGE_SECTION_SPACING
 from app.ui.theme.palette import standard_palette
+from app.ui.theme.typography import CAPTION_PX, MONOSPACE_FAMILY
 from app.ui.widgets.buttons import setup_standard_secondary_button
 from app.ui.widgets.dialogs import (
     add_dialog_divider,
@@ -46,6 +57,16 @@ class OperationProgressDialog(QDialog):
         self.status_scroll.setWidget(self.status_label)
         layout.addWidget(self.status_scroll)
 
+        self.terminal = QPlainTextEdit(self)
+        self.terminal.setObjectName("conversion_terminal")
+        self.terminal.setAccessibleName("Журнал конвертации")
+        self.terminal.setReadOnly(True)
+        self.terminal.setMaximumBlockCount(120)
+        self.terminal.hide()
+        layout.addWidget(self.terminal)
+        self._completion_timer = QTimer(self, singleShot=True, interval=1800)
+        self._completion_timer.timeout.connect(self.reset)
+
         self.progress_bar = QProgressBar()
         self.progress_bar.setObjectName("operation_progress_track")
         self.progress_bar.setTextVisible(False)
@@ -73,6 +94,17 @@ class OperationProgressDialog(QDialog):
         self._effective_theme_mode = mode
         colors = standard_palette(mode)
         self.status_label.setStyleSheet(f"color: {colors['placeholder']};")
+        background, foreground = ("#edf6e9", "#234627") if mode == "light" else ("#101a14", "#b3ec99")
+        self.terminal.setStyleSheet(
+            "QPlainTextEdit#conversion_terminal {"
+            f'font-family: "{MONOSPACE_FAMILY}"; font-size: {CAPTION_PX}px; '
+            f"background-color: {background}; color: {foreground}; "
+            f"border: 1px solid {colors['border']}; border-radius: 6px; padding: 6px; "
+            f"selection-background-color: {colors['inactive_accent']}; selection-color: {colors['fg']};"
+            "}"
+        )
+        self.terminal.ensurePolished()
+        self.terminal.setFixedHeight(self.terminal.fontMetrics().lineSpacing() * 6 + 22)
         self.percentage.setStyleSheet(f"color: {colors['accent']};")
         self.progress_bar.setStyleSheet(
             f"QProgressBar#operation_progress_track {{ background: {colors['raised']}; border: none; "
@@ -81,9 +113,13 @@ class OperationProgressDialog(QDialog):
         )
 
     def _request_cancel(self) -> None:
+        if self._completion_timer.isActive():
+            self.reset()
+            return
         if self.cancel_button.isEnabled():
             self.cancel_button.setEnabled(False)
-            self.set_status("Отмена операции")
+            if self.terminal.isHidden():
+                self.set_status("Отмена операции")
             self.cancel_requested.emit()
 
     def reject(self) -> None:
@@ -98,6 +134,11 @@ class OperationProgressDialog(QDialog):
         return min(500, max(240, screen.availableGeometry().width() - 32)) if screen else 500
 
     def set_status(self, text: str) -> None:
+        if not self.terminal.isHidden():
+            line = " ".join(text.splitlines()).strip()
+            if line:
+                self.terminal.appendPlainText(f"> {line}")
+            return
         self.status_label.setText(text)
         left, _top, right, _bottom = DIALOG_MARGINS
         available_width = max(1, self.width() - left - right)
@@ -111,21 +152,43 @@ class OperationProgressDialog(QDialog):
         self.layout().activate()
         self.adjustSize()
 
+    def start_conversion_terminal(self) -> None:
+        self._completion_timer.stop()
+        self.terminal.clear()
+        self.status_scroll.hide()
+        self.terminal.show()
+        self.set_status("Запуск модуля конвертации")
+
+    def finish_conversion_terminal(self, summary: str) -> None:
+        self.set_status(summary)
+        self.cancel_button.setText("Закрыть")
+        self.cancel_button.setEnabled(True)
+        self._completion_timer.start()
+
     def show_progress(self, status_text: str = _DEFAULT_STATUS, *, indeterminate: bool = False) -> None:
+        if self._completion_timer.isActive():
+            self.reset()
         self.setFixedWidth(self._width_for_screen())
-        self.set_status(status_text)
+        if self.terminal.isHidden():
+            self.set_status(status_text)
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 0 if indeterminate else 100)
         self.percentage.setVisible(not indeterminate)
+        self.cancel_button.setText("Отмена")
         self.cancel_button.setVisible(True)
         self.cancel_button.setEnabled(True)
         self.show()
         self.raise_()
         self.activateWindow()
+        self.adjustSize()
 
     def reset(self) -> None:
+        self._completion_timer.stop()
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
         self.cancel_button.setVisible(False)
         self.cancel_button.setEnabled(True)
         self.hide()
+        self.terminal.hide()
+        self.terminal.clear()
+        self.status_scroll.show()

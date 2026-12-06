@@ -69,7 +69,14 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
             can_retry=request is not None and not isinstance(request, MergeRequest),
         )
 
-        self.progress_dialog.reset()
+        if isinstance(request, ConversionRequest):
+            status, _level = _RESULT_LOG[result.outcome]
+            self.progress_dialog.finish_conversion_terminal(
+                f"{status.capitalize()}. Результатов: {len(new_files)}. "
+                f"Ошибок: {len(result.errors)}. Предупреждений: {len(result.warnings)}."
+            )
+        else:
+            self.progress_dialog.reset()
         if callable(getattr(self, "_update_compress_button", None)):
             self._update_compress_button()
 

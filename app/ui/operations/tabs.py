@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config.app_identity import GUIDE_URL
+from app.config.app_identity import FEEDBACK_URL, GUIDE_URL
 from app.ui.operations.compression.panel import CompressionPanelMixin
 from app.ui.operations.conversion.panel import ConversionPanel
 from app.ui.operations.rename.panel import RenamePanelMixin
@@ -76,11 +76,10 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
 
     def _create_support_page(self):
         page = SupportPage()
-        self.check_updates_action = page.commands["updates"]
-        self.check_updates_action.clicked.connect(self.check_updates_now)
         page.commands["save"].clicked.connect(self.show_operation_log)
         page.commands["help"].clicked.connect(self.show_help_modal)
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
+        page.commands["feedback"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(FEEDBACK_URL)))
         return page
 
     def _toggle_ribbon(self, index):

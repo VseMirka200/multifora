@@ -76,10 +76,7 @@ class WindowsIntegrationMixin:
 
     def _show_windows_integration_status(self, message: str) -> None:
         self.status_bar.showMessage(message)
-        status = getattr(self, "windows_integration_status", None)
-        if status is not None:
-            status.setText(message)
-            status.show()
+        self._show_settings_feedback(message)
 
     def context_menu_installed(self) -> bool:
         return context_menu.is_registered()

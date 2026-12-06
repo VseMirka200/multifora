@@ -21,6 +21,8 @@ class UpdateUiTests(unittest.TestCase):
         self.controller = UpdateController(self.host)
         self.action = QAction(self.host)
         self.controller.action_enabled.connect(self.action.setEnabled)
+        self.feedback = Mock()
+        self.controller.check_feedback.connect(self.feedback)
 
     def tearDown(self):
         self.controller.stop()
@@ -56,13 +58,15 @@ class UpdateUiTests(unittest.TestCase):
         self.controller._future = check_future
         self.controller._timer.start()
 
-        with patch("app.ui.settings.updates.QMessageBox.information") as information:
+        with (
+            patch("app.ui.settings.updates.automatic_updates_supported", return_value=False),
+            patch("app.ui.settings.updates.QMessageBox.information") as information,
+        ):
             self.controller._poll()
 
-        information.assert_called_once_with(
-            self.host,
-            "Проверка обновлений",
-            "Доступно обновление: 1.0.0 → 1.1.0.\n\nАвтоматическое обновление доступно в установленной Windows-версии.",
+        information.assert_not_called()
+        self.feedback.assert_called_once_with(
+            "Доступно обновление: 1.0.0 → 1.1.0. Автоматическое обновление доступно в установленной Windows-версии.",
         )
         self.assertTrue(self.action.isEnabled())
 
@@ -81,11 +85,8 @@ class UpdateUiTests(unittest.TestCase):
         with patch("app.ui.settings.updates.QMessageBox.information") as information:
             self.controller._poll()
 
-        information.assert_called_once_with(
-            self.host,
-            "Проверка обновлений",
-            "Локальная версия новее GitHub: 2.0.0",
-        )
+        information.assert_not_called()
+        self.feedback.assert_called_once_with("Локальная версия новее GitHub: 2.0.0")
 
     def test_manual_request_makes_running_silent_check_visible(self):
         self.controller._silent = True
@@ -107,11 +108,12 @@ class UpdateUiTests(unittest.TestCase):
             patch("app.ui.settings.updates.QMessageBox.question") as question,
         ):
             self.controller._poll()
-        self.assertIn("нет установщика", information.call_args.args[2])
+        self.assertIn("нет установщика", self.feedback.call_args.args[0])
+        information.assert_not_called()
         question.assert_not_called()
         self.assertTrue(self.action.isEnabled())
 
-    def test_silent_startup_check_does_not_require_help_menu_action(self):
+    def test_silent_startup_check_does_not_show_settings_feedback(self):
         self.controller.action_enabled.disconnect(self.action.setEnabled)
         self.controller._executor = Mock()
         self.controller._executor.submit.return_value = concurrent.futures.Future()
@@ -120,7 +122,9 @@ class UpdateUiTests(unittest.TestCase):
 
         self.controller._executor.submit.assert_called_once()
         self.assertTrue(self.controller._timer.isActive())
-        self.controller._timer.stop()
+        self.controller._future.set_result({"comparison": -1})
+        self.controller._poll()
+        self.feedback.assert_not_called()
 
     def test_manual_check_can_retry_after_network_error(self):
         failed = concurrent.futures.Future()
@@ -131,11 +135,13 @@ class UpdateUiTests(unittest.TestCase):
         restart = concurrent.futures.Future()
         self.controller._executor.submit.return_value = restart
 
-        with patch("app.ui.settings.updates.show_app_choice", return_value="retry") as choice:
+        with patch("app.ui.settings.updates.QMessageBox") as dialog:
             self.controller._poll()
-            self.app.processEvents()
 
-        self.assertIn("GitHub недоступен", choice.call_args.args[2])
+        self.feedback.assert_called_once_with("Не удалось проверить обновления. GitHub недоступен")
+        self.assertEqual(dialog.mock_calls, [])
+        self.assertTrue(self.action.isEnabled())
+        self.controller.check()
         self.assertIs(self.controller._future, restart)
         self.assertFalse(self.action.isEnabled())
         self.assertTrue(self.controller._timer.isActive())

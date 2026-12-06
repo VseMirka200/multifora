@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics, QKeySequence, QShortcut
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QBoxLayout,
     QCheckBox,
@@ -153,6 +153,12 @@ def show_app_choice(
     button_row.setSpacing(8)
     selected = {"key": None}
     buttons: list[QPushButton] = []
+    choice_keys = {key for key, _label, _variant in choices}
+    confirmation_keys = (
+        {"yes": ("Enter", ("Y",)), "no": ("Esc", ("N", "Del"))}
+        if confirmation_shortcuts and {"yes", "no"}.issubset(choice_keys)
+        else {}
+    )
 
     def select(key: str) -> None:
         selected["key"] = key
@@ -162,7 +168,8 @@ def show_app_choice(
         button = QPushButton(label, dialog)
         button.setObjectName(f"appMessageButton_{key}")
         shortcut_key = _CHOICE_KEYS.get(key, "Esc" if key == cancel_key else str(position))
-        set_dialog_button_shortcut(button, shortcut_key)
+        shortcut_key, aliases = confirmation_keys.get(key, (shortcut_key, ()))
+        set_dialog_button_shortcut(button, shortcut_key, aliases=aliases)
         button = _setup_message_box_button(button, variant=variant)
         button.clicked.connect(lambda _checked=False, choice_key=key: select(choice_key))
         if key == default_key:
@@ -170,20 +177,6 @@ def show_app_choice(
             button.setFocus()
         button_row.addWidget(button, 1)
         buttons.append(button)
-
-    choice_keys = {str(key) for key, _label, _variant in choices}
-    if confirmation_shortcuts and {"yes", "no"}.issubset(choice_keys):
-        dialog._confirmation_shortcuts = []
-        for key, selected_key in (
-            (Qt.Key.Key_Return, "yes"),
-            (Qt.Key.Key_Enter, "yes"),
-            (Qt.Key.Key_Delete, "no"),
-        ):
-            shortcut = QShortcut(QKeySequence(key), dialog)
-            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            shortcut.setAutoRepeat(False)
-            shortcut.activated.connect(lambda choice_key=selected_key: select(choice_key))
-            dialog._confirmation_shortcuts.append(shortcut)
 
     layout.addLayout(button_row)
 
@@ -307,9 +300,12 @@ def install_warning_suppression_hook():
         owner = _warning_owner(parent)
         if owner is not None and bool(getattr(owner, "disable_warning_dialogs", False)):
             status_bar = getattr(owner, "status_bar", None)
-            if status_bar is not None and callable(getattr(status_bar, "showMessage", None)):
+            show_warning = getattr(status_bar, "show_warning", None)
+            if not callable(show_warning):
+                show_warning = getattr(status_bar, "showMessage", None)
+            if callable(show_warning):
                 try:
-                    status_bar.showMessage(str(text))
+                    show_warning(str(text))
                 except Exception as error:
                     _log_ignored_error("_warning", error)
             if callable(getattr(owner, "log_event", None)):

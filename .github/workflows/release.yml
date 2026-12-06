@@ -2,20 +2,24 @@ name: Выпуск версии
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
+  workflow_dispatch:
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: multifora-release
+  queue: max
 
 jobs:
   prepare-release:
     name: Подготовить выпуск
+    if: github.event.deleted != true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     outputs:
+      build: ${{ steps.release.outputs.build }}
       tag: ${{ steps.release.outputs.tag }}
       commit: ${{ steps.release.outputs.commit }}
     steps:
@@ -23,28 +27,51 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
 
       - name: Проверить принадлежность релизного коммита защищённой main
         shell: bash
-        run: python .github/scripts/verify_release_commit.py --tag "$GITHUB_REF_NAME"
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python .github/scripts/verify_release_commit.py --tag "$GITHUB_REF_NAME"
+          else
+            python .github/scripts/verify_release_commit.py
+          fi
 
       - name: Определить версию и коммит выпуска
         id: release
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          version="$(sed -nE 's/^APP_VERSION = "([^"]+)"$/\1/p' app/config/app_identity.py)"
-          if [[ -z "$version" || "$tag" != "v$version" ]]; then
-            echo "Тег $tag должен соответствовать APP_VERSION (ожидается v$version)." >&2
-            exit 1
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            version=$(sed -nE 's/^APP_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/config/app_identity.py)
+            if [[ -z "$version" || "$tag" != "v$version" ]]; then
+              echo "Тег $tag должен соответствовать APP_VERSION (ожидается v$version)." >&2
+              exit 1
+            fi
+          else
+            latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+            if [[ -n "$latest" ]] && git merge-base --is-ancestor HEAD "refs/tags/$latest" 2>/dev/null; then
+              echo "Этот коммит уже вошёл в выпуск $latest."
+              exit 0
+            fi
+            tag=$(python .github/scripts/release_version.py)
           fi
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true) == false ]]; then
+            echo "Выпуск $tag уже опубликован."
+            exit 0
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build-windows:
     name: Собрать версию для Windows
     needs: prepare-release
+    if: needs.prepare-release.outputs.build == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     env:
@@ -56,10 +83,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
           ref: ${{ needs.prepare-release.outputs.commit }}
 
       - name: Проверить зависимости, стиль и тесты
         uses: ./.github/actions/python-quality
+
+      - name: Записать версию выпуска в сборку
+        shell: pwsh
+        run: python .github/scripts/release_version.py --stamp $env:RELEASE_TAG
 
       - name: Собрать приложение
         shell: cmd
@@ -118,7 +150,7 @@ jobs:
             dist/installer/Multifora-Silent-Install-*.bat
             dist/installer/Multifora-Silent-Install-*.sha256
             dist/CHANGELOG.md
-  
+
   # Публикация изолирована от установки зависимостей, тестов и Windows-сборки.
   publish-release:
     name: Опубликовать выпуск
@@ -149,14 +181,14 @@ jobs:
           notes="$root/CHANGELOG.md"
           mapfile -t installers < <(find "$root/installer" -maxdepth 1 -type f -name 'Multifora-Setup-*.exe')
           if [ "${#installers[@]}" -ne 1 ]; then
-            echo "Expected exactly one installer" >&2
+            echo "Ожидался один установщик, найдено ${#installers[@]}." >&2
             exit 1
           fi
           installer="${installers[0]}"
           installer_sum="${installer%.exe}.sha256"
           mapfile -t silent_installers < <(find "$root/installer" -maxdepth 1 -type f -name 'Multifora-Silent-Install-*.bat')
           if [ "${#silent_installers[@]}" -ne 1 ]; then
-            echo "Expected exactly one silent-install script" >&2
+            echo "Ожидался один скрипт тихой установки, найдено ${#silent_installers[@]}." >&2
             exit 1
           fi
           silent_installer="${silent_installers[0]}"
@@ -166,8 +198,21 @@ jobs:
           (cd "$root/installer" && sha256sum -c "$(basename "$installer_sum")")
           (cd "$root/installer" && sha256sum -c "$(basename "$silent_installer_sum")")
           assets=("$archive" "$archive_sum" "$installer" "$installer_sum" "$silent_installer" "$silent_installer_sum")
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Релиз $TAG уже опубликован. Перезапись файлов запрещена." >&2
+          gh auth setup-git
+          refs=$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          commit=$(awk '$2 ~ /\^\{\}$/ {peeled=$1; next} {ref=$1} END {print peeled ? peeled : ref}' <<< "$refs")
+          if [[ -z "$commit" ]]; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --silent
+          elif [[ "$commit" != "$TARGET" ]]; then
+            echo "Тег $TAG уже указывает на другой коммит." >&2
             exit 1
           fi
-          gh release create "$TAG" "${assets[@]}" --target "$TARGET" --title "Мультифора $TAG" --notes-file "$notes"
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [[ "$draft" == false ]]; then
+            echo "Выпуск $TAG уже опубликован."
+          elif [[ "$draft" == true ]]; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "Мультифора $TAG" --notes-file "$notes" --draft=false
+          else
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "Мультифора $TAG" --notes-file "$notes"
+          fi

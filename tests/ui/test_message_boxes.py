@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QFontMetrics, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QRect, Qt, QTimer
+from PySide6.QtGui import QFontMetrics, QKeyEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -144,28 +145,58 @@ class MessageBoxTests(unittest.TestCase):
         self.assertFalse(accepted)
 
     def test_confirmation_keyboard_shortcuts_choose_yes_and_no(self):
-        def press_key(key):
-            def exec_dialog(dialog):
-                shortcut = next(item for item in dialog.findChildren(QShortcut) if item.key() == QKeySequence(key))
-                shortcut.activated.emit()
-                return int(QDialog.DialogCode.Accepted)
+        self.parent.show()
+        for key, accepted in (
+            (Qt.Key.Key_Return, True),
+            (Qt.Key.Key_Enter, True),
+            (Qt.Key.Key_Y, True),
+            ("Н", True),
+            (Qt.Key.Key_Escape, False),
+            (Qt.Key.Key_Delete, False),
+            (Qt.Key.Key_N, False),
+            ("Т", False),
+        ):
+            with self.subTest(key=key):
+                activated = []
 
-            return exec_dialog
+                def press_key(key=key, activated=activated):
+                    dialog = self.app.activeModalWidget()
+                    focus = dialog.focusWidget()
+                    if isinstance(key, str):
+                        event = QKeyEvent(QEvent.Type.KeyPress, ord(key), Qt.KeyboardModifier.NoModifier, key.lower())
+                        self.app.sendEvent(focus, event)
+                    else:
+                        QTest.keyClick(focus, key)
+                    activated.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
 
-        with patch.object(QDialog, "exec", new=press_key(Qt.Key.Key_Return)):
-            self.assertTrue(show_app_confirmation(self.parent, "Подтверждение", "Продолжить?"))
+                QTimer.singleShot(30, press_key)
+                result = show_app_confirmation(self.parent, "Подтверждение конвертации", "Начать конвертацию?")
+                self.assertEqual(activated, [True])
+                self.assertEqual(result, accepted)
 
-        with patch.object(QDialog, "exec", new=press_key(Qt.Key.Key_Delete)):
-            self.assertFalse(show_app_confirmation(self.parent, "Подтверждение", "Продолжить?"))
+    def test_enter_on_cancel_still_rejects_destructive_confirmation(self):
+        self.parent.show()
+
+        def press_enter():
+            dialog = self.app.activeModalWidget()
+            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Return)
+            if dialog.isVisible():
+                dialog.reject()
+
+        QTimer.singleShot(30, press_enter)
+        self.assertFalse(show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True))
 
     def test_choice_buttons_fit_long_labels(self):
         captured = {}
+        screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, 1920, 1080))
 
         def close_dialog(dialog):
             captured["dialog"] = dialog
             return int(QDialog.DialogCode.Rejected)
 
-        with patch.object(QDialog, "exec", new=close_dialog):
+        with patch.object(QDialog, "screen", return_value=screen), patch.object(QDialog, "exec", new=close_dialog):
             show_app_choice(
                 self.parent,
                 "Добавление папки",

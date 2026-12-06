@@ -65,11 +65,14 @@ from app.ui.theme.workspace_styles import build_drop_zone_surface_style, build_w
 from app.ui.widgets.buttons import (
     refresh_standard_button_styles,
 )
+from app.ui.widgets.dialogs import set_dialog_button_shortcut
 from app.ui.widgets.fields import apply_standard_field_style, refresh_standard_field_styles
 from app.ui.widgets.message_boxes import install_warning_suppression_hook
 from app.ui.widgets.workspace import FileDropZone, FileQueueSummary, LoggingStatusBar
 from app.ui.window.lifecycle import LifecycleMixin
 from app.ui.window.operation_log import LoggingMixin
+
+_LAUNCH_SHORTCUTS = {"rename": "F5", "convert": "F6", "compress": "F7", "merge": "F8"}
 
 
 class MultiforaMainWindow(
@@ -131,6 +134,7 @@ class MultiforaMainWindow(
         install_warning_suppression_hook()
 
         self.initial_load_complete = False
+        self._settings_save_feedback_page: QWidget | None = None
 
         self.init_ui()
         self.attach_action_logging()
@@ -396,7 +400,10 @@ class MultiforaMainWindow(
             "compress": self.btn_compress,
             "merge": self.btn_merge,
         }
-        for button in self.launch_buttons.values():
+        for operation, button in self.launch_buttons.items():
+            key = _LAUNCH_SHORTCUTS[operation]
+            set_dialog_button_shortcut(button, key)
+            button.setAccessibleDescription(f"Клавиша запуска: {key}")
             self.operation_result_panel.launch_stack.addWidget(button)
         self.operation_result_panel.launch_stack.setCurrentWidget(self.launch_buttons[self._active_operation_id()])
         self.queue_summary.layout().addWidget(self.operation_result_panel)
@@ -406,7 +413,8 @@ class MultiforaMainWindow(
     def _create_status_bar(self) -> None:
         self.status_bar = LoggingStatusBar()
         self._updates.status_changed.connect(self.status_bar.showMessage)
-        self._updates.action_enabled.connect(self.check_updates_action.setEnabled)
+        self._updates.check_feedback.connect(self._show_update_check_feedback)
+        self._updates.action_enabled.connect(self.check_updates_button.setEnabled)
         self.status_bar.messageLogged.connect(self.on_status_message_logged)
         self.setStatusBar(self.status_bar)
         self.status_bar.setSizeGripEnabled(False)
@@ -546,19 +554,27 @@ class MultiforaMainWindow(
         mode = getattr(self, "_effective_theme_mode", "dark")
         self.files_panel.setStyleSheet(build_drop_zone_surface_style(mode, framed=framed))
 
-    def _schedule_settings_save(self):
-        if not getattr(self, "initial_load_complete", False):
+    def _schedule_settings_save(self, *, notify: bool = False):
+        if not self.initial_load_complete and not notify:
             return
         if hasattr(self, "_settings_save_timer"):
+            if notify:
+                self._settings_save_feedback_page = self.settings_pages.currentWidget()
+                self.settings_feedback.hide()
             self._settings_save_timer.start()
 
     def _save_settings_if_ready(self):
-        if not getattr(self, "initial_load_complete", False):
+        if not self.initial_load_complete:
             return
+        feedback_page = self._settings_save_feedback_page
+        self._settings_save_feedback_page = None
+        saved = False
         try:
-            self.save_settings()
+            saved = self.save_settings()
         except Exception as e:
             _debug_log(f"Ошибка автосохранения настроек: {e}")
+        if feedback_page is not None and feedback_page is self.settings_pages.currentWidget():
+            self._show_settings_feedback("Настройки применены." if saved else "Не удалось сохранить настройки.")
 
     def _resize_queue_columns(self) -> None:
         table = getattr(self, "list_files", None)
@@ -800,6 +816,7 @@ class MultiforaMainWindow(
         elif ready and count:
             changed = len(self._rename_preview_pairs()) if operation == "rename" else count
             caption = f"{caption} ({changed})"
+        caption = f"{caption} ({_LAUNCH_SHORTCUTS[operation]})"
         if caption != launch.text():
             launch.setText(caption)
 

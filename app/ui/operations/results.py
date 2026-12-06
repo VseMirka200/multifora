@@ -77,14 +77,15 @@ class OperationResultPanel(QFrame):
         self.details = IconButton("Подробности")
         self.details.clicked.connect(self._show_details)
         self.action_buttons = (self.open_result, self.open_folder, self.details)
-        for button in self.action_buttons:
+        for button, key in zip(self.action_buttons, ("Ctrl+1", "Ctrl+2", "Ctrl+3"), strict=True):
             button.setProperty("footerAction", True)
+            set_dialog_button_shortcut(button, key)
             setup_standard_action_button(button, variant="command", expand=False)
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
             actions.addWidget(button)
         actions.addStretch()
         self.launch_stack = QStackedWidget()
-        self.launch_stack.setFixedSize(216, MAIN_BUTTON_HEIGHT)
+        self.launch_stack.setFixedSize(260, MAIN_BUTTON_HEIGHT)
         actions.addWidget(self.launch_stack)
         layout.addLayout(actions)
         self.set_pending("")

@@ -7,11 +7,11 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from app.integrations.updates.checker import check_for_installable_updates as check_for_updates
 from app.integrations.updates.installer import automatic_updates_supported, download_and_launch_latest_installer
-from app.ui.widgets.message_boxes import show_app_choice
 
 
 class UpdateController(QObject):
     status_changed = Signal(str)
+    check_feedback = Signal(str)
     action_enabled = Signal(bool)
 
     def __init__(self, window: QWidget) -> None:
@@ -37,7 +37,7 @@ class UpdateController(QObject):
             self._executor = ThreadPoolExecutor(max_workers=1)
         self._silent = silent
         if not silent:
-            self.status_changed.emit("Проверяем обновления")
+            self._report_check_feedback("Проверяем обновления.")
         self.action_enabled.emit(False)
         self._future = self._executor.submit(check_for_updates)
         self._timer.start()
@@ -56,7 +56,7 @@ class UpdateController(QObject):
         if future is None or not future.done() or not self._timer.isActive():
             return
 
-        # Пока открыто окно с итогом проверки, Qt продолжает обрабатывать события.
+        # Диалог установки продолжает обрабатывать события Qt.
         # Храним завершившийся запрос до закрытия окна, чтобы не запустить проверку повторно.
         self._timer.stop()
         completing_install = self._installing
@@ -75,7 +75,8 @@ class UpdateController(QObject):
         try:
             result = future.result()
         except Exception as error:
-            self._show_check_error(error)
+            if not self._silent:
+                self._report_check_feedback(f"Не удалось проверить обновления. {error!s}")
             return
 
         current = result.get("current_version", "unknown")
@@ -89,28 +90,23 @@ class UpdateController(QObject):
             message = f"У вас актуальная версия: {current}"
         else:
             message = f"Проверка завершена. Текущая: {current}, GitHub: {latest}"
-        if not self._silent or comparison == -1:
-            self.status_changed.emit(message)
         if self._silent:
+            if comparison == -1:
+                self.status_changed.emit(message)
             return
         if comparison != -1:
-            QMessageBox.information(self._window, "Проверка обновлений", message)
+            self._report_check_feedback(message)
             return
         if result.get("installer_available") is False:
-            QMessageBox.information(
-                self._window,
-                "Проверка обновлений",
-                f"{message}\n\nДля этой версии на GitHub пока нет установщика с контрольной суммой.",
+            self._report_check_feedback(
+                f"{message} Для этой версии на GitHub пока нет установщика с контрольной суммой."
             )
             return
         if not automatic_updates_supported():
-            QMessageBox.information(
-                self._window,
-                "Проверка обновлений",
-                f"{message}\n\nАвтоматическое обновление доступно в установленной Windows-версии.",
-            )
+            self._report_check_feedback(f"{message} Автоматическое обновление доступно в установленной Windows-версии.")
             return
 
+        self._report_check_feedback(message)
         confirmation = QMessageBox.question(
             self._window,
             "Установка обновления",
@@ -124,21 +120,9 @@ class UpdateController(QObject):
             self._installing = True
             self._timer.start()
 
-    def _show_check_error(self, error: Exception) -> None:
-        if self._silent:
-            return
-        self.status_changed.emit("Не удалось проверить обновления")
-        choice = show_app_choice(
-            self._window,
-            "Проверка обновлений",
-            f"Не удалось проверить обновления: {error!s}",
-            (("retry", "Повторить", "primary"), ("close", "Закрыть", "secondary")),
-            icon=QMessageBox.Icon.Warning,
-            default_key="close",
-            cancel_key="close",
-        )
-        if choice == "retry":
-            QTimer.singleShot(0, self, self.check)
+    def _report_check_feedback(self, message: str) -> None:
+        self.status_changed.emit(message)
+        self.check_feedback.emit(message)
 
     def _show_install_result(self, future: Future) -> None:
         try:

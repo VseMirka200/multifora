@@ -319,6 +319,17 @@ class ConversionActionsMixin:
         )
         if not accepted:
             return
+        destination = output_dir if output_mode == "custom" else OUTPUT_MODE_LABELS[output_mode]
+        if not self.show_russian_message_box(
+            "Подтверждение конвертации",
+            f"Конвертировать файлы ({len(files)}) из {source_label} в {target_label}?\n"
+            f"Сохранение: {destination}",
+            yes_text="Конвертировать",
+            no_text="Отмена",
+            can_skip=True,
+        ):
+            return
+        self._conversion_category_override = category_label
         self._conversion_source_override = (category_label, source_label)
         show_starting = getattr(self, "_show_operation_starting", None)
         if callable(show_starting):

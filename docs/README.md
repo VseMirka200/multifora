@@ -32,7 +32,7 @@ Windows · пакетная обработка файлов
 
 ## Обратная связь
 
-- Ошибки, идеи и вопросы можно отправить на [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
+- [Отправить ошибку, идею или вопрос через Яндекс Форму](https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/)
 - [Настройки](reference/settings.md)
 - [Проблемы и решения](user/troubleshooting.md)
 

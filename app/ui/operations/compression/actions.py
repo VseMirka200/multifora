@@ -130,6 +130,7 @@ class OperationsCompressUiMixin:
             yes_text="Заменить исходники" if replaces_source else "Сжать файлы",
             no_text="Отмена",
             destructive=replaces_source,
+            can_skip=not replaces_source,
         )
         if not reply:
             return

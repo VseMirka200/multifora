@@ -7,7 +7,13 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.file_models import FileItem
-from app.domain.operation_requests import ConversionRequest, MergeRequest, OperationRequest, RenameRequest
+from app.domain.operation_requests import (
+    CompressionRequest,
+    ConversionRequest,
+    MergeRequest,
+    OperationRequest,
+    RenameRequest,
+)
 from app.infrastructure.app_data import _debug_log
 from app.ui.operations.controller import connect_operation_worker
 from app.ui.operations.progress import OperationProgressDialog
@@ -38,6 +44,8 @@ class OperationLifecycleMixin:
         if not started:
             self._hide_progress_dialog()
         else:
+            if isinstance(request, ConversionRequest):
+                self.progress_dialog.start_conversion_terminal()
             self.operation_result_panel.set_pending("Выполняется операция")
             self._refresh_launch_button_states()
         return started
@@ -126,7 +134,7 @@ class OperationLifecycleMixin:
 
     def _hide_progress_dialog(self):
         if hasattr(self, "progress_dialog") and self.progress_dialog is not None:
-            self.progress_dialog.hide()
+            self.progress_dialog.reset()
 
     def _collect_file_items_by_paths(self, paths: list[str]) -> list[FileItem]:
         items = []
@@ -156,6 +164,23 @@ class OperationLifecycleMixin:
         if not failed_paths:
             return
         files = self._collect_file_items_by_paths(failed_paths)
+        if not files:
+            return
+        changes_sources = isinstance(request, RenameRequest) or (
+            isinstance(request, CompressionRequest) and (request.replace_pdf or request.image_output_mode == "replace")
+        )
+        message = f"Повторить обработку файлов ({len(files)})?"
+        if changes_sources:
+            message += "\nПри повторе исходники будут изменены."
+        if not self.show_russian_message_box(
+            "Подтверждение повтора",
+            message,
+            yes_text="Повторить",
+            no_text="Отмена",
+            destructive=changes_sources,
+            can_skip=not changes_sources,
+        ):
+            return
         self._show_operation_starting("Подготовка повторного выполнения операции")
         if self._start_operation(request, files):
             self._show_progress_dialog("Повторное выполнение операции")
