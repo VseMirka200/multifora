@@ -3,12 +3,7 @@ param(
   [switch]$Installed
 )
 
-function Assert-SameFile($source, $target) {
-  if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Не найден файл $target" }
-  if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
-    throw "Файл $target отличается от исходного."
-  }
-}
+. (Join-Path $PSScriptRoot 'assert_same_file.ps1')
 
 $sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $applicationRoot = (Resolve-Path -LiteralPath $ApplicationPath).Path

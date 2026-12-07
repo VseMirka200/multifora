@@ -2,13 +2,13 @@ $version = $env:RELEASE_TAG.TrimStart('v')
 $installer = (Resolve-Path "dist/installer/Multifora-Setup-$version.exe").Path
 $bundle = (Resolve-Path "dist/Multifora").Path
 $runId = [guid]::NewGuid().ToString("N").Substring(0, 8)
-$installed = Join-Path $env:RUNNER_TEMP "mf-install-$runId"
+$installedPath = Join-Path $env:RUNNER_TEMP "mf-install-$runId"
 $diagnostics = Join-Path $env:RUNNER_TEMP "Multifora-install-diagnostics/$runId"
 $null = New-Item -ItemType Directory -Path $diagnostics -Force
 $log = Join-Path $diagnostics "installer.log"
 $arguments = @(
   '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOICONS',
-  ('/DIR="{0}"' -f $installed), ('/LOG="{0}"' -f $log)
+  ('/DIR="{0}"' -f $installedPath), ('/LOG="{0}"' -f $log)
 )
 $setup = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
 if ($setup.ExitCode -ne 0) {
@@ -16,17 +16,20 @@ if ($setup.ExitCode -ne 0) {
   throw "Установщик завершился с кодом $($setup.ExitCode)."
 }
 
-. (Join-Path $PSScriptRoot '../../scripts/build/verify_application_bundle.ps1') -ApplicationPath $installed -Installed
+# Загружаем только общую функцию; проверку запускаем в отдельной области видимости.
+# Параметр -Installed не должен перезаписывать путь установки в вызывающем скрипте.
+. (Join-Path $PSScriptRoot '../../scripts/build/assert_same_file.ps1')
+& (Join-Path $PSScriptRoot '../../scripts/build/verify_application_bundle.ps1') -ApplicationPath $installedPath -Installed
 foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($bundle, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path $installed $relative)
+  Assert-SameFile $file.FullName (Join-Path $installedPath $relative)
 }
 
 $bundleKey = (Get-FileHash -LiteralPath "$bundle/_internal/engines/releases.json").Hash.Substring(0, 24).ToLowerInvariant()
 $engineBundle = (Resolve-Path "dist/installer-engines/$bundleKey").Path
 foreach ($file in Get-ChildItem -LiteralPath $engineBundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($engineBundle, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path "$installed/_internal/engines/bundled" $relative)
+  Assert-SameFile $file.FullName (Join-Path "$installedPath/_internal/engines/bundled" $relative)
 }
 
 # Изолированный профиль проверяет работу движков из установщика без пользовательского кеша.
@@ -43,9 +46,9 @@ try {
     $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
     [Environment]::SetEnvironmentVariable($key, $smokeEnvironment[$key], "Process")
   }
-  $app = Start-Process -FilePath (Join-Path $installed "Multifora.exe") `
+  $app = Start-Process -FilePath (Join-Path $installedPath "Multifora.exe") `
     -ArgumentList @("--release-smoke-test", ('"{0}"' -f $diagnostics)) `
-    -WorkingDirectory $installed -PassThru -WindowStyle Hidden
+    -WorkingDirectory $installedPath -PassThru -WindowStyle Hidden
   if (-not $app.WaitForExit(480000)) {
     taskkill.exe /PID $app.Id /T /F
     throw "Установленное приложение не завершило проверку за 8 минут."
