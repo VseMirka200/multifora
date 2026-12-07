@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from app.domain.craft_routes import MERGE_EXTENSIONS
 from app.domain.operation_requests import FileStamp
 from app.infrastructure.filesystem import file_stamp
-from app.integrations.craft_bridge import bridge
+from app.integrations.craft.bridge import bridge
 from app.ui.qt_utils import signals_blocked
 from app.ui.theme.control_styles import MARGINS_NONE, PAGE_CONTENT_MARGINS, PAGE_SECTION_SPACING, SPACE_SM
 from app.ui.theme.icons import button_icon, ui_icon
@@ -160,7 +160,7 @@ class PageList(QListWidget):
         self.setFlow(QListWidget.Flow.LeftToRight)
         self.setWrapping(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Постоянное место под полосу прокрутки удерживает сетку при добавлении страниц.
+        # Оставляем место под прокрутку, чтобы число колонок не менялось при добавлении страниц.
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.setMovement(QListWidget.Movement.Snap)
         self.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
@@ -181,7 +181,7 @@ class PageList(QListWidget):
         self._fit_columns()
 
     def _fit_columns(self):
-        # QListView переносит последнюю ячейку, если она заканчивается точно на границе области.
+        # Оставляем запас у правого края, иначе Qt может перенести последнюю миниатюру на новую строку.
         width = max(1, self.viewport().width() - 1)
         columns = max(1, min(self._MAX_COLUMNS, width // self._MIN_CARD_WIDTH))
         grid_size = QSize(width // columns, PageCardDelegate.ROW_HEIGHT)

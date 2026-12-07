@@ -1,4 +1,4 @@
-"""Подготовка объединения на основе снимка документов и порядка страниц."""
+"""Правила выбора документов, страниц и формата результата при объединении."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -10,6 +10,8 @@ from app.domain.operation_requests import FileStamp, MergeRequest
 
 @dataclass(frozen=True, slots=True)
 class MergePlan:
+    """Хранит исходники и порядок страниц до выбора имени результата."""
+
     paths: tuple[str, ...]
     source_stamps: tuple[FileStamp, ...]
     page_order: tuple[tuple[int, int], ...]
@@ -28,8 +30,10 @@ def plan_merge(
     page_order: tuple[tuple[int, int], ...] = (),
     source_stamps: tuple[FileStamp, ...] = (),
 ) -> MergePlan | None:
+    """Проверяет входные файлы и определяет, в какой формат их можно объединить."""
     extensions = {Path(path).suffix.lower() for path in paths}
     if len(paths) < 2 or not extensions <= MERGE_EXTENSIONS:
         return None
+    # В DOCX можно объединять целые документы. Для отдельных страниц нужен PDF.
     formats = ("docx", "pdf") if extensions == {".docx"} and not page_order else ("pdf",)
     return MergePlan(tuple(paths), source_stamps, page_order, formats)

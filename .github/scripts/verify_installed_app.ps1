@@ -16,7 +16,7 @@ if ($setup.ExitCode -ne 0) {
   throw "Установщик завершился с кодом $($setup.ExitCode)."
 }
 
-. (Join-Path $PSScriptRoot '../../scripts/verify_application_bundle.ps1') -ApplicationPath $installed -Installed
+. (Join-Path $PSScriptRoot '../../scripts/build/verify_application_bundle.ps1') -ApplicationPath $installed -Installed
 foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($bundle, $file.FullName)
   Assert-SameFile $file.FullName (Join-Path $installed $relative)

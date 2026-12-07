@@ -1,4 +1,4 @@
-"""Локальный транспорт Qt для получения файлов от другого экземпляра Мультифоры."""
+"""Приём списка файлов от второй копии Мультифоры, например при открытии из Проводника."""
 
 import hmac
 import os
@@ -25,7 +25,7 @@ class LocalFileServer(QObject):
         self._batch_timer.timeout.connect(self.flush)
 
     def start(self) -> None:
-        """Создает IPC-сервер для приема файлов от других экземпляров."""
+        """Открывает локальное соединение для приёма списков файлов."""
         if self._server is not None:
             return
         token = _load_ipc_token()
@@ -51,7 +51,7 @@ class LocalFileServer(QObject):
         self._log(f"IPC сервер запущен: {server_name}")
 
     def _on_ipc_connection(self):
-        """Обрабатывает IPC по событиям Qt, не блокируя интерфейс на чтении."""
+        """Подключает обработчики Qt, которые вызываются при поступлении данных."""
         if not self._server:
             return
         while self._server.hasPendingConnections():
@@ -65,7 +65,7 @@ class LocalFileServer(QObject):
             self._read_ipc_socket(connection)
 
     def _read_ipc_socket(self, socket_conn):
-        """Считывает только доступные байты, без waitForReadyRead в GUI-потоке."""
+        """Читает то, что уже пришло. Ожидание следующей порции не задерживает окно."""
         buffer = self._buffers.get(socket_conn)
         if buffer is None:
             return

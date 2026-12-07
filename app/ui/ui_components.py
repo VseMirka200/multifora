@@ -1,11 +1,11 @@
-"""Совместимость с прежним расположением общих компонентов Qt."""
+"""Старые импорты виджетов. Основные компоненты находятся в app.ui.widgets и app.ui.queue."""
 
+from app.ui.queue.selection import operation_file_items as operation_file_items
 from app.ui.queue.table import FileListItemAdapter as FileListItemAdapter
 from app.ui.queue.table import FileListItemDelegate as FileListItemDelegate
 from app.ui.queue.table import FileListModel as FileListModel
 from app.ui.queue.table import FileListWidget as FileListWidget
 from app.ui.queue.table import FilePreview as FilePreview
-from app.ui.queue.table import operation_file_items as operation_file_items
 from app.ui.queue.table import selected_file_items as selected_file_items
 from app.ui.widgets.buttons import FilterToolButton as FilterToolButton
 from app.ui.widgets.buttons import IconButton as IconButton

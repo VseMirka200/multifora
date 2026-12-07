@@ -26,12 +26,12 @@ _IPC_TOKEN_LENGTH = 32
 
 
 def _get_ipc_token_path() -> str:
-    """Путь к файлу токена для IPC."""
+    """Возвращает путь к ключу, которым копии Мультифоры подтверждают запросы."""
     return os.path.join(_get_app_data_dir(), "ipc_token.txt")
 
 
 def _load_ipc_token() -> str | None:
-    """Считывает IPC токен, если он существует."""
+    """Читает сохранённый ключ для связи с уже запущенным окном."""
     try:
         token_path = _get_ipc_token_path()
         if not os.path.exists(token_path):
@@ -51,7 +51,7 @@ def _load_ipc_token() -> str | None:
 
 
 def _ensure_ipc_token() -> str | None:
-    """Гарантирует наличие IPC токена и возвращает его."""
+    """Возвращает сохранённый ключ или создаёт новый при первом запуске."""
     token = _load_ipc_token()
     if token:
         return token
@@ -67,7 +67,7 @@ def _ensure_ipc_token() -> str | None:
 
 
 def _delete_ipc_token() -> None:
-    """Удаляет IPC токен (для уменьшения времени жизни)."""
+    """Удаляет ключ при закрытии приложения, чтобы следующий запуск создал новый."""
     try:
         token_path = _get_ipc_token_path()
         if os.path.exists(token_path):
@@ -77,7 +77,7 @@ def _delete_ipc_token() -> None:
 
 
 def _get_ipc_server_name(token: str | None = None) -> str:
-    """Имя IPC сервера (пер-пользователь)."""
+    """Составляет имя локального сервера для текущего пользователя Windows."""
     home = os.path.expanduser("~")
     user_suffix = hashlib.sha256(home.encode("utf-8", "ignore")).hexdigest()[:12]
     token = token or _load_ipc_token()
@@ -187,7 +187,7 @@ def _collect_paths_from_args(args: list[str]) -> list[str]:
 
 
 def _enqueue_files(file_paths: list[str]) -> None:
-    """Кладет файлы в очередь на диске (по одному файлу в отдельной записи)."""
+    """Сохраняет пути на диске, пока запущенное окно не сможет их забрать."""
     if not file_paths:
         return
     try:
@@ -219,7 +219,7 @@ def _read_queue_file(path: str) -> list[str]:
 
 
 def _drain_queued_files() -> list[str]:
-    """Забирает все файлы из очереди и очищает ее."""
+    """Забирает сохранённые пути, убирает повторы и удаляет файлы очереди."""
     queued_paths = []
     try:
         queue_pattern = os.path.join(_get_queue_dir(), "queue_*.txt")
@@ -271,7 +271,7 @@ def is_first_instance() -> bool:
 
 
 def _get_command_line_args() -> list[str]:
-    """Безопасно парсит сырой командный ряд Windows (с учетом кавычек)."""
+    """Разбирает командную строку Windows и учитывает кавычки вокруг путей."""
     if os.name != "nt":
         return []
     try:
@@ -323,7 +323,7 @@ def send_files_to_running_instance(
     retries: int = 50,
     delay: float = 0.05,
 ) -> bool:
-    """Отправляет файлы запущенному экземпляру через IPC (QLocalSocket)."""
+    """Передаёт список путей открытому окну через локальное соединение Qt."""
     if not file_paths:
         _debug_log("send_files_to_running_instance: нет файлов для отправки")
         return False

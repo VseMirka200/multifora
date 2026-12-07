@@ -1,4 +1,4 @@
-"""Нормализация сохранённых настроек без обращения к виджетам и файлам."""
+"""Обработка настроек, которые уже прочитаны из файла."""
 
 from dataclasses import dataclass
 
@@ -16,6 +16,7 @@ class SavedSettings:
     auto_clear_enabled: bool
     auto_clear_by_operation: dict[str, bool]
     disable_warning_dialogs: bool
+    skip_copy_confirmations: bool
     windows_context_menu: bool
     desktop_shortcut: bool
     start_menu_shortcut: bool
@@ -60,7 +61,7 @@ def _mapping(value: object) -> dict | None:
 
 
 def normalize_settings(data: dict) -> SavedSettings:
-    """Читает текущие и прежние ключи JSON, заменяя повреждённые поля значениями по умолчанию."""
+    """Понимает настройки старых версий и подставляет значения вместо неверных."""
     operation_values = _mapping(data.get("auto_clear_by_operation"))
     legacy_auto_clear = bool(data.get("auto_clear"))
     if operation_values is None:
@@ -93,6 +94,7 @@ def normalize_settings(data: dict) -> SavedSettings:
         auto_clear_enabled=bool(data.get("auto_clear_enabled", auto_clear_enabled)),
         auto_clear_by_operation=auto_clear_by_operation,
         disable_warning_dialogs=bool(data.get("disable_warning_dialogs")),
+        skip_copy_confirmations=data.get("skip_copy_confirmations") is True,
         windows_context_menu=bool(data.get("windows_context_menu")),
         desktop_shortcut=bool(data.get("desktop_shortcut")),
         start_menu_shortcut=bool(data.get("start_menu_shortcut")),

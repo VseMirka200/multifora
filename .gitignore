@@ -37,14 +37,14 @@ venv/
 htmlcov/
 
 # Артефакты сборки
-build/
+/build/
 dist/
 site/
 *.egg-info/
 
 # Конфигурации PyInstaller
 *.spec
-!Multifora.spec
+!/scripts/build/Multifora.spec
 
 # Настройки IDE и редакторов
 .idea/

@@ -51,33 +51,40 @@ def sync_standard_menu_width(menu: QMenu, anchor_widget: QWidget):
         width = anchor_widget.sizeHint().width()
     width = max(width, int(menu.property("preferredPopupWidth") or 0))
     filter_list = getattr(menu, "filter_list", None)
+    menu.ensurePolished()
     metrics = menu.fontMetrics()
+    command_padding = 44 if filter_list is not None else 64
     for action in menu.actions():
-        if action.text() and not isinstance(action, QWidgetAction):
+        if isinstance(action, QWidgetAction):
+            widget = action.defaultWidget()
+            if filter_list is not None and widget is not None and widget is not filter_list:
+                width = max(width, widget.sizeHint().width() + 2)
+        elif action.text():
             text = action.property("fullText") or action.text().replace("&&", "&")
-            width = max(width, metrics.horizontalAdvance(text) + 64)
+            width = max(width, metrics.horizontalAdvance(text) + command_padding)
     if filter_list is not None:
+        # Отступы пункта, флажок и рамка меню.
+        item_padding = 42
+        if filter_list.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOn:
+            item_padding += filter_list.verticalScrollBar().sizeHint().width()
+        item_metrics = filter_list.fontMetrics()
         for row in range(filter_list.count()):
-            width = max(width, metrics.horizontalAdvance(filter_list.item(row).text()) + 64)
+            width = max(width, item_metrics.horizontalAdvance(filter_list.item(row).text()) + item_padding)
     screen = anchor_widget.screen()
     if screen is not None:
         width = min(width, max(1, screen.availableGeometry().width() - 16))
     menu.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-    menu.setMinimumWidth(width)
-    menu.setMaximumWidth(width)
     menu.setFixedWidth(width)
     if filter_list is not None:
-        # QWidgetAction иначе сохраняет sizeHint по самому длинному пункту:
-        # меню сжимается до ширины кнопки, а вертикальный скроллбар остаётся
-        # за его правой границей и визуально пропадает.
+        # Список Qt сам просит место по самому длинному пункту. Задаём ему ширину меню,
+        # чтобы полоса прокрутки не ушла за правый край.
         filter_list.setFixedWidth(max(1, width - 2))
 
 
 def setup_standard_popup_menu(menu: QMenu):
-    """Разрешает QSS-скруглению меню оставлять прозрачные внешние углы."""
+    """Настраивает прозрачный фон за скруглёнными углами меню."""
     if menu is not None:
-        # На Windows прозрачные пиксели верхнеуровневого popup корректно
-        # компонуются только без системной прямоугольной рамки.
+        # Без системной рамки Windows показывает прозрачные углы меню.
         menu.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         menu.setToolTipsVisible(True)
@@ -287,7 +294,6 @@ class ScrollableFilterMenu(StandardPopupMenu):
 
     def __init__(self, parent=None, *, max_visible_items: int = 8, title: str = ""):
         super().__init__(parent)
-        setup_standard_popup_menu(self)
         self._preferred_visible_items = max(1, int(max_visible_items))
         self._filter_actions: list[QAction] = []
         self._filter_items: dict[QAction, QListWidgetItem] = {}

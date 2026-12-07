@@ -1,7 +1,6 @@
 """Модель, делегат и виджет таблицы файлов."""
 
 import os
-from collections.abc import Sequence
 from dataclasses import dataclass
 from weakref import WeakKeyDictionary
 
@@ -38,8 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.domain.file_models import FileItem, file_item_source_folder, file_item_type_label
-from app.ui.checkbox_style import paint_checkbox
-from app.ui.queue.selection import operation_file_items
+from app.ui.theme.checkbox import paint_checkbox
 from app.ui.theme.control_styles import (
     FILE_LIST_DRAG_ACTIVE_STYLE,
     FILE_LIST_HEADER_STYLE,
@@ -49,6 +47,7 @@ from app.ui.theme.control_styles import (
 from app.ui.theme.palette import standard_palette
 from app.ui.theme.typography import fit_caption
 from app.ui.widgets.fields import apply_standard_field_style
+from app.ui.widgets.formatting import format_file_size
 from app.ui.widgets.theme import resolve_widget_theme_mode
 
 
@@ -122,20 +121,6 @@ class FileListModel(QAbstractTableModel):
     def is_checked(self, item):
         return bool(getattr(self.preview_for(item), "checked", False))
 
-    def operation_items(
-        self,
-        queue: Sequence[FileItem],
-        visible_files: Sequence[FileItem],
-        *,
-        files_only: bool = False,
-    ) -> list[FileItem]:
-        return operation_file_items(
-            queue,
-            visible_files=visible_files,
-            files_only=files_only,
-            is_checked=self.is_checked,
-        )
-
     def set_checked(self, item, checked):
         state = self.preview_for(item)
         if getattr(state, "checked", False) == checked:
@@ -169,21 +154,10 @@ class FileListModel(QAbstractTableModel):
             self.merge_order_visible = visible
             self.headerDataChanged.emit(Qt.Orientation.Horizontal, self.COLUMN_OLD_NAME, self.COLUMN_OLD_NAME)
 
-    @staticmethod
-    def _format_file_size(size: int) -> str:
-        value = max(0, int(size))
-        if value < 1024:
-            return f"{value} Б"
-        for unit in ("КБ", "МБ", "ГБ", "ТБ"):
-            value /= 1024
-            if value < 1024 or unit == "ТБ":
-                return f"{value:.1f} {unit}".replace(".", ",")
-        return ""
-
     def _compression_size_label(self, file_item) -> str:
         if not getattr(file_item, "is_file", False):
             return "—"
-        return self._format_file_size(getattr(file_item, "size", 0))
+        return format_file_size(max(0, int(getattr(file_item, "size", 0))))
 
     def set_folder_header(self, text: str) -> None:
         """Меняет заголовок папки в соответствии с предпросмотром операции."""
@@ -482,9 +456,7 @@ class FileListWidget(QTableView):
         self.setColumnHidden(self.model().COLUMN_ORDER, True)
         self.setColumnHidden(self.model().COLUMN_STATUS, True)
         header.setStretchLastSection(True)
-        # Измерение каждой ячейки заметно замедляет сброс модели для больших
-        # пакетов. Репрезентативная выборка сохраняет полезную автоширину и
-        # ограничивает работу при замене видимой модели фильтром.
+        # Измеряем часть строк, чтобы автоподбор ширины не тормозил при переключении фильтра.
         header.setResizeContentsPrecision(self._COLUMN_RESIZE_PRECISION)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(self.model().COLUMN_CHECK, QHeaderView.ResizeMode.Fixed)
@@ -609,7 +581,7 @@ class FileListWidget(QTableView):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # Заголовок и viewport рисуются отдельно от скруглённой внешней рамки.
+        # Заголовок и область строк рисуем отдельно, чтобы сохранить скруглённые углы рамки.
         inner_radius = FILE_PANEL_RADIUS - 1
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(self.rect()), inner_radius, inner_radius)

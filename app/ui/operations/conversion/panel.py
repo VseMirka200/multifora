@@ -1,19 +1,17 @@
 """Панель параметров конвертации и сигналы действий пользователя."""
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from app.ui.operations.conversion.formats import CONVERSION_CATEGORIES
-from app.ui.operations.layout import add_labeled_field
-from app.ui.ribbon import ResponsiveRibbonPage
-from app.ui.theme.control_styles import MARGINS_NONE
+from app.ui.operations.layout import add_labeled_field, add_vertical_divider
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
-from app.ui.widgets.fields import ChoiceButtons, MenuLikeComboBox, setup_standard_dropdown
-from app.ui.widgets.output_folder import OutputFolderField
+from app.ui.widgets.fields import MenuLikeComboBox, setup_standard_dropdown
+from app.ui.widgets.output_folder import OUTPUT_MODE_LABEL, OutputFolderField
+from app.ui.window.ribbon import RibbonPage
 
 
-class ConversionPanel(ResponsiveRibbonPage):
-    """Владеет элементами управления конвертацией и их сигналами Qt."""
+class ConversionPanel(RibbonPage):
+    """Показывает форматы и способ сохранения и передаёт изменения главному окну."""
 
     category_changed = Signal()
     source_changed = Signal()
@@ -25,48 +23,41 @@ class ConversionPanel(ResponsiveRibbonPage):
     def __init__(self):
         super().__init__("convert", with_card=True)
 
-        formats = QWidget()
-        # При уменьшении окна блок может освободить место до переноса способа сохранения.
-        formats.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self._formats_layout = QHBoxLayout(formats)
-        self._formats_layout.setContentsMargins(*MARGINS_NONE)
-        self._formats_layout.setSpacing(self.row.spacing())
-        self.row.addWidget(formats, 1)
-
         self.convert_file_type_combo = MenuLikeComboBox()
         self.convert_file_type_combo.addItems(["Выберите тип", *CONVERSION_CATEGORIES])
         setup_standard_dropdown(self.convert_file_type_combo)
         self.convert_file_type_combo.currentIndexChanged.connect(self.category_changed)
-        add_labeled_field(self._formats_layout, "Тип файла", self.convert_file_type_combo).setWordWrap(False)
+        add_labeled_field(self.row, "Тип файла", self.convert_file_type_combo).setWordWrap(False)
+        add_vertical_divider(self.row)
 
         self.from_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
         self.from_convert_combo.setEnabled(False)
         setup_standard_dropdown(self.from_convert_combo)
         self.from_convert_combo.currentIndexChanged.connect(self.source_changed)
-        add_labeled_field(self._formats_layout, "Исходный формат", self.from_convert_combo).setWordWrap(False)
+        add_labeled_field(self.row, "Исходный формат", self.from_convert_combo).setWordWrap(False)
 
         self.to_convert_combo = MenuLikeComboBox(placeholder_text="Выберите формат")
         setup_standard_dropdown(self.to_convert_combo)
         self.to_convert_combo.currentIndexChanged.connect(self.target_changed)
         self.to_convert_combo.setEnabled(False)
-        add_labeled_field(self._formats_layout, "Целевой формат", self.to_convert_combo).setWordWrap(False)
+        add_labeled_field(self.row, "Целевой формат", self.to_convert_combo).setWordWrap(False)
+        add_vertical_divider(self.row)
 
-        self.combo_conversion_output_mode = ChoiceButtons(
-            (
-                ("Спрашивать", "ask"),
-                ("Рядом", "alongside"),
-                ("В подпапку", "source_subfolder"),
-                ("Другая папка", "custom"),
-            )
+        self.output_folder = OutputFolderField(
+            ("ask", "alongside", "source_subfolder", "custom"),
+            default_mode="ask",
+            top_spacing=self.options_layout.spacing(),
         )
-        self.combo_conversion_output_mode.setToolTip("Для варианта «В подпапку» используется папка «Конвертированные».")
+        self.combo_conversion_output_mode = self.output_folder.mode_selector
         add_labeled_field(
             self.row,
-            "Способ сохранения",
+            OUTPUT_MODE_LABEL,
             self.combo_conversion_output_mode,
         ).setWordWrap(False)
+        for index, stretch in enumerate((1, 0, 1, 1, 0, 1)):
+            self.row.setStretch(index, stretch)
 
-        self.output_folder = OutputFolderField(self.combo_conversion_output_mode)
+        self.options_layout.setSpacing(0)
         self.output_folder.changed.connect(self.output_mode_changed)
         self.output_folder.browse_button.clicked.connect(self.output_folder_requested)
         self.options_layout.addWidget(self.output_folder)
@@ -75,12 +66,3 @@ class ConversionPanel(ResponsiveRibbonPage):
         setup_standard_primary_button(self.btn_convert, expand=True)
         self.btn_convert.clicked.connect(self.conversion_requested)
         self.btn_convert.setEnabled(False)
-
-    def _fit_options(self):
-        formats_width = self._formats_layout.sizeHint().width()
-        saving_width = self.combo_conversion_output_mode.minimumSizeHint().width()
-        fits = self.options_layout.contentsRect().width() >= formats_width + self.row.spacing() + saving_width
-        if fits:
-            self.row.setStretch(0, formats_width)
-            self.row.setStretch(1, saving_width)
-        self._set_options_direction(fits)

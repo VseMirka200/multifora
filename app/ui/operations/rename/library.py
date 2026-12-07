@@ -23,10 +23,10 @@ from app.domain.rename_templates import (
     parse_custom_template,
 )
 from app.infrastructure.settings_storage import read_settings, write_settings
-from app.ui.message_boxes import show_app_confirmation
 from app.ui.theme.control_styles import DIALOG_MARGINS, SPACE_MD, SPACE_SM
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
-from app.ui.widgets.dialogs import get_russian_text_input, setup_standard_dialog
+from app.ui.widgets.dialogs import get_russian_text_input, set_dialog_button_shortcut, setup_standard_dialog
+from app.ui.widgets.message_boxes import show_app_confirmation
 
 
 class TemplateLibraryMixin:
@@ -125,10 +125,14 @@ class TemplateLibraryMixin:
         import_button = QPushButton("Импорт JSON")
         export_button = QPushButton("Экспорт JSON")
         close = QPushButton("Закрыть")
-        for buttons in ((apply, rename, delete), (import_button, export_button, close)):
+        for buttons in (
+            ((apply, "Enter"), (rename, "R"), (delete, "Del")),
+            ((import_button, "I"), (export_button, "E"), (close, "Esc")),
+        ):
             row = QHBoxLayout()
             row.setSpacing(SPACE_SM)
-            for button in buttons:
+            for button, key in buttons:
+                set_dialog_button_shortcut(button, key)
                 setup_standard_primary_button(button) if button is apply else setup_standard_secondary_button(button)
                 row.addWidget(button, 1)
             layout.addLayout(row)

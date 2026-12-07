@@ -21,15 +21,9 @@ class CompressionPreviewMixin:
             self._refresh_list_preview()
             return
 
-        compress_type = compress_type_combo.currentData()
-        output_folder = ""
-        if compress_type == "image":
-            mode = self._image_output_mode()
-            replace_source = mode == "replace"
-            if mode == "custom":
-                output_folder = self._image_output_path() or "Выберите папку сохранения"
-        else:
-            replace_source = self.checkbox_replace_pdf.isChecked()
+        output = self._compression_output_field()
+        replace_source = output.mode == "replace"
+        output_folder = (output.path or "Выберите папку сохранения") if output.mode == "custom" else ""
 
         self._set_preview_folder_header(self._SOURCE_FOLDER_HEADER)
 

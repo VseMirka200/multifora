@@ -5,7 +5,6 @@ from PySide6.QtWidgets import QMessageBox
 from app.domain.craft_routes import route_for_path
 from app.domain.file_models import FileItem
 from app.domain.operation_requests import ConversionRequest
-from app.ui.message_boxes import show_app_choice
 from app.ui.operations.conversion.formats import (
     CONVERSION_CATEGORIES,
     PRESENTATION_CATEGORY,
@@ -16,13 +15,15 @@ from app.ui.operations.conversion.formats import (
     source_formats_for_category,
 )
 from app.ui.qt_utils import signals_blocked
-from app.ui.queue.table import operation_file_items
+from app.ui.queue.selection import operation_file_items
+from app.ui.widgets.message_boxes import show_app_choice
+from app.ui.widgets.output_folder import OUTPUT_MODE_LABELS
 
 _CATEGORY_PLACEHOLDER = "Выберите тип"
 
 
 class ConversionActionsMixin:
-    """Содержит UI-логику запуска конвертации файлов."""
+    """Проверяет выбор форматов и папки перед запуском конвертации."""
 
     def _schedule_conversion_settings_save(self) -> None:
         callback = getattr(self, "_schedule_settings_save", None)
@@ -73,13 +74,9 @@ class ConversionActionsMixin:
                 "Можно сохранить результат рядом с исходным файлом, создать "
                 "папку «Конвертированные» рядом с ним или выбрать общую папку.",
                 (
-                    ("alongside", "Рядом с файлом", "secondary"),
-                    (
-                        "source_subfolder",
-                        "В папку «Конвертированные»",
-                        "secondary",
-                    ),
-                    ("custom", "Выбрать папку", "secondary"),
+                    ("alongside", OUTPUT_MODE_LABELS["alongside"], "secondary"),
+                    ("source_subfolder", OUTPUT_MODE_LABELS["source_subfolder"], "secondary"),
+                    ("custom", OUTPUT_MODE_LABELS["custom"], "secondary"),
                     ("cancel", "Отмена", "secondary"),
                 ),
                 icon=QMessageBox.Icon.Question,
@@ -96,8 +93,7 @@ class ConversionActionsMixin:
                 folder = self.select_conversion_output_folder()
                 if folder:
                     return True, "custom", folder
-                # Возвращаемся к выбору назначения, чтобы отмена системного
-                # диалога папки не запускала и не отменяла конвертацию сама.
+                # Если окно выбора папки закрыли, снова показываем способы сохранения.
                 continue
 
             return False, "", ""
@@ -323,6 +319,17 @@ class ConversionActionsMixin:
         )
         if not accepted:
             return
+        destination = output_dir if output_mode == "custom" else OUTPUT_MODE_LABELS[output_mode]
+        if not self.show_russian_message_box(
+            "Подтверждение конвертации",
+            f"Конвертировать файлы ({len(files)}) из {source_label} в {target_label}?\n"
+            f"Сохранение: {destination}",
+            yes_text="Конвертировать",
+            no_text="Отмена",
+            can_skip=True,
+        ):
+            return
+        self._conversion_category_override = category_label
         self._conversion_source_override = (category_label, source_label)
         show_starting = getattr(self, "_show_operation_starting", None)
         if callable(show_starting):

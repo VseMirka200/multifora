@@ -1,7 +1,9 @@
+"""Запуск Мультифоры и передача файлов уже открытому окну."""
+
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -17,7 +19,16 @@ from app.infrastructure.app_ipc import (
 )
 from app.infrastructure.runtime_logging import install_runtime_logging
 from app.ui.theme.typography import BODY_PX, FONT_FAMILY
-from app.ui.ui_main import MultiforaMainWindow
+from app.ui.window.main import MultiforaMainWindow
+
+
+class MultiforaApplication(QApplication):
+    def notify(self, receiver, event):
+        # У Qt есть встроенные контекстные меню, например у полос прокрутки.
+        if event.type() == QEvent.Type.ContextMenu:
+            event.accept()
+            return True
+        return super().notify(receiver, event)
 
 
 def _configure_application_font(application: QApplication) -> None:
@@ -28,12 +39,13 @@ def _configure_application_font(application: QApplication) -> None:
 
 
 def main() -> None:
+    """Открывает главное окно или передаёт файлы запущенной копии приложения."""
     smoke_directory = None
     if len(sys.argv) == 3 and sys.argv[1] == "--release-smoke-test":
         smoke_directory = Path(sys.argv[2]).resolve(strict=True)
     install_runtime_logging()
     _set_app_user_model_id()
-    app = QApplication(sys.argv)
+    app = MultiforaApplication(sys.argv)
     app.setApplicationName(APP_DISPLAY_NAME)
     app.setApplicationDisplayName(APP_DISPLAY_NAME)
     app.setStyle("Fusion")
@@ -54,6 +66,7 @@ def main() -> None:
         sent = send_files_to_running_instance(startup_files)
         if startup_files and not sent:
             _debug_log("Не удалось передать стартовые файлы уже запущенному экземпляру")
+            # Если окно ещё не открыло соединение, оно заберёт файлы из очереди позже.
             _enqueue_files(startup_files)
         sys.exit(0)
 
@@ -63,7 +76,7 @@ def main() -> None:
         set_windows_taskbar_icon(int(window.winId()))
     window.show()
     if smoke_directory is not None:
-        from app.release_smoke import run_release_smoke_test
+        from app.diagnostics.release_smoke import run_release_smoke_test
 
         QTimer.singleShot(0, window, lambda: app.exit(run_release_smoke_test(window, smoke_directory)))
     elif startup_files:

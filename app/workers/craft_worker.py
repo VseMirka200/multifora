@@ -8,8 +8,8 @@ from PySide6.QtGui import QImageReader
 
 from app.domain.file_models import OperationSource
 from app.domain.operation_requests import CompressionRequest, ConversionRequest, MergeRequest
-from app.integrations.craft_bridge import bridge
-from app.integrations.craft_install import CraftError
+from app.integrations.craft.bridge import bridge
+from app.integrations.craft.install import CraftError
 from app.services.craft_operations import CraftOperations
 
 from .operation_worker import OperationWorker
@@ -20,6 +20,8 @@ class Cancelled(Exception):
 
 
 class CraftWorker(OperationWorker):
+    """Конвертирует, сжимает и объединяет файлы через Craft в фоне."""
+
     def __init__(
         self,
         request: ConversionRequest | CompressionRequest | MergeRequest,
@@ -46,8 +48,11 @@ class CraftWorker(OperationWorker):
         return result
 
     def _prepare_engine(self, engine: str) -> None:
+        # Запоминаем и успех, и ошибку установки, чтобы не повторять загрузку для каждого файла.
         if engine not in self._prepared_engines:
             self._check_cancel()
+            if isinstance(self.request, ConversionRequest):
+                self.status.emit(f"Подготовка движка {engine}")
             try:
                 bridge.ensure(engine, checkpoint=self._check_cancel, status=self.status.emit)
             except CraftError as error:
@@ -73,20 +78,27 @@ class CraftWorker(OperationWorker):
     def _batch(self) -> None:
         operations = self._create_operations()
         request = self.request
+        if isinstance(request, ConversionRequest):
+            self.status.emit(f"Получено файлов: {len(self.files)}")
+            self.status.emit("Проверка форматов и маршрутов конвертации")
         new_files, updated_files = [], []
         for i, item in enumerate(self.files):
             if self._should_cancel():
                 break
-            self.status.emit(f"{i + 1}/{len(self.files)}: {item.name}")
+            file_label = f"{i + 1}/{len(self.files)}: {item.name}"
             try:
                 if isinstance(request, ConversionRequest):
+                    self.status.emit(f"{file_label} → {request.target_format}")
                     operations.convert(item, request, new_files)
                 else:
+                    self.status.emit(file_label)
                     operations.compress(item, request, new_files, updated_files, self.compression_sizes)
             except Cancelled:
                 break
             except Exception as exc:
                 self._record_error(item, str(exc), cause=exc)
+                if isinstance(request, ConversionRequest):
+                    self.status.emit(f"Ошибка: {file_label}. {exc}")
                 if (export := operations.page_exports.get(item.path)) is not None:
                     self.errors[-1].update(retryable=True, page_export=export)
             self.progress.emit(int((i + 1) * 100 / max(1, len(self.files))))

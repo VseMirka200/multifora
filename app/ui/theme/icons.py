@@ -13,6 +13,7 @@ SUPPORT_ICON_SIZE = QSize(22, 22)
 _ICON_ALIASES = {
     "copy": "document",
     "details": "help",
+    "feedback": "queue",
     "files-and-folders": "queue",
     "open": "choose-folder",
     "reset-filters": "updates",
@@ -63,6 +64,7 @@ def apply_window_icons(window, mode):
         (window._select_all_type_filter_action, "select-all"),
         (window.search_icon_action, "search"),
         (window.btn_select_image_output_path, "choose-folder"),
+        (window.pdf_output_path_section.browse_button, "choose-folder"),
         (window.btn_select_conversion_output_folder, "choose-folder"),
         (window.operation_result_panel.open_result, "open"),
         (window.operation_result_panel.open_folder, "choose-folder"),

@@ -5,11 +5,10 @@ from PySide6.QtWidgets import QMessageBox
 
 from app.domain.craft_routes import COMPRESSION_EXTENSIONS, IMAGE_QUALITY_EXTENSIONS
 from app.domain.operation_requests import CompressionRequest
-from app.infrastructure.app_data import _log_ignored_error
 
 
 class OperationsCompressUiMixin:
-    # Согласует параметры сжатия с типами выбранных файлов и доступными средствами.
+    """Выбирает параметры сжатия для файлов, которые пользователь взял в работу."""
     def _auto_select_compress_type(self):
         if not hasattr(self, "list_files") or not hasattr(self, "combo_compress_type"):
             return
@@ -36,65 +35,41 @@ class OperationsCompressUiMixin:
                 self.combo_compression_level if show_quality else self.image_optimization_method
             )
 
-        if (
-            hasattr(self, "combo_compress_type")
-            and self.combo_compress_type.currentData() == "image"
-            and self._image_output_mode() == "custom"
-        ):
-            can_compress = can_compress and bool(self._image_output_path())
+        output = self._compression_output_field()
+        if output.mode == "custom":
+            can_compress = can_compress and bool(output.path)
 
-        # Не импортируем библиотеки конвертации при запуске интерфейса.
-        # Рабочий поток проверяет наличие нужного движка при запуске операции.
+        # Наличие движка проверит фоновая задача. При открытии вкладки ничего не скачиваем.
         reason = self._operation_start_block_reason()
         self.btn_compress.setEnabled(can_compress and not reason)
         self.btn_compress.setToolTip(
             reason or ("Сжать файлы" if can_compress else "Выберите подходящие файлы и папку результата")
         )
 
-    def _image_output_mode(self) -> str:
-        return self.image_output_path_section.mode
-
-    def _image_output_path(self) -> str:
-        return self.image_output_path_section.path
-
-    def _sync_compress_mode_stack_height(self, target=None) -> None:
-        """Подстраивает размер области под элементы текущей страницы."""
-        stack = getattr(self, "compress_mode_stack", None)
-        if stack is None:
-            return
-        target = target or stack.currentWidget()
-        if target is None:
-            return
-
-        try:
-            target_layout = target.layout()
-            if target_layout is not None:
-                target_layout.invalidate()
-                target_layout.activate()
-            target.updateGeometry()
-            stack.setFixedHeight(target.sizeHint().height())
-            stack.updateGeometry()
-        except Exception as error:
-            _log_ignored_error(
-                "OperationsCompressUiMixin._sync_compress_mode_stack_height",
-                error,
-            )
+    def _compression_output_field(self):
+        if self.combo_compress_type.currentData() == "pdf":
+            return self.pdf_output_path_section
+        return self.image_output_path_section
 
     def on_image_output_mode_changed(self) -> None:
-        self._sync_compress_mode_stack_height()
-        self._update_compress_button()
+        self.on_compression_output_changed()
         self._schedule_settings_save()
+
+    def on_compression_output_changed(self) -> None:
+        self._update_compress_button()
         self._refresh_compression_preview_if_available()
 
-    def select_image_output_folder(self) -> None:
+    def select_compression_output_folder(self, output) -> None:
         selected_files = self._get_operation_file_items(files_only=True)
         source_path = selected_files[0].path if selected_files else ""
-        self.image_output_path_section.choose(self, "Выберите папку для сжатых изображений", source_path)
+        output.choose(self, "Выберите папку для сжатых файлов", source_path)
 
     def on_compress_type_changed(self, index: int) -> None:
         if hasattr(self, "compress_mode_stack") and self.compress_mode_stack is not None:
             self.compress_mode_stack.setCurrentIndex(index)
-            self._sync_compress_mode_stack_height()
+            active_folder = self._compression_output_field()
+            self.image_output_path_section.set_active(active_folder is self.image_output_path_section)
+            self.pdf_output_path_section.set_active(active_folder is self.pdf_output_path_section)
 
         self._update_compress_button()
         if callable(getattr(self, "refresh_compression_preview", None)):
@@ -110,7 +85,7 @@ class OperationsCompressUiMixin:
         return [item for item in candidates if os.path.splitext(item.path)[1].lower() in extensions]
 
     def compress_files(self):
-        """Сжатие файлов."""
+        """Проверяет выбранные файлы и папку, запрашивает подтверждение и запускает сжатие."""
         if not self._ensure_operation_can_start():
             return
         selected_files = self._get_operation_file_items(files_only=True)
@@ -119,7 +94,7 @@ class OperationsCompressUiMixin:
             return
 
         compression_type = self.combo_compress_type.currentData()
-        file_type = self.combo_compress_type.currentText().lower()
+        file_type = "изображения" if compression_type == "image" else "PDF-документы"
         files = self._compression_files(selected_files)
 
         if not files:
@@ -128,47 +103,25 @@ class OperationsCompressUiMixin:
             QMessageBox.warning(self, "Ошибка", f"В списке нет подходящих файлов. Поддерживаются {supported}.")
             return
 
-        pdf_method = "auto"
-        replace_pdf = False
-        image_output_mode = "alongside"
-        image_output_dir = ""
-        method_text = ""
-        if compression_type == "pdf":
-            method_text = self.combo_pdf_method.currentText()
-            pdf_method = str(self.combo_pdf_method.currentData())
-            replace_pdf = self.checkbox_replace_pdf.isChecked() if hasattr(self, "checkbox_replace_pdf") else False
-        else:
-            image_output_mode = self._image_output_mode()
-            if image_output_mode == "custom":
-                image_output_dir = self._image_output_path()
-                if not image_output_dir:
-                    QMessageBox.warning(
-                        self,
-                        "Ошибка",
-                        "Выберите папку для сжатых изображений.",
-                    )
-                    return
+        output = self._compression_output_field()
+        mode = output.mode
+        output_dir = output.path if mode == "custom" else ""
+        if mode == "custom" and not output_dir:
+            QMessageBox.warning(self, "Ошибка", "Выберите папку для сжатых файлов.")
+            return
 
-        compression_level = 85
-        if compression_type == "image" and hasattr(self, "combo_compression_level"):
-            try:
-                selected_level = self.combo_compression_level.currentData()
-                if isinstance(selected_level, int):
-                    compression_level = selected_level
-            except Exception:
-                compression_level = 85
-        replaces_source = replace_pdf or image_output_mode == "replace"
-        if compression_type != "image":
-            destination = "с заменой исходников" if replaces_source else "с созданием копий"
-            details = f" ({method_text}) · {destination}"
-        else:
-            destination_labels = {
-                "replace": "с заменой исходников",
-                "alongside": "рядом с исходниками",
-                "custom": f"в папку {image_output_dir}",
-            }
-            quality = f"качество JPEG/WebP: {compression_level}%, " if self._image_quality_applies(files) else ""
-            details = f" ({quality}{destination_labels[image_output_mode]})"
+        is_pdf = compression_type == "pdf"
+        replaces_source = mode == "replace"
+        compression_level = int(self.combo_compression_level.currentData())
+        destination = {
+            "replace": "с заменой исходников",
+            "alongside": "рядом с исходниками",
+            "custom": f"в папку {output_dir}",
+        }[mode]
+        method_text = self.combo_pdf_method.currentText() if is_pdf else ""
+        if not is_pdf and self._image_quality_applies(files):
+            method_text = f"качество JPEG/WebP: {compression_level}%"
+        details = f" ({method_text}, {destination})" if method_text else f" ({destination})"
         reply = self.show_russian_message_box(
             "Подтверждение",
             f"Сжать файлы ({file_type}, {len(files)}){details}?",
@@ -177,6 +130,7 @@ class OperationsCompressUiMixin:
             yes_text="Заменить исходники" if replaces_source else "Сжать файлы",
             no_text="Отмена",
             destructive=replaces_source,
+            can_skip=not replaces_source,
         )
         if not reply:
             return
@@ -185,12 +139,13 @@ class OperationsCompressUiMixin:
         if callable(show_starting):
             show_starting(f"Подготовка сжатия {len(files)} файлов")
         request = CompressionRequest(
-            compression_level,
-            compression_type,
-            pdf_method,
-            replace_pdf,
-            image_output_mode,
-            image_output_dir,
+            level=compression_level,
+            compression_type=compression_type,
+            pdf_method=str(self.combo_pdf_method.currentData()) if is_pdf else "auto",
+            replace_pdf=is_pdf and replaces_source,
+            image_output_mode="alongside" if is_pdf else mode,
+            image_output_dir="" if is_pdf else output_dir,
+            pdf_output_dir=output_dir if is_pdf else "",
         )
         if not self._start_operation(request, files):
             return

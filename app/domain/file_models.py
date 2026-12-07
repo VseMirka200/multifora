@@ -1,4 +1,4 @@
-"""Метаданные файлов и снимок входных данных операции."""
+"""Сведения о файлах в очереди и данные, которые окно передаёт в фоновую задачу."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class FileItem:
 
 @dataclass(frozen=True, slots=True)
 class OperationFile:
-    """Метаданные исходного пути на момент запуска файловой операции."""
+    """Сведения об исходном файле, сохранённые на момент начала операции."""
 
     path: str
     name: str
@@ -66,7 +66,7 @@ OperationSource = FileItem | OperationFile
 
 
 def natural_sort_key(value: object) -> tuple:
-    """Строит ключ для естественной сортировки: file2 перед file10."""
+    """Разбирает имя для сортировки, в которой file2 идёт перед file10."""
     return tuple(
         (0, int(part)) if part.isdecimal() else (1, part.casefold()) for part in re.split(r"(\d+)", str(value))
     )

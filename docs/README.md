@@ -6,7 +6,7 @@ Windows · пакетная обработка файлов
 
 Мультифора переименовывает, конвертирует, объединяет и сжимает файлы прямо на вашем компьютере.
 
-[Скачать Мультифору](https://github.com/VseMirka200/multifora/releases/latest) · [Открыть руководство](guide/quick-start.md) · [Репозиторий GitHub](https://github.com/VseMirka200/multifora)
+[Скачать Мультифору](https://github.com/VseMirka200/multifora/releases) · [Открыть руководство](guide/quick-start.md) · [Репозиторий GitHub](https://github.com/VseMirka200/multifora)
 
 ## Руководство
 
@@ -32,10 +32,9 @@ Windows · пакетная обработка файлов
 
 ## Обратная связь
 
-- Электронная почта: [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru).
+- [Отправить ошибку, идею или вопрос через Яндекс Форму](https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/)
 - [Настройки](reference/settings.md)
 - [Проблемы и решения](user/troubleshooting.md)
-- [Сообщить об ошибке или предложить улучшение](https://github.com/VseMirka200/multifora/issues/new/choose)
 
 ## Проект и участие
 

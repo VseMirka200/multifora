@@ -81,10 +81,10 @@ def set_windows_taskbar_icon(window_handle: int) -> None:
         executable = gui_python_executable()
         arguments = [executable] if getattr(sys, "frozen", False) else [executable, str(application_entry_path())]
         properties = (
-            (2, subprocess.list2cmdline(arguments)),  # PKEY_AppUserModel_RelaunchCommand
-            (3, f"{icon_path},0"),  # PKEY_AppUserModel_RelaunchIconResource
-            (4, APP_DISPLAY_NAME),  # PKEY_AppUserModel_RelaunchDisplayNameResource
-            (5, _APP_USER_MODEL_ID),  # PKEY_AppUserModel_ID
+            (2, subprocess.list2cmdline(arguments)),  # Команда повторного запуска.
+            (3, f"{icon_path},0"),  # Значок для закреплённой кнопки.
+            (4, APP_DISPLAY_NAME),  # Название для закреплённой кнопки.
+            (5, _APP_USER_MODEL_ID),  # Идентификатор для группировки окон.
         )
 
         get_store = ctypes.windll.shell32.SHGetPropertyStoreForWindow
@@ -102,7 +102,7 @@ def set_windows_taskbar_icon(window_handle: int) -> None:
         try:
             for property_id, value in properties:
                 key = _PropertyKey(_GUID.from_buffer_copy(_APP_USER_MODEL_PROPERTY_SET.bytes_le), property_id)
-                variant = _PropVariant(type=31, value=_PropVariantValue(string=value))  # VT_LPWSTR
+                variant = _PropVariant(type=31, value=_PropVariantValue(string=value))  # VT_LPWSTR, строка UTF-16.
                 set_value(store, ctypes.byref(key), ctypes.byref(variant))
         finally:
             release(store)

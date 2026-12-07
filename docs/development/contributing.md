@@ -8,21 +8,19 @@
 
 ## Как помочь проекту
 
-- **Сообщить об ошибке:** выберите подходящий [шаблон GitHub Issues](https://github.com/VseMirka200/multifora/issues/new/choose). Есть отдельные шаблоны для общих ошибок, проблем обработки файлов и интерфейса.
-- **Предложить функцию:** используйте шаблон «Предложение функции» и опишите задачу, пример использования и ожидаемое поведение.
-- **Помочь другим пользователям:** участвуйте в [GitHub Discussions](https://github.com/VseMirka200/multifora/discussions), если раздел доступен вашему аккаунту.
-- **Улучшить код или документацию:** сначала посмотрите открытые Issues и согласуйте крупные изменения с сопровождающими проекта.
+- **Сообщить об ошибке** — опишите, как её повторить и какой результат вы ожидали.
+- **Предложить функцию** — опишите задачу и приведите пример использования.
+- **Улучшить код или документацию** — подготовьте Pull Request. Крупные изменения сначала обсудите с сопровождающими проекта.
 
-**Важно:** не публикуйте подробности уязвимостей в Issues, Discussions или Pull Requests. Для них предусмотрен [конфиденциальный канал](../project/security.md#как-сообщить-об-уязвимости).
+Для подробностей об уязвимостях используйте [конфиденциальный канал](../project/security.md#как-сообщить-об-уязвимости).
 
-Для общих вопросов о сотрудничестве можно написать на [vsemirka200@bk.ru](mailto:vsemirka200@bk.ru); предложения по коду удобнее предварительно обсуждать в Issues или Discussions.
+Ошибки, идеи и вопросы о сотрудничестве можно отправить через [форму обратной связи](../user/feedback.md).
 
 ## Перед началом работы
 
-1. Проверьте, нет ли уже открытого обращения с похожей проблемой или предложением.
-2. Для существенных изменений сначала обсудите предполагаемое решение в Issue или Discussion. Это не гарантирует принятия изменения, но помогает избежать лишней работы.
-3. Работайте с одной задачей за раз. Не объединяйте исправление ошибки с несвязанным рефакторингом.
-4. Используйте **тестовые файлы или копии**, а не оригиналы важных документов. Не включайте реальные пользовательские документы в тесты или коммиты.
+1. Проверьте, нет ли уже открытого Pull Request с похожим изменением.
+2. Работайте с одной задачей за раз. Не объединяйте исправление ошибки с несвязанным рефакторингом.
+3. Используйте **тестовые файлы или копии**, а не оригиналы важных документов. Не включайте реальные пользовательские документы в тесты или коммиты.
 
 Внешние участники могут предлагать изменения через собственный fork и Pull Request в `main`. Доступ на запись в основной репозиторий для этого не требуется. Изменения рассматривает владелец проекта; создание Pull Request не даёт права самостоятельно объединять изменения или создавать теги в основном репозитории.
 
@@ -60,7 +58,7 @@ py -3.15 -m venv .venv
 | Путь | Назначение |
 | --- | --- |
 | [`app/main.py`](https://github.com/VseMirka200/multifora/blob/main/app/main.py) и [`multifora_start.py`](https://github.com/VseMirka200/multifora/blob/main/multifora_start.py) | Запуск приложения, совместимая точка входа для батника и PyInstaller. |
-| [`app/ui/`](https://github.com/VseMirka200/multifora/tree/main/app/ui) | Окно, очередь, параметры операций и результаты. |
+| [`app/ui/`](https://github.com/VseMirka200/multifora/tree/main/app/ui) | Окно в `window`, очередь в `queue`, параметры и результаты в `operations`. |
 | [`app/workers/`](https://github.com/VseMirka200/multifora/tree/main/app/workers) | Рабочие потоки Qt, сигналы и выбор обработчика. |
 | [`app/domain/`](https://github.com/VseMirka200/multifora/tree/main/app/domain) и [`app/services/`](https://github.com/VseMirka200/multifora/tree/main/app/services) | Данные операций, форматы, планирование и выполнение переименования. |
 | [`app/config/`](https://github.com/VseMirka200/multifora/tree/main/app/config), [`app/infrastructure/`](https://github.com/VseMirka200/multifora/tree/main/app/infrastructure) и [`app/integrations/`](https://github.com/VseMirka200/multifora/tree/main/app/integrations) | Настройки, локальные ресурсы и хранилища, IPC, Craft CLI и обновления. |
@@ -72,12 +70,11 @@ py -3.15 -m venv .venv
 | --- | --- |
 | [`engines/releases.json`](https://github.com/VseMirka200/multifora/blob/main/engines/releases.json) | Версии пакетов Craft, ссылки, размеры архивов и SHA-256. |
 | [`requirements/`](https://github.com/VseMirka200/multifora/tree/main/requirements) | Зависимости запуска, сборки и разработки. |
-| [`scripts/`](https://github.com/VseMirka200/multifora/tree/main/scripts) | Локальная установка Craft CLI, сборка приложения и установщика. |
-| [`tests/`](https://github.com/VseMirka200/multifora/tree/main/tests) | Автоматические тесты. |
+| [`scripts/`](https://github.com/VseMirka200/multifora/tree/main/scripts) | `engines` содержит сценарии работы с Craft CLI, `build` — сборку приложения и установщика. |
+| [`tests/`](https://github.com/VseMirka200/multifora/tree/main/tests) | Проверки интерфейса, операций, интеграций и выпуска. |
 | [`.github/workflows/`](https://github.com/VseMirka200/multifora/tree/main/.github/workflows) | Триггеры, права и порядок задач CI, безопасности и выпуска. |
-| [`.github/actions/action.yml`](https://github.com/VseMirka200/multifora/blob/main/.github/actions/action.yml) | Общая установка зависимостей, линт и тесты для CI и релиза. |
+| [`.github/actions/python-quality/action.yml`](https://github.com/VseMirka200/multifora/blob/main/.github/actions/python-quality/action.yml) | Общая установка зависимостей, линт и тесты для CI и релиза. |
 | [`.github/scripts/`](https://github.com/VseMirka200/multifora/tree/main/.github/scripts) | Проверка тега, сверка установленной сборки и упаковка релиза. |
-| [`.github/ISSUE_TEMPLATE/`](https://github.com/VseMirka200/multifora/tree/main/.github/ISSUE_TEMPLATE) | Шаблоны обращений пользователей. |
 
 Границы слоёв и назначение модулей описаны в [архитектуре](../architecture.md). Ссылки на остальные документы собраны в [README](https://github.com/VseMirka200/multifora/blob/main/README.md#документация).
 
@@ -135,7 +132,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 Для отладки одного сценария можно запустить конкретный тест:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_rename_validation.py
+.\.venv\Scripts\python.exe -m pytest -q tests/operations/test_rename_validation.py
 ```
 
 Если меняли работу файлов, дополнительно проверьте вручную соответствующую операцию на **копиях** небольшого набора файлов. Запуск `pytest` и `ruff` не заменяет проверки готовой Windows-сборки, если затронуты упаковка, установка, системная интеграция или запуск.
@@ -160,7 +157,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 1. Создайте fork репозитория на GitHub, клонируйте его и создайте отдельную ветку от актуальной `main`, например `fix/rename-collision` или `docs/install-guide`.
 2. Вносите небольшие логически связанные изменения. Не добавляйте автосгенерированные сборки, персональные файлы и секреты.
 3. Проверьте изменение локально, добавьте тесты и при необходимости обновите документацию.
-4. Подготовьте понятное описание: **что изменено**, **зачем**, **как проверено**, ссылка на Issue и снимки экрана для изменений интерфейса.
+4. Опишите, **что изменено**, **зачем** и **как проверено**. Для изменений интерфейса добавьте снимки экрана.
 5. Отправьте ветку в свой fork и откройте Pull Request в `main` основного репозитория. Заполните [шаблон PR](https://github.com/VseMirka200/multifora/blob/main/.github/pull_request_template.md) и ответьте на замечания при проверке.
 
 Рекомендуемые сообщения коммитов: `fix: исправить конфликт имён при переименовании`, `docs: уточнить установку`, `test: добавить проверку конвертации`. Это примеры, а не обязательный формат.
@@ -171,12 +168,12 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 Этот раздел предназначен прежде всего для сопровождающих проекта. Выпуск должен выполняться из доверенного кода после проверки изменений.
 
-1. Определите версию приложения в `app/config/app_identity.py` (`APP_VERSION`) и обновите [журнал изменений](../project/changelog.md) при необходимости.
-2. Проверьте совместимость зависимостей, документацию и результаты CI. Тег выпуска должен соответствовать версии приложения в формате `v<версия>`, например `v1.0.3` для `APP_VERSION = "1.0.3"`.
-3. Для локальной сборки приложения используйте `.\scripts\build_app.bat`. Результат находится в `dist/Multifora/`.
-4. Для переносного ZIP используйте [workflow portable-сборки](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/craft-portable.yml). Он публикует ZIP и SHA-256 в артефактах GitHub Actions.
-5. Для упаковки готовой сборки в установщик используйте Inno Setup 6 и команду `.\scripts\build_installer.bat`. Чтобы сначала пересобрать приложение, передайте `--build-app`. Установщик и батник тихой установки находятся в `dist/installer/`.
-6. При выпуске по тегу `v*` CI сверяет `APP_VERSION`, собирает установщик и сравнивает файлы после тихой установки с результатом PyInstaller. Переносимая сборка содержит ресурсы интерфейса и манифест Craft. Установщик дополнительно включает все пять движков. Переносимое приложение загружает недостающие движки при запуске операции. [Workflow выпуска](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/release.yml)
+1. После отправки изменений в `main` [процесс выпуска](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/release.yml) проверяет коммит, запускает тесты и собирает Windows-версию. После успешной проверки установщика GitHub публикует установщик, скрипт тихой установки, портативный ZIP, контрольные суммы SHA-256 и описание изменений с предыдущего тега.
+2. `APP_VERSION` в `app/config/app_identity.py` задаёт минимальную версию автоматического выпуска. Если такой или более новый тег уже существует, следующий выпуск увеличивает последний номер версии. Например, после `v2.0.9` выйдет `v2.0.10`. Выбранная версия записывается в файлы сборки. При ручном выпуске по тегу `v<версия>` тег должен совпадать с `APP_VERSION`.
+3. Для локальной сборки приложения используйте `.\scripts\build\build_app.bat`. Результат находится в `dist/Multifora/`.
+4. Для переносного ZIP запустите вручную [сборку портативной версии для Windows](https://github.com/VseMirka200/multifora/blob/main/.github/workflows/windows-build.yml). ZIP и контрольная сумма SHA-256 появятся в артефактах GitHub Actions.
+5. Для упаковки готовой сборки в установщик используйте Inno Setup 6 и команду `.\scripts\build\build_installer.bat`. Чтобы сначала пересобрать приложение, передайте `--build-app`. Установщик и батник тихой установки находятся в `dist/installer/`.
+6. Переносимая сборка содержит ресурсы интерфейса и манифест Craft. Установщик дополнительно включает все пять движков. Переносимое приложение загружает недостающие движки при запуске операции.
 
 Windows-задача запускает `verify_installed_app.ps1` и `package_release.ps1` из корня репозитория. Скрипты получают тег из `RELEASE_TAG`, а проверка установки использует `RUNNER_TEMP` для каталога установки и журнала. Задача публикации получает готовые артефакты и проверяет их SHA-256. [Скрипты выпуска](https://github.com/VseMirka200/multifora/tree/main/.github/scripts)
 

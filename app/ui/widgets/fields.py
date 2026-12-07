@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionButton,
     QStyleOptionToolButton,
     QStylePainter,
     QTextEdit,
@@ -48,9 +49,7 @@ from app.ui.widgets.theme import _refresh_widget_style, resolve_widget_theme_mod
 
 def apply_standard_field_style(widget):
     theme = resolve_widget_theme_mode(widget)
-    # В приложении не используется стандартное контекстное меню редактирования
-    # Qt (Undo/Redo/Cut/Copy/Paste). Контекстные меню приложения остаются
-    # доступны на списках и таблицах.
+    # Команды редактирования остаются доступны через сочетания клавиш.
     if isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)):
         widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
     name = widget.objectName() if hasattr(widget, "objectName") else ""
@@ -236,6 +235,16 @@ def setup_clickable_checkbox_label(label: QLabel, checkbox, *, tooltip: str = ""
     return label
 
 
+class _ElidingChoiceButton(QPushButton):
+    def paintEvent(self, event) -> None:
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        content = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        option.text = option.fontMetrics.elidedText(option.text, Qt.TextElideMode.ElideRight, max(0, content.width()))
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+
+
 class ChoiceButtons(QWidget):
     """Группа коротких вариантов с одним выбранным значением."""
 
@@ -250,11 +259,13 @@ class ChoiceButtons(QWidget):
         current: int = 0,
         spacing: int = 0,
         previews: tuple[QIcon, ...] = (),
+        elide_text: bool = False,
     ):
         super().__init__()
         self._choices = choices
         self.setObjectName("choice_buttons")
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        horizontal_policy = QSizePolicy.Policy.Ignored if elide_text else QSizePolicy.Policy.Preferred
+        self.setSizePolicy(horizontal_policy, QSizePolicy.Policy.Fixed)
         self.setAccessibleName(accessible_name)
         self._group = QButtonGroup(self)
         layout = QHBoxLayout(self)
@@ -270,7 +281,9 @@ class ChoiceButtons(QWidget):
                 button.setIconSize(QSize(142, 44))
                 button.setFixedHeight(76)
             else:
-                button = QPushButton(label)
+                button = _ElidingChoiceButton(label) if elide_text else QPushButton(label)
+                if elide_text:
+                    button.setToolTip(label)
                 button.setObjectName("choice_button")
                 button.setFixedHeight(FIELD_HEIGHT)
             button.setCheckable(True)
@@ -360,6 +373,11 @@ class ChoiceButtons(QWidget):
     def findData(self, value: str | int) -> int:
         return next((index for index, (_, data) in enumerate(self._choices) if data == value), -1)
 
+    def set_choice_tooltip(self, value: str | int, text: str) -> None:
+        button = self._group.button(self.findData(value))
+        if button is not None:
+            button.setToolTip(text)
+
     def setCurrentIndex(self, index: int) -> None:
         button = self._group.button(int(index))
         if button is not None:
@@ -371,22 +389,23 @@ class ChoiceButtons(QWidget):
 
 
 class MenuLikeComboBox(QToolButton):
-    """Выпадающий список на QMenu с API, похожим на QComboBox."""
+    """Выпадающее поле Qt с обычными командами меню и одним выбранным пунктом."""
 
     currentIndexChanged = Signal(int)
     currentTextChanged = Signal(str)
 
-    def __init__(self, parent=None, *, show_value_tooltip=True, placeholder_text: str = ""):
+    def __init__(
+        self, parent=None, *, show_value_tooltip=True, placeholder_text: str = "", preferred_width: int | None = None
+    ):
         super().__init__(parent)
         self._show_value_tooltip = show_value_tooltip
         self._placeholder_text = placeholder_text
+        self._preferred_width = preferred_width
         self.setObjectName("menu_like_combo")
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.setMinimumWidth(0)
-        # Выпадающие поля панели операций должны сжиматься вместе с разделителем,
-        # а не сохранять ширину по самому длинному пункту. Текст сокращается при
-        # отрисовке, поэтому политика Ignored оставляет поле адаптивным.
+        # Длинное название не должно растягивать панель. Qt может сжать поле, а полный текст есть в меню.
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._items = []
         self._current_index = -1
@@ -423,7 +442,8 @@ class MenuLikeComboBox(QToolButton):
         hint = super().sizeHint()
         # Начальная ширина должна быть удобной, но не должна заставлять узкую
         # боковую панель выходить за доступные границы.
-        return QSize(min(max(120, hint.width()), 180), max(FIELD_HEIGHT, hint.height()))
+        width = self._preferred_width if self._preferred_width is not None else min(max(120, hint.width()), 180)
+        return QSize(width, max(FIELD_HEIGHT, hint.height()))
 
     def paintEvent(self, event):
         option = QStyleOptionToolButton()

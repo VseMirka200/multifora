@@ -1,4 +1,4 @@
-"""Базовые QSS-темы с дополнительным оформлением из ``ui_styles``."""
+"""Основные правила светлой и тёмной тем приложения."""
 
 from string import Template
 
@@ -778,7 +778,7 @@ QMessageBox {
 QMessageBox QLabel {
     color: $fg;
 }
-/* Neutral button interaction states for light theme */
+/* Состояния нейтральных кнопок в светлой теме. */
 QPushButton,
 QFrame#card QPushButton {
     border: none;

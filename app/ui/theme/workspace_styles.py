@@ -22,11 +22,6 @@ def build_operations_help_button_style(theme: str) -> str:
     """
 
 
-def build_file_info_separator_style(theme: str) -> str:
-    color = standard_palette(theme)["separator"]
-    return f"background-color: {color}; border: none;"
-
-
 def build_workspace_style(theme: str) -> str:
     p = standard_palette(theme)
     background, panel, border = p["window_bg"], p["bg"], p["border"]
@@ -96,7 +91,9 @@ def build_workspace_style(theme: str) -> str:
             background: {panel}; border: 1px solid {border}; border-radius: 7px;
         }}
         QWidget#workspace QWidget#settings_row {{ background: transparent; }}
-        QFrame#section_line {{ border: none; background: {border}; }}
+        QFrame#section_line, QFrame#operation_options QFrame#section_line {{
+            border: none; background: {border};
+        }}
         QPushButton#support_action {{
             background: transparent; border: 1px solid transparent; border-radius: 7px;
             margin: 0; padding: 0;
@@ -112,7 +109,12 @@ def build_workspace_style(theme: str) -> str:
             color: {p["disabled_fg"]};
         }}
         QFrame#operation_options {{
-            background: {panel}; border: none; border-radius: 8px;
+            background: {panel}; border: 1px solid {border}; border-radius: 8px;
+        }}
+        QFrame#operation_options QLabel#tab_section_label {{
+            color: {p["placeholder"]};
+            font-size: {CAPTION_PX}px;
+            font-weight: {SEMIBOLD_WEIGHT};
         }}
     """
 

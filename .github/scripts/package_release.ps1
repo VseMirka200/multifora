@@ -16,23 +16,24 @@ $installerHash = (Get-FileHash -Algorithm SHA256 $installer.FullName).Hash.ToLow
 
 $silentInstallers = @(Get-ChildItem -Path dist/installer -Filter "Multifora-Silent-Install-*.bat")
 if ($silentInstallers.Count -ne 1) {
-  throw "Expected one silent-install script, found: $($silentInstallers.Count)."
+  throw "Ожидался один скрипт тихой установки, найдено $($silentInstallers.Count)."
 }
 $silentInstaller = $silentInstallers[0]
 $silentInstallerChecksum = [System.IO.Path]::ChangeExtension($silentInstaller.FullName, ".sha256")
 $silentInstallerHash = (Get-FileHash -Algorithm SHA256 $silentInstaller.FullName).Hash.ToLowerInvariant()
 "$silentInstallerHash  $($silentInstaller.Name)" | Set-Content -Encoding ascii $silentInstallerChecksum
 
-$previousTag = (& git describe --tags --abbrev=0 HEAD^ 2>$null)
+$previousTag = (& git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude $version HEAD 2>$null)
 if ($LASTEXITCODE -ne 0) { $previousTag = $null }
 $range = if ($previousTag) { "$previousTag..HEAD" } else { "HEAD" }
-$changes = @(git log $range --pretty=format:"- %s (%h)" --no-merges)
+$changes = @(git -c i18n.logOutputEncoding=UTF-8 log $range --pretty=format:"- %s (%h)")
+if ($LASTEXITCODE -ne 0) { throw "Не удалось составить список изменений для выпуска $version." }
 $releaseAssets = @(
   "## Файлы для Windows"
   ""
-  "- **Установщик** `Multifora-Setup-$($version.TrimStart('v')).exe` — устанавливает приложение в Windows."
-  "- **Тихая установка** `Multifora-Silent-Install-$($version.TrimStart('v')).bat` — положите рядом с установщиком и запустите; появится только системный запрос прав администратора."
-  "- **Портативная версия** `Multifora-$version-windows-x64.zip` — запускается из распакованной папки без установки."
+  ('- **Установщик** `{0}` — устанавливает приложение в Windows.' -f $installer.Name)
+  ('- **Тихая установка** `{0}` — положите рядом с установщиком и запустите.' -f $silentInstaller.Name)
+  ('- **Портативная версия** `{0}` — запускается из распакованной папки.' -f (Split-Path $archive -Leaf))
 )
 if (-not $changes) { $changes = @("- Технический релиз") }
 $changesSince = if ($previousTag) { $previousTag } else { 'начала истории' }

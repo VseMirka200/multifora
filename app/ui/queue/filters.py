@@ -1,8 +1,7 @@
 from collections.abc import Callable, Iterable
 
 from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import QGridLayout, QLineEdit
-from shiboken6 import isValid
+from PySide6.QtWidgets import QGridLayout, QLineEdit, QPushButton
 
 from app.domain.conversion_formats import FORMAT_EXTENSIONS
 from app.domain.craft_routes import COMPRESSION_EXTENSIONS, MERGE_EXTENSIONS
@@ -13,9 +12,9 @@ from app.ui.theme.control_styles import (
     PAGE_SECTION_SPACING,
     SPACE_SM,
 )
-from app.ui.widgets.buttons import FilterToolButton, IconButton, setup_standard_secondary_button
+from app.ui.widgets.buttons import FilterToolButton, setup_standard_secondary_button
 from app.ui.widgets.fields import setup_standard_header_dropdown, setup_standard_line_input
-from app.ui.widgets.menus import ScrollableFilterMenu, sync_standard_menu_width
+from app.ui.widgets.menus import ScrollableFilterMenu
 
 
 class QueueFiltersMixin:
@@ -78,7 +77,6 @@ class QueueFiltersMixin:
         setup_standard_header_dropdown(button)
         menu = ScrollableFilterMenu(button, title=title)
         menu.setObjectName("header_dropdown_popup")
-        menu.setProperty("preferredPopupWidth", 252)
         actions: dict[str, QAction] = {}
         clear, select_all = self._add_filter_selection_actions(menu, actions, changed)
         for label, value in options:
@@ -90,7 +88,6 @@ class QueueFiltersMixin:
             actions[value] = action
 
         button.setMenu(menu)
-        menu.aboutToShow.connect(lambda: sync_standard_menu_width(menu, button))
         self._bind_header_menu_state(button, menu)
         return button, menu, actions, clear, select_all
 
@@ -149,18 +146,16 @@ class QueueFiltersMixin:
         self.input_search.setMinimumWidth(0)
         self.input_search.textChanged.connect(self.on_search_text_changed)
 
-        self.btn_queue_reset = IconButton()
-        self.btn_queue_reset.setProperty("buttonIconName", "reset-filters")
-        self.btn_queue_reset.setToolTip("Сбросить фильтры")
-        self.btn_queue_reset.setAccessibleName("Сбросить фильтры")
-        setup_standard_secondary_button(self.btn_queue_reset, expand=False)
-        self.btn_queue_reset.setFixedSize(self.btn_ext_filter.height(), self.btn_ext_filter.height())
-        self.btn_queue_reset.setEnabled(False)
-        self.btn_queue_reset.clicked.connect(self._reset_queue_filters)
+        self.btn_queue_clear = QPushButton("Очистить")
+        self.btn_queue_clear.setToolTip("Очистить список файлов")
+        self.btn_queue_clear.setAccessibleName("Очистить список файлов")
+        setup_standard_secondary_button(self.btn_queue_clear, expand=False)
+        self.btn_queue_clear.setEnabled(False)
+        self.btn_queue_clear.clicked.connect(lambda: self.remove_selected_files_from_list(items=self.files.copy()))
         list_header.addWidget(self.input_search, 0, 0)
         list_header.addWidget(self.btn_ext_filter, 0, 1)
         list_header.addWidget(self.btn_type_filter, 0, 2)
-        list_header.addWidget(self.btn_queue_reset, 0, 3)
+        list_header.addWidget(self.btn_queue_clear, 0, 3)
         self.input_search.setAccessibleName("Поиск по имени файла")
         self.input_search.setToolTip("Поиск по имени файла (Ctrl+F)")
         self.btn_ext_filter.setAccessibleName("Фильтр по расширениям")
@@ -219,11 +214,3 @@ class QueueFiltersMixin:
             update()
         self.update_file_list()
         self.input_search.setFocus()
-
-    def _schedule_filter_button_refresh(self):
-        timer = getattr(self, "_filter_button_timer", None)
-        if timer is not None and isValid(timer):
-            timer.start(0)
-
-    def _refresh_filter_button(self):
-        self.btn_queue_reset.setEnabled(self._is_any_filter_active())

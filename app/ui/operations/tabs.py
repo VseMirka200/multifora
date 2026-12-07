@@ -9,15 +9,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config.app_identity import (
-    GITHUB_NEW_ISSUE_URL,
-    GUIDE_URL,
-)
+from app.config.app_identity import FEEDBACK_URL, GUIDE_URL
 from app.ui.operations.compression.panel import CompressionPanelMixin
 from app.ui.operations.conversion.panel import ConversionPanel
 from app.ui.operations.rename.panel import RenamePanelMixin
-from app.ui.ribbon import ResponsiveRibbonPage, RibbonNavigation, RibbonPage, RibbonStack
-from app.ui.support_page import SupportPage
 from app.ui.theme.control_styles import (
     APP_MARGINS,
     MAIN_BUTTON_HEIGHT,
@@ -27,6 +22,8 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button
 from app.ui.widgets.theme import resolve_widget_theme_mode
+from app.ui.window.ribbon import RibbonNavigation, RibbonPage, RibbonStack
+from app.ui.window.support import SupportPage
 
 
 class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
@@ -79,12 +76,10 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
 
     def _create_support_page(self):
         page = SupportPage()
-        self.check_updates_action = page.commands["updates"]
-        self.check_updates_action.clicked.connect(self.check_updates_now)
         page.commands["save"].clicked.connect(self.show_operation_log)
         page.commands["help"].clicked.connect(self.show_help_modal)
-        page.commands["bug"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_NEW_ISSUE_URL)))
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))
+        page.commands["feedback"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(FEEDBACK_URL)))
         return page
 
     def _toggle_ribbon(self, index):
@@ -112,6 +107,7 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
         panel.source_changed.connect(self.on_conversion_source_changed)
         panel.target_changed.connect(self.update_convert_button_state)
         panel.output_mode_changed.connect(self.on_conversion_output_mode_changed)
+        panel.output_folder.height_changed.connect(self.operations_stack.fit_pages, Qt.ConnectionType.QueuedConnection)
         panel.output_folder_requested.connect(self.select_conversion_output_folder)
         panel.conversion_requested.connect(self.convert_files_dual_combo)
         self.on_conversion_output_mode_changed()
@@ -129,8 +125,6 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
         self._add_operations_page(RibbonPage("merge"), "Объединение")
 
     def _add_operations_page(self, page: QWidget, label: str) -> None:
-        if isinstance(page, ResponsiveRibbonPage):
-            page.options_reflowed.connect(self.operations_stack.fit_pages, Qt.ConnectionType.QueuedConnection)
         self.operations_stack.addWidget(page)
         tab_index = self.operations_tab_bar.addTab(label)
         # Не привязываем логику операций к переводу видимых названий вкладок.
@@ -140,9 +134,8 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
             self.operations_stack.setCurrentIndex(0)
 
     def _on_operations_tab_changed(self, index: int) -> None:
-        # Добавление первой вкладки может вызвать currentChanged до создания
-        # списка файлов. Обновление списка в этот момент завершило бы процесс
-        # из-за исключения в слоте Qt.
+        # Qt сообщает о выборе первой вкладки ещё при сборке окна.
+        # Пока списка файлов нет, обновлять очередь рано.
         if hasattr(self, "launch_buttons"):
             operation = self.operations_tab_bar.tabData(index)
             self.queue_summary.rename_status_group.setVisible(operation == "rename")

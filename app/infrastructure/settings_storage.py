@@ -1,4 +1,4 @@
-"""Чтение, миграция и атомарное сохранение настроек пользователя в JSON."""
+"""Чтение настроек из профиля Windows, перенос старых файлов и сохранение JSON."""
 
 import json
 import os
@@ -88,6 +88,7 @@ def read_settings(settings_file: str) -> dict | None:
 
 
 def write_settings(settings_file: str, data: dict) -> None:
+    """Записывает настройки во временный файл и заменяет старый только после записи."""
     temporary = None
     try:
         folder = os.path.dirname(os.path.abspath(settings_file))

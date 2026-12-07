@@ -34,7 +34,13 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.theme.palette import standard_palette
 from app.ui.widgets.buttons import IconButton, setup_standard_action_button, setup_standard_secondary_button
-from app.ui.widgets.dialogs import add_dialog_divider, add_dialog_heading, setup_standard_dialog
+from app.ui.widgets.dialogs import (
+    add_dialog_divider,
+    add_dialog_heading,
+    set_dialog_button_shortcut,
+    setup_standard_dialog,
+)
+from app.ui.widgets.formatting import format_file_size
 from app.ui.widgets.menus import StandardPopupMenu, setup_standard_popup_menu
 from app.ui.widgets.theme import resolve_widget_theme_mode
 
@@ -71,14 +77,15 @@ class OperationResultPanel(QFrame):
         self.details = IconButton("Подробности")
         self.details.clicked.connect(self._show_details)
         self.action_buttons = (self.open_result, self.open_folder, self.details)
-        for button in self.action_buttons:
+        for button, key in zip(self.action_buttons, ("Ctrl+1", "Ctrl+2", "Ctrl+3"), strict=True):
             button.setProperty("footerAction", True)
+            set_dialog_button_shortcut(button, key)
             setup_standard_action_button(button, variant="command", expand=False)
             button.setFixedHeight(MAIN_BUTTON_HEIGHT)
             actions.addWidget(button)
         actions.addStretch()
         self.launch_stack = QStackedWidget()
-        self.launch_stack.setFixedSize(216, MAIN_BUTTON_HEIGHT)
+        self.launch_stack.setFixedSize(260, MAIN_BUTTON_HEIGHT)
         actions.addWidget(self.launch_stack)
         layout.addLayout(actions)
         self.set_pending("")
@@ -105,7 +112,7 @@ class OperationResultPanel(QFrame):
             summary.append(f"Ошибок {len(result.errors)}")
         if result.compression_sizes:
             saved = sum(size.before - size.after for size in result.compression_sizes)
-            summary.append(f"Экономия {saved:,} Б".replace(",", " "))
+            summary.append(f"Экономия {format_file_size(saved)}")
         self.summary.setText(" · ".join(summary))
         self.summary.setVisible(bool(summary))
         self._set_path_menu(self.open_result, outputs)
@@ -166,6 +173,7 @@ class OperationResultPanel(QFrame):
         view.activated.connect(lambda index: self._open_path(index.data()))
         layout.addWidget(view)
         close = QPushButton("Закрыть", dialog)
+        set_dialog_button_shortcut(close, "Esc")
         setup_standard_secondary_button(close, expand=True, icon_name="close")
         close.clicked.connect(dialog.reject)
         layout.addWidget(close)
@@ -186,7 +194,7 @@ class OperationResultPanel(QFrame):
             (
                 {
                     "path": size.path,
-                    "message": f"{size.before:,} → {size.after:,} Б".replace(",", " "),
+                    "message": f"{format_file_size(size.before)} → {format_file_size(size.after)}",
                 },
                 "Сжато" if size.after < size.before else "Без изменений",
             )
@@ -216,8 +224,7 @@ class OperationResultPanel(QFrame):
             ("Ошибки", str(len(self.result.errors)), "error_fg"),
         ]
         if self.result.compression_sizes:
-            size = f"{savings / (1024 * 1024):.2f}".replace(".", ",")
-            figures.append(("Экономия", f"{size} МБ", "accent"))
+            figures.append(("Экономия", format_file_size(savings), "accent"))
         for caption, value, color in figures:
             card = QFrame()
             card.setObjectName("result_metric")
@@ -290,7 +297,13 @@ class OperationResultPanel(QFrame):
         retry.setVisible(bool(self.retryable))
         close = QPushButton("Закрыть", dialog)
         close.clicked.connect(dialog.reject)
-        for button, icon_name in ((expand, "details"), (copy, "copy"), (close, "close"), (retry, "retry")):
+        for button, icon_name, key in (
+            (expand, "details", "D"),
+            (copy, "copy", "C"),
+            (close, "close", "Esc"),
+            (retry, "retry", "R"),
+        ):
+            set_dialog_button_shortcut(button, key)
             setup_standard_action_button(
                 button, variant="primary" if button is retry else "secondary", icon_name=icon_name
             )

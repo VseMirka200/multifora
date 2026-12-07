@@ -9,7 +9,7 @@ from app.services.rename_validation import analyze_rename_plan, format_rename_pl
 
 class RenamePreviewMixin:
     def refresh_rename_preview(self, show_empty_warning=False):
-        """Автоматически обновляет предпросмотр переименования."""
+        """Пересчитывает будущие имена и отмечает проблемы до переименования."""
         summary = getattr(self, "queue_summary", None)
         label = summary.rename_validation_label if summary is not None else None
         if label is not None:
@@ -128,7 +128,7 @@ class RenamePreviewMixin:
                 break
 
     def apply_rename(self):
-        """Применение переименования."""
+        """Проверяет план и запускает переименование после подтверждения."""
         if not self._ensure_operation_can_start():
             return
         if not self.files:

@@ -1,4 +1,4 @@
-"""Параметры файловых операций, выбранные до запуска рабочего потока."""
+"""Данные, которые окно передаёт фоновой операции при запуске."""
 
 from dataclasses import dataclass, replace
 from typing import ClassVar
@@ -8,7 +8,7 @@ type FileStamp = tuple[int, int, int, int]
 
 @dataclass(frozen=True, slots=True)
 class PageExportProgress:
-    """Результаты экспорта страниц, пригодные для повторной попытки."""
+    """Запоминает готовые страницы, чтобы при повторе не создавать их заново."""
 
     source: str
     source_stamp: FileStamp
@@ -23,7 +23,7 @@ class RenameRequest:
     pairs: tuple[tuple[str, str], ...]
 
     def for_retry(self, paths: list[str]) -> "RenameRequest":
-        """Сохраняет параметры запроса и оставляет только известные пути для повтора."""
+        """Готовит повтор с теми же новыми именами только для файлов из списка путей."""
         names = dict(self.pairs)
         return replace(self, pairs=tuple((path, names[path]) for path in paths if path in names))
 
@@ -41,11 +41,6 @@ class ConversionRequest:
     source_format: str | None = None
     page_exports: tuple[PageExportProgress, ...] = ()
 
-    @property
-    def worker_kind(self) -> str:
-        """Выбирает обработчик изображений или документов по типу конвертации."""
-        return "convert_image" if self.conversion_type == "auto_image" else "convert_document"
-
 
 @dataclass(frozen=True, slots=True)
 class CompressionRequest:
@@ -58,6 +53,7 @@ class CompressionRequest:
     replace_pdf: bool
     image_output_mode: str
     image_output_dir: str
+    pdf_output_dir: str = ""
 
 
 @dataclass(frozen=True, slots=True)

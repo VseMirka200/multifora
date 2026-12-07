@@ -1,4 +1,4 @@
-"""Резервное журналирование ошибок вне обычных обработчиков приложения."""
+"""Запись ошибок Python и сообщений Qt в общий журнал приложения."""
 
 import logging
 import sys
@@ -23,6 +23,12 @@ def log_unhandled_exception(exc_type, exc_value, exc_traceback, source: str) -> 
 
 
 def _log_qt_message(message_type, context, message: str) -> None:
+    # Для шрифта с размером в пикселях Qt возвращает -1 из pointSize().
+    if (
+        message_type == QtMsgType.QtWarningMsg
+        and message == "QFont::setPointSize: Point size <= 0 (-1), must be greater than 0"
+    ):
+        return
     levels = {
         QtMsgType.QtDebugMsg: "DEBUG",
         QtMsgType.QtInfoMsg: "INFO",
@@ -39,11 +45,12 @@ def _log_qt_message(message_type, context, message: str) -> None:
 
 
 def install_runtime_logging() -> None:
-    """Записывает необработанные исключения Python и диагностику Qt в журнал."""
+    """Один раз подключает запись необработанных ошибок Python и сообщений Qt."""
     global _runtime_logging_installed
     if _runtime_logging_installed:
         return
 
+    # Сохраняем стандартный обработчик, чтобы ошибка по-прежнему была видна при запуске из консоли.
     previous_excepthook = sys.excepthook
 
     def excepthook(exc_type, exc_value, exc_traceback):
