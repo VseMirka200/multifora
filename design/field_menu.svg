@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="588" viewBox="0 0 540 588">
+<rect x="0" y="0" width="540" height="588" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="540" height="588" rx="8" fill="#22252C" stroke="#383E48"/>
+<text x="16" y="29.28" font-family="Inter, DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#F2F4F7">Вставить поле</text>
+<path d="M16 48L524 48" stroke="#383E48"/>
+<rect x="8" y="54" width="524" height="33" rx="4" fill="#293B57" stroke="none"/>
+<text x="18" y="72.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Исходное имя</text>
+<text x="320" y="71.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{name}</text>
+<text x="18" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Имя строчными</text>
+<text x="320" y="108.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{name:lower}</text>
+<text x="18" y="146.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Имя прописными</text>
+<text x="320" y="145.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{name:upper}</text>
+<text x="18" y="183.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Имя с заглавных букв</text>
+<text x="320" y="182.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{name:title}</text>
+<text x="18" y="220.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Расширение без точки</text>
+<text x="320" y="219.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{ext}</text>
+<text x="18" y="257.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Имя родительской папки</text>
+<text x="320" y="256.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{parent}</text>
+<text x="18" y="294.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Размер файла в байтах</text>
+<text x="320" y="293.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{size}</text>
+<text x="18" y="331.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Порядковый номер</text>
+<text x="320" y="330.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{num:03d}</text>
+<text x="18" y="368.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Текущая дата</text>
+<text x="320" y="367.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{date}</text>
+<text x="18" y="405.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Дата создания</text>
+<text x="320" y="404.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{created}</text>
+<text x="18" y="442.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Дата изменения</text>
+<text x="320" y="441.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{modified}</text>
+<text x="18" y="479.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Дата съёмки (EXIF)</text>
+<text x="320" y="478.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{exif_date}</text>
+<text x="18" y="516.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Ширина изображения</text>
+<text x="320" y="515.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{width}</text>
+<text x="18" y="553.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#F2F4F7">Высота изображения</text>
+<text x="320" y="552.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">{height}</text>
+</svg>

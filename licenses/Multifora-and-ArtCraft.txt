@@ -1,0 +1,104 @@
+Multifora / Мультифора
+Лицензии и авторство / Licenses and credits
+
+Мультифора © 2026 VseMirka200 распространяется по лицензии MIT.
+Полный текст лицензии приведён ниже.
+
+Multifora © 2026 VseMirka200 is distributed under the MIT License.
+The full license text appears below.
+
+Движки ArtCraft / ArtCraft engines
+
+Мультифора использует CLI для Windows x64, разработанные командой
+ArtCraft и авторами соответствующих движков. Установщик Windows включает
+движки из официальных выпусков GitHub. При необходимости приложение
+загружает движки из тех же репозиториев. Код каждого движка доступен
+по лицензии MIT или Apache License 2.0 по выбору получателя.
+
+Шрифты, значки, словари и другие сторонние ресурсы распространяются
+на условиях их собственных лицензий. При установке CLI Мультифора
+сохраняет оригиналы LICENSE-MIT, LICENSE-APACHE, NOTICE,
+ATTRIBUTION.md и применимые дополнительные уведомления выпуска.
+Недостающие уведомления восстанавливаются при использовании ранее
+установленного CLI. Оригиналы для проверенных версий PdfCraft и
+DeckCraft доступны в licenses/craft. Текст лицензии Foxit для PdfCraft
+хранится по пути, указанному в NOTICE соответствующей версии.
+Для распространяемой копии движка сохраняйте эти файлы вместе с CLI.
+Знаки ArtCraft регулируются отдельными условиями в
+docs/brand/LICENSE-brand.txt соответствующего репозитория.
+Мультифора — независимый проект VseMirka200.
+
+Multifora uses Windows x64 command-line tools developed by the
+ArtCraft Team and the contributors to each engine. The Windows installer
+includes engines from official GitHub releases. The application downloads
+engines from the same repositories when needed. Each engine's code is
+available under either the MIT License or Apache License 2.0 at the
+recipient's option.
+
+Fonts, icons, dictionaries and other third-party assets are distributed
+under their own licenses. When installing a CLI, Multifora preserves
+the original LICENSE-MIT, LICENSE-APACHE, NOTICE, ATTRIBUTION.md and
+applicable additional release notices. Missing notices are restored when
+an existing CLI is used. The original notices for audited PdfCraft and
+DeckCraft versions are in licenses/craft. The PdfCraft Foxit license
+is kept at the path specified in the corresponding NOTICE. Keep these files with any
+redistributed copy of the CLI. The ArtCraft marks are governed by
+separate terms in docs/brand/LICENSE-brand.txt in the respective
+repository. Multifora is an independent project by VseMirka200.
+
+ArtCraft © 2026 ArtCraft Team and the respective project contributors
+
+PdfCraft       https://github.com/storytold/pdfcraft
+WordCraft      https://github.com/storytold/wordcraft
+DeckCraft      https://github.com/storytold/deckcraft
+GridCraft      https://github.com/storytold/gridcraft
+PhotoCraft     https://github.com/storytold/photocraft
+
+Multifora
+
+MIT License
+
+Copyright (c) 2026 VseMirka200
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Лицензия MIT — неофициальный перевод на русский язык
+
+Авторские права © 2026 VseMirka200
+
+Настоящим любому лицу, получившему копию данного программного обеспечения
+и сопроводительной документации (далее — «Программное обеспечение»),
+безвозмездно разрешается распоряжаться Программным обеспечением без
+ограничений. Это включает, помимо прочего, право использовать, копировать,
+изменять, объединять, публиковать, распространять, сублицензировать и/или
+продавать копии Программного обеспечения, а также разрешать лицам, которым
+оно предоставляется, делать то же самое при соблюдении следующих условий:
+
+Приведённое выше уведомление об авторских правах и данный текст разрешения
+должны быть включены во все копии или существенные части Программного
+обеспечения.
+
+ПРОГРАММНОЕ ОБЕСПЕЧЕНИЕ ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ» БЕЗ КАКИХ-ЛИБО ЯВНЫХ
+ИЛИ ПОДРАЗУМЕВАЕМЫХ ГАРАНТИЙ, ВКЛЮЧАЯ, ПОМИМО ПРОЧЕГО, ГАРАНТИИ ТОВАРНОЙ
+ПРИГОДНОСТИ, ПРИГОДНОСТИ ДЛЯ КОНКРЕТНОЙ ЦЕЛИ И НЕНАРУШЕНИЯ ПРАВ ТРЕТЬИХ
+ЛИЦ. НИ ПРИ КАКИХ ОБСТОЯТЕЛЬСТВАХ АВТОРЫ ИЛИ ПРАВООБЛАДАТЕЛИ НЕ НЕСУТ
+ОТВЕТСТВЕННОСТИ В СВЯЗИ С КАКИМИ-ЛИБО ТРЕБОВАНИЯМИ, УБЫТКАМИ ИЛИ ИНЫМИ
+ОБЯЗАТЕЛЬСТВАМИ, ВОЗНИКАЮЩИМИ ИЗ ПРОГРАММНОГО ОБЕСПЕЧЕНИЯ ИЛИ В СВЯЗИ
+С НИМ, ЕГО ИСПОЛЬЗОВАНИЕМ ИЛИ ИНЫМИ ДЕЙСТВИЯМИ С НИМ, НЕЗАВИСИМО ОТ ТОГО,
+ВОЗНИКАЮТ ЛИ ОНИ ИЗ ДОГОВОРА, ДЕЛИКТА ИЛИ ПО ИНОМУ ОСНОВАНИЮ.

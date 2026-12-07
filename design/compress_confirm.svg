@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="340" viewBox="0 0 680 340">
+<rect x="0" y="0" width="680" height="340" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="680" height="44" rx="0" fill="#14161A" stroke="none"/>
+<text x="20" y="24.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Подтверждение сжатия</text>
+<g transform="translate(645 13) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<path d="M0 44L680 44" stroke="#383E48"/>
+<text x="24" y="81.43" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" font-weight="600" fill="#F2F4F7">Подтверждение сжатия</text>
+<text x="24" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#A7B0BF">Замена исходных файлов</text>
+<text x="24" y="153.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2F4F7">Сжать 2 PDF с максимальным сжатием?</text>
+<text x="24" y="180.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#F2C277">Исходные файлы будут заменены сжатыми версиями.</text>
+<text x="24" y="207.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#A7B0BF">Если результат не меньше, исходник сохраняется.</text>
+<path d="M24 270L656 270" stroke="#383E48"/>
+<rect x="461" y="286" width="195" height="36" rx="6" fill="#442C35" stroke="#82515B"/>
+<text x="473" y="306.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F29B9B">Заменить исходники</text>
+<rect x="353" y="286" width="100" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="365" y="306.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Отмена</text>
+</svg>

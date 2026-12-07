@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300">
+<rect x="0" y="0" width="720" height="300" rx="10" fill="#191B20" stroke="none"/>
+<rect x="0" y="0" width="720" height="44" rx="0" fill="#14161A" stroke="none"/>
+<text x="20" y="24.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Операция выполняется</text>
+<g transform="translate(685 13) scale(0.75)" fill="none" stroke="#A7B0BF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<path d="M0 44L720 44" stroke="#383E48"/>
+<text x="24" y="81.43" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" font-weight="600" fill="#F2F4F7">Операция выполняется</text>
+<text x="24" y="109.78999999999999" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#A7B0BF">Выберите, что сделать с текущей операцией.</text>
+<text x="24" y="153.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#A7B0BF">Уже опубликованные результаты останутся доступны.</text>
+<path d="M24 230L696 230" stroke="#383E48"/>
+<rect x="496" y="246" width="200" height="36" rx="6" fill="#442C35" stroke="#82515B"/>
+<text x="508" y="266.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F29B9B">Остановить и закрыть</text>
+<rect x="268" y="246" width="220" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="280" y="266.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Закрыть после завершения</text>
+<rect x="160" y="246" width="100" height="36" rx="6" fill="#2B3039" stroke="#383E48"/>
+<text x="172" y="266.29" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#F2F4F7">Остаться</text>
+</svg>

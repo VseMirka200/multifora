@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1128" height="844" viewBox="0 0 1128 844">
+<rect x="0" y="0" width="1128" height="844" rx="10" fill="#F3F5F8" stroke="none"/>
+<rect x="0" y="0" width="1128" height="86" rx="0" fill="#FFFFFF" stroke="none"/>
+<rect x="18" y="10" width="26" height="26" rx="6" fill="#E5EEFC" stroke="none"/>
+<g transform="translate(23 15) scale(0.6666666666666666)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H15L20 8V21H9Z"/><path d="M15 3V8H20"/><path d="M5 17H3V3H6"/></g>
+<text x="54" y="25.619999999999997" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#202832">Мультифора</text>
+<g transform="translate(1015 15) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H19"/></g>
+<g transform="translate(1054 15) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5H19V19H5Z"/></g>
+<g transform="translate(1092 15) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6L18 18"/><path d="M18 6L6 18"/></g>
+<g transform="translate(27 53) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L5 14L16 3L21 8L10 19Z"/><path d="M14 5L19 10"/></g>
+<text x="49" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#596474">Переименование</text>
+<g transform="translate(209 53) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8H20L16 4"/><path d="M20 16H4L8 20"/></g>
+<text x="231" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#596474">Конвертация</text>
+<g transform="translate(365 53) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3L9 9"/><path d="M3 9H9V3"/><path d="M21 21L15 15"/><path d="M21 15H15V21"/></g>
+<text x="387" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#596474">Сжатие</text>
+<g transform="translate(481 53) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4V9Q5 12 12 12V20"/><path d="M19 4V9Q19 12 12 12"/><path d="M8 16L12 20L16 16"/></g>
+<text x="503" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#596474">Объединение</text>
+<g transform="translate(873 53) scale(0.6666666666666666)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8"/><path d="M12 2V5"/><path d="M12 19V22"/><path d="M2 12H5"/><path d="M19 12H22"/><path d="M5 5L7 7"/><path d="M17 17L19 19"/><path d="M19 5L17 7"/><path d="M7 17L5 19"/></g>
+<text x="895" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#596474">Настройки</text>
+<rect x="1002" y="45" width="108" height="34" rx="5" fill="#E5EEFC" stroke="none"/>
+<rect x="1010" y="83" width="92" height="3" rx="1" fill="#2862B8" stroke="none"/>
+<g transform="translate(1011 53) scale(0.6666666666666666)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3"/><path d="M9 9A3 3 0 1 1 14 11Q12 12 12 15"/><path d="M12 18V18.1"/></g>
+<text x="1033" y="63.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="600" fill="#2862B8">Справка</text>
+<path d="M0 86L1128 86" stroke="#CBD2DD"/>
+<text x="24" y="122.09" font-family="Inter, DejaVu Sans, sans-serif" font-size="23" font-weight="600" fill="#202832">Справка</text>
+<text x="24" y="145.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Руководство, обслуживание приложения и сведения о проекте.</text>
+<rect x="24" y="174" width="1080" height="86" rx="8" fill="#FFFFFF" stroke="none"/>
+<rect x="42" y="194" width="46" height="46" rx="8" fill="#E6EAF0" stroke="none"/>
+<g transform="translate(53 205) scale(1.0)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v15 M12 5Q7 2 3 5v13q5-2 9 2 4-4 9-2V5q-5-3-9 0"/></g>
+<text x="104" y="205.94" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#202832">Руководство</text>
+<text x="104" y="231.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Настройка операций и обработка файлов.</text>
+<g transform="translate(1062 208) scale(0.75)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="274" width="1080" height="86" rx="8" fill="#FFFFFF" stroke="none"/>
+<rect x="42" y="294" width="46" height="46" rx="8" fill="#E6EAF0" stroke="none"/>
+<g transform="translate(53 305) scale(1.0)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8 8 0 0 0-14-4L3 8 M3 3v5h5 M4 15a8 8 0 0 0 14 4l3-3 M21 21v-5h-5"/></g>
+<text x="104" y="305.94" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#202832">Проверить обновления</text>
+<text x="104" y="331.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Посмотреть, доступна ли новая версия.</text>
+<g transform="translate(1062 308) scale(0.75)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="374" width="1080" height="86" rx="8" fill="#FFFFFF" stroke="none"/>
+<rect x="42" y="394" width="46" height="46" rx="8" fill="#E6EAF0" stroke="none"/>
+<g transform="translate(53 405) scale(1.0)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8"/></g>
+<text x="104" y="405.94" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#202832">Журнал операций</text>
+<text x="104" y="431.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Посмотреть ход операций и сообщения об ошибках.</text>
+<g transform="translate(1062 408) scale(0.75)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="474" width="1080" height="86" rx="8" fill="#FFFFFF" stroke="none"/>
+<rect x="42" y="494" width="46" height="46" rx="8" fill="#E6EAF0" stroke="none"/>
+<g transform="translate(53 505) scale(1.0)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8v8a4 4 0 0 1-8 0z M9 8V5l-3-2 M15 8V5l3-2 M3 10h5 M16 10h5 M3 15h5 M16 15h5 M3 20l5-3 M16 17l5 3"/></g>
+<text x="104" y="505.94" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#202832">Сообщить об ошибке</text>
+<text x="104" y="531.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Описать проблему в работе приложения.</text>
+<g transform="translate(1062 508) scale(0.75)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+<rect x="24" y="574" width="1080" height="86" rx="8" fill="#FFFFFF" stroke="none"/>
+<rect x="42" y="594" width="46" height="46" rx="8" fill="#E6EAF0" stroke="none"/>
+<g transform="translate(53 605) scale(1.0)" fill="none" stroke="#2862B8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3"/><path d="M9 9A3 3 0 1 1 14 11Q12 12 12 15"/><path d="M12 18V18.1"/></g>
+<text x="104" y="605.94" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#202832">О программе</text>
+<text x="104" y="631.79" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="400" fill="#596474">Версия и сведения о проекте.</text>
+<g transform="translate(1062 608) scale(0.75)" fill="none" stroke="#596474" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></g>
+</svg>
