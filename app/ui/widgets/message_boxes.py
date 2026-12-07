@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -37,6 +37,27 @@ _ICON_SIZE = 28
 _BUTTON_MIN_WIDTH = 84
 _BUTTON_HORIZONTAL_PADDING = 20
 _CHOICE_KEYS = {"yes": "Y", "no": "N", "ok": "Enter", "retry": "R"}
+_CONFIRMATION_LETTERS = {"yes": "yн", "no": "nт"}
+
+
+class _MessageChoiceDialog(QDialog):
+    def __init__(self, parent) -> None:
+        super().__init__(parent)
+        self.letter_buttons: dict[str, QPushButton] = {}
+
+    def event(self, event: QEvent) -> bool:
+        event_type = event.type()
+        if event_type in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress):
+            modifiers = event.modifiers() & ~Qt.KeyboardModifier.ShiftModifier
+            if modifiers == Qt.KeyboardModifier.NoModifier:
+                # Qt может передать букву в тексте события без кода для QShortcut.
+                button = self.letter_buttons.get(event.text().casefold())
+                if button is not None and button.isEnabled():
+                    event.accept()
+                    if event_type == QEvent.Type.KeyPress and not event.isAutoRepeat():
+                        button.click()
+                    return True
+        return super().event(event)
 
 
 def _setup_message_box_button(
@@ -86,7 +107,7 @@ def show_app_choice(
 ) -> str | None:
     """Показывает единый диалог приложения и возвращает ключ выбранной кнопки."""
     choices = tuple(choices)
-    dialog = QDialog(parent)
+    dialog = _MessageChoiceDialog(parent)
     dialog.setObjectName("appMessageDialog")
     setup_standard_dialog(dialog, title=str(title))
 
@@ -154,9 +175,10 @@ def show_app_choice(
     selected = {"key": None}
     buttons: list[QPushButton] = []
     choice_keys = {key for key, _label, _variant in choices}
-    confirmation_keys = (
-        {"yes": ("Enter", ("Y",)), "no": ("Esc", ("N", "Del"))}
-        if confirmation_shortcuts and {"yes", "no"}.issubset(choice_keys)
+    is_confirmation = {"yes", "no"}.issubset(choice_keys)
+    confirmation_aliases = (
+        {"yes": ("Enter",), "no": ("Esc", "Del")}
+        if confirmation_shortcuts and is_confirmation
         else {}
     )
 
@@ -168,10 +190,12 @@ def show_app_choice(
         button = QPushButton(label, dialog)
         button.setObjectName(f"appMessageButton_{key}")
         shortcut_key = _CHOICE_KEYS.get(key, "Esc" if key == cancel_key else str(position))
-        shortcut_key, aliases = confirmation_keys.get(key, (shortcut_key, ()))
-        set_dialog_button_shortcut(button, shortcut_key, aliases=aliases)
+        set_dialog_button_shortcut(button, shortcut_key, aliases=confirmation_aliases.get(key, ()))
         button = _setup_message_box_button(button, variant=variant)
         button.clicked.connect(lambda _checked=False, choice_key=key: select(choice_key))
+        if is_confirmation:
+            for letter in _CONFIRMATION_LETTERS.get(key, ""):
+                dialog.letter_buttons[letter] = button
         if key == default_key:
             button.setDefault(True)
             button.setFocus()
@@ -219,7 +243,7 @@ def show_app_confirmation(
         title,
         text,
         (
-            ("yes", yes_text, "primary" if yes_text == "Переименовать" else "danger" if destructive else "secondary"),
+            ("yes", yes_text, "primary"),
             ("no", no_text, "secondary"),
         ),
         icon=icon,
@@ -254,7 +278,7 @@ def show_app_confirmation_with_checkbox(
         title,
         text,
         (
-            ("yes", yes_text, "danger" if destructive else "secondary"),
+            ("yes", yes_text, "primary"),
             ("no", no_text, "secondary"),
         ),
         icon=icon,

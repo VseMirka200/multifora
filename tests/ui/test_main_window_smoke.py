@@ -47,6 +47,7 @@ from app.ui.theme.control_styles import (
 )
 from app.ui.theme.typography import BODY_PX
 from app.ui.widgets.menus import ScrollableFilterMenu
+from app.ui.widgets.workspace import FILE_SCROLL_BUTTON_SIZE
 from app.ui.window.main import MultiforaMainWindow
 
 
@@ -367,6 +368,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                 self.assertTrue(window.btn_queue_clear.icon().isNull())
                 self.assertEqual(window.btn_queue_clear.height(), FIELD_HEIGHT)
                 self.assertFalse(window.btn_queue_clear.isEnabled())
+                self.assertTrue(window.file_scroll_buttons.top_button.isHidden())
+                self.assertTrue(window.file_scroll_buttons.bottom_button.isHidden())
                 self.assertEqual(
                     window._clear_ext_filter_action.text(),
                     "Снять все отметки",
@@ -533,6 +536,8 @@ class MainWindowSmokeTests(unittest.TestCase):
                     expected_height = ACTION_BUTTON_HEIGHT
                     if button in large_buttons or button in window.operation_result_panel.action_buttons:
                         expected_height = MAIN_BUTTON_HEIGHT
+                    if button.property("fileScrollButton"):
+                        expected_height = FILE_SCROLL_BUTTON_SIZE
                     self.assertEqual(button.height(), expected_height, button.text())
                 navigation = window.settings_nav.findChildren(QPushButton, "settings_nav_item")
                 self.assertEqual(
@@ -616,7 +621,7 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.operation_result_panel.launch_stack.currentWidget(),
                     window.btn_apply_rename,
                 )
-                self.assertEqual(window.btn_apply_rename.text(), "Переименовать (F5)")
+                self.assertEqual(window.btn_apply_rename.text(), "Переименовать (Enter)")
                 self.assertEqual(window.btn_apply_rename.property("buttonVariant"), "primary")
                 pdf_output = window.pdf_output_path_section
                 self.assertEqual(pdf_output.mode, "alongside")
@@ -855,7 +860,7 @@ class MainWindowSmokeTests(unittest.TestCase):
             finally:
                 window.deleteLater()
 
-    def test_function_keys_launch_only_the_active_operation(self):
+    def test_enter_and_function_keys_launch_only_the_active_operation(self):
         with (
             patch.object(MultiforaMainWindow, "apply_rename") as rename,
             patch.object(MultiforaMainWindow, "convert_files_dual_combo") as convert,
@@ -888,14 +893,19 @@ class MainWindowSmokeTests(unittest.TestCase):
                         QApplication.processEvents()
                         window._sync_queue_operation_summary()
                         launch = window.launch_buttons[operation]
-                        self.assertTrue(launch.text().endswith(f"({keys[operation].name.removeprefix('Key_')})"))
+                        self.assertTrue(launch.text().endswith("(Enter)"))
                         for key in keys.values():
                             QTest.keyClick(window.input_search, key)
                         QTest.keyClick(window.input_search, Qt.Key.Key_Return)
+                        QTest.keyClick(window.input_search, Qt.Key.Key_Enter)
+                        queue = window.merge_pages_panel.sources if operation == "merge" else window.list_files
+                        queue.setFocus()
+                        QTest.keyClick(queue, Qt.Key.Key_Return)
                         launch.setEnabled(False)
+                        QTest.keyClick(window.input_search, Qt.Key.Key_Return)
                         QTest.keyClick(window.input_search, keys[operation])
                         for name, action in actions.items():
-                            self.assertEqual(action.call_count, 1 if name == operation else 0)
+                            self.assertEqual(action.call_count, 4 if name == operation else 0)
                             action.reset_mock()
             finally:
                 window.deleteLater()
@@ -1130,6 +1140,96 @@ class MainWindowSmokeTests(unittest.TestCase):
                     window.queue_timer.stop()
                 if hasattr(window, "_settings_save_timer"):
                     window._settings_save_timer.stop()
+                window.deleteLater()
+
+    def test_queue_arrows_scroll_to_first_and_last_row(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with (
+                patch("app.ui.settings.bindings.get_settings_file_path", return_value=os.path.join(tmp_dir, "s.json")),
+                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
+            ):
+                window = MultiforaMainWindow()
+            try:
+                for index in range(80):
+                    path = Path(tmp_dir, f"item-{index:02}.txt")
+                    path.touch()
+                    window.files.append(FileItem(str(path)))
+                window.show()
+                window.update_file_list()
+                QApplication.processEvents()
+                scrollbar = window.list_files.verticalScrollBar()
+                self.assertGreater(scrollbar.maximum(), scrollbar.minimum())
+                window.list_files.select_paths([window.files[0].path])
+
+                buttons = window.file_scroll_buttons
+                top, bottom = buttons.top_button, buttons.bottom_button
+                self.assertTrue(top.isHidden())
+                self.assertTrue(bottom.isVisible())
+                self.assertGreater(top.height(), FIELD_HEIGHT)
+                self.assertGreater(bottom.height(), FIELD_HEIGHT)
+                viewport = window.list_files.viewport().geometry()
+                self.assertTrue(viewport.contains(top.geometry()))
+                self.assertTrue(viewport.contains(bottom.geometry()))
+                self.assertLess(top.geometry().bottom(), viewport.center().y())
+                self.assertGreater(bottom.geometry().top(), viewport.center().y())
+
+                scrollbar.setValue(scrollbar.maximum() // 2)
+                self.assertTrue(top.isVisible())
+                self.assertTrue(bottom.isVisible())
+                start = scrollbar.value()
+                QTest.mouseClick(buttons.bottom_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(scrollbar.value(), start)
+                animation = buttons._scroll_animation
+                animation.setCurrentTime(animation.duration() // 4)
+                first_step = scrollbar.value() - start
+                self.assertGreater(first_step, 0)
+                animation.setCurrentTime(animation.duration() // 2)
+                second_step = scrollbar.value() - start - first_step
+                self.assertGreater(second_step, first_step)
+                self.assertLess(scrollbar.value(), scrollbar.maximum())
+                animation.setCurrentTime(animation.duration() * 3 // 4)
+                self.assertLess(scrollbar.maximum() - scrollbar.value(), second_step)
+                animation.setCurrentTime(animation.duration())
+                self.assertEqual(scrollbar.value(), scrollbar.maximum())
+                self.assertTrue(top.isVisible())
+                self.assertTrue(bottom.isHidden())
+                self.assertTrue(top.hasFocus())
+                QTest.keyClick(top, Qt.Key.Key_Space)
+                animation.setCurrentTime(animation.duration())
+                self.assertEqual(scrollbar.value(), scrollbar.minimum())
+                self.assertTrue(top.isHidden())
+                self.assertTrue(bottom.isVisible())
+                self.assertEqual(window.list_files.checked_file_items(), [window.files[0]])
+
+                for tab in (1, 2):
+                    window.operations_tab_bar.setCurrentIndex(tab)
+                    QApplication.processEvents()
+                    self.assertTrue(bottom.isVisible())
+
+                window.input_search.setText("item-00")
+                QApplication.processEvents()
+                self.assertTrue(top.isHidden())
+                self.assertTrue(bottom.isHidden())
+
+                window.operations_tab_bar.setCurrentIndex(3)
+                sources = window.merge_pages_panel.sources
+                sources.addItems([f"document-{index:02}.pdf" for index in range(80)])
+                QApplication.processEvents()
+                merge_buttons = window.merge_source_scroll_buttons
+                self.assertTrue(merge_buttons.bottom_button.isVisible())
+                self.assertTrue(sources.viewport().geometry().contains(merge_buttons.bottom_button.geometry()))
+                merge_buttons.bottom_button.click()
+                QTest.qWait(merge_buttons._scroll_animation.duration() + 100)
+                self.assertEqual(sources.verticalScrollBar().value(), sources.verticalScrollBar().maximum())
+                self.assertTrue(merge_buttons.top_button.isVisible())
+                self.assertTrue(merge_buttons.bottom_button.isHidden())
+                sources.clear()
+                QApplication.processEvents()
+                self.assertTrue(merge_buttons.top_button.isHidden())
+                self.assertTrue(merge_buttons.bottom_button.isHidden())
+            finally:
+                window.queue_timer.stop()
+                window._settings_save_timer.stop()
                 window.deleteLater()
 
     def test_conversion_button_enables_after_target_format_selection(self):

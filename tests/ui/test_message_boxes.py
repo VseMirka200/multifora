@@ -144,6 +144,24 @@ class MessageBoxTests(unittest.TestCase):
 
         self.assertFalse(accepted)
 
+    def test_confirmation_buttons_use_consistent_labels_and_styles(self):
+        def close_dialog(dialog):
+            yes = dialog.findChild(QPushButton, "appMessageButton_yes")
+            no = dialog.findChild(QPushButton, "appMessageButton_no")
+            self.assertEqual(yes.text(), f"{dialog.windowTitle()} (Y)")
+            self.assertEqual(no.text(), "Отмена (N)")
+            self.assertEqual(yes.property("buttonVariant"), "primary")
+            self.assertEqual(no.property("buttonVariant"), "secondary")
+            return int(QDialog.DialogCode.Rejected)
+
+        with patch.object(QDialog, "exec", new=close_dialog):
+            for label, destructive in (("Конвертировать", False), ("Переименовать", True)):
+                with self.subTest(label=label):
+                    show_app_confirmation(
+                        self.parent, label, "Продолжить?", yes_text=label, no_text="Отмена", destructive=destructive
+                    )
+            show_app_confirmation_with_checkbox(self.parent, "Удалить", "Убрать из списка?", "Переместить в корзину")
+
     def test_confirmation_keyboard_shortcuts_choose_yes_and_no(self):
         self.parent.show()
         for key, accepted in (
@@ -187,6 +205,42 @@ class MessageBoxTests(unittest.TestCase):
 
         QTimer.singleShot(30, press_enter)
         self.assertFalse(show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True))
+
+    def test_rename_confirmation_accepts_y_with_cancel_focused(self):
+        self.parent.show()
+        for text, key, modifiers, expected, handled in (
+            ("y", Qt.Key.Key_Y, Qt.KeyboardModifier.NoModifier, True, True),
+            ("н", Qt.Key.Key_unknown, Qt.KeyboardModifier.NoModifier, True, True),
+            ("Н", Qt.Key.Key_unknown, Qt.KeyboardModifier.ShiftModifier, True, True),
+            ("т", Qt.Key.Key_unknown, Qt.KeyboardModifier.NoModifier, False, True),
+            ("y", Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier, False, False),
+        ):
+            with self.subTest(text=text, key=key, modifiers=modifiers):
+                closed = []
+
+                def press_key(text=text, key=key, modifiers=modifiers, closed=closed):
+                    dialog = self.app.activeModalWidget()
+                    cancel = dialog.findChild(QPushButton, "appMessageButton_no")
+                    cancel.setFocus()
+                    event = QKeyEvent(QEvent.Type.KeyPress, key, modifiers, text)
+                    self.app.sendEvent(cancel, event)
+                    closed.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
+
+                QTimer.singleShot(30, press_key)
+                self.assertEqual(
+                    show_app_confirmation(
+                        self.parent,
+                        "Переименование исходников",
+                        "Изменятся имена файлов.",
+                        yes_text="Переименовать",
+                        no_text="Отмена",
+                        destructive=True,
+                    ),
+                    expected,
+                )
+                self.assertEqual(closed, [handled])
 
     def test_choice_buttons_fit_long_labels(self):
         captured = {}

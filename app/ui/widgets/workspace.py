@@ -1,19 +1,26 @@
-"""Зона добавления файлов, сводка очереди и строка состояния."""
+"""Элементы рабочей области и очереди файлов."""
 
 from PySide6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QObject,
+    QPropertyAnimation,
     QRectF,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QIcon, QPainter, QPalette, QPen
+from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSizePolicy,
     QStatusBar,
     QStyle,
     QStyleOptionButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -29,6 +36,103 @@ from app.ui.theme.workspace_styles import (
 )
 from app.ui.widgets.buttons import IconButton, setup_standard_primary_button, setup_standard_secondary_button
 from app.ui.widgets.formatting import format_file_size
+
+FILE_SCROLL_BUTTON_SIZE = 40
+
+
+class _FileScrollButton(QPushButton):
+    def paintEvent(self, event):
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(QRectF(self.rect()).center())
+        if self.text() == "↓":
+            painter.rotate(180)
+        pen = QPen(option.palette.buttonText().color(), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        arrow = QPainterPath()
+        arrow.moveTo(-4, -2)
+        arrow.lineTo(0, -6)
+        arrow.lineTo(4, -2)
+        arrow.moveTo(0, -6)
+        arrow.lineTo(0, 6)
+        painter.drawPath(arrow)
+
+
+class FileScrollButtons(QObject):
+    """Показывает стрелки у верхнего и нижнего краёв списка."""
+
+    def __init__(self, view: QAbstractItemView) -> None:
+        super().__init__(view)
+        view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._viewport = view.viewport()
+        self._scrollbar = view.verticalScrollBar()
+        self._scroll_animation = QPropertyAnimation(self._scrollbar, b"value", self)
+        self._scroll_animation.setDuration(550)
+        self._scroll_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.top_button = _FileScrollButton("↑", view)
+        self.bottom_button = _FileScrollButton("↓", view)
+        for button, label, limit in (
+            (self.top_button, "К началу списка файлов", self._scrollbar.minimum),
+            (self.bottom_button, "К концу списка файлов", self._scrollbar.maximum),
+        ):
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.setProperty("fileScrollButton", True)
+            setup_standard_secondary_button(button, expand=False)
+            button.setFixedSize(FILE_SCROLL_BUTTON_SIZE, FILE_SCROLL_BUTTON_SIZE)
+            button.clicked.connect(lambda _checked=False, target=limit: self._scroll_to(target()))
+            button.raise_()
+        self._viewport.installEventFilter(self)
+        self._scrollbar.rangeChanged.connect(self._scroll_animation.stop)
+        self._scrollbar.rangeChanged.connect(self._sync)
+        self._scrollbar.sliderPressed.connect(self._scroll_animation.stop)
+        self._scrollbar.actionTriggered.connect(self._scroll_animation.stop)
+        self._scrollbar.valueChanged.connect(self._sync_visibility)
+        self._sync()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show):
+            self._sync()
+        elif event.type() in (QEvent.Type.Wheel, QEvent.Type.MouseButtonPress, QEvent.Type.Hide):
+            self._scroll_animation.stop()
+        return super().eventFilter(watched, event)
+
+    def _scroll_to(self, target: int) -> None:
+        animation = self._scroll_animation
+        animation.stop()
+        animation.setStartValue(self._scrollbar.value())
+        animation.setEndValue(target)
+        animation.start()
+
+    def _sync(self) -> None:
+        rect = self._viewport.geometry()
+        right = rect.x() + rect.width() - SPACE_LG
+        self.top_button.move(right - self.top_button.width(), rect.y() + SPACE_LG)
+        self.bottom_button.move(
+            right - self.bottom_button.width(),
+            rect.y() + rect.height() - self.bottom_button.height() - SPACE_LG,
+        )
+        self._sync_visibility()
+
+    def _sync_visibility(self) -> None:
+        value = self._scrollbar.value()
+        can_scroll_up = value > self._scrollbar.minimum()
+        can_scroll_down = value < self._scrollbar.maximum()
+        transfer_up = self.bottom_button.hasFocus() and not can_scroll_down and can_scroll_up
+        transfer_down = self.top_button.hasFocus() and not can_scroll_up and can_scroll_down
+        if transfer_up:
+            self.top_button.show()
+            self.top_button.setFocus()
+        elif transfer_down:
+            self.bottom_button.show()
+            self.bottom_button.setFocus()
+        self.top_button.setVisible(can_scroll_up)
+        self.bottom_button.setVisible(can_scroll_down)
 
 
 class DropZoneOverlay(QWidget):

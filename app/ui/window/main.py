@@ -68,11 +68,12 @@ from app.ui.widgets.buttons import (
 from app.ui.widgets.dialogs import set_dialog_button_shortcut
 from app.ui.widgets.fields import apply_standard_field_style, refresh_standard_field_styles
 from app.ui.widgets.message_boxes import install_warning_suppression_hook
-from app.ui.widgets.workspace import FileDropZone, FileQueueSummary, LoggingStatusBar
+from app.ui.widgets.workspace import FileDropZone, FileQueueSummary, FileScrollButtons, LoggingStatusBar
 from app.ui.window.lifecycle import LifecycleMixin
 from app.ui.window.operation_log import LoggingMixin
 
-_LAUNCH_SHORTCUTS = {"rename": "F5", "convert": "F6", "compress": "F7", "merge": "F8"}
+_LAUNCH_KEY = "Enter"
+_LAUNCH_ALIASES = {"rename": "F5", "convert": "F6", "compress": "F7", "merge": "F8"}
 
 
 class MultiforaMainWindow(
@@ -307,6 +308,8 @@ class MultiforaMainWindow(
         self.merge_pages_panel.page_selection_changed.connect(self._sync_queue_operation_summary)
         QApplication.instance().aboutToQuit.connect(self.merge_pages_panel.wait_for_shutdown)
         files_panel_layout.addWidget(self.merge_pages_panel, 1)
+        self.file_scroll_buttons = FileScrollButtons(self.list_files)
+        self.merge_source_scroll_buttons = FileScrollButtons(self.merge_pages_panel.sources)
 
     def _set_merge_source_checked(self, item, checked: bool) -> None:
         model = self.list_files.model()
@@ -401,9 +404,8 @@ class MultiforaMainWindow(
             "merge": self.btn_merge,
         }
         for operation, button in self.launch_buttons.items():
-            key = _LAUNCH_SHORTCUTS[operation]
-            set_dialog_button_shortcut(button, key)
-            button.setAccessibleDescription(f"Клавиша запуска: {key}")
+            set_dialog_button_shortcut(button, _LAUNCH_KEY, aliases=(_LAUNCH_ALIASES[operation],))
+            button.setAccessibleDescription(f"Клавиша запуска: {_LAUNCH_KEY}")
             self.operation_result_panel.launch_stack.addWidget(button)
         self.operation_result_panel.launch_stack.setCurrentWidget(self.launch_buttons[self._active_operation_id()])
         self.queue_summary.layout().addWidget(self.operation_result_panel)
@@ -816,7 +818,7 @@ class MultiforaMainWindow(
         elif ready and count:
             changed = len(self._rename_preview_pairs()) if operation == "rename" else count
             caption = f"{caption} ({changed})"
-        caption = f"{caption} ({_LAUNCH_SHORTCUTS[operation]})"
+        caption = f"{caption} ({_LAUNCH_KEY})"
         if caption != launch.text():
             launch.setText(caption)
 
