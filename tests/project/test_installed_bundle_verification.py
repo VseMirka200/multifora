@@ -68,7 +68,7 @@ function Start-Process {
   if ($FilePath -ne (Join-Path $WorkingDirectory 'Multifora.exe')) {
     throw "Invalid working directory: $WorkingDirectory"
   }
-  $report = Join-Path $ArgumentList[1].Trim('"') 'smoke.log'
+  $report = Join-Path ($ArgumentList[1].Trim('"')) 'smoke.log'
   Set-Content -LiteralPath $report -Value 'Smoke OK'
   $process = [pscustomobject]@{ ExitCode = 0 }
   $process | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($timeout) return $true }
@@ -76,8 +76,10 @@ function Start-Process {
 }
 & './.github/scripts/verify_installed_app.ps1'
 """
+    wrapper_path = tmp_path / "test_installation.ps1"
+    wrapper_path.write_text(wrapper, encoding="utf-8")
     result = subprocess.run(
-        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", wrapper],
+        ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(wrapper_path)],
         cwd=tmp_path,
         capture_output=True,
         text=True,
