@@ -176,9 +176,11 @@ def show_app_choice(
     buttons: list[QPushButton] = []
     choice_keys = {key for key, _label, _variant in choices}
     is_confirmation = {"yes", "no"}.issubset(choice_keys)
+    # Enter и Esc едины для всех подтверждений; для опасных действий
+    # не добавляем Delete как дополнительную клавишу отмены.
     confirmation_bindings = (
         {
-            "yes": ("Enter", ("Y",)) if confirmation_shortcuts else ("Y", ()),
+            "yes": ("Enter", ("Y",)),
             "no": ("Esc", ("N", "Del") if confirmation_shortcuts else ("N",)),
         }
         if is_confirmation

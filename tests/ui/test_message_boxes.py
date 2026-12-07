@@ -149,8 +149,7 @@ class MessageBoxTests(unittest.TestCase):
             yes = dialog.findChild(QPushButton, "appMessageButton_yes")
             no = dialog.findChild(QPushButton, "appMessageButton_no")
             name = dialog.windowTitle()
-            shortcut = "Y" if name in {"Заменить", "Удалить"} else "Enter"
-            self.assertEqual(yes.text(), f"{name} ({shortcut})")
+            self.assertEqual(yes.text(), f"{name} (Enter)")
             self.assertEqual(no.text(), "Отмена (Esc)")
             self.assertEqual(yes.property("buttonVariant"), "primary")
             self.assertEqual(no.property("buttonVariant"), "secondary")
@@ -196,17 +195,63 @@ class MessageBoxTests(unittest.TestCase):
                 self.assertEqual(activated, [True])
                 self.assertEqual(result, accepted)
 
-    def test_enter_on_cancel_still_rejects_destructive_confirmation(self):
+    def test_destructive_confirmation_uses_enter_and_escape(self):
         self.parent.show()
+        for key, focus_key, expected in (
+            (Qt.Key.Key_Return, "no", True),
+            (Qt.Key.Key_Enter, "no", True),
+            (Qt.Key.Key_Escape, "yes", False),
+        ):
+            with self.subTest(key=key):
+                closed = []
 
-        def press_enter():
-            dialog = self.app.activeModalWidget()
-            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Return)
-            if dialog.isVisible():
-                dialog.reject()
+                def press_key(key=key, focus_key=focus_key, closed=closed):
+                    dialog = self.app.activeModalWidget()
+                    focus = dialog.findChild(QPushButton, f"appMessageButton_{focus_key}")
+                    focus.setFocus()
+                    QTest.keyClick(focus, key)
+                    closed.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
 
-        QTimer.singleShot(30, press_enter)
-        self.assertFalse(show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True))
+                QTimer.singleShot(30, press_key)
+                self.assertEqual(
+                    show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True),
+                    expected,
+                )
+                self.assertEqual(closed, [True])
+
+    def test_clear_confirmation_with_checkbox_uses_enter_and_escape(self):
+        self.parent.show()
+        for key, expected in (
+            (Qt.Key.Key_Return, True),
+            (Qt.Key.Key_Enter, True),
+            (Qt.Key.Key_Escape, False),
+        ):
+            with self.subTest(key=key):
+                closed = []
+
+                def press_key(key=key, closed=closed):
+                    dialog = self.app.activeModalWidget()
+                    checkbox = dialog.findChild(QCheckBox, "appMessageCheckbox")
+                    checkbox.setFocus()
+                    QTest.keyClick(checkbox, key)
+                    closed.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
+
+                QTimer.singleShot(30, press_key)
+                self.assertEqual(
+                    show_app_confirmation_with_checkbox(
+                        self.parent,
+                        "Очистка списка",
+                        "Убрать все элементы из списка?",
+                        "Переместить файлы в корзину",
+                        yes_text="Очистить",
+                    ),
+                    (expected, False),
+                )
+                self.assertEqual(closed, [True])
 
     def test_destructive_confirmation_accepts_letters_with_cancel_focused(self):
         self.parent.show()
