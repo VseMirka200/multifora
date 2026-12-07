@@ -29,7 +29,7 @@
 
 Мультифора помогает обрабатывать большие наборы файлов в одном окне. Операции выполняются локально на компьютере: ваши документы и изображения не отправляются на внешние серверы. Для конвертации, объединения и сжатия используются CLI-движки ArtCraft; переименование не требует дополнительных движков.
 
-> **Статус проекта:** исходный код версии 2.0.0 находится в разработке. Наличие готового установщика и переносимой версии проверяйте на странице [Releases](https://github.com/VseMirka200/multifora/releases). Если выпуск ещё не опубликован, доступен запуск из исходников.
+> **Стабильные версии:** готовые установщики и переносимые сборки доступны на странице [последнего выпуска](https://github.com/VseMirka200/multifora/releases/latest). Все версии и контрольные суммы — в [архиве выпусков](https://github.com/VseMirka200/multifora/releases). Также доступен запуск из исходников.
 
 ## Возможности
 
@@ -73,7 +73,7 @@
 Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 ```
 
-Сравните полученный хеш с файлом `.sha256` того же выпуска. Пример имени не означает, что выпуск 2.0.0 уже опубликован.
+Сравните полученный хеш с файлом `.sha256` того же выпуска. Имя файла зависит от выбранной версии.
 
 ### Обновление
 
@@ -215,6 +215,15 @@ py -3.12 -m venv .venv-docs
 | [.github/](.github/) | Workflow и шаблон Pull Request. |
 
 [Архитектура](docs/architecture.md) · [Участие в разработке](docs/development/contributing.md) · [Стандарт кодирования](docs/development/coding-standard.md) · [Конфигурация MkDocs](mkdocs.yml)
+
+## Документы проекта
+
+| Документ | GitHub | Сайт документации |
+| --- | --- | --- |
+| Кодекс поведения (Code of conduct) | [Открыть](.github/CODE_OF_CONDUCT.md) | [Открыть](https://vsemirka200.github.io/multifora/project/code-of-conduct/) |
+| Участие в разработке (Contributing) | [Открыть](.github/CONTRIBUTING.md) | [Открыть](https://vsemirka200.github.io/multifora/development/contributing/) |
+| Лицензия MIT | [Оригинал LICENSE](LICENSE) | [Лицензия и авторство](https://vsemirka200.github.io/multifora/project/license/) |
+| Политика безопасности (Security) | [Открыть](.github/SECURITY.md) | [Открыть](https://vsemirka200.github.io/multifora/project/security/) |
 
 ## Обратная связь
 
