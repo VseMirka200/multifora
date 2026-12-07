@@ -31,55 +31,7 @@ QLabel#queue_filter_heading {
 """
 
 
-def _theme_style(theme: str, qss: str) -> str:
-    colors = Template(qss + _TEXT_SELECTION_STYLE).substitute(**standard_palette(theme))
-    return colors + APPLICATION_TYPOGRAPHY
-
-
-_TEMPLATE_MENU_FIELD_SELECTOR = 'QWidget#template_params_widget QToolButton#menu_like_combo[renameTemplateField="true"]'
-
-DARK_APPLICATION_STYLE = _theme_style(
-    "dark",
-    """
-QMainWindow {
-    background-color: $window_bg;
-}
-QWidget {
-    background-color: $window_bg;
-    selection-background-color: $hover_bg;
-    selection-color: $fg;
-    color: $fg;
-}
-QLineEdit,
-QPlainTextEdit,
-QTextBrowser,
-QTextEdit,
-QSpinBox,
-QDoubleSpinBox,
-QAbstractSpinBox,
-QDateEdit,
-QTimeEdit,
-QDateTimeEdit,
-QComboBox {
-    background-color: $bg;
-    color: $fg;
-    border: 1px solid $border;
-}
-QListWidget, QTableWidget {
-    background-color: $bg;
-}
-QFrame#card {
-    background-color: transparent;
-    border: none;
-    border-top: none;
-    border-top-left-radius: 0px;
-    border-top-right-radius: 0px;
-    border-bottom-left-radius: 0px;
-    border-bottom-right-radius: 0px;
-}
-QFrame#card QWidget {
-    background-color: transparent;
-}
+_SETTINGS_CARDS = """
 QFrame#settings_section {
     background-color: $bg;
     border: 1px solid $border;
@@ -113,18 +65,9 @@ QFrame#settings_card QLabel[aboutVersionBadge="true"] {
     border-radius: 10px;
     padding: 3px 10px;
 }
-QFrame#settings_section_separator {
-    background-color: $separator;
-    border: none;
-    margin: 0px;
-    padding: 0px;
-    min-height: 3px;
-    max-height: 3px;
-}
-QWidget#template_params_widget,
-QFrame#template_numbering_card {
-    background-color: $bg;
-}
+"""
+
+_RENAME_TEMPLATE_FIELDS = """
 QWidget#template_params_widget QLineEdit[renameTemplateField="true"],
 QWidget#template_params_widget QLineEdit[renameTemplateField="true"]:hover,
 QWidget#template_params_widget QLineEdit[renameTemplateField="true"]:focus,
@@ -170,21 +113,131 @@ QWidget#template_params_widget QComboBox::drop-down {
     background-color: $bg;
     width: 18px;
 }
-QFrame#card QPushButton {
+"""
+
+_COMBO_BOX_CONTROLS = """
+QComboBox::drop-down {
+    border-left: 1px solid $border;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+QComboBox:on {
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+QComboBox:on::drop-down {
+    border-bottom-right-radius: 0px;
+}
+"""
+
+_SCROLL_AREAS = """
+QScrollArea {
     border: none;
-    border-radius: 4px;
-    background-color: transparent;
+    background-color: $window_bg;
 }
-QFrame#card QPushButton:hover {
-    background-color: $hover_bg;
+QScrollArea QWidget#qt_scrollarea_viewport {
+    background-color: $window_bg;
+    border: none;
 }
-QFrame#card QPushButton:pressed {
-    background-color: $hover_bg;
+QScrollBar:vertical {
+    background: transparent;
+    border: none;
+    width: 10px;
+    margin: 0px;
 }
-QFrame#card QPushButton:disabled {
-    background-color: transparent;
-    color: $disabled_fg;
+QScrollBar::handle:vertical {
+    background: $hover_border;
+    border-radius: $scrollbar_radius;
+    min-height: 20px;
 }
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    border: none;
+    background: transparent;
+    height: 0px;
+}
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    border: none;
+    height: 10px;
+    margin: 0px;
+}
+QScrollBar::handle:horizontal {
+    background: $hover_border;
+    border-radius: $scrollbar_radius;
+    min-width: 20px;
+}
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    border: none;
+    background: transparent;
+    width: 0px;
+}
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: transparent;
+}
+"""
+
+
+def _theme_style(theme: str, qss: str) -> str:
+    # Подставляем общие блоки до палитры, чтобы сохранить порядок правил Qt.
+    rules = Template(qss).safe_substitute(
+        settings_cards=_SETTINGS_CARDS.strip(),
+        rename_template_fields=_RENAME_TEMPLATE_FIELDS.strip(),
+        combo_box_controls=_COMBO_BOX_CONTROLS.strip(),
+        scroll_areas=_SCROLL_AREAS.strip(),
+    )
+    rules = rules.replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+    colors = Template(rules + _TEXT_SELECTION_STYLE).substitute(
+        **standard_palette(theme), scrollbar_radius="4px" if theme == "light" else "0px"
+    )
+    return colors + APPLICATION_TYPOGRAPHY
+
+
+_TEMPLATE_MENU_FIELD_SELECTOR = 'QWidget#template_params_widget QToolButton#menu_like_combo[renameTemplateField="true"]'
+
+
+DARK_APPLICATION_STYLE = _theme_style(
+    "dark",
+    """
+QMainWindow {
+    background-color: $window_bg;
+}
+QWidget {
+    background-color: $window_bg;
+    selection-background-color: $hover_bg;
+    selection-color: $fg;
+    color: $fg;
+}
+QLineEdit,
+QPlainTextEdit,
+QTextBrowser,
+QTextEdit,
+QSpinBox,
+QDoubleSpinBox,
+QAbstractSpinBox,
+QDateEdit,
+QTimeEdit,
+QDateTimeEdit,
+QComboBox {
+    background-color: $bg;
+    color: $fg;
+    border: 1px solid $border;
+}
+QListWidget, QTableWidget {
+    background-color: $bg;
+}
+$settings_cards
+QWidget#template_params_widget,
+QFrame#template_numbering_card {
+    background-color: $bg;
+}
+$rename_template_fields
 QPushButton {
     padding: 3px 10px;
     color: $fg;
@@ -265,18 +318,7 @@ QComboBox {
     border: 1px solid $border;
     border-radius: 4px;
 }
-QComboBox::drop-down {
-    border-left: 1px solid $border;
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-QComboBox:on {
-    border-bottom-left-radius: 0px;
-    border-bottom-right-radius: 0px;
-}
-QComboBox:on::drop-down {
-    border-bottom-right-radius: 0px;
-}
+$combo_box_controls
 QComboBox:hover {
     border: 1px solid $border;
 }
@@ -404,56 +446,7 @@ QMessageBox QLabel {
 QMessageBox QPushButton {
     border-radius: 4px;
 }
-QScrollArea {
-    border: none;
-    background-color: $window_bg;
-}
-QScrollArea QWidget#qt_scrollarea_viewport {
-    background-color: $window_bg;
-    border: none;
-}
-QScrollBar:vertical {
-    background: transparent;
-    border: none;
-    width: 10px;
-    margin: 0px;
-}
-QScrollBar::handle:vertical {
-    background: $hover_border;
-    border-radius: 0px;
-    min-height: 20px;
-}
-QScrollBar::add-line:vertical,
-QScrollBar::sub-line:vertical {
-    border: none;
-    background: transparent;
-    height: 0px;
-}
-QScrollBar::add-page:vertical,
-QScrollBar::sub-page:vertical {
-    background: transparent;
-}
-QScrollBar:horizontal {
-    background: transparent;
-    border: none;
-    height: 10px;
-    margin: 0px;
-}
-QScrollBar::handle:horizontal {
-    background: $hover_border;
-    border-radius: 0px;
-    min-width: 20px;
-}
-QScrollBar::add-line:horizontal,
-QScrollBar::sub-line:horizontal {
-    border: none;
-    background: transparent;
-    width: 0px;
-}
-QScrollBar::add-page:horizontal,
-QScrollBar::sub-page:horizontal {
-    background: transparent;
-}
+$scroll_areas
 QTableWidget {
     background-color: $bg;
     color: $fg;
@@ -473,7 +466,7 @@ QHeaderView::section {
     border: 1px solid $border;
 }
 """,
-).replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+)
 
 LIGHT_APPLICATION_STYLE = _theme_style(
     "light",
@@ -484,107 +477,11 @@ QMainWindow, QWidget {
     selection-color: $fg;
     color: $fg;
 }
-QFrame#card {
-    background-color: transparent;
-    border: none;
-    border-top: none;
-    border-top-left-radius: 0px;
-    border-top-right-radius: 0px;
-    border-bottom-left-radius: 0px;
-    border-bottom-right-radius: 0px;
-}
-QFrame#card QWidget {
-    background-color: transparent;
-}
-QFrame#settings_section {
-    background-color: $bg;
-    border: 1px solid $border;
-    border-radius: 6px;
-}
-QLabel[clickableCheckboxLabel="true"]:hover:enabled,
-QFrame#settings_section QLabel[clickableCheckboxLabel="true"]:hover:enabled {
-    background-color: $hover_bg;
-    border-radius: 4px;
-}
-QFrame#settings_section QWidget#settings_row,
-QFrame#settings_section QLabel,
-QFrame#settings_section QCheckBox {
-    background-color: transparent;
-    border: none;
-}
-QFrame#settings_card {
-    background-color: transparent;
-    border: none;
-}
-QFrame#settings_card QWidget {
-    background-color: transparent;
-}
-QFrame#settings_card QLabel[settingsHint="true"] {
-    color: $disabled_fg;
-}
-QFrame#settings_card QLabel[aboutVersionBadge="true"] {
-    background-color: $bg;
-    color: $disabled_fg;
-    border: 1px solid $border;
-    border-radius: 10px;
-    padding: 3px 10px;
-}
-QFrame#settings_section_separator {
-    background-color: $separator;
-    border: none;
-    margin: 0px;
-    padding: 0px;
-    min-height: 1px;
-    max-height: 1px;
-}
+$settings_cards
 QWidget#template_params_widget {
     background-color: transparent;
 }
-QWidget#template_params_widget QLineEdit[renameTemplateField="true"],
-QWidget#template_params_widget QLineEdit[renameTemplateField="true"]:hover,
-QWidget#template_params_widget QLineEdit[renameTemplateField="true"]:focus,
-QWidget#template_params_widget QTextEdit[renameTemplateField="true"],
-QWidget#template_params_widget QTextEdit[renameTemplateField="true"]:hover,
-QWidget#template_params_widget QTextEdit[renameTemplateField="true"]:focus,
-QWidget#template_params_widget QSpinBox[renameTemplateField="true"],
-QWidget#template_params_widget QSpinBox[renameTemplateField="true"]:hover,
-QWidget#template_params_widget QSpinBox[renameTemplateField="true"]:focus,
-__TEMPLATE_MENU_FIELD_SELECTOR__,
-__TEMPLATE_MENU_FIELD_SELECTOR__:hover,
-__TEMPLATE_MENU_FIELD_SELECTOR__:focus {
-    border: 1px solid $border;
-    border-radius: 4px;
-}
-QWidget#template_params_widget QLineEdit,
-QWidget#template_params_widget QPlainTextEdit,
-QWidget#template_params_widget QTextEdit,
-QWidget#template_params_widget QTextBrowser,
-QWidget#template_params_widget QSpinBox,
-QWidget#template_params_widget QSpinBox QLineEdit,
-QWidget#template_params_widget QDoubleSpinBox QLineEdit,
-QWidget#template_params_widget QAbstractSpinBox QLineEdit,
-QWidget#template_params_widget QComboBox QLineEdit,
-QWidget#template_params_widget QComboBox,
-QWidget#template_params_widget QToolButton#menu_like_combo {
-    border: none;
-    border-radius: 4px;
-}
-QWidget#template_params_widget QSpinBox::up-button,
-QWidget#template_params_widget QSpinBox::down-button,
-QWidget#template_params_widget QDoubleSpinBox::up-button,
-QWidget#template_params_widget QDoubleSpinBox::down-button,
-QWidget#template_params_widget QComboBox::drop-down {
-    background-color: $bg;
-    border: none;
-}
-QWidget#template_params_widget QComboBox {
-    padding: 3px;
-}
-QWidget#template_params_widget QComboBox::drop-down {
-    border: none;
-    background-color: $bg;
-    width: 18px;
-}
+$rename_template_fields
 QGroupBox {
     margin-top: 0px;
     padding-top: 0px;
@@ -627,18 +524,7 @@ QComboBox {
     border: 1px solid $border;
     border-radius: 4px;
 }
-QComboBox::drop-down {
-    border-left: 1px solid $border;
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-QComboBox:on {
-    border-bottom-left-radius: 0px;
-    border-bottom-right-radius: 0px;
-}
-QComboBox:on::drop-down {
-    border-bottom-right-radius: 0px;
-}
+$combo_box_controls
 QComboBox {
     background-color: $bg;
     color: $fg;
@@ -705,56 +591,7 @@ QLabel:disabled,
 QCheckBox:disabled {
     color: $disabled_fg;
 }
-QScrollArea {
-    border: none;
-    background-color: $window_bg;
-}
-QScrollArea QWidget#qt_scrollarea_viewport {
-    background-color: $window_bg;
-    border: none;
-}
-QScrollBar:vertical {
-    background: transparent;
-    border: none;
-    width: 10px;
-    margin: 0px;
-}
-QScrollBar::handle:vertical {
-    background: $hover_border;
-    border-radius: 4px;
-    min-height: 20px;
-}
-QScrollBar::add-line:vertical,
-QScrollBar::sub-line:vertical {
-    border: none;
-    background: transparent;
-    height: 0px;
-}
-QScrollBar::add-page:vertical,
-QScrollBar::sub-page:vertical {
-    background: transparent;
-}
-QScrollBar:horizontal {
-    background: transparent;
-    border: none;
-    height: 10px;
-    margin: 0px;
-}
-QScrollBar::handle:horizontal {
-    background: $hover_border;
-    border-radius: 4px;
-    min-width: 20px;
-}
-QScrollBar::add-line:horizontal,
-QScrollBar::sub-line:horizontal {
-    border: none;
-    background: transparent;
-    width: 0px;
-}
-QScrollBar::add-page:horizontal,
-QScrollBar::sub-page:horizontal {
-    background: transparent;
-}
+$scroll_areas
 QProgressBar {
     min-height: 22px;
     max-height: 22px;
@@ -779,28 +616,24 @@ QMessageBox QLabel {
     color: $fg;
 }
 /* Состояния нейтральных кнопок в светлой теме. */
-QPushButton,
-QFrame#card QPushButton {
+QPushButton {
     border: none;
     background-color: transparent;
 }
-QPushButton:hover,
-QFrame#card QPushButton:hover {
+QPushButton:hover {
     background-color: $hover_bg;
 }
-QPushButton:pressed,
-QFrame#card QPushButton:pressed {
+QPushButton:pressed {
     background-color: $hover_bg;
 }
-QPushButton:disabled,
-QFrame#card QPushButton:disabled {
+QPushButton:disabled {
     background-color: transparent;
 }
 QLabel {
     background-color: transparent;
 }
 """,
-).replace("__TEMPLATE_MENU_FIELD_SELECTOR__", _TEMPLATE_MENU_FIELD_SELECTOR)
+)
 
 
 def _build_global_dropdown_style(
@@ -826,8 +659,7 @@ QMenu {{
     border-radius: 0px;
 }}
 QMenu#menu_like_combo_popup,
-QMenu#header_dropdown_popup,
-QMenu#help_menu_popup {{
+QMenu#header_dropdown_popup {{
     border-radius: 4px;
     menu-scrollable: 1;
     icon-size: 18px;

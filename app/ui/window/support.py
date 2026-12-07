@@ -15,6 +15,8 @@ from app.ui.theme.control_styles import PAGE_SECTION_SPACING, SPACE_MD, SPACE_XS
 
 
 class SupportPage(QScrollArea):
+    """Показывает команды справки и результат ручной проверки обновлений."""
+
     def __init__(self):
         super().__init__()
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -27,15 +29,28 @@ class SupportPage(QScrollArea):
         self.icons = {}
         self.arrows = []
         self.commands = {}
+        self.update_feedback = QLabel()
+        self.update_feedback.setObjectName("settings_feedback")
+        self.update_feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.update_feedback.setWordWrap(True)
+        self.update_feedback.hide()
 
         for key, title, description in (
             ("guide", "Руководство", "Настройка операций и обработка файлов."),
+            ("updates", "Проверить обновления", "Посмотреть, доступна ли новая версия."),
             ("save", "Журнал операций", "Посмотреть ход операций и сообщения об ошибках."),
             ("feedback", "Обратная связь", "Сообщить об ошибке, задать вопрос или предложить улучшение."),
             ("help", "О программе", "Версия и сведения о проекте."),
         ):
             layout.addWidget(self._create_card(key, title, description))
+            if key == "updates":
+                layout.addWidget(self.update_feedback)
         layout.addStretch()
+
+    def show_update_feedback(self, message: str) -> None:
+        """Обновляет сообщение под карточкой, даже если пользователь открыл другую вкладку."""
+        self.update_feedback.setText(message)
+        self.update_feedback.show()
 
     def _create_card(self, key: str, title: str, description: str) -> QFrame:
         card = QFrame()

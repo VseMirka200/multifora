@@ -15,7 +15,7 @@ CONVERTED_FOLDER_NAME = "Конвертированные"
 
 
 def file_stamp(path: str) -> FileStamp:
-    """Возвращает метаданные, по которым определяется замена или правка файла."""
+    """Возвращает устройство, индекс, размер и время изменения обычного файла."""
     info = os.stat(path)
     if not stat.S_ISREG(info.st_mode):
         raise OSError(f"Путь не указывает на файл: {path}")
@@ -32,10 +32,11 @@ def normalized_path_key(path: object) -> str:
 
 
 def publish_new_file(source: str | os.PathLike[str], destination: str | os.PathLike[str]) -> None:
-    """Публикует готовый файл в той же файловой системе, не заменяя существующий."""
+    """Переносит готовый файл в пределах одной файловой системы. Занятое имя вызывает FileExistsError."""
     if sys.platform == "win32":
         os.rename(source, destination)
     else:
+        # На POSIX переименование может заменить занятый путь. Жёсткая ссылка создаётся только на свободном пути.
         os.link(source, destination)
         os.unlink(source)
 
@@ -44,8 +45,9 @@ def publish_new_file(source: str | os.PathLike[str], destination: str | os.PathL
 def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterator[str]:
     """Даёт временный путь рядом с местом сохранения результата.
 
-    Внутри блока вызывающий код записывает файл и проверяет его содержимое.
-    При выходе готовый файл получает конечное имя, только если имя свободно.
+    Временный файл уже существует и имеет расширение результата. Вызывающий код
+    записывает его содержимое. После успешного выхода из блока файл публикуется
+    по конечному пути, если этот путь свободен.
     Пустой файл считается ошибкой, если не указан параметр `allow_empty=True`.
     При ошибке временный файл удаляется, а существующий остаётся на месте.
     """
@@ -66,7 +68,7 @@ def atomic_output_path(destination: str, *, allow_empty: bool = False) -> Iterat
 
 
 def get_unique_path(path: str) -> str:
-    """Подбирает свободное имя, добавляя _1, _2 и далее. Имя займёт только запись файла."""
+    """Подбирает свободное имя с суффиксом _1, _2 и далее без резервирования пути."""
     base, extension = os.path.splitext(path)
     counter = 1
     candidate = path

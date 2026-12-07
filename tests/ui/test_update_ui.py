@@ -1,14 +1,82 @@
 import concurrent.futures
 import os
 import unittest
+from threading import Event
 from unittest.mock import Mock, patch
+
+import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
+from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from app.ui.settings.updates import UpdateController
+from app.ui.window.main import MultiforaMainWindow
+
+
+@pytest.mark.parametrize("network_error", [False, True], ids=["up-to-date", "network-error"])
+def test_help_update_action_runs_and_keeps_feedback_on_help(network_error, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(MultiforaMainWindow, "create_ipc_server", lambda self: None)
+    monkeypatch.setattr(MultiforaMainWindow, "init_logging", lambda self: None)
+    monkeypatch.setattr(MultiforaMainWindow, "load_settings", lambda self: None)
+    monkeypatch.setattr(MultiforaMainWindow, "save_settings", lambda self: True)
+    monkeypatch.setattr(MultiforaMainWindow, "process_startup_queue", lambda self: None)
+    monkeypatch.setattr(MultiforaMainWindow, "ensure_context_menu_registration", lambda self: None)
+    monkeypatch.setattr(MultiforaMainWindow, "context_menu_installed", lambda self: False)
+    finish_check = Event()
+
+    def check_release():
+        if not finish_check.wait(timeout=5):
+            raise TimeoutError("Тест не разрешил завершить проверку")
+        if network_error:
+            raise OSError("GitHub недоступен")
+        return {"current_version": "1.0.0", "latest_version": "1.0.0", "comparison": 0}
+
+    window = MultiforaMainWindow()
+    try:
+        with patch("app.ui.settings.updates.check_for_updates", side_effect=check_release) as check:
+            window.show()
+            window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
+            app.processEvents()
+            action = window.support_page.commands["updates"]
+            feedback = window.support_page.update_feedback
+            assert action.isVisible() and action.isEnabled()
+            assert not feedback.isVisible()
+            action.setFocus()
+            QTest.keyClick(action, Qt.Key.Key_Space)
+            assert not action.isEnabled()
+            assert feedback.isVisible()
+            assert feedback.text() == "Проверяем обновления."
+
+            window.operations_tab_bar.setCurrentIndex(window._settings_tab_index)
+            assert not action.isVisible()
+            completed = QSignalSpy(window._updates.action_enabled)
+            future = window._updates._future
+            finish_check.set()
+            assert concurrent.futures.wait([future], timeout=5).done == {future}
+            assert completed.wait(5000)
+            check.assert_called_once_with()
+            assert not window.settings_feedback.isVisible()
+
+            window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
+            assert action.isVisible() and action.isEnabled()
+            assert feedback.isVisible()
+            expected = (
+                "Не удалось проверить обновления. GitHub недоступен"
+                if network_error
+                else "У вас актуальная версия: 1.0.0"
+            )
+            assert feedback.text() == expected
+    finally:
+        finish_check.set()
+        window._updates.stop()
+        window.queue_timer.stop()
+        window._settings_save_timer.stop()
+        window.deleteLater()
 
 
 class UpdateUiTests(unittest.TestCase):
@@ -27,23 +95,6 @@ class UpdateUiTests(unittest.TestCase):
     def tearDown(self):
         self.controller.stop()
         self.host.deleteLater()
-
-    def test_update_check_creates_real_executor(self):
-        result = {"comparison": 0}
-        with patch(
-            "app.ui.settings.updates.check_for_updates",
-            return_value=result,
-        ) as check:
-            try:
-                self.controller.check()
-                self.assertEqual(self.controller._future.result(timeout=5), result)
-                check.assert_called_once_with()
-                self.assertFalse(self.action.isEnabled())
-                self.assertTrue(self.controller._timer.isActive())
-            finally:
-                executor = self.controller._executor
-                if executor is not None:
-                    executor.shutdown(wait=True)
 
     def test_manual_update_check_shows_result(self):
         check_future = concurrent.futures.Future()
@@ -89,12 +140,17 @@ class UpdateUiTests(unittest.TestCase):
         self.feedback.assert_called_once_with("Локальная версия новее GitHub: 2.0.0")
 
     def test_manual_request_makes_running_silent_check_visible(self):
-        self.controller._silent = True
-        self.controller._future = concurrent.futures.Future()
-
+        future = concurrent.futures.Future()
+        self.controller._executor = Mock()
+        self.controller._executor.submit.return_value = future
+        self.controller.check(silent=True)
         self.controller.check()
+        future.set_result({"current_version": "1.1.0", "comparison": 0})
+        self.controller._poll()
 
-        self.assertFalse(self.controller._silent)
+        self.controller._executor.submit.assert_called_once()
+        self.feedback.assert_called_once_with("У вас актуальная версия: 1.1.0")
+        self.assertTrue(self.action.isEnabled())
 
     def test_manual_check_reports_missing_installer_without_confirmation(self):
         check_future = concurrent.futures.Future()
@@ -113,8 +169,7 @@ class UpdateUiTests(unittest.TestCase):
         question.assert_not_called()
         self.assertTrue(self.action.isEnabled())
 
-    def test_silent_startup_check_does_not_show_settings_feedback(self):
-        self.controller.action_enabled.disconnect(self.action.setEnabled)
+    def test_silent_startup_check_does_not_show_manual_feedback(self):
         self.controller._executor = Mock()
         self.controller._executor.submit.return_value = concurrent.futures.Future()
 

@@ -18,7 +18,8 @@ from app.ui.widgets.message_boxes import show_app_confirmation
 
 
 class AppearanceMixin:
-    # Управляет темой главного окна, отдельных диалогов и системным переключением.
+    """Применяет палитру и QSS к приложению и отслеживает смену системной темы."""
+
     def _theme_asset_url(self, filename: str) -> str:
         """Возвращает QSS-совместимый путь к ресурсу общей темы."""
         return asset_path(f"ui/scrollbar/{filename}").as_posix()
@@ -32,7 +33,6 @@ class AppearanceMixin:
         self._apply_application_style("light")
 
     def _apply_application_style(self, theme: str) -> None:
-        # Общий порядок обновления сохраняет оформление отдельных окон и списков.
         style = (
             APPLICATION_STYLES[theme] + build_tab_content_style_block(theme) + build_settings_navigation_style(theme)
         )
@@ -65,6 +65,7 @@ class AppearanceMixin:
                 palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(colors["disabled_fg"]))
             app.setPalette(palette)
             app.setStyleSheet(style)
+            # Локальный QSS главного окна имел бы приоритет над новым стилем приложения.
             self.setStyleSheet("")
         else:
             self.setStyleSheet(style)

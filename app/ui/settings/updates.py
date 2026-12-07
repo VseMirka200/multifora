@@ -26,7 +26,10 @@ class UpdateController(QObject):
         self._timer.timeout.connect(self._poll)
 
     def check(self, *, silent: bool = False) -> None:
-        """Запускает фоновую проверку, а при ручном запросе сообщает результат настройкам."""
+        """Проверяет версию в фоне. Ручной запрос показывает ход и результат в «Справке».
+
+        Если проверка уже идёт, ручной запрос включает сообщения для неё без повторного обращения к GitHub.
+        """
         if self._stopped:
             return
         if self._future is not None:
@@ -44,6 +47,7 @@ class UpdateController(QObject):
         self._timer.start()
 
     def stop(self) -> None:
+        """Останавливает доставку результатов и блокирует отложенную проверку после закрытия окна."""
         self._stopped = True
         self._timer.stop()
         self._future = None
@@ -57,8 +61,7 @@ class UpdateController(QObject):
         if future is None or not future.done() or not self._timer.isActive():
             return
 
-        # Диалог установки продолжает обрабатывать события Qt.
-        # Храним завершившийся запрос до закрытия окна, чтобы не запустить проверку повторно.
+        # Диалог подтверждения обрабатывает события Qt. Пока он открыт, текущий запрос блокирует повторную проверку.
         self._timer.stop()
         completing_install = self._installing
         try:

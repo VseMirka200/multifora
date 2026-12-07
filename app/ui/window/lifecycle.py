@@ -8,7 +8,7 @@ from app.ui.widgets.message_boxes import show_app_choice
 
 
 class LifecycleMixin:
-    """Загрузка настроек окна и остановка фоновых задач при выходе."""
+    """Управляет сохранением настроек и завершением фоновых задач при закрытии окна."""
     def on_status_message_logged(self, message: str):
         self.log_event(message, "STATUS")
 
@@ -27,11 +27,11 @@ class LifecycleMixin:
         app_settings.load_settings(self)
 
     def save_settings(self, *, force: bool = False) -> bool:
-        """Сохраняет состояние окна и выбранные параметры в профиле."""
+        """Сохраняет состояние в профиле. `force` разрешает запись до первого показа окна."""
         return app_settings.save_settings(self, force=force)
 
     def closeEvent(self, event):
-        """Откладывает выход до остановки фоновых задач, затем сохраняет настройки."""
+        """Откладывает закрытие, пока файловая операция или предпросмотр удерживают ресурсы."""
         metadata_worker = getattr(self, "_file_metadata_worker", None)
         if metadata_worker is not None and metadata_worker.isRunning():
             metadata_worker.requestInterruption()
@@ -81,9 +81,8 @@ class LifecycleMixin:
                 self._settings_save_timer.stop()
             except Exception as error:
                 _log_ignored_error("LifecycleMixin.closeEvent", error)
-        self._force_settings_save = True
-        self.save_settings()
-        self._force_settings_save = False
+        # Сохраняем последние размеры и положение, даже если таймер автосохранения ещё не сработал.
+        self.save_settings(force=True)
         ipc_server = getattr(self, "_ipc_file_server", None)
         if ipc_server is not None:
             try:

@@ -1,5 +1,6 @@
 import os
 
+from app.domain.file_models import file_item_parent_folder
 from app.ui.operations.compression.preview import CompressionPreviewMixin
 from app.ui.operations.conversion.preview import ConversionPreviewMixin
 from app.ui.operations.rename.preview import RenamePreviewMixin
@@ -7,7 +8,8 @@ from app.ui.queue.selection import operation_file_items
 
 
 class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, RenamePreviewMixin):
-    # Показывает будущие имена файлов без изменения исходных файлов на диске.
+    """Обновляет представление очереди для активной операции без записи на диск."""
+
     _SOURCE_FOLDER_HEADER = "Исходная папка"
 
     def _set_preview_folder_header(self, text: str) -> None:
@@ -28,9 +30,7 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
             preview.rename_status_tone = ""
             preview.preview_name = file_item.name
             preview.conversion_target_format = ""
-            preview.preview_folder = str(
-                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
-            )
+            preview.preview_folder = file_item_parent_folder(file_item)
         self._set_preview_folder_header(self._SOURCE_FOLDER_HEADER)
 
     def _refresh_list_preview(self):
@@ -42,6 +42,7 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
             self._sync_queue_operation_summary()
 
     def _active_operation_id(self) -> str:
+        """Возвращает текущую операцию, в том числе при открытой панели настроек или справки."""
         tab_bar = getattr(self, "operations_tab_bar", None)
         if tab_bar is None:
             return ""
@@ -95,7 +96,7 @@ class FileListPreviewMixin(ConversionPreviewMixin, CompressionPreviewMixin, Rena
             self._refresh_list_preview()
 
     def _remove_missing_files_from_queue(self) -> bool:
-        """Удаляет из очереди файлы, которых больше нет на диске."""
+        """Исключает пропавшие файлы, если очередь сейчас не используется фоновой операцией."""
         is_running = getattr(self, "_operation_is_running", None)
         if callable(is_running) and is_running():
             return False

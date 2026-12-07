@@ -1,47 +1,75 @@
-import ast
-import unittest
-from pathlib import Path
+from contextlib import nullcontext
+from unittest.mock import Mock
+
+import pytest
+
+from app.infrastructure.windows import context_menu
+
+FILE_MENU = r"Software\Classes\*\shell\AddToMultifora"
+FOLDER_MENU = r"Software\Classes\Directory\shell\AddToMultifora"
+FOLDER_COMMAND = FOLDER_MENU + r"\command"
 
 
-class WindowsContextMenuRegistrationTests(unittest.TestCase):
-    def test_multiselect_model_supports_large_selection(self):
-        source = Path("app/infrastructure/windows/context_menu.py").read_text(encoding="utf-8")
-        tree = ast.parse(source)
+@pytest.fixture
+def registry(monkeypatch):
+    keys = {}
+    winreg = Mock(HKEY_CURRENT_USER=object(), REG_SZ=1)
 
-        values = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for target in node.targets:
-                    if isinstance(target, ast.Name):
-                        values[target.id] = node.value
+    def create_key(hive, path):
+        assert hive is winreg.HKEY_CURRENT_USER
+        return nullcontext(keys.setdefault(path, {}))
 
-        value = values.get("_CONTEXT_MENU_MULTISELECT_MODEL")
-        self.assertIsInstance(value, ast.Constant)
-        self.assertEqual(value.value, "Player")
+    def open_key(hive, path):
+        assert hive is winreg.HKEY_CURRENT_USER
+        if path not in keys:
+            raise FileNotFoundError(path)
+        return nullcontext(keys[path])
 
-    def test_context_menu_passes_each_selected_path(self):
-        source = Path("app/infrastructure/windows/context_menu.py").read_text(encoding="utf-8")
+    def set_value(key, name, reserved, value_type, value):
+        assert reserved == 0
+        key[name] = (value, value_type)
 
-        self.assertIn("return f'{base_cmd} \"%1\"'", source)
-        self.assertNotIn('f"{base_cmd} %*"', source)
+    def get_value(key, name):
+        if name not in key:
+            raise FileNotFoundError(name)
+        return key[name]
 
-    def test_startup_refresh_checks_registered_command(self):
-        source = Path("app/infrastructure/windows/context_menu.py").read_text(encoding="utf-8")
-
-        self.assertIn('root + r"\\command"', source)
-        self.assertIn('winreg.QueryValueEx(key, "")', source)
-        self.assertIn("command).strip() != expected_command", source)
-
-    def test_startup_refreshes_enabled_context_menu_registration(self):
-        source = Path("app/ui/window/main.py").read_text(encoding="utf-8")
-        load_pos = source.find("        self.load_settings()")
-        ensure_pos = source.find("        self.ensure_context_menu_registration()")
-        update_pos = source.find("        self.update_template_combo()")
-
-        self.assertGreaterEqual(load_pos, 0)
-        self.assertGreater(ensure_pos, load_pos)
-        self.assertGreater(update_pos, ensure_pos)
+    winreg.CreateKey.side_effect = create_key
+    winreg.OpenKey.side_effect = open_key
+    winreg.SetValueEx.side_effect = set_value
+    winreg.QueryValueEx.side_effect = get_value
+    monkeypatch.setattr(context_menu, "winreg", winreg)
+    monkeypatch.setattr(context_menu, "available", lambda: True)
+    monkeypatch.setattr(context_menu, "application_entry_path", lambda: r"C:\Multifora App\multifora_start.py")
+    monkeypatch.setattr(context_menu, "gui_python_executable", lambda: r"C:\Python Env\pythonw.exe")
+    monkeypatch.setattr(context_menu, "_get_shortcut_icon_path", lambda: None)
+    return keys
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_register_supports_large_file_and_folder_selections(registry):
+    command = context_menu.register()
+
+    assert command == r'"C:\Python Env\pythonw.exe" "C:\Multifora App\multifora_start.py" "%1"'
+    for path in (FILE_MENU, FOLDER_MENU):
+        assert registry[path]["MultiSelectModel"][0] == "Player"
+        assert registry[path + r"\command"][""][0] == command
+    assert context_menu.is_registered(verify_multiselect=True)
+
+
+def test_multiselect_verification_detects_outdated_model(registry):
+    context_menu.register()
+    registry[FOLDER_MENU]["MultiSelectModel"] = ("Single", 1)
+
+    assert context_menu.is_registered()
+    assert not context_menu.is_registered(verify_multiselect=True)
+
+
+@pytest.mark.parametrize("remove_key", [False, True], ids=["stale-command", "missing-command"])
+def test_registered_command_must_match_for_files_and_folders(registry, remove_key):
+    context_menu.register()
+    if remove_key:
+        del registry[FOLDER_COMMAND]
+    else:
+        registry[FOLDER_COMMAND][""] = (r'"C:\Old Multifora\Multifora.exe" "%1"', 1)
+
+    assert not context_menu.is_registered()

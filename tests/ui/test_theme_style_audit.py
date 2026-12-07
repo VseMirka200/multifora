@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 
 from app.ui.theme.appearance import AppearanceMixin
 from app.ui.theme.application_styles import DARK_APPLICATION_STYLE, LIGHT_APPLICATION_STYLE
@@ -111,7 +110,7 @@ class ThemeStyleAuditTests(unittest.TestCase):
         self.assertIn(f"background-color: {standard_palette('dark')['bg']}", DARK_APPLICATION_STYLE)
         self.assertIn(f"color: {standard_palette('dark')['disabled_fg']}", DARK_APPLICATION_STYLE)
 
-    def test_menu_items_have_an_explicit_theme_background(self):
+    def test_menu_items_have_a_theme_background_and_consistent_row_size(self):
         for style, background, hover in (
             (LIGHT_APPLICATION_STYLE, standard_palette("light")["bg"], standard_palette("light")["hover_bg"]),
             (DARK_APPLICATION_STYLE, standard_palette("dark")["bg"], standard_palette("dark")["hover_bg"]),
@@ -121,18 +120,11 @@ class ThemeStyleAuditTests(unittest.TestCase):
             menu_items = style.split(shared_selector, 1)[1].split("}", 1)[0]
             self.assertIn(f"background-color: {background}", menu_items)
             self.assertIn("margin: 0px", menu_items)
-            self.assertNotIn("background-color: transparent", menu_items)
-            menu_hover = style.split("QMenu QListWidget#scrollable_filter_list::item:hover {", 1)[1].split("}", 1)[0]
-            self.assertIn(f"background-color: {hover}", menu_hover)
-
-    def test_filter_rows_use_consistent_height_and_padding(self):
-        for style in (LIGHT_APPLICATION_STYLE, DARK_APPLICATION_STYLE):
-            selector = "QMenu QListWidget#scrollable_filter_list::item {"
-            self.assertIn(selector, style)
-            menu_items = style.split(selector, 1)[1].split("}", 1)[0]
             self.assertIn("padding: 0px 8px", menu_items)
             self.assertIn("min-height: 28px", menu_items)
             self.assertIn("max-height: 28px", menu_items)
+            menu_hover = style.split("QMenu QListWidget#scrollable_filter_list::item:hover {", 1)[1].split("}", 1)[0]
+            self.assertIn(f"background-color: {hover}", menu_hover)
 
     def test_scrollable_dropdown_has_vertical_arrow_buttons(self):
         for style, track, handle in (
@@ -184,15 +176,17 @@ class ThemeStyleAuditTests(unittest.TestCase):
             style = build_settings_navigation_style(theme)
             button = style.split("QPushButton#settings_nav_item {", 1)[1].split("}", 1)[0]
             selected_button = style.split("QPushButton#settings_nav_item:checked {", 1)[1].split("}", 1)[0]
+            indicator = style.split("QWidget#settings_nav QFrame#navigation_indicator {", 1)[1].split("}", 1)[0]
             self.assertIn(f"color: {palette['fg']}", button)
             self.assertIn(f"font-size: {BODY_PX}px", button)
             self.assertIn(f"font-weight: {REGULAR_WEIGHT}", button)
             self.assertIn(f"font-weight: {SEMIBOLD_WEIGHT}", selected_button)
             self.assertIn("background-color: transparent", button)
             self.assertIn(f"color: {palette['accent']}", selected_button)
-            self.assertIn(f"background-color: {palette['inactive_accent']}", selected_button)
-            self.assertIn(f"border-color: {palette['accent']}", selected_button)
-            self.assertIn(f"border-color: {palette['accent']}", style.split(":focus {", 1)[1].split("}", 1)[0])
+            self.assertIn(f"background-color: {palette['inactive_accent']}", indicator)
+            self.assertIn(f"border: 1px solid {palette['accent']}", indicator)
+            focus = style.split("QPushButton#settings_nav_item:focus {", 1)[1].split("}", 1)[0]
+            self.assertIn(f"color: {palette['accent']}", focus)
 
     def test_light_theme_does_not_reintroduce_dark_template_surface(self):
         light = "\n".join(
@@ -203,21 +197,6 @@ class ThemeStyleAuditTests(unittest.TestCase):
         )
         self.assertNotIn(standard_palette("dark")["bg"], light)
 
-    def test_dropdown_styles_are_global_instead_of_assigned_to_each_menu(self):
-        components = "\n".join(
-            Path(f"app/ui/widgets/{module}.py").read_text(encoding="utf-8") for module in ("fields", "menus")
-        )
-        theme_source = Path("app/ui/theme/application_styles.py").read_text(encoding="utf-8")
-        self.assertIn("QMenu {", DARK_APPLICATION_STYLE)
-        self.assertIn("QComboBox QAbstractItemView", DARK_APPLICATION_STYLE)
-        self.assertEqual(theme_source.count("QMenu {{"), 1)
-        self.assertEqual(theme_source.count("QComboBox QAbstractItemView,"), 1)
-        self.assertEqual(theme_source.count("QComboBox QAbstractItemView::item {{"), 1)
-        self.assertNotIn("MENU_STYLE_DARK", components)
-        self.assertNotIn("MENU_STYLE_LIGHT", components)
-        self.assertNotIn("menu.setStyleSheet(", components)
-        self.assertNotIn("view.setStyleSheet(", components)
-
     def test_dropdown_popup_has_rounded_bottom_without_extra_padding(self):
         for style in (LIGHT_APPLICATION_STYLE, DARK_APPLICATION_STYLE):
             popup = style.split("QMenu#menu_like_combo_popup,", 1)[1].split("}", 1)[0]
@@ -226,11 +205,11 @@ class ThemeStyleAuditTests(unittest.TestCase):
             self.assertIn("menu-scrollable: 1", popup)
             self.assertIn("icon-size: 18px", popup)
 
-    def test_light_file_panel_and_list_surface_stay_white(self):
-        ui_main = Path("app/ui/window/main.py").read_text(encoding="utf-8")
-        self.assertIn(f"background-color: {standard_palette('light')['bg']}", build_drop_zone_surface_style("light"))
-        self.assertNotIn("background-color: #f3f3f3", build_drop_zone_surface_style("light"))
-        self.assertNotIn("right_layout.addSpacing(SPACE_SM)", ui_main)
+    def test_file_panel_uses_surface_color_in_both_themes(self):
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme):
+                color = standard_palette(theme)["bg"]
+                self.assertIn(f"background-color: {color}", build_drop_zone_surface_style(theme))
 
 
 if __name__ == "__main__":

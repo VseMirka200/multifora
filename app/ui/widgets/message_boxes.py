@@ -176,9 +176,12 @@ def show_app_choice(
     buttons: list[QPushButton] = []
     choice_keys = {key for key, _label, _variant in choices}
     is_confirmation = {"yes", "no"}.issubset(choice_keys)
-    confirmation_aliases = (
-        {"yes": ("Enter",), "no": ("Esc", "Del")}
-        if confirmation_shortcuts and is_confirmation
+    confirmation_bindings = (
+        {
+            "yes": ("Enter", ("Y",)) if confirmation_shortcuts else ("Y", ()),
+            "no": ("Esc", ("N", "Del") if confirmation_shortcuts else ("N",)),
+        }
+        if is_confirmation
         else {}
     )
 
@@ -189,8 +192,9 @@ def show_app_choice(
     for position, (key, label, variant) in enumerate(choices, start=1):
         button = QPushButton(label, dialog)
         button.setObjectName(f"appMessageButton_{key}")
-        shortcut_key = _CHOICE_KEYS.get(key, "Esc" if key == cancel_key else str(position))
-        set_dialog_button_shortcut(button, shortcut_key, aliases=confirmation_aliases.get(key, ()))
+        fallback_key = _CHOICE_KEYS.get(key, "Esc" if key == cancel_key else str(position))
+        shortcut_key, aliases = confirmation_bindings.get(key, (fallback_key, ()))
+        set_dialog_button_shortcut(button, shortcut_key, aliases=aliases)
         button = _setup_message_box_button(button, variant=variant)
         button.clicked.connect(lambda _checked=False, choice_key=key: select(choice_key))
         if is_confirmation:

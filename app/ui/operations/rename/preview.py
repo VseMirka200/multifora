@@ -162,7 +162,6 @@ class RenamePreviewMixin:
             True,
             yes_text="Переименовать",
             no_text="Отмена",
-            destructive=True,
         )
 
         if reply:

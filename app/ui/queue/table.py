@@ -77,6 +77,8 @@ def selected_file_items(list_widget, *, files_only: bool = False) -> list:
 
 @dataclass(slots=True)
 class FilePreview:
+    """Хранит отметку файла и данные предпросмотра в модели очереди."""
+
     preview_name: str
     preview_folder: str
     conversion_target_format: str = ""
@@ -86,6 +88,8 @@ class FilePreview:
 
 
 class FileListModel(QAbstractTableModel):
+    """Хранит строки в порядке очереди. Предпросмотр файла сохраняется при смене фильтра."""
+
     COLUMN_OLD_NAME = 0
     COLUMN_NEW_NAME = 1
     COLUMN_TYPE = 2
@@ -93,11 +97,10 @@ class FileListModel(QAbstractTableModel):
     COLUMN_CHECK = 4
     COLUMN_ORDER = 5
     COLUMN_STATUS = 6
-    # Совместимость с кодом, которому нужна любая колонка для выбора строки.
+    # Прежнее имя столбца используется при выборе строки из других частей интерфейса.
     COLUMN_NAME = COLUMN_OLD_NAME
     HEADERS = ("Старое имя", "Новое имя", "Тип файла", "Исходная папка", "", "№", "Статус")
 
-    # Хранит общий порядок файлов, чтобы выделение и перетаскивание не расходились с UI.
     def __init__(self, parent=None):
         super().__init__(parent)
         self._previews: WeakKeyDictionary[FileItem, FilePreview] = WeakKeyDictionary()
@@ -112,6 +115,7 @@ class FileListModel(QAbstractTableModel):
         if not isinstance(item, FileItem):
             # Существующие адаптеры таблицы могут предоставлять атрибуты предпросмотра напрямую.
             return item
+        # Слабая ссылка сохраняет предпросмотр скрытого фильтром файла, пока он остаётся в очереди.
         preview = self._previews.get(item)
         if preview is None:
             preview = FilePreview(item.name, item.folder)

@@ -1,25 +1,6 @@
 from app.ui.theme.control_styles import CONTROL_HEIGHT, FILE_PANEL_RADIUS
 from app.ui.theme.palette import standard_palette
-from app.ui.theme.typography import BODY_PX, CAPTION_PX, REGULAR_WEIGHT, SECTION_PX, SEMIBOLD_WEIGHT
-
-
-def build_operations_help_button_style(theme: str) -> str:
-    foreground = standard_palette(theme)["fg"]
-    return f"""
-        QPushButton {{
-            color: {foreground};
-            background: transparent;
-            border: none;
-            border-bottom: 1px solid transparent;
-            border-radius: 0px;
-            padding: 0px 3px;
-            font-size: {CAPTION_PX}px;
-            font-weight: {REGULAR_WEIGHT};
-        }}
-        QPushButton:checked {{
-            border-bottom: 1px solid {foreground};
-        }}
-    """
+from app.ui.theme.typography import BODY_PX, CAPTION_PX, SECTION_PX, SEMIBOLD_WEIGHT
 
 
 def build_workspace_style(theme: str) -> str:
@@ -34,9 +15,7 @@ def build_workspace_style(theme: str) -> str:
         }}
         QFrame#operation_result {{ border-top: 1px solid {border}; }}
         QFrame#file_info_panel {{ border: none; }}
-        QWidget#workspace QWidget#compress_page QStackedWidget,
-        QWidget#workspace QWidget#compress_page QStackedWidget .QWidget,
-        QWidget#workspace QWidget#compress_page QCheckBox {{ background: transparent; }}
+        QFrame#operation_options QStackedWidget,
         QFrame#operation_options .QWidget {{ background-color: transparent; }}
         QWidget#workspace QWidget#template_params_widget,
         QWidget#workspace QWidget#choice_buttons,

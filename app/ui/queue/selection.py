@@ -8,6 +8,8 @@ from app.domain.file_models import FileItem
 
 @dataclass(frozen=True, slots=True)
 class QueueSelection:
+    """Хранит видимые элементы для обработки и число отмеченных строк, скрытых фильтром."""
+
     items: tuple[FileItem, ...]
     hidden_checked: int
 
@@ -20,7 +22,7 @@ def resolve_selection(
     visible_files: Iterable[FileItem] | None,
     is_checked: Callable[[FileItem], bool],
 ) -> QueueSelection:
-    """Берёт видимые отмеченные строки. Если отметок нет, берёт все видимые строки."""
+    """Берёт видимые отмеченные строки. Все видимые строки берутся при отсутствии отметок во всей очереди."""
     queue = tuple(files)
     visible = queue if visible_files is None else tuple(visible_files)
     checked = {id(item) for item in queue if is_checked(item)}

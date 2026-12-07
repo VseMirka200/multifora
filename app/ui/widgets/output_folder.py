@@ -74,7 +74,7 @@ class OutputFolderField(QWidget):
         return self.path_input.text().strip()
 
     def set_active(self, active: bool) -> None:
-        """Скрывает поле другого типа файлов и сохраняет его выбранную папку."""
+        """Скрывает поле неактивного режима, сохраняя введённый путь в виджете."""
         if self._active != active:
             self._active = active
             self._sync_visibility()
@@ -90,6 +90,7 @@ class OutputFolderField(QWidget):
         self.changed.emit()
 
     def choose(self, parent: QWidget, title: str, source_path: str = "") -> str:
+        """Открывает выбор папки и обновляет поле. При отмене возвращает пустую строку."""
         initial = self.path
         if not os.path.isdir(initial):
             initial = str(Path(source_path).parent) if source_path else ""

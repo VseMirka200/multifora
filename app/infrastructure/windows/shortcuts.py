@@ -41,7 +41,3 @@ def write_shortcut(shortcut_path: str) -> bool:
     if result.returncode:
         raise OSError(result.stderr.strip() or f"PowerShell завершился с кодом {result.returncode}")
     return True
-
-
-def remove_shortcut(shortcut_path: str) -> None:
-    Path(shortcut_path).unlink(missing_ok=True)

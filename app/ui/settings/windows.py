@@ -28,6 +28,7 @@ class WindowsIntegrationMixin:
             return False
 
     def ensure_context_menu_registration(self) -> bool:
+        """При запуске обновляет устаревшие команды Проводника, если интеграция включена в профиле."""
         if not context_menu.available() or not getattr(self, "windows_context_menu_enabled", False):
             return False
         try:
@@ -152,17 +153,6 @@ class WindowsIntegrationMixin:
             if not silent:
                 QMessageBox.warning(self, "Ошибка", f"Не удалось создать ярлык: {exc}")
             self.log_event(f"Ошибка создания ярлыка: {exc}", "ERROR")
-            return False
-
-    def remove_windows_shortcut(self, shortcut_path: str, silent: bool = False) -> bool:
-        """Удаляет ярлык Windows (.lnk)."""
-        try:
-            shortcuts.remove_shortcut(shortcut_path)
-            return True
-        except Exception as exc:
-            if not silent:
-                QMessageBox.warning(self, "Ошибка", f"Не удалось удалить ярлык: {exc}")
-            self.log_event(f"Ошибка удаления ярлыка: {exc}", "ERROR")
             return False
 
     def create_start_menu_shortcut(self):

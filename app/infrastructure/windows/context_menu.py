@@ -37,6 +37,7 @@ def _context_menu_command() -> str:
 
 
 def is_registered(*, verify_multiselect: bool = False) -> bool:
+    """Проверяет команды для файлов и папок, при необходимости сверяя режим множественного выбора."""
     if not available():
         return False
     expected_command = _context_menu_command()
@@ -57,6 +58,7 @@ def is_registered(*, verify_multiselect: bool = False) -> bool:
 
 
 def register() -> str:
+    """Обновляет команды в профиле пользователя, убирает прежние пункты и возвращает строку запуска."""
     if not available():
         raise OSError("Регистрация контекстного меню доступна только в Windows.")
     exe_path = str(application_entry_path())

@@ -148,14 +148,16 @@ class MessageBoxTests(unittest.TestCase):
         def close_dialog(dialog):
             yes = dialog.findChild(QPushButton, "appMessageButton_yes")
             no = dialog.findChild(QPushButton, "appMessageButton_no")
-            self.assertEqual(yes.text(), f"{dialog.windowTitle()} (Y)")
-            self.assertEqual(no.text(), "Отмена (N)")
+            name = dialog.windowTitle()
+            shortcut = "Y" if name in {"Заменить", "Удалить"} else "Enter"
+            self.assertEqual(yes.text(), f"{name} ({shortcut})")
+            self.assertEqual(no.text(), "Отмена (Esc)")
             self.assertEqual(yes.property("buttonVariant"), "primary")
             self.assertEqual(no.property("buttonVariant"), "secondary")
             return int(QDialog.DialogCode.Rejected)
 
         with patch.object(QDialog, "exec", new=close_dialog):
-            for label, destructive in (("Конвертировать", False), ("Переименовать", True)):
+            for label, destructive in (("Конвертировать", False), ("Переименовать", False), ("Заменить", True)):
                 with self.subTest(label=label):
                     show_app_confirmation(
                         self.parent, label, "Продолжить?", yes_text=label, no_text="Отмена", destructive=destructive
@@ -206,7 +208,7 @@ class MessageBoxTests(unittest.TestCase):
         QTimer.singleShot(30, press_enter)
         self.assertFalse(show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True))
 
-    def test_rename_confirmation_accepts_y_with_cancel_focused(self):
+    def test_destructive_confirmation_accepts_letters_with_cancel_focused(self):
         self.parent.show()
         for text, key, modifiers, expected, handled in (
             ("y", Qt.Key.Key_Y, Qt.KeyboardModifier.NoModifier, True, True),
@@ -232,9 +234,9 @@ class MessageBoxTests(unittest.TestCase):
                 self.assertEqual(
                     show_app_confirmation(
                         self.parent,
-                        "Переименование исходников",
-                        "Изменятся имена файлов.",
-                        yes_text="Переименовать",
+                        "Замена исходников",
+                        "Исходные файлы будут заменены.",
+                        yes_text="Заменить",
                         no_text="Отмена",
                         destructive=True,
                     ),
