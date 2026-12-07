@@ -20,7 +20,7 @@ from app.ui.widgets.message_boxes import show_app_choice
 
 
 class FileListActionsMixin:
-    # Добавляет и удаляет файлы, сохраняя согласованность списка и предпросмотра.
+    """Меняет состав очереди и синхронизирует таблицу с предпросмотром операций."""
     _ASYNC_METADATA_THRESHOLD = 500
     _FILTERABLE_FILE_TYPES = frozenset(
         ("document", "presentation", "spreadsheet", "image", "archive", "folder", "other")

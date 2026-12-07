@@ -1,3 +1,5 @@
+"""Сравнивает версии Мультифоры и проверяет наличие установщика в официальном выпуске."""
+
 import json
 import os
 import re
@@ -32,6 +34,7 @@ def _parse_version(version: str) -> tuple[int, ...]:
 
 
 def compare_versions(current_version: str, latest_version: str) -> int | None:
+    """Сравнивает числовые части версий. Возвращает −1, 0 или 1, а если в одной из версий нет чисел, то None."""
     cur = _parse_version(current_version)
     lat = _parse_version(latest_version)
     if not cur or not lat:
@@ -136,6 +139,7 @@ def _latest_version(timeout: int) -> tuple[str, bool]:
                 return tag, False
             return tag, True
 
+    # Тег позволяет сообщить о версии, но сам по себе не подтверждает наличие установщика.
     tags = _fetch_json(TAGS_API, timeout=timeout)
     if isinstance(tags, list):
         for item in tags:
@@ -163,9 +167,11 @@ def _compare_update(current_version: str | None, latest_version: str) -> UpdateC
 
 
 def check_for_updates(current_version: str | None = None, timeout: int = 6) -> UpdateCheckResult:
+    """Сравнивает текущую версию с выпуском или тегом GitHub."""
     return _compare_update(current_version, fetch_github_latest(timeout=timeout))
 
 
 def check_for_installable_updates(current_version: str | None = None, timeout: int = 6) -> InstallerUpdateCheckResult:
+    """Дополняет сравнение признаком наличия установщика и его контрольной суммы в выпуске."""
     latest_version, installer_available = _latest_version(timeout)
     return {**_compare_update(current_version, latest_version), "installer_available": installer_available}

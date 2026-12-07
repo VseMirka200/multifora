@@ -80,7 +80,6 @@ class CraftOperations:
         os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
         allow_empty = op in {"convert", "text"} and Path(dest).suffix.lower() in {".txt", ".md"}
         with atomic_output_path(dest, allow_empty=allow_empty) as tmp:
-            # Мы заняли временное имя, но некоторые движки умеют писать только в новый файл.
             result = self.call(engine, op, output=tmp, **kwargs)
             if validate is not None:
                 validate()
@@ -100,11 +99,13 @@ class CraftOperations:
         folder: str,
         extension: str,
     ) -> None:
+        """Экспортирует страницы и сохраняет сведения о готовых файлах для повтора после сбоя."""
         source = item.path
         stem = Path(item.name).stem
         previous = self.page_exports.pop(source, None)
         stamp = file_stamp(source)
         completed: dict[int, tuple[str, FileStamp]] = {}
+        # Пропускаем только страницы, у которых сохранились и исходник, и результат прошлой попытки.
         if previous is not None and previous.source_stamp == stamp:
             for index, path, output_stamp in previous.pages:
                 try:
@@ -145,6 +146,7 @@ class CraftOperations:
                 self.page_exports[source] = PageExportProgress(source, stamp, pages)
 
     def convert(self, item: OperationSource, req: ConversionRequest, new_files: list[FileItem]) -> None:
+        """Проверяет маршрут конвертации и добавляет готовые результаты в список задачи."""
         source = Path(item.path)
         if req.source_format is not None and not matches_format(item.path, req.source_format):
             extension = source.suffix or "отсутствует"
@@ -171,6 +173,7 @@ class CraftOperations:
         updated_files: list[tuple[OperationSource, str]],
         sizes: list[CompressionSize],
     ) -> None:
+        """Публикует результат сжатия, только если он меньше исходника, и записывает размеры для сводки."""
         compression_type = req.compression_type
         extension = Path(item.path).suffix.lower()
         if extension not in COMPRESSION_EXTENSIONS.get(compression_type, ()):
@@ -208,6 +211,7 @@ class CraftOperations:
                 return
             self.checkpoint()
             if replace:
+                # Результат сжатия нельзя использовать для замены файла, который изменился за время работы CLI.
                 current = os.stat(item.path)
                 if (current.st_size, current.st_mtime_ns, current.st_ino) != (
                     source_stat.st_size,
@@ -237,6 +241,10 @@ class CraftOperations:
                 raise CraftError(f"Документ «{item.name}» изменился. Проверьте предпросмотр и повторите объединение.")
 
     def merge(self, req: MergeRequest, files: Sequence[OperationSource]) -> FileItem:
+        """Собирает документы или выбранные страницы в один файл.
+
+        При наличии меток исходников сверяет их до обработки и перед публикацией результата.
+        """
         validate = partial(self._validate_merge_sources, files, req.source_stamps)
         validate()
         output_key = normalized_path_key(req.output_path)

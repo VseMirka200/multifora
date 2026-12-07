@@ -341,16 +341,8 @@ def _collect_settings_data(window) -> dict:
 
 
 def save_settings(window, *, force: bool = False) -> bool:
-    """Собирает параметры окна и записывает их в профиль пользователя."""
-    if (
-        not force
-        and not getattr(window, "initial_load_complete", False)
-        and not getattr(
-            window,
-            "_force_settings_save",
-            False,
-        )
-    ):
+    """Возвращает True после записи профиля. До первого показа окна запись требует `force=True`."""
+    if not force and not getattr(window, "initial_load_complete", False):
         return False
 
     try:

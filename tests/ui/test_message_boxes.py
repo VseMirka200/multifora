@@ -148,14 +148,15 @@ class MessageBoxTests(unittest.TestCase):
         def close_dialog(dialog):
             yes = dialog.findChild(QPushButton, "appMessageButton_yes")
             no = dialog.findChild(QPushButton, "appMessageButton_no")
-            self.assertEqual(yes.text(), f"{dialog.windowTitle()} (Y)")
-            self.assertEqual(no.text(), "Отмена (N)")
+            name = dialog.windowTitle()
+            self.assertEqual(yes.text(), f"{name} (Enter)")
+            self.assertEqual(no.text(), "Отмена (Esc)")
             self.assertEqual(yes.property("buttonVariant"), "primary")
             self.assertEqual(no.property("buttonVariant"), "secondary")
             return int(QDialog.DialogCode.Rejected)
 
         with patch.object(QDialog, "exec", new=close_dialog):
-            for label, destructive in (("Конвертировать", False), ("Переименовать", True)):
+            for label, destructive in (("Конвертировать", False), ("Переименовать", False), ("Заменить", True)):
                 with self.subTest(label=label):
                     show_app_confirmation(
                         self.parent, label, "Продолжить?", yes_text=label, no_text="Отмена", destructive=destructive
@@ -194,19 +195,65 @@ class MessageBoxTests(unittest.TestCase):
                 self.assertEqual(activated, [True])
                 self.assertEqual(result, accepted)
 
-    def test_enter_on_cancel_still_rejects_destructive_confirmation(self):
+    def test_destructive_confirmation_uses_enter_and_escape(self):
         self.parent.show()
+        for key, focus_key, expected in (
+            (Qt.Key.Key_Return, "no", True),
+            (Qt.Key.Key_Enter, "no", True),
+            (Qt.Key.Key_Escape, "yes", False),
+        ):
+            with self.subTest(key=key):
+                closed = []
 
-        def press_enter():
-            dialog = self.app.activeModalWidget()
-            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Return)
-            if dialog.isVisible():
-                dialog.reject()
+                def press_key(key=key, focus_key=focus_key, closed=closed):
+                    dialog = self.app.activeModalWidget()
+                    focus = dialog.findChild(QPushButton, f"appMessageButton_{focus_key}")
+                    focus.setFocus()
+                    QTest.keyClick(focus, key)
+                    closed.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
 
-        QTimer.singleShot(30, press_enter)
-        self.assertFalse(show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True))
+                QTimer.singleShot(30, press_key)
+                self.assertEqual(
+                    show_app_confirmation(self.parent, "Замена", "Заменить исходники?", destructive=True),
+                    expected,
+                )
+                self.assertEqual(closed, [True])
 
-    def test_rename_confirmation_accepts_y_with_cancel_focused(self):
+    def test_clear_confirmation_with_checkbox_uses_enter_and_escape(self):
+        self.parent.show()
+        for key, expected in (
+            (Qt.Key.Key_Return, True),
+            (Qt.Key.Key_Enter, True),
+            (Qt.Key.Key_Escape, False),
+        ):
+            with self.subTest(key=key):
+                closed = []
+
+                def press_key(key=key, closed=closed):
+                    dialog = self.app.activeModalWidget()
+                    checkbox = dialog.findChild(QCheckBox, "appMessageCheckbox")
+                    checkbox.setFocus()
+                    QTest.keyClick(checkbox, key)
+                    closed.append(not dialog.isVisible())
+                    if dialog.isVisible():
+                        dialog.reject()
+
+                QTimer.singleShot(30, press_key)
+                self.assertEqual(
+                    show_app_confirmation_with_checkbox(
+                        self.parent,
+                        "Очистка списка",
+                        "Убрать все элементы из списка?",
+                        "Переместить файлы в корзину",
+                        yes_text="Очистить",
+                    ),
+                    (expected, False),
+                )
+                self.assertEqual(closed, [True])
+
+    def test_destructive_confirmation_accepts_letters_with_cancel_focused(self):
         self.parent.show()
         for text, key, modifiers, expected, handled in (
             ("y", Qt.Key.Key_Y, Qt.KeyboardModifier.NoModifier, True, True),
@@ -232,9 +279,9 @@ class MessageBoxTests(unittest.TestCase):
                 self.assertEqual(
                     show_app_confirmation(
                         self.parent,
-                        "Переименование исходников",
-                        "Изменятся имена файлов.",
-                        yes_text="Переименовать",
+                        "Замена исходников",
+                        "Исходные файлы будут заменены.",
+                        yes_text="Заменить",
                         no_text="Отмена",
                         destructive=True,
                     ),

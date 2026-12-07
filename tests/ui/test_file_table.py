@@ -84,9 +84,7 @@ class FileTableTests(unittest.TestCase):
         self.assertEqual(model.index(1, model.COLUMN_TYPE).data(), "Папка")
         self.assertEqual(model.index(2, model.COLUMN_TYPE).data(), "Файл")
 
-    def test_source_folder_distinguishes_files_from_different_directories(
-        self,
-    ):
+    def test_source_folder_shows_each_files_parent_and_the_directory_itself(self):
         model = FileListModel()
         model.set_files(
             [
@@ -102,11 +100,13 @@ class FileTableTests(unittest.TestCase):
                     name="report.pdf",
                     is_file=True,
                 ),
+                SimpleNamespace(path=r"C:\One\Documents", folder=r"C:\One", name="Documents", is_file=False),
             ]
         )
 
         self.assertEqual(model.index(0, model.COLUMN_PATH).data(), r"C:\One")
         self.assertEqual(model.index(1, model.COLUMN_PATH).data(), r"D:\Two")
+        self.assertEqual(model.index(2, model.COLUMN_PATH).data(), r"C:\One\Documents")
 
     def test_model_can_show_result_folder_in_preview(self):
         item = SimpleNamespace(

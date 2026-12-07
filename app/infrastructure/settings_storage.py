@@ -25,6 +25,7 @@ def _legacy_settings_candidates() -> tuple[str, ...]:
 
 
 def _migrate_legacy_settings(target_file: str) -> None:
+    """Копирует самый свежий читаемый профиль из прежних расположений, если он новее текущего."""
     try:
         target_modified = os.path.getmtime(target_file)
     except FileNotFoundError:
@@ -59,6 +60,7 @@ def _migrate_legacy_settings(target_file: str) -> None:
 
         try:
             try:
+                # Пока читали старый профиль, другая копия приложения могла записать настройки.
                 if os.path.getmtime(target_file) >= modified:
                     return
             except FileNotFoundError:
@@ -70,7 +72,7 @@ def _migrate_legacy_settings(target_file: str) -> None:
 
 
 def get_settings_file_path() -> str:
-    """Возвращает путь к настройкам в профиле текущего пользователя."""
+    """Переносит настройки при необходимости и возвращает путь к текущему профилю."""
     target_dir = _get_app_data_dir()
     target_file = os.path.join(target_dir, _SETTINGS_FILENAME)
     _migrate_legacy_settings(target_file)
@@ -78,6 +80,7 @@ def get_settings_file_path() -> str:
 
 
 def read_settings(settings_file: str) -> dict | None:
+    """Читает объект JSON. Для отсутствующего файла возвращает None, для повреждённого поднимает исключение."""
     if not os.path.exists(settings_file):
         return None
     with open(settings_file, encoding="utf-8") as settings_stream:
@@ -88,7 +91,7 @@ def read_settings(settings_file: str) -> dict | None:
 
 
 def write_settings(settings_file: str, data: dict) -> None:
-    """Записывает настройки во временный файл и заменяет старый только после записи."""
+    """Заменяет настройки через временный файл в той же папке. Ошибки записи передаются вызывающему коду."""
     temporary = None
     try:
         folder = os.path.dirname(os.path.abspath(settings_file))

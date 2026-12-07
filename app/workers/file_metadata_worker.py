@@ -11,7 +11,7 @@ from app.infrastructure.filesystem import normalized_path_key
 
 
 class FileMetadataWorker(QThread):
-    """Собирает данные FileItem вне потока интерфейса, сохраняя порядок."""
+    """Читает метаданные вне потока интерфейса и передаёт элементы очереди порциями в исходном порядке."""
 
     batch_ready = Signal(list)
     _allow_directories = True
@@ -46,7 +46,7 @@ class FileMetadataWorker(QThread):
 
 
 class FolderMetadataWorker(FileMetadataWorker):
-    """Раскрывает выбранные папки и собирает данные без блокировки интерфейса."""
+    """Обходит выбранные папки и учитывает дубликаты и неподдерживаемые форматы для сводки."""
 
     _allow_directories = False
 

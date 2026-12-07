@@ -207,12 +207,16 @@ jobs:
             echo "Тег $TAG уже указывает на другой коммит." >&2
             exit 1
           fi
+          title="Мультифора $TAG"
+          if [[ "$TAG" == "v2.0.0" ]]; then
+            title="Мультифора 2.0.0 — Глобальное обновление"
+          fi
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)
           if [[ "$draft" == false ]]; then
             echo "Выпуск $TAG уже опубликован."
           elif [[ "$draft" == true ]]; then
             gh release upload "$TAG" "${assets[@]}" --clobber
-            gh release edit "$TAG" --title "Мультифора $TAG" --notes-file "$notes" --draft=false
+            gh release edit "$TAG" --title "$title" --notes-file "$notes" --draft=false
           else
-            gh release create "$TAG" "${assets[@]}" --verify-tag --title "Мультифора $TAG" --notes-file "$notes"
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "$title" --notes-file "$notes"
           fi

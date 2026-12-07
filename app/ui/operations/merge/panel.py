@@ -44,6 +44,8 @@ class _PreviewCancelled(Exception):
 
 
 class ThumbnailLoader(QThread):
+    """Загружает миниатюры по порядку, используя временные PDF для предпросмотра DOCX."""
+
     thumbnail = Signal(int, int, QImage)
     failed = Signal(str)
 
@@ -432,6 +434,7 @@ class MergePagesPanel(QWidget):
         self.page_selection_changed.emit()
 
     def stop(self) -> bool:
+        """Отменяет ожидающий предпросмотр и прерывает загрузчик. Возвращает True, если загрузчика уже нет."""
         self.generation += 1
         self._preview_pending = False
         if self.loader is None:
@@ -448,6 +451,7 @@ class MergePagesPanel(QWidget):
         return tuple(stamp for _, stamp in self._file_signature if stamp is not None)
 
     def merge_block_reason(self) -> str:
+        """Возвращает причину блокировки объединения или пустую строку, если его можно запустить."""
         if self._source_error:
             return self._source_error
         if (
@@ -459,6 +463,7 @@ class MergePagesPanel(QWidget):
         return ""
 
     def set_files(self, files):
+        """Перестраивает предпросмотр при изменении путей, меток файлов или доступности движков."""
         suffixes = {Path(file.path).suffix.lower() for file in files}
         formats_match = bool(suffixes) and suffixes <= MERGE_EXTENSIONS
         engines = ("pdfcraft", "wordcraft") if ".docx" in suffixes else ("pdfcraft",)
@@ -476,6 +481,7 @@ class MergePagesPanel(QWidget):
         if files_signature == self._file_signature and missing_engines == self._missing_engines:
             return
 
+        # При изменении тех же документов прежний порядок страниц нельзя переносить в новый предпросмотр.
         same_paths = [file.path for file in files] == [path for path, _ in self._file_signature]
         self.page_selection_reset = same_paths and (self.page_selection_reset or bool(self.custom_page_order()))
         self.stop()
@@ -504,6 +510,7 @@ class MergePagesPanel(QWidget):
         if self.loader is not None or not self._preview_pending:
             return
         self._preview_pending = False
+        # Сигналы прежнего потока могут дойти до интерфейса после смены набора файлов.
         generation = self.generation
         loader = self.loader = ThumbnailLoader([f.path for f in self.files], self)
         failed = []
@@ -561,6 +568,7 @@ class MergePagesPanel(QWidget):
         )
 
     def custom_page_order(self) -> tuple[tuple[int, int], ...]:
+        """Возвращает изменённый набор страниц. Пустой кортеж означает объединение целых документов."""
         if not self.ready:
             return ()
         order = self.page_order()

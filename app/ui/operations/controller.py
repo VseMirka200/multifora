@@ -20,7 +20,7 @@ def _disconnect_operation_worker(worker: OperationWorker | None) -> None:
 
 
 def connect_operation_worker(window, worker: OperationWorker) -> None:
-    """Подключает прогресс, результат и отдельное уведомление об остановке потока."""
+    """Подключает результат для обновления очереди и `finished` для разблокировки запуска следующей задачи."""
     worker.progress.connect(window.progress_bar.setValue)
     worker.status.connect(window.on_worker_status)
     worker.result_ready.connect(window.on_operation_finished)
@@ -43,7 +43,10 @@ class OperationController:
         can_start: Callable[[], bool],
         connect: Callable[[OperationWorker], None],
     ) -> bool:
-        """Запускает задачу, если окно готово, и запоминает параметры для повтора."""
+        """Запускает задачу с копией данных очереди и запоминает параметры для повтора.
+
+        Возвращает False, если запуск запрещён проверкой `can_start`.
+        """
         if not can_start():
             return False
         worker = create_worker_for_request(request, [OperationFile.from_item(file) for file in files])

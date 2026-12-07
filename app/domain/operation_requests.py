@@ -8,7 +8,7 @@ type FileStamp = tuple[int, int, int, int]
 
 @dataclass(frozen=True, slots=True)
 class PageExportProgress:
-    """Запоминает готовые страницы, чтобы при повторе не создавать их заново."""
+    """Хранит метки исходника и готовых страниц. Каждая запись содержит индекс с нуля, путь и метку файла."""
 
     source: str
     source_stamp: FileStamp
@@ -30,7 +30,10 @@ class RenameRequest:
 
 @dataclass(frozen=True, slots=True)
 class ConversionRequest:
-    """Выбранные форматы и расположение результатов конвертации."""
+    """Задаёт форматы и размещение результатов.
+
+    В режиме `sample` поток пробует обработать первый файл, а при экспорте страниц берёт только первую страницу.
+    """
 
     kind: ClassVar[str] = "convert"
     conversion_type: str
@@ -58,7 +61,11 @@ class CompressionRequest:
 
 @dataclass(frozen=True, slots=True)
 class MergeRequest:
-    """Формат и путь единого результата объединения документов."""
+    """Задаёт формат и путь результата объединения.
+
+    Пары `page_order` содержат индексы документа и страницы с нуля. Пустой порядок
+    означает объединение документов целиком. `source_stamps` идут в порядке исходников.
+    """
 
     kind: ClassVar[str] = "merge"
     output_format: str

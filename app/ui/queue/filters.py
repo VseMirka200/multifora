@@ -68,15 +68,16 @@ class QueueFiltersMixin:
     def _create_queue_filter(
         self,
         object_name: str,
-        title: str,
+        accessible_name: str,
         options: Iterable[tuple[str, str]],
         changed: Callable[[bool], None],
     ) -> tuple[FilterToolButton, ScrollableFilterMenu, dict[str, QAction], QAction, QAction]:
         button = FilterToolButton()
         button.setObjectName(object_name)
         setup_standard_header_dropdown(button)
-        menu = ScrollableFilterMenu(button, title=title)
+        menu = ScrollableFilterMenu(button)
         menu.setObjectName("header_dropdown_popup")
+        menu.setAccessibleName(accessible_name)
         actions: dict[str, QAction] = {}
         clear, select_all = self._add_filter_selection_actions(menu, actions, changed)
         for label, value in options:

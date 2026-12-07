@@ -1,6 +1,6 @@
 import os
 
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -97,10 +97,11 @@ class MultiforaMainWindow(
     QueueFiltersMixin,
     QMainWindow,
 ):
-    """Главное окно Мультифора."""
+    """Связывает очередь файлов, панели операций, настройки и фоновые задачи Мультифоры."""
 
     def __init__(self):
         super().__init__()
+        self.initial_load_complete = False
         try:
             icon_path = _get_app_icon_qt_path()
             if icon_path:
@@ -127,14 +128,12 @@ class MultiforaMainWindow(
         self._pending_window_pos = None
         self._pending_window_size = None
         self._pending_window_maximized = False
-        self._geometry_restore_applied = False
         self._column_sort_section = None
         self._column_sort_order = Qt.SortOrder.AscendingOrder
         self._splitter_grip_label = None
         self.init_logging()
         install_warning_suppression_hook()
 
-        self.initial_load_complete = False
         self._settings_save_feedback_page: QWidget | None = None
 
         self.init_ui()
@@ -153,6 +152,7 @@ class MultiforaMainWindow(
             except Exception as e:
                 _debug_log(f"Ошибка восстановления шаблона сессии: {e}")
         self.update_file_info()
+        self._restore_window_geometry_from_pending()
 
         self.create_ipc_server()
 
@@ -172,6 +172,7 @@ class MultiforaMainWindow(
             self.craft_settings.update_at_startup()
 
     def check_updates_now(self) -> None:
+        """Запускает ручную проверку обновлений из «Справки»."""
         self._updates.check()
 
     def check_updates_on_startup(self) -> None:
@@ -415,8 +416,8 @@ class MultiforaMainWindow(
     def _create_status_bar(self) -> None:
         self.status_bar = LoggingStatusBar()
         self._updates.status_changed.connect(self.status_bar.showMessage)
-        self._updates.check_feedback.connect(self._show_update_check_feedback)
-        self._updates.action_enabled.connect(self.check_updates_button.setEnabled)
+        self._updates.check_feedback.connect(self.support_page.show_update_feedback)
+        self._updates.action_enabled.connect(self.support_page.commands["updates"].setEnabled)
         self.status_bar.messageLogged.connect(self.on_status_message_logged)
         self.setStatusBar(self.status_bar)
         self.status_bar.setSizeGripEnabled(False)
@@ -454,61 +455,27 @@ class MultiforaMainWindow(
 
     def showEvent(self, event):
         super().showEvent(event)
-        has_pending_geometry = (
-            getattr(self, "_pending_window_geometry", None)
-            or getattr(self, "_pending_window_pos", None)
-            or getattr(self, "_pending_window_size", None)
-            or getattr(self, "_pending_window_maximized", False)
-        )
-        if has_pending_geometry:
-            QTimer.singleShot(100, self._restore_window_geometry_from_pending)
-        else:
-            QTimer.singleShot(150, lambda: setattr(self, "initial_load_complete", True))
+        self.initial_load_complete = True
 
-    def _restore_window_geometry_from_pending(self):
-        if self._geometry_restore_applied:
-            return
-        self._geometry_restore_applied = True
-        self._restoring_window_geometry = True
-        try:
-            pending_pos = getattr(self, "_pending_window_pos", None)
-            pending_size = getattr(self, "_pending_window_size", None)
-            pending_geom = getattr(self, "_pending_window_geometry", None)
+    def _restore_window_geometry_from_pending(self) -> None:
+        """Применяет настройки окна до первого показа, включая состояние развёртывания."""
+        # Формат Qt учитывает доступные экраны и хранит границы окна до развёртывания.
+        if self._pending_window_geometry:
+            try:
+                if self.restoreGeometry(bytes.fromhex(self._pending_window_geometry)):
+                    return
+            except ValueError as error:
+                _log_ignored_error("восстановления геометрии окна", error)
 
-            applied = False
-            if pending_pos is not None:
-                try:
-                    if pending_size is not None:
-                        self.setGeometry(*pending_pos, *pending_size)
-                    else:
-                        self.move(*pending_pos)
-                    applied = True
-                except (RuntimeError, TypeError, OverflowError) as error:
-                    _log_ignored_error("восстановления положения окна", error)
-
-            if not applied and isinstance(pending_geom, str) and pending_geom:
-                try:
-                    applied = bool(self.restoreGeometry(bytes.fromhex(pending_geom)))
-                except Exception as e:
-                    _debug_log(f"Error restoring window geometry: {e}")
-
-            if not applied and not getattr(self, "_pending_window_maximized", False):
-                try:
-                    self.setGeometry(100, 100, 1200, 700)
-                except Exception as error:
-                    _log_ignored_error(
-                        "MultiforaMainWindow._restore_window_geometry_from_pending",
-                        error,
-                    )
-
-            if getattr(self, "_pending_window_maximized", False):
-                try:
-                    self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
-                except Exception as e:
-                    _debug_log(f"Error restoring maximized state: {e}")
-        finally:
-            self._restoring_window_geometry = False
-            self.initial_load_complete = True
+        # В старых профилях поля хранились отдельно. Координаты применяем только для доступного экрана.
+        position = self._pending_window_pos
+        size = self._pending_window_size
+        if position is not None and QApplication.screenAt(QPoint(*position)) is not None:
+            self.setGeometry(*position, *(size or (self.width(), self.height())))
+        elif size is not None:
+            self.resize(*size)
+        if self._pending_window_maximized:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
     def _apply_theme_runtime_widgets(self):
         mode = getattr(self, "_effective_theme_mode", "dark")
@@ -692,12 +659,17 @@ class MultiforaMainWindow(
         super().resizeEvent(event)
         self._resize_queue_columns()
         self._update_drop_zone_controls()
-        if not getattr(self, "_restoring_window_geometry", False) and getattr(self, "initial_load_complete", False):
+        if self.initial_load_complete:
             self._schedule_settings_save()
 
     def moveEvent(self, event):
         super().moveEvent(event)
-        if not getattr(self, "_restoring_window_geometry", False) and getattr(self, "initial_load_complete", False):
+        if self.initial_load_complete:
+            self._schedule_settings_save()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.initial_load_complete:
             self._schedule_settings_save()
 
     def update_converter_from_format(self):

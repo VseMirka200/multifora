@@ -40,12 +40,15 @@ class CraftError(RuntimeError):
 
 @dataclass(frozen=True)
 class EngineRelease:
+    """Описывает архив движка и ожидаемые размер и SHA-256 для проверки загрузки."""
+
     url: str
     size: int
     sha256: str
 
 
 def read_engine_releases(manifest: Path) -> dict[str, EngineRelease]:
+    """Читает записи поддерживаемых движков. При ошибке манифеста поднимает CraftError."""
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
         return {engine: EngineRelease(**data[engine]) for engine in ENGINES}
@@ -63,6 +66,7 @@ def release_version(engine: str, release: EngineRelease) -> str | None:
 
 
 def find_cli(directory: Path, engine: str) -> Path | None:
+    """Ищет CLI внутри каталога. Несколько подходящих файлов считаются ошибкой упаковки."""
     matches = [path for path in directory.rglob(f"{engine}-cli.exe") if path.is_file()]
     if len(matches) > 1:
         raise CraftError(f"{engine}: найдено несколько копий CLI в {directory}.")

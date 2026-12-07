@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import copy_metadata
 
+# SPECPATH указывает на scripts/build, а ресурсы берём из корня репозитория.
 root = Path(SPECPATH).resolve().parents[1]  # noqa: F821
 assets = root / "assets"
 

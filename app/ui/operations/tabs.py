@@ -76,6 +76,7 @@ class OperationsTabLayoutMixin(CompressionPanelMixin, RenamePanelMixin):
 
     def _create_support_page(self):
         page = SupportPage()
+        page.commands["updates"].clicked.connect(self.check_updates_now)
         page.commands["save"].clicked.connect(self.show_operation_log)
         page.commands["help"].clicked.connect(self.show_help_modal)
         page.commands["guide"].clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE_URL)))

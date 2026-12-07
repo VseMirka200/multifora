@@ -7,14 +7,12 @@ SPACE_XS = 2
 SPACE_SM = 4
 SPACE_MD = 6
 SPACE_LG = 8
-SPACE_XL = 10
 
 MARGINS_NONE = (0, 0, 0, 0)
 APP_MARGINS = (16, 0, 16, 10)
 DIALOG_MARGINS = (12, 12, 12, 12)
 DROP_ZONE_MARGINS = (0, 8, 0, 8)
 SETTINGS_PANEL_MARGINS = (0, SPACE_LG, 0, 0)
-SETTINGS_PANEL_COLUMN_GAP = SPACE_SM
 SETTINGS_ACTION_BUTTON_MIN_WIDTH = 128
 PAGE_CONTENT_MARGINS = (10, 10, 10, 10)
 PAGE_SECTION_SPACING = 8
@@ -90,21 +88,19 @@ def build_operations_tab_bar_style(theme: str) -> str:
     p = standard_palette(theme)
     foreground, active_text = p["placeholder"], p["accent"]
     return f"""
+        QFrame#navigation_indicator {{
+            background: {p["inactive_accent"]}; border: 1px solid {active_text};
+            border-bottom: 2px solid {active_text}; border-radius: 5px;
+        }}
         QToolButton#navigation_tab {{
             background: transparent; color: {foreground}; border: none;
             padding: 0px 8px; border-bottom: 2px solid transparent;
-            border-radius: 5px;
+            border-radius: 5px; outline: none;
             font-size: {BODY_PX}px; font-weight: {REGULAR_WEIGHT};
         }}
-        QToolButton#navigation_tab:hover {{ color: {active_text}; }}
+        QToolButton#navigation_tab:hover, QToolButton#navigation_tab:focus {{ color: {active_text}; }}
         QToolButton#navigation_tab:checked {{
-            background: {p["inactive_accent"]}; color: {active_text};
-            border-bottom: 2px solid {active_text}; font-weight: {SEMIBOLD_WEIGHT};
-        }}
-        QToolButton#navigation_tab:checked:focus {{
-            border-top: 1px solid {active_text};
-            border-left: 1px solid {active_text};
-            border-right: 1px solid {active_text};
+            color: {active_text}; font-weight: {SEMIBOLD_WEIGHT};
         }}
     """
 
@@ -118,6 +114,11 @@ def build_settings_navigation_style(theme: str) -> str:
             border: none;
             border-radius: 8px;
         }}
+        QWidget#settings_nav QFrame#navigation_indicator {{
+            background-color: {palette["inactive_accent"]};
+            border: 1px solid {palette["accent"]};
+            border-radius: 6px;
+        }}
         QPushButton#settings_nav_item {{
             padding: 0px 8px;
             font-size: {BODY_PX}px;
@@ -126,19 +127,15 @@ def build_settings_navigation_style(theme: str) -> str:
             background-color: transparent;
             border: 1px solid transparent;
             border-radius: 6px;
+            outline: none;
             text-align: left;
         }}
-        QPushButton#settings_nav_item:hover {{
-            background-color: {palette["hover_bg"]};
+        QPushButton#settings_nav_item:hover, QPushButton#settings_nav_item:focus {{
+            color: {palette["accent"]};
         }}
         QPushButton#settings_nav_item:checked {{
             color: {palette["accent"]};
-            background-color: {palette["inactive_accent"]};
-            border-color: {palette["accent"]};
             font-weight: {SEMIBOLD_WEIGHT};
-        }}
-        QPushButton#settings_nav_item:focus {{
-            border-color: {palette["accent"]};
         }}
         QLabel#settings_description {{
             color: {palette["placeholder"]};
@@ -156,18 +153,11 @@ def build_settings_navigation_style(theme: str) -> str:
 
 
 def build_tab_content_style_block(theme: str) -> str:
-    is_light = str(theme).lower() == "light"
-    base_text = standard_palette(theme)["fg"]
-    panel_border = standard_palette(theme)["border"]
+    palette = standard_palette(theme)
     return f"""
-            QFrame#operations_panel {{
-                background-color: transparent;
-                border: 1px solid {panel_border};
-                border-radius: {STANDARD_RADIUS}px;
-            }}
             QFrame#file_info_panel {{
                 background-color: transparent;
-                border: 1px solid {panel_border};
+                border: 1px solid {palette["border"]};
                 border-radius: {STANDARD_RADIUS}px;
             }}
             QStackedWidget#operations_stack {{
@@ -176,14 +166,12 @@ def build_tab_content_style_block(theme: str) -> str:
                 margin: 0px;
                 padding: 0px;
             }}
-            QScrollArea#operation_page_scroll,
             QScrollArea#settings_page_scroll {{
                 border: none;
                 background: transparent;
                 margin: 0px;
                 padding: 0px;
             }}
-            QWidget#operation_page_content,
             QWidget#settings_page_content,
             QWidget#template_params_widget,
             QFrame#template_numbering_card {{
@@ -191,30 +179,9 @@ def build_tab_content_style_block(theme: str) -> str:
                 margin: 0px;
                 padding: 0px;
             }}
-            QFrame#card,
-            QFrame#settings_card {{
-                background-color: transparent;
-                border: none;
-            }}
-            QFrame#card QWidget,
-            QFrame#settings_card QWidget {{
-                background-color: transparent;
-            }}
             QLabel#tab_section_label {{
                 font-size: {BODY_PX}px;
                 font-weight: {REGULAR_WEIGHT};
-                color: {base_text};
-            }}
-            QFrame#settings_section_separator {{
-                background-color: {standard_palette(theme)["separator"]};
-                border: none;
-                margin: 0px;
-                padding: 0px;
-                min-height: {1 if is_light else 3}px;
-                max-height: {1 if is_light else 3}px;
-            }}
-            QLabel#tab_hint_label {{
-                font-size: {CAPTION_PX}px;
-                color: {standard_palette(theme)["accent"]};
+                color: {palette["fg"]};
             }}
         """

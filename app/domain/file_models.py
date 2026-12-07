@@ -72,12 +72,16 @@ def natural_sort_key(value: object) -> tuple:
     )
 
 
+def file_item_parent_folder(file_item: object) -> str:
+    """Возвращает родительскую папку элемента очереди."""
+    return str(getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", ""))))
+
+
 def file_item_source_folder(file_item: object) -> str:
     """Возвращает исходную папку файла или путь самой папки."""
-    path = str(getattr(file_item, "path", ""))
     if not getattr(file_item, "is_file", True):
-        return path
-    return str(getattr(file_item, "folder", "") or os.path.dirname(path))
+        return str(getattr(file_item, "path", ""))
+    return file_item_parent_folder(file_item)
 
 
 def file_item_type_label(file_item: object) -> str:

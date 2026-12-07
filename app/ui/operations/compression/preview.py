@@ -2,12 +2,13 @@ import os
 
 from PySide6.QtWidgets import QMessageBox
 
+from app.domain.file_models import file_item_parent_folder
 from app.infrastructure.filesystem import compressed_name
 
 
 class CompressionPreviewMixin:
     def refresh_compression_preview(self, show_empty_warning=False):
-        """Обновляет предпросмотр имени файла для режима сжатия."""
+        """Показывает имя и папку сжатой копии. При замене отображает исходный путь."""
         if not getattr(self, "files", None):
             self._set_preview_names_to_original()
             self._refresh_list_preview()
@@ -31,9 +32,7 @@ class CompressionPreviewMixin:
         for file_item in self.files:
             preview = self.list_files.model().preview_for(file_item)
             preview.preview_name = file_item.name
-            preview.preview_folder = str(
-                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
-            )
+            preview.preview_folder = file_item_parent_folder(file_item)
             if replace_source or id(file_item) not in active_ids or not getattr(file_item, "is_file", False):
                 continue
 

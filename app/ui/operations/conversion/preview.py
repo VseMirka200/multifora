@@ -1,7 +1,6 @@
-import os
-
 from PySide6.QtWidgets import QMessageBox
 
+from app.domain.file_models import file_item_parent_folder
 from app.infrastructure.filesystem import conversion_directory, converted_name
 from app.ui.operations.conversion.formats import suffix_for_format
 
@@ -10,9 +9,8 @@ class ConversionPreviewMixin:
     def _build_conversion_preview_name(self, file_name: str, to_format: str) -> str:
         return converted_name(file_name, suffix_for_format(to_format))
 
-    def _conversion_preview_folder(self, file_item) -> str:
-        """Возвращает папку, в которой появится результат конвертации."""
-        source_folder = str(getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", ""))))
+    def _conversion_preview_folder(self, source_folder: str) -> str:
+        """Возвращает путь результата или подсказку, если папка ещё не выбрана."""
         destination = self.conversion_output_path_section
         if destination.mode == "ask":
             return "Будет выбрана при запуске"
@@ -21,7 +19,7 @@ class ConversionPreviewMixin:
         return conversion_directory(source_folder, destination.mode, destination.path)
 
     def refresh_conversion_preview(self, show_empty_warning=False, *, compatible_files=None):
-        """Обновляет предпросмотр целевого имени/формата для конвертации."""
+        """Показывает имя, формат и папку результата для совместимых файлов из текущего выбора."""
         if not getattr(self, "files", None):
             self._set_preview_names_to_original()
             self._refresh_list_preview()
@@ -60,17 +58,17 @@ class ConversionPreviewMixin:
         if active_files is None:
             active_files = self._collect_compatible_conversion_files(category_label, from_format, to_format)
         active_ids = {id(item) for item in active_files}
+        target_format = str(to_format).strip().upper()
         for file_item in self.files:
             preview = self.list_files.model().preview_for(file_item)
+            source_folder = file_item_parent_folder(file_item)
             preview.preview_name = file_item.name
             preview.conversion_target_format = ""
-            preview.preview_folder = str(
-                getattr(file_item, "folder", "") or os.path.dirname(str(getattr(file_item, "path", "")))
-            )
+            preview.preview_folder = source_folder
             if id(file_item) not in active_ids:
                 continue
-            preview.conversion_target_format = str(to_format).strip().upper()
+            preview.conversion_target_format = target_format
             preview.preview_name = self._build_conversion_preview_name(file_item.name, to_format)
-            preview.preview_folder = self._conversion_preview_folder(file_item)
+            preview.preview_folder = self._conversion_preview_folder(source_folder)
 
         self._refresh_list_preview()

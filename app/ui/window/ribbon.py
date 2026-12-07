@@ -2,7 +2,6 @@
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QSizePolicy,
@@ -20,16 +19,18 @@ from app.ui.theme.control_styles import (
     SPACE_XS,
     TAB_BAR_HEIGHT,
 )
+from app.ui.widgets.navigation import AnimatedNavigation
 
 
-class RibbonNavigation(QWidget):
+class RibbonNavigation(AnimatedNavigation):
+    """Переключает вкладки и перемещает общую подсветку под выбранную кнопку."""
+
     currentChanged = Signal(int)
     tabBarDoubleClicked = Signal(int)
 
     def __init__(self):
         super().__init__()
         self.setObjectName("operations_tab_bar")
-        self.group = QButtonGroup(self)
         self.group.idToggled.connect(self._selection_changed)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -78,13 +79,6 @@ class RibbonNavigation(QWidget):
 
     def count(self):
         return len(self.group.buttons())
-
-    def currentIndex(self):
-        return self.group.checkedId()
-
-    def setCurrentIndex(self, index):
-        if button := self.group.button(index):
-            button.setChecked(True)
 
     def tabData(self, index):
         return self.group.button(index).property("pageId")

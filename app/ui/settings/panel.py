@@ -4,7 +4,6 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QCheckBox,
     QDialog,
     QFrame,
@@ -39,6 +38,7 @@ from app.ui.theme.control_styles import (
 from app.ui.widgets.buttons import setup_standard_secondary_button
 from app.ui.widgets.dialogs import set_dialog_button_shortcut, setup_standard_dialog
 from app.ui.widgets.fields import ChoiceButtons, setup_clickable_checkbox_label
+from app.ui.widgets.navigation import AnimatedNavigation
 
 
 class SettingsPanelMixin:
@@ -90,66 +90,6 @@ class SettingsPanelMixin:
         button.setMinimumWidth(SETTINGS_ACTION_BUTTON_MIN_WIDTH)
         button.clicked.connect(action)
         return self._create_settings_control_row(title, button, detail), button
-
-    def _create_settings_page_card(self) -> tuple[QWidget, QVBoxLayout]:
-        page = QWidget()
-        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(*MARGINS_NONE)
-        page_layout.setSpacing(SPACE_NONE)
-        page_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-
-        scroll = QScrollArea()
-        scroll.setObjectName("settings_page_scroll")
-        scroll.setWidgetResizable(True)
-        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        scroll.setContentsMargins(*MARGINS_NONE)
-        scroll.setViewportMargins(0, 0, 0, 0)
-        page_layout.addWidget(scroll, 1)
-
-        content = QWidget()
-        content.setObjectName("settings_page_content")
-        content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(*MARGINS_NONE)
-        content_layout.setSpacing(SPACE_NONE)
-        content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-
-        card = QFrame()
-        card.setObjectName("settings_card")
-        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(*MARGINS_NONE)
-        card_layout.setSpacing(SPACE_NONE)
-        card_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-
-        content_layout.addWidget(card, 1)
-        scroll.setWidget(content)
-        return page, card_layout
-
-    def _add_help_page(self, *, compact: bool = False) -> QVBoxLayout:
-        if compact:
-            # Небольшая страница «О программе»: без растягиваемой прокрутки,
-            # карточка имеет только необходимую содержимому высоту.
-            page = QWidget()
-            page_layout = QVBoxLayout(page)
-            page_layout.setContentsMargins(*MARGINS_NONE)
-            page_layout.setSpacing(SPACE_NONE)
-            page_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-            card = QFrame(page)
-            card.setObjectName("settings_card")
-            card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(*MARGINS_NONE)
-            card_layout.setSpacing(SPACE_SM)
-            page_layout.addWidget(card, 0, Qt.AlignmentFlag.AlignTop)
-            self.help_stack.addWidget(page)
-            return card_layout
-        page, card_layout = self._create_settings_page_card()
-        self.help_stack.addWidget(page)
-        return card_layout
 
     def _ensure_settings_panel_widget(self):
         if not hasattr(self, "settings_panel_widget") or self.settings_panel_widget is None:
@@ -205,12 +145,8 @@ class SettingsPanelMixin:
         self.log_event("Открыта панель настроек")
 
     def show_help_modal(self):
-        """Компактные окна справки с фиксированной геометрией.
-
-        Окно «О программе» занимает столько места, сколько нужно его содержимому.
-        """
+        """Открывает диалог «О программе» и возвращает его содержимое в панель после закрытия."""
         help_widget = self._ensure_help_panel_widget()
-        self.help_stack.setCurrentIndex(0)
         if callable(getattr(self, "attach_action_logging", None)):
             self.attach_action_logging(help_widget)
 
@@ -232,7 +168,7 @@ class SettingsPanelMixin:
         help_widget.setVisible(True)
         layout.addWidget(help_widget)
 
-        # Ограничиваем размеры экраном: окно нельзя растянуть за заголовок.
+        # На небольшом экране уменьшаем предпочитаемый размер до допустимого минимума диалога.
         screen = dialog.screen() or QApplication.primaryScreen()
         screen_size = screen.availableGeometry() if screen else None
         requested_width, requested_height = (510, 330)
@@ -265,12 +201,20 @@ class SettingsPanelMixin:
                 tab_bar.setCurrentIndex(self.operations_stack.currentIndex())
         self._sync_ribbon_visibility()
 
-    def _ensure_about_help_page(self):
-        """Показывает сведения о Мультифоре, версии и лицензии."""
-        if hasattr(self, "_about_help_row"):
-            return
-        self._about_help_row = self.help_stack.count()
-        layout = self._add_help_page(compact=True)
+    def create_help_tab(self) -> QWidget:
+        """Собирает содержимое диалога «О программе»."""
+        tab = QWidget()
+        tab.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        root_layout = QVBoxLayout(tab)
+        root_layout.setContentsMargins(*SETTINGS_PANEL_MARGINS)
+        root_layout.setSpacing(SPACE_NONE)
+
+        card = QFrame()
+        card.setObjectName("settings_card")
+        card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        root_layout.addWidget(card, 0, Qt.AlignmentFlag.AlignTop)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(*MARGINS_NONE)
         layout.setSpacing(SPACE_LG)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
@@ -343,6 +287,7 @@ class SettingsPanelMixin:
             setup_standard_secondary_button(button)
             links.addWidget(button, 1)
         layout.addLayout(links)
+        return tab
 
     @staticmethod
     def _add_settings_separator(layout):
@@ -387,14 +332,14 @@ class SettingsPanelMixin:
         root_layout.setContentsMargins(*MARGINS_NONE)
         root_layout.setSpacing(PAGE_CONTENT_MARGINS[0])
 
-        self.settings_nav = QWidget()
+        self.settings_nav = AnimatedNavigation()
         self.settings_nav.setObjectName("settings_nav")
         self.settings_nav.setAccessibleName("Разделы настроек")
         self.settings_nav.setFixedWidth(184)
         navigation = QVBoxLayout(self.settings_nav)
         navigation.setContentsMargins(SPACE_LG, SPACE_LG, SPACE_LG, SPACE_LG)
         navigation.setSpacing(SPACE_SM)
-        group = QButtonGroup(self.settings_nav)
+        group = self.settings_nav.group
         root_layout.addWidget(self.settings_nav)
 
         self.settings_pages = QStackedWidget()
@@ -404,7 +349,6 @@ class SettingsPanelMixin:
         self.settings_feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.settings_feedback.setWordWrap(True)
         self.settings_feedback.hide()
-        self._pending_update_feedback = ""
         for index, (name, title, icon, build_page) in enumerate(
             (
                 ("Основные", "Основные настройки", "settings", self._build_general_settings),
@@ -427,6 +371,7 @@ class SettingsPanelMixin:
             page.addStretch()
         navigation.addStretch()
         self.settings_pages.currentChanged.connect(self._place_settings_feedback)
+        self.settings_pages.currentChanged.connect(self.settings_nav.setCurrentIndex)
         self._place_settings_feedback(self.settings_pages.currentIndex())
         group.idToggled.connect(lambda index, checked: checked and self.settings_pages.setCurrentIndex(index))
         return tab
@@ -436,19 +381,10 @@ class SettingsPanelMixin:
         page = self.settings_pages.widget(index)
         layout = page.widget().layout()
         layout.insertWidget(layout.count() - 1, self.settings_feedback)
-        if index == 0 and self._pending_update_feedback:
-            self._show_settings_feedback(self._pending_update_feedback)
-            self._pending_update_feedback = ""
 
     def _show_settings_feedback(self, message: str) -> None:
         self.settings_feedback.setText(message)
         self.settings_feedback.show()
-
-    def _show_update_check_feedback(self, message: str) -> None:
-        if self.settings_pages.currentIndex() == 0:
-            self._show_settings_feedback(message)
-        else:
-            self._pending_update_feedback = message
 
     def _build_general_settings(self, page: QVBoxLayout) -> None:
         appearance_layout = self._add_settings_section(page, "Оформление")
@@ -490,10 +426,6 @@ class SettingsPanelMixin:
             "Проверять обновления при запуске",
         )
         updates.addWidget(auto_update_row)
-        self.check_updates_button = QPushButton("Проверить обновления")
-        setup_standard_secondary_button(self.check_updates_button, expand=False)
-        self.check_updates_button.clicked.connect(self.check_updates_now)
-        updates.addWidget(self.check_updates_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def _build_craft_settings(self, page: QVBoxLayout) -> None:
         section = self._add_settings_section(page, "Обновления движков")
@@ -568,21 +500,6 @@ class SettingsPanelMixin:
             "Команда появляется в меню по правому щелчку на файле или папке.",
         )
         explorer_layout.addWidget(context_row)
-
-    def create_help_tab(self):
-        """Собирает панель справки и ссылки для пользователя."""
-        tab = QWidget()
-        tab.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        root_layout = QHBoxLayout(tab)
-        root_layout.setContentsMargins(*SETTINGS_PANEL_MARGINS)
-        root_layout.setSpacing(SPACE_NONE)
-
-        self.help_stack = QStackedWidget()
-        root_layout.addWidget(self.help_stack, 1)
-
-        self._ensure_about_help_page()
-
-        return tab
 
     def _on_theme_mode_changed(self, _index=0):
         mode = "system"
