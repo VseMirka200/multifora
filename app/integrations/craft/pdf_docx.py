@@ -35,6 +35,7 @@ class _RichTextParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self._stack: list[tuple[str, TextStyle]] = [("", TextStyle())]
         self.tokens: list[tuple[str, TextStyle]] = []
+        self.truncated = False
 
     @staticmethod
     def _css(value: str) -> dict[str, str]:
@@ -121,6 +122,9 @@ class _RichTextParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         style = self._stack[-1][1]
         for token in _TOKEN.findall(data):
+            if len(self.tokens) >= _MAX_STYLE_TOKENS:
+                self.truncated = True
+                break
             self.tokens.append((token.casefold(), style))
 
 
@@ -137,6 +141,8 @@ def _source_tokens(pages: list[dict]) -> tuple[list[tuple[str, TextStyle]], int,
         parser.feed(str(page.get("html") or ""))
         parser.close()
         tokens.extend(parser.tokens)
+        if parser.truncated:
+            truncated += 1
     return tokens, incomplete, truncated
 
 
