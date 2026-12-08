@@ -7,8 +7,8 @@ import tempfile
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from zipfile import ZipFile
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _W = f"{{{_W_NS}}}"
@@ -195,7 +195,8 @@ def _register_xml_namespaces(data: bytes) -> None:
     from io import BytesIO
 
     for _, (prefix, uri) in ET.iterparse(BytesIO(data), events=("start-ns",)):
-        ET.register_namespace(prefix, uri)
+        if not re.fullmatch(r"ns[0-9]+", prefix):
+            ET.register_namespace(prefix, uri)
 
 
 def apply_rich_pdf_styles(
