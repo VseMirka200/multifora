@@ -268,6 +268,23 @@ def apply_rich_pdf_styles(
             document_xml = original.read("word/document.xml")
             namespaces = _register_xml_namespaces(document_xml)
             root = ET.fromstring(document_xml)
+            expected_tokens = [
+                token.casefold()
+                for page in pages
+                for token in _TOKEN.findall(str(page.get("text") or ""))
+            ]
+            document_tokens = [
+                token.casefold()
+                for node in root.iter(_W + "t")
+                for token in _TOKEN.findall(node.text or "")
+            ]
+            if expected_tokens and document_tokens != expected_tokens:
+                return {
+                    "warnings": (
+                        "Порядок текста в базовом DOCX не совпал с PDF; "
+                        "символьные стили не применены, чтобы не форматировать неверные фрагменты."
+                    )
+                }
             parents = {child: parent for parent in root.iter() for child in parent}
             cursor = 0
             for run in list(root.iter(_W + "r")):
