@@ -36,6 +36,7 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
             destination = Path(steps[1]["args"]["path"])
             document = (
                 '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+                ">"
                 "<w:body><w:p><w:r><w:t>Old export</w:t></w:r></w:p>"
                 '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
                 '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
