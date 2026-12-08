@@ -239,7 +239,7 @@ def _restore_unused_namespaces(data: bytes, namespaces: dict[str, str]) -> bytes
         if re.search(rb"(?:^|\s)" + re.escape(encoded_name) + rb"\s*=", opening):
             continue
         escaped_uri = uri.replace("&", "&amp;").replace('"', "&quot;")
-        declarations.append(f' {name}="{escaped_uri}"'.encode("utf-8"))
+        declarations.append(f' {name}="{escaped_uri}"'.encode())
     return data[:end] + b"".join(declarations) + data[end:]
 
 
@@ -257,7 +257,12 @@ def apply_rich_pdf_styles(
     ]
     style_tokens = [token for token, _ in source]
     if expected and style_tokens != expected[:len(style_tokens)]:
-        return {"warnings": "Порядок HTML-стилей не совпал с текстом PDF; исходное форматирование DOCX оставлено без изменений."}
+        return {
+            "warnings": (
+                "Порядок HTML-стилей не совпал с текстом PDF; "
+                "исходное форматирование DOCX оставлено без изменений."
+            )
+        }
 
     temporary: Path | None = None
     matched_runs = 0
