@@ -202,12 +202,14 @@ def _apply_style(run: ET.Element, style: TextStyle) -> None:
         _set_property(run_props, "sz", half_points)
         _set_property(run_props, "szCs", half_points)
 
-    # A matched source style is authoritative for bold, italic and colour, including plain black.
-    _set_property(run_props, "b", "1" if style.bold else "0")
-    _set_property(run_props, "bCs", "1" if style.bold else "0")
-    _set_property(run_props, "i", "1" if style.italic else "0")
-    _set_property(run_props, "iCs", "1" if style.italic else "0")
-    _set_property(run_props, "color", style.color)
+    if style.bold_specified:
+        _set_property(run_props, "b", "1" if style.bold else "0")
+        _set_property(run_props, "bCs", "1" if style.bold else "0")
+    if style.italic_specified:
+        _set_property(run_props, "i", "1" if style.italic else "0")
+        _set_property(run_props, "iCs", "1" if style.italic else "0")
+    if style.color_specified:
+        _set_property(run_props, "color", style.color)
 
 
 def _register_xml_namespaces(data: bytes) -> dict[str, str]:
