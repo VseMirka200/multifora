@@ -234,12 +234,62 @@ class CraftBridge:
             os.replace(candidate, destination)
             return result
 
+    @staticmethod
+    def _script_warnings(result):
+        """Извлекает предупреждения из отчёта последовательности CLI-инструментов."""
+        stdout, stderr = result
+        try:
+            report = json.loads(stdout)
+        except (TypeError, ValueError):
+            return CraftBridge._warnings(result)
+        if not isinstance(report, dict) or not isinstance(report.get("steps"), list):
+            return CraftBridge._warnings(result)
+        if report.get("ok") is False:
+            errors = [
+                str(step.get("error"))
+                for step in report["steps"]
+                if isinstance(step, dict) and step.get("error")
+            ]
+            raise CraftError("\\n".join(errors) or "PdfCraft: экспорт PDF в DOCX завершился ошибкой")
+
+        warnings = [stderr.strip()] if "warning" in stderr.lower() else []
+        for step in report["steps"]:
+            if not isinstance(step, dict):
+                continue
+            if step.get("status") == "error":
+                raise CraftError(str(step.get("error") or "PdfCraft: шаг экспорта завершился ошибкой"))
+            values = step.get("result") or []
+            if isinstance(values, dict):
+                values = [values]
+            for value in values:
+                if not isinstance(value, dict):
+                    continue
+                for key in ("warnings", "importWarnings", "diagnostics"):
+                    warning = value.get(key)
+                    if warning:
+                        warnings.extend(map(str, warning) if isinstance(warning, list) else [str(warning)])
+        return {"warnings": "\\n".join(warnings)} if warnings else {}
+
+    def _export_pdf_to_docx(self, source, output, run):
+        """Экспортирует PDF в редактируемый DOCX средствами установленного PdfCraft."""
+        with tempfile.TemporaryDirectory(prefix="multifora-pdf-to-docx-") as directory:
+            script = Path(directory) / "export.json"
+            steps = [
+                {"tool": "doc_open", "args": {"path": source}},
+                {"tool": "doc_export_office", "args": {"doc": 1, "path": output}},
+            ]
+            script.write_text(json.dumps(steps, ensure_ascii=False), encoding="utf-8")
+            return self._script_warnings(run("run", "--script", script, "--report"))
+
     def _dispatch(self, engine, op, params, *, checkpoint=None):
         source, output = params.get("input"), params.get("output")
         extension = Path(output or "").suffix.lower()
 
         def run(*args):
             return self._run(engine, *args, checkpoint=checkpoint)
+
+        if engine == "pdfcraft" and op == "export_docx":
+            return self._export_pdf_to_docx(source, output, run)
 
         if op == "page_count" and engine in {"wordcraft", "deckcraft", "pdfcraft"}:
             data = json.loads(run("info", source)[0])
