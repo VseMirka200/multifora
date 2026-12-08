@@ -212,7 +212,7 @@ def _restore_unused_namespaces(data: bytes, namespaces: dict[str, str]) -> bytes
     for prefix, uri in namespaces.items():
         name = f"xmlns:{prefix}" if prefix else "xmlns"
         encoded_name = name.encode("utf-8")
-        if re.search(rb"(?:^|\\s)" + re.escape(encoded_name) + rb"\\s*=", opening):
+        if re.search(rb"(?:^|\s)" + re.escape(encoded_name) + rb"\s*=", opening):
             continue
         escaped_uri = uri.replace("&", "&amp;").replace('"', "&quot;")
         declarations.append(f' {name}="{escaped_uri}"'.encode("utf-8"))
