@@ -72,7 +72,10 @@ def test_incomplete_source_styles_are_reported_without_rasterizing_text(tmp_path
 
     assert "неполном извлечении оформления" in result["warnings"]
     assert "неполном извлечении текста" in result["warnings"]
-    assert "Editable" in "".join(node.text or "" for node in _document_runs(output)[0].iter(W + "t"))
+    editable_text = "".join(
+        node.text or "" for node in _document_runs(output)[0].iter(W + "t")
+    )
+    assert "Editable" in editable_text
 
 
 def test_unmatched_text_does_not_corrupt_docx(tmp_path):
@@ -85,7 +88,10 @@ def test_unmatched_text_does_not_corrupt_docx(tmp_path):
     )
 
     assert "Не удалось сопоставить стили" in result["warnings"]
-    assert "Different" in "".join(node.text or "" for node in _document_runs(output)[0].iter(W + "t"))
+    different_text = "".join(
+        node.text or "" for node in _document_runs(output)[0].iter(W + "t")
+    )
+    assert "Different" in different_text
 
 
 def test_docx_ignorable_namespaces_survive_style_update(tmp_path):
