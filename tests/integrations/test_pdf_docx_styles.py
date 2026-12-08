@@ -57,7 +57,7 @@ def test_rich_pdf_styles_are_applied_to_editable_docx_runs(tmp_path):
     assert first_props.find(W + "color").get(W + "val") == "FF0000"
     assert second_props.find(W + "rFonts").get(W + "ascii") == "Times New Roman"
     assert second_props.find(W + "sz").get(W + "val") == "22"
-    assert second_props.find(W + "b") is None
+    assert second_props.find(W + "b").get(W + "val") == "0"
 
 
 def test_incomplete_source_styles_are_reported_without_rasterizing_text(tmp_path):
@@ -107,3 +107,29 @@ def test_docx_ignorable_namespaces_survive_style_update(tmp_path):
         updated = archive.read("word/document.xml")
     assert b'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"' in updated
     assert b'mc:Ignorable="w14"' in updated
+
+
+def test_mixed_docx_run_is_split_at_pdf_style_boundaries(tmp_path):
+    output = tmp_path / "mixed.docx"
+    _make_docx(output, ["Bold plain"])
+
+    result = apply_rich_pdf_styles(
+        output,
+        [
+            {
+                "html": (
+                    '<p><span style="font-family:\'Arial\';font-size:12pt;color:#000000">'
+                    "<strong>Bold</strong> plain</span></p>"
+                )
+            }
+        ],
+    )
+
+    assert result == {}
+    runs = _document_runs(output)
+    assert ["".join(node.text or "" for node in run.iter(W + "t")) for run in runs] == [
+        "Bold",
+        " plain",
+    ]
+    assert runs[0].find(W + "rPr/" + W + "b").get(W + "val") == "1"
+    assert runs[1].find(W + "rPr/" + W + "b").get(W + "val") == "0"
