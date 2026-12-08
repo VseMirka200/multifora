@@ -78,7 +78,8 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                                         "html": (
                                             '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
                                             "<strong>Title</strong></span></p>"
-                                            '<p><span style="font-family:\'Times New Roman\';font-size:12pt;color:#000000">'
+                                            '<p><span style="font-family:\'Times New Roman\';'
+                                            'font-size:12pt;color:#000000">'
                                             "Editable</span></p>"
                                         ),
                                         "styles_incomplete": False,
