@@ -224,7 +224,6 @@ def _append_text(
     buffer = ""
     buffer_style = fallback
     current_style = fallback
-    matched = 0
     missed = 0
 
     def flush() -> None:
@@ -506,7 +505,6 @@ def apply_pdf_layout(
                     page_left, page_right = 0.0, 595.0
                 previous_y: float | None = None
                 previous_spacing = 13.8
-                _, line_map = _page_lines(layout_pages[page_index])
                 line_items = layout_pages[page_index].get("lines", [])
                 if isinstance(line_items, dict):
                     line_items = line_items.get("lines", [])
@@ -568,8 +566,7 @@ def apply_pdf_layout(
                             run = ET.SubElement(paragraph, _W + "r")
                             _set_run_style(run, fallback)
                             ET.SubElement(run, _W + "br")
-                        cursor, added, missing = _append_text(paragraph, line, source, cursor, fallback)
-                        matched += added
+                        cursor, _, missing = _append_text(paragraph, line, source, cursor, fallback)
                         missed += missing
                     new_children.append(paragraph)
                     previous_y = rows[-1][1]
