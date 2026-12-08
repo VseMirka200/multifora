@@ -358,7 +358,7 @@ class CraftBridge:
                                 "lines": line_result["lines"],
                             }
                         )
-                except CraftError as error:
+                except (CraftError, ValueError, TypeError, KeyError) as error:
                     layout_pages = []
                     layout_warning = f"Не удалось получить геометрию PDF: {error}"
             elif page_count > 200:
