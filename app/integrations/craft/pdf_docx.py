@@ -249,7 +249,9 @@ def apply_rich_pdf_styles(
     """Fallback: split mixed DOCX runs and apply source PDF character formatting."""
     source, incomplete, truncated = _source_tokens(pages)
     if not source:
-        return {"warnings": "PdfCraft не вернул форматированный текст; сохранён базовый экспорт DOCX."}
+        return {
+            "warnings": "PdfCraft не вернул форматированный текст; сохранён базовый экспорт DOCX."
+        }
     expected = [
         token.casefold()
         for page in pages
@@ -366,7 +368,11 @@ def apply_rich_pdf_styles(
                 temporary = Path(stream.name)
             with ZipFile(temporary, "w") as result:
                 for info in original.infolist():
-                    data = updated_xml if info.filename == "word/document.xml" else original.read(info.filename)
+                    data = (
+                        updated_xml
+                        if info.filename == "word/document.xml"
+                        else original.read(info.filename)
+                    )
                     result.writestr(info, data)
         temporary.replace(docx_path)
         temporary = None
@@ -380,9 +386,14 @@ def apply_rich_pdf_styles(
     if incomplete:
         warnings.append(f"PdfCraft сообщил о неполном извлечении оформления на {incomplete} стр.")
     if html_truncated or truncated:
-        warnings.append("PdfCraft ограничил извлечение форматирования; часть фрагментов использует базовый стиль.")
+        warnings.append(
+            "PdfCraft ограничил извлечение форматирования; "
+            "часть фрагментов использует базовый стиль."
+        )
     if missed_tokens:
-        warnings.append(f"Для {missed_tokens} текстовых фрагментов не удалось сопоставить точный стиль.")
+        warnings.append(
+            f"Для {missed_tokens} текстовых фрагментов не удалось сопоставить точный стиль."
+        )
     if target_runs and matched_runs / target_runs < 0.5:
         warnings.append("Часть текста не удалось сопоставить с исходным PDF; проверьте результат.")
     return {"warnings": "\n".join(warnings)} if warnings else {}
@@ -419,7 +430,11 @@ def _merge_rich_style(style: TextStyle, fallback: TextStyle) -> TextStyle:
         family=style.family or fallback.family,
         size_pt=style.size_pt or fallback.size_pt,
         bold=style.bold if style.bold_specified else (False if style.has_style else fallback.bold),
-        italic=style.italic if style.italic_specified else (False if style.has_style else fallback.italic),
+        italic=(
+            style.italic
+            if style.italic_specified
+            else (False if style.has_style else fallback.italic)
+        ),
         color=style.color if style.color_specified else fallback.color,
         has_style=True,
         bold_specified=True,
