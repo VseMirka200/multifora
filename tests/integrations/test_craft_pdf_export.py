@@ -8,7 +8,7 @@ from app.integrations.craft.bridge import CraftBridge
 def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, monkeypatch):
     source = tmp_path / "source.pdf"
     output = tmp_path / "source.docx"
-    source.write_bytes(b"%PDF-1.7\\n")
+    source.write_bytes(b"%PDF-1.7\n")
 
     bridge = CraftBridge(tmp_path / "engines", cache_root=tmp_path / "cache")
     monkeypatch.setattr(bridge, "require", Mock())
@@ -26,7 +26,7 @@ def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, m
         assert Path(steps[1]["args"]["path"]).suffix == ".docx"
 
         destination = Path(steps[1]["args"]["path"])
-        destination.write_bytes(b"PK\\x03\\x04DOCX")
+        destination.write_bytes(b"PK\x03\x04DOCX")
         report = {
             "ok": True,
             "steps": [
@@ -52,5 +52,5 @@ def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, m
 
     result = bridge.call("pdfcraft", "export_docx", input=str(source), output=str(output))
 
-    assert output.read_bytes() == b"PK\\x03\\x04DOCX"
+    assert output.read_bytes() == b"PK\x03\x04DOCX"
     assert result == {"warnings": "PdfCraft упрощает часть сложной вёрстки."}
