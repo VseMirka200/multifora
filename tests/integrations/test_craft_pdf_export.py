@@ -36,7 +36,7 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
             destination = Path(steps[1]["args"]["path"])
             document = (
                 '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-                "<w:body><w:p><w:r><w:t>Editable</w:t></w:r></w:p>"
+                "<w:body><w:p><w:r><w:t>Old export</w:t></w:r></w:p>"
                 '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
                 '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
                 "</w:sectPr></w:body></w:document>"
@@ -74,10 +74,12 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                                 "pages": [
                                     {
                                         "page": 1,
-                                        "text": "Editable",
+                                        "text": "Title Editable",
                                         "html": (
                                             '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
-                                            "<strong>Editable</strong></span></p>"
+                                            "<strong>Title</strong></span></p>"
+                                            '<p><span style="font-family:\'Times New Roman\';font-size:12pt;color:#000000">'
+                                            "Editable</span></p>"
                                         ),
                                         "styles_incomplete": False,
                                         "truncated": False,
@@ -114,18 +116,28 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                     "result": [
                         {
                             "page": 1,
-                            "count": 1,
+                            "count": 2,
                             "paragraphs": [
                                 {
-                                    "paragraph": 1,
-                                    "text": "Editable",
-                                    "editor_text": "Editable",
+                                    "number": 1,
+                                    "text": "Title",
+                                    "editor_text": "Title",
                                     "rows": [[1]],
                                     "lines": [1],
-                                    "box": [100, 100, 200, 112],
+                                    "box": [150, 100, 250, 112],
                                     "font": "TimesNewRomanPS-BoldMT",
                                     "size": 12,
-                                }
+                                },
+                                {
+                                    "number": 2,
+                                    "text": "Editable",
+                                    "editor_text": "Editable",
+                                    "rows": [[2]],
+                                    "lines": [2],
+                                    "box": [100, 130, 300, 142],
+                                    "font": "TimesNewRomanPSMT",
+                                    "size": 12,
+                                },
                             ],
                         }
                     ],
@@ -137,15 +149,22 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                     "result": [
                         {
                             "page": 1,
-                            "count": 1,
+                            "count": 2,
                             "lines": [
                                 {
                                     "number": 1,
-                                    "text": "Editable",
-                                    "box": [100, 100, 200, 112],
+                                    "text": "Title",
+                                    "box": [150, 100, 250, 112],
                                     "font": "TimesNewRomanPS-BoldMT",
                                     "size": 12,
-                                }
+                                },
+                                {
+                                    "number": 2,
+                                    "text": "Editable",
+                                    "box": [100, 130, 300, 142],
+                                    "font": "TimesNewRomanPSMT",
+                                    "size": 12,
+                                },
                             ],
                         }
                     ],
@@ -161,13 +180,14 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
 
     with ZipFile(output) as archive:
         root = ET.fromstring(archive.read("word/document.xml"))
-    run_element = next(root.iter(W + "r"))
-    props = run_element.find(W + "rPr")
+    paragraphs = root.findall(".//" + W + "body/" + W + "p")
+    assert len(paragraphs) == 2
+    title_run = next(paragraphs[0].iter(W + "r"))
+    props = title_run.find(W + "rPr")
     assert props.find(W + "rFonts").get(W + "ascii") == "Arial"
     assert props.find(W + "sz").get(W + "val") == "28"
     assert props.find(W + "b").get(W + "val") == "1"
     assert props.find(W + "color").get(W + "val") == "FF0000"
-    paragraph = root.find(".//" + W + "p")
-    assert paragraph.find(W + "pPr/" + W + "jc").get(W + "val") == "center"
+    assert paragraphs[0].find(W + "pPr/" + W + "jc").get(W + "val") == "center"
     assert calls == 2
     assert result == {"warnings": "PdfCraft упрощает часть сложной вёрстки."}
