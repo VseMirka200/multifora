@@ -97,7 +97,12 @@ def _paragraph_rows(
     except (TypeError, ValueError):
         line_height = 13.8
     return [
-        (box[0], box[1] + index * line_height, box[2], min(box[3], box[1] + (index + 1) * line_height))
+        (
+            box[0],
+            box[1] + index * line_height,
+            box[2],
+            min(box[3], box[1] + (index + 1) * line_height),
+        )
         for index, _ in enumerate(text_lines)
     ]
 
@@ -111,7 +116,10 @@ def _layout_tokens(layout_pages: list[dict]) -> list[str]:
         if isinstance(paragraphs, list):
             for paragraph in paragraphs:
                 if isinstance(paragraph, dict):
-                    tokens.extend(token.casefold() for token in _TOKEN.findall(_paragraph_text(paragraph)))
+                    tokens.extend(
+                        token.casefold()
+                        for token in _TOKEN.findall(_paragraph_text(paragraph))
+                    )
     return tokens
 
 
@@ -173,7 +181,11 @@ def _merge_style(style: TextStyle | None, fallback: TextStyle) -> TextStyle:
         family=style.family or fallback.family,
         size_pt=style.size_pt or fallback.size_pt,
         bold=style.bold if style.bold_specified else (False if style.has_style else fallback.bold),
-        italic=style.italic if style.italic_specified else (False if style.has_style else fallback.italic),
+        italic=(
+            style.italic
+            if style.italic_specified
+            else (False if style.has_style else fallback.italic)
+        ),
         color=style.color if style.color_specified else fallback.color,
         has_style=True,
         bold_specified=True,
@@ -200,7 +212,13 @@ def _set_run_style(run: ET.Element, style: TextStyle) -> None:
             if node is None:
                 node = ET.SubElement(props, _W + name)
             node.set(_W + "val", half_points)
-    for name, value in (("b", style.bold), ("bCs", style.bold), ("i", style.italic), ("iCs", style.italic)):
+    emphasis = (
+        ("b", style.bold),
+        ("bCs", style.bold),
+        ("i", style.italic),
+        ("iCs", style.italic),
+    )
+    for name, value in emphasis:
         node = props.find(_W + name)
         if value:
             if node is None:
@@ -280,7 +298,11 @@ def _alignment(rows: list[tuple[float, float, float, float]], left: float, right
         return "left"
     width = max(1.0, right - left)
     center = (left + right) / 2
-    if all(abs((row[0] + row[2]) / 2 - center) <= 3.5 and row[2] - row[0] < width * 0.9 for row in rows):
+    if all(
+        abs((row[0] + row[2]) / 2 - center) <= 3.5
+        and row[2] - row[0] < width * 0.9
+        for row in rows
+    ):
         return "center"
     if len(rows) > 1 and all(abs(row[2] - right) <= 4.5 for row in rows[:-1]):
         return "both"
@@ -388,7 +410,10 @@ def apply_pdf_layout(
     if not layout_pages:
         return {"applied": False, "warnings": "PdfCraft не вернул геометрию абзацев и строк."}
     if len(layout_pages) != len(rich_pages):
-        return {"applied": False, "warnings": "Число страниц с геометрией не совпало с извлечением текста."}
+        return {
+            "applied": False,
+            "warnings": "Число страниц с геометрией не совпало с извлечением текста.",
+        }
     expected = _plain_tokens(rich_pages)
     actual = _layout_tokens(layout_pages)
     if not expected or actual != expected:
@@ -453,7 +478,10 @@ def apply_pdf_layout(
             if any(child.tag not in {_W + "p", _W + "sectPr"} for child in list(body)):
                 return {
                     "applied": False,
-                    "warnings": "В DOCX есть дополнительные структурные элементы; сохранён базовый экспорт.",
+                    "warnings": (
+                        "В DOCX есть дополнительные структурные элементы; "
+                        "сохранён базовый экспорт."
+                    ),
                 }
 
             sections: list[ET.Element] = []
@@ -466,10 +494,16 @@ def apply_pdf_layout(
                     if section is not None:
                         sections.append(section)
             if not sections:
-                return {"applied": False, "warnings": "В базовом DOCX не найдены параметры страниц."}
+                return {
+                    "applied": False,
+                    "warnings": "В базовом DOCX не найдены параметры страниц.",
+                }
             while len(sections) < len(layout_pages):
                 sections.append(sections[-1])
-            sections = [ET.fromstring(ET.tostring(section)) for section in sections[:len(layout_pages)]]
+            sections = [
+                ET.fromstring(ET.tostring(section))
+                for section in sections[: len(layout_pages)]
+            ]
 
             page_content = []
             for page in layout_pages:
@@ -511,7 +545,8 @@ def apply_pdf_layout(
                 line_by_number = {
                     int(line.get("number", line.get("line"))): line
                     for line in line_items
-                    if isinstance(line, dict) and str(line.get("number", line.get("line", ""))).isdigit()
+                    if isinstance(line, dict)
+                    and str(line.get("number", line.get("line", ""))).isdigit()
                 }
                 for item, text, rows in prepared:
                     diffs = [
@@ -527,7 +562,11 @@ def apply_pdf_layout(
                         except (TypeError, ValueError):
                             line_spacing = 13.8
                     line_spacing = max(8.0, min(100.0, line_spacing))
-                    before = 0.0 if previous_y is None else max(0.0, rows[0][1] - (previous_y + previous_spacing))
+                    before = (
+                        0.0
+                        if previous_y is None
+                        else max(0.0, rows[0][1] - (previous_y + previous_spacing))
+                    )
                     text_lines = text.split("\n")
                     tab_positions = []
                     raw_rows = item.get("rows") if isinstance(item.get("rows"), list) else []
@@ -546,7 +585,10 @@ def apply_pdf_layout(
                                 _rect(fragment.get("box") or fragment.get("rect")) or (0, 0, 0, 0)
                             )[0]
                         )
-                        if len(fragments) >= 2 and str(fragments[0].get("text", "")).strip() in _BULLETS:
+                        if (
+                            len(fragments) >= 2
+                            and str(fragments[0].get("text", "")).strip() in _BULLETS
+                        ):
                             first_box = _rect(fragments[0].get("box") or fragments[0].get("rect"))
                             second_box = _rect(fragments[1].get("box") or fragments[1].get("rect"))
                             if first_box and second_box and second_box[0] - first_box[0] > 6:
@@ -559,7 +601,9 @@ def apply_pdf_layout(
                                 tab_positions.append(second_box[0] - page_left)
 
                     paragraph = ET.Element(_W + "p")
-                    _paragraph_properties(paragraph, rows, page_left, page_right, before, line_spacing, tab_positions)
+                    _paragraph_properties(
+                        paragraph, rows, page_left, page_right, before, line_spacing, tab_positions
+                    )
                     fallback = _base_style(item)
                     for row_index, line in enumerate(text_lines):
                         if row_index:
@@ -585,7 +629,9 @@ def apply_pdf_layout(
                     new_children.append(break_paragraph)
             new_children.append(sections[-1])
             body[:] = new_children
-            updated_xml = _restore_namespaces(ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces)
+            updated_xml = _restore_namespaces(
+                ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces
+            )
 
             with tempfile.NamedTemporaryFile(
                 prefix=f".{docx_path.stem}-layout-",
@@ -596,7 +642,11 @@ def apply_pdf_layout(
                 temporary = Path(stream.name)
             with ZipFile(temporary, "w") as result:
                 for info in original.infolist():
-                    data = updated_xml if info.filename == "word/document.xml" else original.read(info.filename)
+                    data = (
+                        updated_xml
+                        if info.filename == "word/document.xml"
+                        else original.read(info.filename)
+                    )
                     result.writestr(info, data)
         temporary.replace(docx_path)
         temporary = None
@@ -611,7 +661,10 @@ def apply_pdf_layout(
             "для них использованы базовые шрифты абзацев."
         )
     if html_truncated or truncated:
-        warnings.append("Извлечение форматирования было ограничено; часть фрагментов использует базовый стиль абзаца.")
+        warnings.append(
+            "Извлечение форматирования было ограничено; "
+            "часть фрагментов использует базовый стиль абзаца."
+        )
     if style_order_mismatch:
         warnings.append(
             "Порядок HTML-стилей не совпал с текстом; "
