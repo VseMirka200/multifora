@@ -97,12 +97,12 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 | Движок | Входные форматы | Выходные форматы |
 | --- | --- | --- |
 | WordCraft | DOC, DOCX, ODT, RTF, HTML, MD, TXT | DOCX, ODT, RTF, HTML, MD, TXT, PDF, PNG |
-| PdfCraft | PDF | TXT, PNG, JPG/JPEG, TIFF, WebP, BMP |
+| PdfCraft | PDF | DOCX, TXT, PNG, JPG/JPEG, TIFF, WebP, BMP |
 | DeckCraft | PPT, PPTX | PPTX, PDF, PNG, JPG/JPEG |
 | GridCraft | XLS, XLSX, XLSM, ODS, CSV, TSV, HTML | XLSX, CSV, TSV, HTML, PDF |
 | PhotoCraft | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, HEIC/HEIF | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, PDF |
 
-В интерфейсе доступны только совместимые пары исходного и целевого форматов. Для PDF → WebP/BMP также используется PhotoCraft. PNG из Word, PDF и презентаций может сохраняться по страницам или слайдам; JPG/JPEG из презентации — только первый слайд. При преобразовании GIF анимация может потеряться, а при XLSM → XLSX макросы не сохраняются.
+В интерфейсе доступны только совместимые пары исходного и целевого форматов. PDF → DOCX выполняет локальный PdfCraft: текст и изображения переносятся в редактируемый Word, но сложная вёрстка и шрифты могут потребовать правки; сканам без текстового слоя сначала нужен OCR. Для PDF → WebP/BMP также используется PhotoCraft. PNG из Word, PDF и презентаций может сохраняться по страницам или слайдам; JPG/JPEG из презентации — только первый слайд. При преобразовании GIF анимация может потеряться, а при XLSM → XLSX макросы не сохраняются.
 
 [Подробный список форматов](docs/user/usage.md#форматы-конвертации) · [Реестр маршрутов](app/domain/craft_routes.py)
 
@@ -110,7 +110,7 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 
 | Движок | Назначение |
 | --- | --- |
-| [PdfCraft](https://github.com/storytold/pdfcraft) | Экспорт страниц и текста, объединение и сжатие PDF. |
+| [PdfCraft](https://github.com/storytold/pdfcraft) | Экспорт PDF в DOCX, страниц и текста, объединение и сжатие PDF. |
 | [WordCraft](https://github.com/storytold/wordcraft) | Конвертация текстовых документов, объединение DOCX. |
 | [DeckCraft](https://github.com/storytold/deckcraft) | Конвертация презентаций. |
 | [GridCraft](https://github.com/storytold/gridcraft) | Конвертация таблиц. |
