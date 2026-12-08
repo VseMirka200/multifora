@@ -99,7 +99,7 @@
 | GridCraft | XLS, XLSX, XLSM, ODS, CSV, TSV, HTML | XLSX, CSV, TSV, HTML, PDF |
 | PhotoCraft | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, HEIC/HEIF | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, PDF |
 
-Точные пары входа и выхода показывает интерфейс. PDF → DOCX экспортируется локальным PdfCraft: сложная вёрстка и шрифты могут отличаться, а сканы без текстового слоя требуют OCR. Для таблиц в HTML выберите категорию **«Таблицы»**, для текстовой разметки HTML — **«Документы»**. При конвертации GIF анимация может потеряться. Конвертация XLSM в XLSX сохраняет книгу в формате без макросов. Файлы вроде SVG и PSD по-прежнему можно добавлять для переименования. [Реестр маршрутов](https://github.com/VseMirka200/multifora/blob/main/app/domain/craft_routes.py) · [Расширения и их варианты](https://github.com/VseMirka200/multifora/blob/main/app/domain/conversion_formats.py)
+Точные пары входа и выхода показывает интерфейс. PDF → DOCX экспортируется локальным PdfCraft: текст остаётся редактируемым, а дополнительный проход переносит семейства шрифтов, размеры, цвета, жирность и курсив. Сложная вёрстка и точное расположение элементов могут отличаться; сканы без текстового слоя требуют OCR. Для таблиц в HTML выберите категорию **«Таблицы»**, для текстовой разметки HTML — **«Документы»**. При конвертации GIF анимация может потеряться. Конвертация XLSM в XLSX сохраняет книгу в формате без макросов. Файлы вроде SVG и PSD по-прежнему можно добавлять для переименования. [Реестр маршрутов](https://github.com/VseMirka200/multifora/blob/main/app/domain/craft_routes.py) · [Расширения и их варианты](https://github.com/VseMirka200/multifora/blob/main/app/domain/conversion_formats.py)
 
 ## Объединение
 
