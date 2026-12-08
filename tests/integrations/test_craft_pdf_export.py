@@ -35,7 +35,7 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
             assert steps[2] == {"tool": "text_extract", "args": {"doc": 1, "format": "html"}}
             destination = Path(steps[1]["args"]["path"])
             document = (
-                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
                 "<w:body><w:p><w:r><w:t>Old export</w:t></w:r></w:p>"
                 '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
                 '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
@@ -76,7 +76,8 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                                         "page": 1,
                                         "text": "Title Editable",
                                         "html": (
-                                            '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
+                                            '<p><span style="font-family:\'Arial\';'
+                                            'font-size:14pt;color:#FF0000">'
                                             "<strong>Title</strong></span></p>"
                                             '<p><span style="font-family:\'Times New Roman\';'
                                             'font-size:12pt;color:#000000">'
