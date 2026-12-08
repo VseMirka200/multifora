@@ -51,9 +51,9 @@ def _page_lines(layout: dict) -> tuple[list[dict], dict[int, tuple[float, float,
     for item in lines:
         if not isinstance(item, dict):
             continue
-        box = _rect(item.get("rect"))
+        box = _rect(item.get("box") or item.get("rect"))
         try:
-            number = int(item.get("line"))
+            number = int(item.get("number", item.get("line")))
         except (TypeError, ValueError):
             continue
         if box is not None and number > 0:
@@ -87,7 +87,7 @@ def _paragraph_rows(
                 ))
     if result:
         return result
-    box = _rect(paragraph.get("rect"))
+    box = _rect(paragraph.get("box") or paragraph.get("rect"))
     if box is None:
         return []
     text_lines = _paragraph_text(paragraph).split("\n")
@@ -479,9 +479,9 @@ def apply_pdf_layout(
                 if isinstance(line_items, dict):
                     line_items = line_items.get("lines", [])
                 line_by_number = {
-                    int(line["line"]): line
+                    int(line.get("number", line.get("line"))): line
                     for line in line_items
-                    if isinstance(line, dict) and str(line.get("line", "")).isdigit()
+                    if isinstance(line, dict) and str(line.get("number", line.get("line", ""))).isdigit()
                 }
                 for item, text, rows in prepared:
                     diffs = [b[1] - a[1] for a, b in zip(rows, rows[1:]) if b[1] - a[1] > 2]
@@ -507,7 +507,7 @@ def apply_pdf_layout(
                                 fragment = None
                             if fragment is not None:
                                 fragments.append(fragment)
-                        fragments.sort(key=lambda fragment: (_rect(fragment.get("rect")) or (0, 0, 0, 0))[0])
+                        fragments.sort(key=lambda fragment: (_rect(fragment.get("box") or fragment.get("rect")) or (0, 0, 0, 0))[0])
                         if len(fragments) >= 2 and str(fragments[0].get("text", "")).strip() in _BULLETS:
                             first_box = _rect(fragments[0].get("rect"))
                             second_box = _rect(fragments[1].get("rect"))
