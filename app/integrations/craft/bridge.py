@@ -304,7 +304,9 @@ class CraftBridge:
             values = extract_step.get("result") if isinstance(extract_step, dict) else None
             extracted = values[0] if isinstance(values, list) and values else None
             if isinstance(extracted, dict) and isinstance(extracted.get("pages"), list):
-                styled = apply_rich_pdf_styles(Path(output), extracted["pages"])
+                styled = apply_rich_pdf_styles(
+                    Path(output), extracted["pages"], html_truncated=bool(extracted.get("html_truncated"))
+                )
                 if styled.get("warnings"):
                     warnings = "\n".join(part for part in (warnings, styled["warnings"]) if part)
             else:
