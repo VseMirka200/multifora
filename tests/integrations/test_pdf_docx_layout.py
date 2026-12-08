@@ -75,9 +75,27 @@ def _fixture():
                 },
             ],
             "lines": [
-                {"number": 1, "text": "Title", "box": [125, 50, 225, 62], "font": "TimesNewRomanPS-BoldMT", "size": 12},
-                {"number": 2, "text": "Editable line", "box": [100, 70, 250, 82], "font": "TimesNewRomanPSMT", "size": 12},
-                {"number": 3, "text": "next", "box": [100, 83.8, 140, 95.8], "font": "TimesNewRomanPSMT", "size": 12},
+                {
+                    "number": 1,
+                    "text": "Title",
+                    "box": [125, 50, 225, 62],
+                    "font": "TimesNewRomanPS-BoldMT",
+                    "size": 12,
+                },
+                {
+                    "number": 2,
+                    "text": "Editable line",
+                    "box": [100, 70, 250, 82],
+                    "font": "TimesNewRomanPSMT",
+                    "size": 12,
+                },
+                {
+                    "number": 3,
+                    "text": "next",
+                    "box": [100, 83.8, 140, 95.8],
+                    "font": "TimesNewRomanPSMT",
+                    "size": 12,
+                },
             ],
         }
     ]
