@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import tempfile
+from copy import deepcopy
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
@@ -245,49 +246,84 @@ def _restore_unused_namespaces(data: bytes, namespaces: dict[str, str]) -> bytes
 def apply_rich_pdf_styles(
     docx_path: Path, pages: list[dict], *, html_truncated: bool = False
 ) -> dict[str, str]:
-    """Накладывает стили извлечённого PDF на редактируемые текстовые фрагменты DOCX."""
+    """Fallback: split mixed DOCX runs and apply source PDF character formatting."""
     source, incomplete, truncated = _source_tokens(pages)
     if not source:
         return {"warnings": "PdfCraft не вернул форматированный текст; сохранён базовый экспорт DOCX."}
 
     temporary: Path | None = None
     matched_runs = 0
-    mixed_runs = 0
+    missed_tokens = 0
     target_runs = 0
     try:
         with ZipFile(docx_path, "r") as original:
-            try:
-                document_xml = original.read("word/document.xml")
-            except KeyError as error:
-                raise ValueError("В DOCX отсутствует word/document.xml") from error
+            document_xml = original.read("word/document.xml")
             namespaces = _register_xml_namespaces(document_xml)
             root = ET.fromstring(document_xml)
+            parents = {child: parent for parent in root.iter() for child in parent}
             cursor = 0
-            for run in root.iter(_W + "r"):
+            for run in list(root.iter(_W + "r")):
                 text_nodes = run.findall(_W + "t")
+                if not text_nodes or any(
+                    child.tag not in {_W + "rPr", _W + "t"} for child in list(run)
+                ):
+                    continue
                 run_text = "".join(node.text or "" for node in text_nodes)
-                tokens = _TOKEN.findall(run_text)
-                if not tokens:
+                if not _TOKEN.search(run_text):
                     continue
                 target_runs += 1
-                styles: list[TextStyle] = []
-                for token in tokens:
-                    style, next_cursor = _match_style(token, source, cursor)
-                    if style is not None:
-                        cursor = next_cursor
-                        if style.has_style:
-                            styles.append(style)
-                if not styles:
+                original_props = run.find(_W + "rPr")
+                fallback = _existing_run_style(original_props)
+                segments: list[tuple[str, TextStyle]] = []
+                current_text = ""
+                current_style = fallback
+                for piece in re.findall(r"\s+|\w+|[^\w\s]+", run_text, re.UNICODE):
+                    if piece.isspace():
+                        style = current_style
+                    else:
+                        found, next_cursor = _match_style(piece, source, cursor)
+                        if found is None:
+                            style = fallback
+                            if cursor < len(source):
+                                missed_tokens += 1
+                        else:
+                            cursor = next_cursor
+                            style = _merge_rich_style(found, fallback)
+                    if current_text and style != current_style:
+                        segments.append((current_text, current_style))
+                        current_text = ""
+                    if not current_text:
+                        current_style = style
+                    current_text += piece
+                if current_text:
+                    segments.append((current_text, current_style))
+                if not segments:
                     continue
-                if any(style != styles[0] for style in styles[1:]):
-                    mixed_runs += 1
+
+                new_runs = []
+                for text, style in segments:
+                    new_run = ET.Element(_W + "r", dict(run.attrib))
+                    if original_props is not None:
+                        new_run.append(deepcopy(original_props))
+                    _apply_style(new_run, style)
+                    node = ET.SubElement(new_run, _W + "t")
+                    node.text = text
+                    if text[:1].isspace() or text[-1:].isspace() or "  " in text:
+                        node.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+                    new_runs.append(new_run)
+
+                parent = parents.get(run)
+                if parent is None:
                     continue
-                _apply_style(run, styles[0])
+                index = list(parent).index(run)
+                parent.remove(run)
+                for offset, new_run in enumerate(new_runs):
+                    parent.insert(index + offset, new_run)
                 matched_runs += 1
+
             updated_xml = _restore_unused_namespaces(
                 ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces
             )
-
             with tempfile.NamedTemporaryFile(
                 prefix=f".{docx_path.stem}-styles-",
                 suffix=".docx",
@@ -308,14 +344,52 @@ def apply_rich_pdf_styles(
     warnings = []
     if matched_runs == 0:
         warnings.append("Не удалось сопоставить стили PDF с текстовыми фрагментами DOCX.")
-    if mixed_runs:
-        warnings.append(f"В {mixed_runs} фрагментах обнаружено несколько стилей; они оставлены без изменений.")
     if incomplete:
         warnings.append(f"PdfCraft сообщил о неполном извлечении оформления на {incomplete} стр.")
-    if html_truncated:
-        warnings.append("PdfCraft ограничил объём HTML с форматированием; часть стилей могла не попасть в результат.")
-    if truncated:
-        warnings.append(f"PdfCraft сообщил о неполном извлечении текста на {truncated} стр.")
+    if html_truncated or truncated:
+        warnings.append("PdfCraft ограничил извлечение форматирования; часть фрагментов использует базовый стиль.")
+    if missed_tokens:
+        warnings.append(f"Для {missed_tokens} текстовых фрагментов не удалось сопоставить точный стиль.")
     if target_runs and matched_runs / target_runs < 0.5:
         warnings.append("Часть текста не удалось сопоставить с исходным PDF; проверьте результат.")
     return {"warnings": "\n".join(warnings)} if warnings else {}
+
+
+def _existing_run_style(props: ET.Element | None) -> TextStyle:
+    if props is None:
+        return TextStyle()
+    fonts = props.find(_W + "rFonts")
+    family = (fonts.get(_W + "ascii") or fonts.get(_W + "hAnsi")) if fonts is not None else None
+    size = props.find(_W + "sz")
+    try:
+        size_pt = float(size.get(_W + "val")) / 2 if size is not None else None
+    except (TypeError, ValueError):
+        size_pt = None
+    bold = props.find(_W + "b")
+    italic = props.find(_W + "i")
+    colour = props.find(_W + "color")
+    return TextStyle(
+        family=family,
+        size_pt=size_pt,
+        bold=bold is not None and bold.get(_W + "val", "1") not in {"0", "false", "off"},
+        italic=italic is not None and italic.get(_W + "val", "1") not in {"0", "false", "off"},
+        color=colour.get(_W + "val") if colour is not None else "000000",
+        has_style=props is not None,
+        bold_specified=bold is not None,
+        italic_specified=italic is not None,
+        color_specified=colour is not None,
+    )
+
+
+def _merge_rich_style(style: TextStyle, fallback: TextStyle) -> TextStyle:
+    return TextStyle(
+        family=style.family or fallback.family,
+        size_pt=style.size_pt or fallback.size_pt,
+        bold=style.bold if style.bold_specified else (False if style.has_style else fallback.bold),
+        italic=style.italic if style.italic_specified else (False if style.has_style else fallback.italic),
+        color=style.color if style.color_specified else fallback.color,
+        has_style=True,
+        bold_specified=True,
+        italic_specified=True,
+        color_specified=True,
+    )
