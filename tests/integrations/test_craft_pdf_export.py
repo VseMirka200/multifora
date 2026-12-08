@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 from unittest.mock import Mock
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 from app.integrations.craft.bridge import CraftBridge
 
@@ -24,9 +26,15 @@ def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, m
         assert steps[1]["tool"] == "doc_export_office"
         assert steps[1]["args"]["doc"] == 1
         assert Path(steps[1]["args"]["path"]).suffix == ".docx"
+        assert steps[2] == {"tool": "text_extract", "args": {"doc": 1, "format": "html"}}
 
         destination = Path(steps[1]["args"]["path"])
-        destination.write_bytes(b"PK\x03\x04DOCX")
+        document = (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body><w:p><w:r><w:t>Editable</w:t></w:r></w:p></w:body></w:document>"
+        )
+        with ZipFile(destination, "w") as archive:
+            archive.writestr("word/document.xml", document)
         report = {
             "ok": True,
             "steps": [
@@ -44,6 +52,27 @@ def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, m
                         }
                     ],
                 },
+                {
+                    "step": 3,
+                    "tool": "text_extract",
+                    "status": "ok",
+                    "result": [
+                        {
+                            "pages": [
+                                {
+                                    "page": 1,
+                                    "html": (
+                                        '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
+                                        "<strong>Editable</strong></span></p>"
+                                    ),
+                                    "styles_incomplete": False,
+                                    "truncated": False,
+                                }
+                            ],
+                            "html_truncated": False,
+                        }
+                    ],
+                },
             ],
         }
         return json.dumps(report, ensure_ascii=False), ""
@@ -52,5 +81,11 @@ def test_pdf_to_docx_uses_local_pdfcraft_export_and_returns_warnings(tmp_path, m
 
     result = bridge.call("pdfcraft", "export_docx", input=str(source), output=str(output))
 
-    assert output.read_bytes() == b"PK\x03\x04DOCX"
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    run = next(root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}r"))
+    props = run.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}rPr")
+    assert props.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}rFonts").get(
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}ascii"
+    ) == "Arial"
     assert result == {"warnings": "PdfCraft упрощает часть сложной вёрстки."}
