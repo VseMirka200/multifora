@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 import tempfile
 from pathlib import Path
@@ -306,7 +307,7 @@ def _paragraph_properties(
     widow.set(_W + "val", "0")
     if tab_positions:
         tabs = ET.SubElement(props, _W + "tabs")
-        for position in sorted(set(round(value * 20) for value in tab_positions if value > 0)):
+        for position in sorted({round(value * 20) for value in tab_positions if value > 0}):
             tab = ET.SubElement(tabs, _W + "tab")
             tab.set(_W + "val", "left")
             tab.set(_W + "pos", str(min(31680, position)))
@@ -392,7 +393,13 @@ def apply_pdf_layout(
     expected = _plain_tokens(rich_pages)
     actual = _layout_tokens(layout_pages)
     if not expected or actual != expected:
-        return {"applied": False, "warnings": "Текстовая структура PDF и геометрия абзацев не совпали; сохранён базовый экспорт."}
+        return {
+            "applied": False,
+            "warnings": (
+                "Текстовая структура PDF и геометрия абзацев не совпали; "
+                "сохранён базовый экспорт."
+            ),
+        }
 
     source, incomplete, truncated = _source_tokens(rich_pages)
     style_tokens = [token for token, _ in source]
@@ -407,7 +414,13 @@ def apply_pdf_layout(
         with ZipFile(docx_path, "r") as original:
             names = set(original.namelist())
             if any(name.startswith("word/media/") for name in names):
-                return {"applied": False, "warnings": "В документе есть изображения; сохранён базовый экспорт и применено только форматирование текста."}
+                return {
+                    "applied": False,
+                    "warnings": (
+                        "В документе есть изображения; сохранён базовый экспорт "
+                        "и применено только форматирование текста."
+                    ),
+                }
             document_xml = original.read("word/document.xml")
             from io import BytesIO
             namespaces: dict[str, str] = {}
@@ -419,11 +432,30 @@ def apply_pdf_layout(
             body = root.find(_W + "body")
             if body is None:
                 raise ValueError("В DOCX отсутствует w:body")
-            complex_tags = ("tbl", "drawing", "pict", "hyperlink", "fldSimple", "bookmarkStart", "bookmarkEnd", "footnoteReference", "endnoteReference")
+            complex_tags = (
+                "tbl",
+                "drawing",
+                "pict",
+                "hyperlink",
+                "fldSimple",
+                "bookmarkStart",
+                "bookmarkEnd",
+                "footnoteReference",
+                "endnoteReference",
+            )
             if any(root.find(".//" + _W + tag) is not None for tag in complex_tags):
-                return {"applied": False, "warnings": "В документе есть таблицы, рисунки, ссылки или поля; сохранён базовый экспорт и применено только форматирование текста."}
+                return {
+                    "applied": False,
+                    "warnings": (
+                        "В документе есть таблицы, рисунки, ссылки или поля; "
+                        "сохранён базовый экспорт и применено только форматирование текста."
+                    ),
+                }
             if any(child.tag not in {_W + "p", _W + "sectPr"} for child in list(body)):
-                return {"applied": False, "warnings": "В DOCX есть дополнительные структурные элементы; сохранён базовый экспорт."}
+                return {
+                    "applied": False,
+                    "warnings": "В DOCX есть дополнительные структурные элементы; сохранён базовый экспорт.",
+                }
 
             sections: list[ET.Element] = []
             for child in list(body):
@@ -484,7 +516,11 @@ def apply_pdf_layout(
                     if isinstance(line, dict) and str(line.get("number", line.get("line", ""))).isdigit()
                 }
                 for item, text, rows in prepared:
-                    diffs = [b[1] - a[1] for a, b in zip(rows, rows[1:]) if b[1] - a[1] > 2]
+                    diffs = [
+                        second[1] - first[1]
+                        for first, second in itertools.pairwise(rows)
+                        if second[1] - first[1] > 2
+                    ]
                     if diffs:
                         line_spacing = sorted(diffs)[len(diffs) // 2]
                     else:
@@ -507,12 +543,21 @@ def apply_pdf_layout(
                                 fragment = None
                             if fragment is not None:
                                 fragments.append(fragment)
-                        fragments.sort(key=lambda fragment: (_rect(fragment.get("box") or fragment.get("rect")) or (0, 0, 0, 0))[0])
+                        fragments.sort(
+                            key=lambda fragment: (
+                                _rect(fragment.get("box") or fragment.get("rect")) or (0, 0, 0, 0)
+                            )[0]
+                        )
                         if len(fragments) >= 2 and str(fragments[0].get("text", "")).strip() in _BULLETS:
                             first_box = _rect(fragments[0].get("box") or fragments[0].get("rect"))
                             second_box = _rect(fragments[1].get("box") or fragments[1].get("rect"))
                             if first_box and second_box and second_box[0] - first_box[0] > 6:
-                                text_lines[row_index] = re.sub(r"^(\s*[•◦▪‣⁃●○■□])(?:\s+)?", r"\1\t", text_lines[row_index], count=1)
+                                text_lines[row_index] = re.sub(
+                                    r"^(\s*[•◦▪‣⁃●○■□])(?:\s+)?",
+                                    r"\1\t",
+                                    text_lines[row_index],
+                                    count=1,
+                                )
                                 tab_positions.append(second_box[0] - page_left)
 
                     paragraph = ET.Element(_W + "p")
@@ -545,7 +590,12 @@ def apply_pdf_layout(
             body[:] = new_children
             updated_xml = _restore_namespaces(ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces)
 
-            with tempfile.NamedTemporaryFile(prefix=f".{docx_path.stem}-layout-", suffix=".docx", dir=docx_path.parent, delete=False) as stream:
+            with tempfile.NamedTemporaryFile(
+                prefix=f".{docx_path.stem}-layout-",
+                suffix=".docx",
+                dir=docx_path.parent,
+                delete=False,
+            ) as stream:
                 temporary = Path(stream.name)
             with ZipFile(temporary, "w") as result:
                 for info in original.infolist():
@@ -559,11 +609,20 @@ def apply_pdf_layout(
 
     warnings = []
     if incomplete:
-        warnings.append(f"PdfCraft не смог определить часть стилей на {incomplete} стр.; для них использованы базовые шрифты абзацев.")
+        warnings.append(
+            f"PdfCraft не смог определить часть стилей на {incomplete} стр.; "
+            "для них использованы базовые шрифты абзацев."
+        )
     if html_truncated or truncated:
         warnings.append("Извлечение форматирования было ограничено; часть фрагментов использует базовый стиль абзаца.")
     if style_order_mismatch:
-        warnings.append("Порядок HTML-стилей не совпал с текстом; применены базовые стили исходных абзацев.")
+        warnings.append(
+            "Порядок HTML-стилей не совпал с текстом; "
+            "применены базовые стили исходных абзацев."
+        )
     if missed:
-        warnings.append(f"Для {missed} текстовых фрагментов не удалось сопоставить точный стиль; использован базовый стиль.")
+        warnings.append(
+            f"Для {missed} текстовых фрагментов не удалось сопоставить точный стиль; "
+            "использован базовый стиль."
+        )
     return {"applied": True, "warnings": "\n".join(warnings) if warnings else ""}
