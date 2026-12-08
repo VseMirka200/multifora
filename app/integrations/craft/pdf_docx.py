@@ -14,6 +14,7 @@ _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _W = f"{{{_W_NS}}}"
 _TOKEN = re.compile(r"\w+|[^\w\s]+", re.UNICODE)
 _SIZE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*pt$", re.IGNORECASE)
+_MAX_STYLE_TOKENS = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
