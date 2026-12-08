@@ -1,0 +1,87 @@
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
+
+from app.integrations.craft.pdf_docx import apply_rich_pdf_styles
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _make_docx(path, runs):
+    document = ET.Element(W + "document")
+    body = ET.SubElement(document, W + "body")
+    paragraph = ET.SubElement(body, W + "p")
+    for text in runs:
+        run = ET.SubElement(paragraph, W + "r")
+        node = ET.SubElement(run, W + "t")
+        node.text = text
+    with ZipFile(path, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            ET.tostring(document, encoding="utf-8", xml_declaration=True),
+        )
+
+
+def _document_runs(path):
+    with ZipFile(path) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    return list(root.iter(W + "r"))
+
+
+def test_rich_pdf_styles_are_applied_to_editable_docx_runs(tmp_path):
+    output = tmp_path / "styled.docx"
+    _make_docx(output, ["Editable", " plain"])
+
+    result = apply_rich_pdf_styles(
+        output,
+        [
+            {
+                "html": (
+                    '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
+                    "<strong>Editable</strong></span></p>"
+                    '<p><span style="font-family:\'Times New Roman\';font-size:11pt">'
+                    "plain</span></p>"
+                ),
+                "styles_incomplete": False,
+                "truncated": False,
+            }
+        ],
+    )
+
+    assert result == {}
+    first, second = _document_runs(output)
+    first_props = first.find(W + "rPr")
+    second_props = second.find(W + "rPr")
+    assert first_props.find(W + "rFonts").get(W + "ascii") == "Arial"
+    assert first_props.find(W + "sz").get(W + "val") == "28"
+    assert first_props.find(W + "b").get(W + "val") == "1"
+    assert first_props.find(W + "color").get(W + "val") == "FF0000"
+    assert second_props.find(W + "rFonts").get(W + "ascii") == "Times New Roman"
+    assert second_props.find(W + "sz").get(W + "val") == "22"
+    assert second_props.find(W + "b").get(W + "val") == "0"
+
+
+def test_incomplete_source_styles_are_reported_without_rasterizing_text(tmp_path):
+    output = tmp_path / "partial.docx"
+    _make_docx(output, ["Editable"])
+
+    result = apply_rich_pdf_styles(
+        output,
+        [{"html": "<p>Editable</p>", "styles_incomplete": True, "truncated": True}],
+    )
+
+    assert "неполном извлечении оформления" in result["warnings"]
+    assert "неполном извлечении текста" in result["warnings"]
+    assert "Editable" in "".join(node.text or "" for node in _document_runs(output)[0].iter(W + "t"))
+
+
+def test_unmatched_text_does_not_corrupt_docx(tmp_path):
+    output = tmp_path / "unmatched.docx"
+    _make_docx(output, ["Different"])
+
+    result = apply_rich_pdf_styles(
+        output,
+        [{"html": '<p><span style="font-size:12pt">Source</span></p>'}],
+    )
+
+    assert "Не удалось сопоставить стили" in result["warnings"]
+    assert "Different" in "".join(node.text or "" for node in _document_runs(output)[0].iter(W + "t"))
