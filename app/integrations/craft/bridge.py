@@ -28,6 +28,7 @@ from app.integrations.craft.install import (
     release_version,
 )
 from app.integrations.craft.install import CraftError as CraftError
+from app.integrations.craft.pdf_docx import apply_rich_pdf_styles
 from app.integrations.craft.releases import version_key
 
 
@@ -273,15 +274,49 @@ class CraftBridge:
     def _export_pdf_to_docx(
         self, source: str, output: str, run: Callable[..., tuple[str, str]]
     ) -> dict[str, str]:
-        """Экспортирует PDF в редактируемый DOCX средствами установленного PdfCraft."""
+        """Экспортирует редактируемый DOCX и дополняет его стилями из исходного PDF."""
         with tempfile.TemporaryDirectory(prefix="multifora-pdf-to-docx-") as directory:
             script = Path(directory) / "export.json"
             steps = [
                 {"tool": "doc_open", "args": {"path": source}},
                 {"tool": "doc_export_office", "args": {"doc": 1, "path": output}},
+                {"tool": "text_extract", "args": {"doc": 1, "format": "html"}},
             ]
             script.write_text(json.dumps(steps, ensure_ascii=False), encoding="utf-8")
-            return self._script_warnings(run("run", "--script", script, "--report"))
+            try:
+                stdout, stderr = run("run", "--script", script, "--report")
+            except CraftError as error:
+                if not Path(output).is_file() or not Path(output).stat().st_size:
+                    raise
+                return {
+                    "warnings": (
+                        "Базовый DOCX создан, но PdfCraft не смог получить дополнительное оформление "
+                        f"исходного текста: {error}"
+                    )
+                }
+
+            report = json.loads(stdout)
+            warnings = self._script_warnings((stdout, stderr)).get("warnings", "")
+            extract_step = next(
+                (step for step in report.get("steps", []) if step.get("tool") == "text_extract"),
+                None,
+            )
+            values = extract_step.get("result") if isinstance(extract_step, dict) else None
+            extracted = values[0] if isinstance(values, list) and values else None
+            if isinstance(extracted, dict) and isinstance(extracted.get("pages"), list):
+                styled = apply_rich_pdf_styles(Path(output), extracted["pages"])
+                if styled.get("warnings"):
+                    warnings = "\\n".join(part for part in (warnings, styled["warnings"]) if part)
+            else:
+                warnings = "\\n".join(
+                    part
+                    for part in (
+                        warnings,
+                        "DOCX создан, но PdfCraft не вернул данные о форматировании текста.",
+                    )
+                    if part
+                )
+            return {"warnings": warnings} if warnings else {}
 
     def _dispatch(self, engine, op, params, *, checkpoint=None):
         source, output = params.get("input"), params.get("output")
