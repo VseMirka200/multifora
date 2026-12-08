@@ -66,9 +66,10 @@ def _page_lines(layout: dict) -> tuple[list[dict], dict[int, tuple[float, float,
 def _paragraph_rows(
     paragraph: dict, line_map: dict[int, tuple[float, float, float, float]]
 ) -> list[tuple[float, float, float, float]]:
-    result: list[tuple[float, float, float, float]] = []
+    text_lines = _paragraph_text(paragraph).split("\n")
     raw_rows = paragraph.get("rows")
     if isinstance(raw_rows, list):
+        resolved: list[tuple[float, float, float, float] | None] = []
         for raw in raw_rows:
             ids = raw if isinstance(raw, list) else [raw]
             boxes = []
@@ -80,18 +81,54 @@ def _paragraph_rows(
                 if box is not None:
                     boxes.append(box)
             if boxes:
-                result.append((
+                resolved.append((
                     min(box[0] for box in boxes),
                     min(box[1] for box in boxes),
                     max(box[2] for box in boxes),
                     max(box[3] for box in boxes),
                 ))
-    if result:
-        return result
+            else:
+                resolved.append(None)
+        if len(resolved) == len(text_lines) and any(row is not None for row in resolved):
+            paragraph_box = _rect(paragraph.get("box") or paragraph.get("rect"))
+            try:
+                font_size = float(paragraph.get("size") or 12.0)
+            except (TypeError, ValueError):
+                font_size = 12.0
+            line_height = (
+                (paragraph_box[3] - paragraph_box[1]) / len(text_lines)
+                if paragraph_box and paragraph_box[3] > paragraph_box[1]
+                else font_size * 1.15
+            )
+            completed = []
+            for index, row in enumerate(resolved):
+                if row is not None:
+                    completed.append(row)
+                    continue
+                previous = next((item for item in reversed(completed) if item is not None), None)
+                following = next(
+                    (item for item in resolved[index + 1:] if item is not None),
+                    None,
+                )
+                if previous is not None:
+                    y0 = previous[1] + line_height
+                    x0, x1 = previous[0], previous[2]
+                elif following is not None:
+                    y0 = following[1] - line_height
+                    x0, x1 = following[0], following[0]
+                elif paragraph_box is not None:
+                    y0 = paragraph_box[1] + index * line_height
+                    x0 = paragraph_box[0]
+                    x1 = x0
+                else:
+                    y0 = index * line_height
+                    x0 = x1 = 0.0
+                completed.append((x0, y0, x1, y0 + line_height))
+            return completed
+
     box = _rect(paragraph.get("box") or paragraph.get("rect"))
     if box is None:
         return []
-    text_lines = _paragraph_text(paragraph).split("\n")
     try:
         line_height = max(8.0, min(100.0, float(paragraph.get("size") or 12.0) * 1.15))
     except (TypeError, ValueError):
@@ -443,6 +480,14 @@ def apply_pdf_layout(
                     "warnings": (
                         "В документе есть изображения; сохранён базовый экспорт "
                         "и применено только форматирование текста."
+                    ),
+                }
+            if any(name.startswith(("word/header", "word/footer")) for name in names):
+                return {
+                    "applied": False,
+                    "warnings": (
+                        "В документе есть колонтитулы; сохранён базовый экспорт, "
+                        "чтобы не потерять их содержимое."
                     ),
                 }
             document_xml = original.read("word/document.xml")
