@@ -12,8 +12,8 @@ from xml.etree import ElementTree as ET
 
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _W = f"{{{_W_NS}}}"
-_TOKEN = re.compile(r"\\w+|[^\\w\\s]+", re.UNICODE)
-_SIZE = re.compile(r"^([0-9]+(?:\\.[0-9]+)?)\\s*pt$", re.IGNORECASE)
+_TOKEN = re.compile(r"\w+|[^\w\s]+", re.UNICODE)
+_SIZE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*pt$", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,4 +268,4 @@ def apply_rich_pdf_styles(docx_path: Path, pages: list[dict]) -> dict[str, str]:
         warnings.append(f"PdfCraft сообщил о неполном извлечении текста на {truncated} стр.")
     if target_runs and matched_runs / target_runs < 0.5:
         warnings.append("Часть текста не удалось сопоставить с исходным PDF; проверьте результат.")
-    return {"warnings": "\\n".join(warnings)} if warnings else {}
+    return {"warnings": "\n".join(warnings)} if warnings else {}
