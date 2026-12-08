@@ -331,11 +331,15 @@ class CraftBridge:
                         ]
                     )
                 layout_steps.append({"tool": "doc_close", "args": {"doc": 1}})
-                layout_script.write_text(json.dumps(layout_steps, ensure_ascii=False), encoding="utf-8")
+                layout_script.write_text(
+                    json.dumps(layout_steps, ensure_ascii=False), encoding="utf-8"
+                )
                 try:
                     layout_stdout, layout_stderr = run("run", "--script", layout_script, "--report")
                     layout_report = json.loads(layout_stdout)
-                    layout_warning = self._script_warnings((layout_stdout, layout_stderr)).get("warnings", "")
+                    layout_warning = self._script_warnings(
+                        (layout_stdout, layout_stderr)
+                    ).get("warnings", "")
                     for page in range(1, page_count + 1):
                         paragraph_result = step_value(layout_report, "text_paragraphs", page - 1)
                         line_result = step_value(layout_report, "text_lines", page - 1)
