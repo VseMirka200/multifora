@@ -32,10 +32,11 @@ class TextStyle:
 class _RichTextParser(HTMLParser):
     """Собирает слова и стили из HTML-фрагментов, возвращаемых text_extract."""
 
-    def __init__(self) -> None:
+    def __init__(self, token_limit: int = _MAX_STYLE_TOKENS) -> None:
         super().__init__(convert_charrefs=True)
         self._stack: list[tuple[str, TextStyle]] = [("", TextStyle())]
         self.tokens: list[tuple[str, TextStyle]] = []
+        self.token_limit = token_limit
         self.truncated = False
 
     @staticmethod
@@ -123,7 +124,7 @@ class _RichTextParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         style = self._stack[-1][1]
         for token in _TOKEN.findall(data):
-            if len(self.tokens) >= _MAX_STYLE_TOKENS:
+            if len(self.tokens) >= self.token_limit:
                 self.truncated = True
                 break
             self.tokens.append((token.casefold(), style))
@@ -138,7 +139,7 @@ def _source_tokens(pages: list[dict]) -> tuple[list[tuple[str, TextStyle]], int,
             incomplete += 1
         if page.get("truncated"):
             truncated += 1
-        parser = _RichTextParser()
+        parser = _RichTextParser(max(0, _MAX_STYLE_TOKENS - len(tokens)))
         parser.feed(str(page.get("html") or ""))
         parser.close()
         tokens.extend(parser.tokens)
