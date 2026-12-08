@@ -122,7 +122,7 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                                     "editor_text": "Editable",
                                     "rows": [[1]],
                                     "lines": [1],
-                                    "rect": [100, 100, 200, 112],
+                                    "box": [100, 100, 200, 112],
                                     "font": "TimesNewRomanPS-BoldMT",
                                     "size": 12,
                                 }
@@ -140,7 +140,7 @@ def test_pdf_to_docx_uses_pdf_geometry_and_preserves_editable_text(tmp_path, mon
                             "count": 1,
                             "lines": [
                                 {
-                                    "line": 1,
+                                    "number": 1,
                                     "text": "Editable",
                                     "rect": [100, 100, 200, 112],
                                     "font": "TimesNewRomanPS-BoldMT",
