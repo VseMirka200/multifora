@@ -57,7 +57,7 @@ def test_rich_pdf_styles_are_applied_to_editable_docx_runs(tmp_path):
     assert first_props.find(W + "color").get(W + "val") == "FF0000"
     assert second_props.find(W + "rFonts").get(W + "ascii") == "Times New Roman"
     assert second_props.find(W + "sz").get(W + "val") == "22"
-    assert second_props.find(W + "b").get(W + "val") == "0"
+    assert second_props.find(W + "b") is None
 
 
 def test_incomplete_source_styles_are_reported_without_rasterizing_text(tmp_path):
