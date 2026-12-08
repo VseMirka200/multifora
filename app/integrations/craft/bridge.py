@@ -235,7 +235,7 @@ class CraftBridge:
             return result
 
     @staticmethod
-    def _script_warnings(result):
+    def _script_warnings(result: tuple[str, str]) -> dict[str, str]:
         """Извлекает предупреждения из отчёта последовательности CLI-инструментов."""
         stdout, stderr = result
         try:
@@ -270,7 +270,9 @@ class CraftBridge:
                         warnings.extend(map(str, warning) if isinstance(warning, list) else [str(warning)])
         return {"warnings": "\n".join(warnings)} if warnings else {}
 
-    def _export_pdf_to_docx(self, source, output, run):
+    def _export_pdf_to_docx(
+        self, source: str, output: str, run: Callable[..., tuple[str, str]]
+    ) -> dict[str, str]:
         """Экспортирует PDF в редактируемый DOCX средствами установленного PdfCraft."""
         with tempfile.TemporaryDirectory(prefix="multifora-pdf-to-docx-") as directory:
             script = Path(directory) / "export.json"
