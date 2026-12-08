@@ -250,6 +250,14 @@ def apply_rich_pdf_styles(
     source, incomplete, truncated = _source_tokens(pages)
     if not source:
         return {"warnings": "PdfCraft не вернул форматированный текст; сохранён базовый экспорт DOCX."}
+    expected = [
+        token.casefold()
+        for page in pages
+        for token in _TOKEN.findall(str(page.get("text") or ""))
+    ]
+    style_tokens = [token for token, _ in source]
+    if expected and style_tokens != expected[:len(style_tokens)]:
+        return {"warnings": "Порядок HTML-стилей не совпал с текстом PDF; исходное форматирование DOCX оставлено без изменений."}
 
     temporary: Path | None = None
     matched_runs = 0
@@ -277,6 +285,7 @@ def apply_rich_pdf_styles(
                 segments: list[tuple[str, TextStyle]] = []
                 current_text = ""
                 current_style = fallback
+                matched_this_run = 0
                 for piece in re.findall(r"\s+|\w+|[^\w\s]+", run_text, re.UNICODE):
                     if piece.isspace():
                         style = current_style
@@ -288,6 +297,7 @@ def apply_rich_pdf_styles(
                                 missed_tokens += 1
                         else:
                             cursor = next_cursor
+                            matched_this_run += 1
                             style = _merge_rich_style(found, fallback)
                     if current_text and style != current_style:
                         segments.append((current_text, current_style))
@@ -319,7 +329,8 @@ def apply_rich_pdf_styles(
                 parent.remove(run)
                 for offset, new_run in enumerate(new_runs):
                     parent.insert(index + offset, new_run)
-                matched_runs += 1
+                if matched_this_run:
+                    matched_runs += 1
 
             updated_xml = _restore_unused_namespaces(
                 ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces
