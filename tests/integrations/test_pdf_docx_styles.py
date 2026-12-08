@@ -85,3 +85,25 @@ def test_unmatched_text_does_not_corrupt_docx(tmp_path):
 
     assert "Не удалось сопоставить стили" in result["warnings"]
     assert "Different" in "".join(node.text or "" for node in _document_runs(output)[0].iter(W + "t"))
+
+
+def test_docx_ignorable_namespaces_survive_style_update(tmp_path):
+    output = tmp_path / "namespaces.docx"
+    document = (
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14">'
+        "<w:body><w:p><w:r><w:t>Editable</w:t></w:r></w:p></w:body></w:document>"
+    )
+    with ZipFile(output, "w") as archive:
+        archive.writestr("word/document.xml", document)
+
+    apply_rich_pdf_styles(
+        output,
+        [{"html": '<p><span style="font-size:12pt">Editable</span></p>'}],
+    )
+
+    with ZipFile(output) as archive:
+        updated = archive.read("word/document.xml")
+    assert b'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"' in updated
+    assert b'mc:Ignorable="w14"' in updated
