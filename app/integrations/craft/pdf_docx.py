@@ -191,12 +191,32 @@ def _apply_style(run: ET.Element, style: TextStyle) -> None:
     _set_property(run_props, "color", style.color)
 
 
-def _register_xml_namespaces(data: bytes) -> None:
+def _register_xml_namespaces(data: bytes) -> dict[str, str]:
     from io import BytesIO
 
+    namespaces: dict[str, str] = {}
     for _, (prefix, uri) in ET.iterparse(BytesIO(data), events=("start-ns",)):
+        namespaces[prefix] = uri
         if not re.fullmatch(r"ns[0-9]+", prefix):
             ET.register_namespace(prefix, uri)
+    return namespaces
+
+
+def _restore_unused_namespaces(data: bytes, namespaces: dict[str, str]) -> bytes:
+    """Возвращает объявления пространств имён, которые ElementTree считает неиспользуемыми."""
+    end = data.find(b">")
+    if end < 0:
+        return data
+    opening = data[:end]
+    declarations = []
+    for prefix, uri in namespaces.items():
+        name = f"xmlns:{prefix}" if prefix else "xmlns"
+        encoded_name = name.encode("utf-8")
+        if re.search(rb"(?:^|\\s)" + re.escape(encoded_name) + rb"\\s*=", opening):
+            continue
+        escaped_uri = uri.replace("&", "&amp;").replace('"', "&quot;")
+        declarations.append(f' {name}="{escaped_uri}"'.encode("utf-8"))
+    return data[:end] + b"".join(declarations) + data[end:]
 
 
 def apply_rich_pdf_styles(
@@ -217,7 +237,7 @@ def apply_rich_pdf_styles(
                 document_xml = original.read("word/document.xml")
             except KeyError as error:
                 raise ValueError("В DOCX отсутствует word/document.xml") from error
-            _register_xml_namespaces(document_xml)
+            namespaces = _register_xml_namespaces(document_xml)
             root = ET.fromstring(document_xml)
             cursor = 0
             for run in root.iter(_W + "r"):
@@ -241,7 +261,9 @@ def apply_rich_pdf_styles(
                     continue
                 _apply_style(run, styles[0])
                 matched_runs += 1
-            updated_xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            updated_xml = _restore_unused_namespaces(
+                ET.tostring(root, encoding="utf-8", xml_declaration=True), namespaces
+            )
 
             with tempfile.NamedTemporaryFile(
                 prefix=f".{docx_path.stem}-styles-",
