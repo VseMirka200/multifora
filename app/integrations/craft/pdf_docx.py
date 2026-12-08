@@ -198,7 +198,9 @@ def _register_xml_namespaces(data: bytes) -> None:
         ET.register_namespace(prefix, uri)
 
 
-def apply_rich_pdf_styles(docx_path: Path, pages: list[dict]) -> dict[str, str]:
+def apply_rich_pdf_styles(
+    docx_path: Path, pages: list[dict], *, html_truncated: bool = False
+) -> dict[str, str]:
     """Накладывает стили извлечённого PDF на редактируемые текстовые фрагменты DOCX."""
     source, incomplete, truncated = _source_tokens(pages)
     if not source:
@@ -264,6 +266,8 @@ def apply_rich_pdf_styles(docx_path: Path, pages: list[dict]) -> dict[str, str]:
         warnings.append(f"В {mixed_runs} фрагментах обнаружено несколько стилей; они оставлены без изменений.")
     if incomplete:
         warnings.append(f"PdfCraft сообщил о неполном извлечении оформления на {incomplete} стр.")
+    if html_truncated:
+        warnings.append("PdfCraft ограничил объём HTML с форматированием; часть стилей могла не попасть в результат.")
     if truncated:
         warnings.append(f"PdfCraft сообщил о неполном извлечении текста на {truncated} стр.")
     if target_runs and matched_runs / target_runs < 0.5:
