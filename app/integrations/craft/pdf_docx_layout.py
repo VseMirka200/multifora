@@ -316,8 +316,6 @@ def _paragraph_properties(
     spacing.set(_W + "line", _twips(line_spacing))
     spacing.set(_W + "lineRule", "exact")
     align = _alignment(rows, page_left, page_right)
-    jc = ET.SubElement(props, _W + "jc")
-    jc.set(_W + "val", align)
     if rows and align not in {"center", "right"}:
         first = rows[0][0]
         rest = sorted(row[0] for row in rows[1:])
@@ -329,6 +327,8 @@ def _paragraph_properties(
             ind.set(_W + "firstLine", _twips(first - continuation))
         elif len(rows) > 1 and continuation > first + 3:
             ind.set(_W + "hanging", _twips(continuation - first))
+    jc = ET.SubElement(props, _W + "jc")
+    jc.set(_W + "val", align)
 
 
 def _set_section_geometry(
@@ -509,8 +509,8 @@ def apply_pdf_layout(
                                 fragments.append(fragment)
                         fragments.sort(key=lambda fragment: (_rect(fragment.get("box") or fragment.get("rect")) or (0, 0, 0, 0))[0])
                         if len(fragments) >= 2 and str(fragments[0].get("text", "")).strip() in _BULLETS:
-                            first_box = _rect(fragments[0].get("rect"))
-                            second_box = _rect(fragments[1].get("rect"))
+                            first_box = _rect(fragments[0].get("box") or fragments[0].get("rect"))
+                            second_box = _rect(fragments[1].get("box") or fragments[1].get("rect"))
                             if first_box and second_box and second_box[0] - first_box[0] > 6:
                                 text_lines[row_index] = re.sub(r"^(\s*[•◦▪‣⁃●○■□])(?:\s+)?", r"\1\t", text_lines[row_index], count=1)
                                 tab_positions.append(second_box[0] - page_left)
