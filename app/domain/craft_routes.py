@@ -14,7 +14,7 @@ PHOTO_COMMON = ("JPG", "JPEG", "PNG", "WEBP", "BMP", "TIFF", "GIF")
 PHOTO_INPUTS = (*PHOTO_COMMON, "HEIC", "HEIF")
 PHOTO_OUTPUTS = (*PHOTO_COMMON, "PDF")
 PDF_IMAGE_OUTPUTS = ("PNG", "JPG", "JPEG", "TIFF", "WEBP", "BMP")
-PDF_OUTPUTS = (*PDF_IMAGE_OUTPUTS, "TXT")
+PDF_OUTPUTS = (*PDF_IMAGE_OUTPUTS, "TXT", "DOCX")
 PDF_PHOTO_OUTPUTS = frozenset({".webp", ".bmp"})
 JPEG_EXTENSIONS = frozenset((*FORMAT_EXTENSIONS["JPG"], *FORMAT_EXTENSIONS["JPEG"]))
 IMAGE_QUALITY_EXTENSIONS = JPEG_EXTENSIONS | {".webp"}
@@ -60,6 +60,8 @@ def route(source: str, target: str, conversion_type: str | None = None) -> Route
         return Route("deckcraft", "render_pages" if target == "PNG" else "convert")
     if conversion_type in (None, "auto_document"):
         if source == "PDF":
+            if target == "DOCX":
+                return Route("pdfcraft", "export_docx")
             if target in PDF_IMAGE_OUTPUTS:
                 return Route("pdfcraft", "render_pages")
             if target == "TXT":
