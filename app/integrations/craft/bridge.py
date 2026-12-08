@@ -250,7 +250,7 @@ class CraftBridge:
                 for step in report["steps"]
                 if isinstance(step, dict) and step.get("error")
             ]
-            raise CraftError("\\n".join(errors) or "PdfCraft: экспорт PDF в DOCX завершился ошибкой")
+            raise CraftError("\n".join(errors) or "PdfCraft: экспорт PDF в DOCX завершился ошибкой")
 
         warnings = [stderr.strip()] if "warning" in stderr.lower() else []
         for step in report["steps"]:
@@ -268,7 +268,7 @@ class CraftBridge:
                     warning = value.get(key)
                     if warning:
                         warnings.extend(map(str, warning) if isinstance(warning, list) else [str(warning)])
-        return {"warnings": "\\n".join(warnings)} if warnings else {}
+        return {"warnings": "\n".join(warnings)} if warnings else {}
 
     def _export_pdf_to_docx(self, source, output, run):
         """Экспортирует PDF в редактируемый DOCX средствами установленного PdfCraft."""
