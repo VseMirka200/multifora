@@ -46,7 +46,10 @@ def test_shared_formats_dispatch_to_engine_for_selected_category():
 
 
 def test_conversion_targets_distinguish_source_support_and_format_aliases():
-    assert "DOCX" not in compatible_targets_for_source("Документы", "PDF")
+    assert "DOCX" in compatible_targets_for_source("Документы", "PDF")
+    pdf_to_word = route_for_path("input.pdf", "DOCX", "auto_document")
+    assert pdf_to_word is not None
+    assert (pdf_to_word.engine, pdf_to_word.operation) == ("pdfcraft", "export_docx")
     assert not compatible_targets_for_source("Документы", "XLSX")
     assert "JPEG" not in compatible_targets_for_source("Изображения", "JPG")
     assert route_for_path("input.HTM", "DOCX", "auto_document").engine == "wordcraft"
@@ -80,7 +83,7 @@ def test_pdf_and_raster_files_cannot_be_converted_to_vector_formats():
 
 @pytest.mark.parametrize(
     ("extension", "source_format", "target"),
-    [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOCX"), (".SVG", None, "PNG"), (".unknown", None, "PDF")],
+    [(".ODT", "DOCX", "PDF"), (".PDF", "PDF", "DOC"), (".SVG", None, "PNG"), (".unknown", None, "PDF")],
 )
 def test_conversion_rejects_incompatible_extension_before_preparing_cli(
     tmp_path,
