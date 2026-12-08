@@ -157,3 +157,43 @@ def test_pdf_layout_falls_back_when_extracted_text_does_not_match(tmp_path):
 
     assert result["applied"] is False
     assert "не совпали" in result["warnings"]
+
+
+def test_pdf_layout_keeps_blank_visual_rows_as_editable_line_breaks(tmp_path):
+    output = tmp_path / "blank-row.docx"
+    _make_docx(output)
+    rich_pages = [
+        {
+            "page": 1,
+            "text": "A B",
+            "html": '<p><span style="font-size:12pt">A B</span></p>',
+        }
+    ]
+    layout_pages = [
+        {
+            "page": 1,
+            "paragraphs": [
+                {
+                    "number": 1,
+                    "text": "A\n\nB",
+                    "editor_text": "A\n\nB",
+                    "rows": [[1], [], [2]],
+                    "box": [100, 50, 200, 90],
+                    "font": "TimesNewRomanPSMT",
+                    "size": 12,
+                }
+            ],
+            "lines": [
+                {"number": 1, "text": "A", "box": [100, 50, 110, 62]},
+                {"number": 2, "text": "B", "box": [100, 78, 110, 90]},
+            ],
+        }
+    ]
+
+    result = apply_pdf_layout(output, rich_pages, layout_pages)
+
+    assert result == {"applied": True, "warnings": ""}
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    paragraph = root.find(".//" + W + "body/" + W + "p")
+    assert len(paragraph.findall(".//" + W + "br")) == 2
