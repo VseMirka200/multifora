@@ -7,6 +7,7 @@ from app.domain.file_models import FileItem
 from app.domain.operation_requests import ConversionRequest
 from app.ui.operations.conversion.formats import (
     CONVERSION_CATEGORIES,
+    DOCUMENT_CATEGORY,
     PRESENTATION_CATEGORY,
     compatible_targets_for_source,
     conversion_type_for_formats,
@@ -196,7 +197,17 @@ class ConversionActionsMixin:
             )
         if target_combo is not None:
             hint = ""
-            if category_selected == PRESENTATION_CATEGORY and target_combo.currentText() == "PNG":
+            if (
+                category_selected == DOCUMENT_CATEGORY
+                and source_combo is not None
+                and source_combo.currentText() == "PDF"
+                and target_combo.currentText() == "DOCX"
+            ):
+                hint = (
+                    "PdfCraft экспортирует текст и изображения в редактируемый DOCX; "
+                    "сложная вёрстка может измениться. Сканам без текстового слоя нужен OCR."
+                )
+            elif category_selected == PRESENTATION_CATEGORY and target_combo.currentText() == "PNG":
                 hint = "DeckCraft создаёт отдельный PNG для каждого слайда."
             elif category_selected == "Таблицы" and target_combo.currentText() == "PDF":
                 hint = "GridCraft: PDF содержит активный лист, а не всю книгу."
