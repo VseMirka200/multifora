@@ -27,6 +27,9 @@ class TextStyle:
     italic: bool = False
     color: str = "000000"
     has_style: bool = False
+    bold_specified: bool = False
+    italic_specified: bool = False
+    color_specified: bool = False
 
 
 class _RichTextParser(HTMLParser):
@@ -78,6 +81,9 @@ class _RichTextParser(HTMLParser):
             "italic": style.italic,
             "color": style.color,
             "has_style": style.has_style,
+            "bold_specified": style.bold_specified,
+            "italic_specified": style.italic_specified,
+            "color_specified": style.color_specified,
         }
         attributes = dict(attrs)
         css = self._css(attributes.get("style") or "")
@@ -92,22 +98,27 @@ class _RichTextParser(HTMLParser):
         colour = self._colour(css.get("color"))
         if colour:
             current["color"] = colour
+            current["color_specified"] = True
             current["has_style"] = True
         weight = css.get("font-weight", "").lower()
         if weight:
             current["bold"] = weight in {"bold", "bolder"} or (
                 weight.isdigit() and int(weight) >= 600
             )
+            current["bold_specified"] = True
             current["has_style"] = True
         font_style = css.get("font-style", "").lower()
         if font_style:
             current["italic"] = font_style in {"italic", "oblique"}
+            current["italic_specified"] = True
             current["has_style"] = True
         if tag in {"strong", "b"}:
             current["bold"] = True
+            current["bold_specified"] = True
             current["has_style"] = True
         elif tag in {"em", "i"}:
             current["italic"] = True
+            current["italic_specified"] = True
             current["has_style"] = True
         self._stack.append((tag, TextStyle(**current)))
 
