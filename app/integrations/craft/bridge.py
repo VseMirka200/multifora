@@ -306,9 +306,9 @@ class CraftBridge:
             if isinstance(extracted, dict) and isinstance(extracted.get("pages"), list):
                 styled = apply_rich_pdf_styles(Path(output), extracted["pages"])
                 if styled.get("warnings"):
-                    warnings = "\\n".join(part for part in (warnings, styled["warnings"]) if part)
+                    warnings = "\n".join(part for part in (warnings, styled["warnings"]) if part)
             else:
-                warnings = "\\n".join(
+                warnings = "\n".join(
                     part
                     for part in (
                         warnings,
