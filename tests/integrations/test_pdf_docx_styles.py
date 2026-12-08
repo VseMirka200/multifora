@@ -1,5 +1,5 @@
-from zipfile import ZipFile
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 from app.integrations.craft.pdf_docx import apply_rich_pdf_styles
 
