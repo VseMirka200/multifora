@@ -35,6 +35,7 @@ def test_rich_pdf_styles_are_applied_to_editable_docx_runs(tmp_path):
         output,
         [
             {
+                "text": "Editable plain",
                 "html": (
                     '<p><span style="font-family:\'Arial\';font-size:14pt;color:#FF0000">'
                     "<strong>Editable</strong></span></p>"
@@ -117,6 +118,7 @@ def test_mixed_docx_run_is_split_at_pdf_style_boundaries(tmp_path):
         output,
         [
             {
+                "text": "Bold plain",
                 "html": (
                     '<p><span style="font-family:\'Arial\';font-size:12pt;color:#000000">'
                     "<strong>Bold</strong> plain</span></p>"
@@ -133,3 +135,24 @@ def test_mixed_docx_run_is_split_at_pdf_style_boundaries(tmp_path):
     ]
     assert runs[0].find(W + "rPr/" + W + "b").get(W + "val") == "1"
     assert runs[1].find(W + "rPr/" + W + "b").get(W + "val") == "0"
+
+
+def test_fallback_refuses_to_apply_styles_when_docx_reading_order_differs(tmp_path):
+    output = tmp_path / "wrong-order.docx"
+    _make_docx(output, ["Different"])
+    with ZipFile(output) as archive:
+        original = archive.read("word/document.xml")
+
+    result = apply_rich_pdf_styles(
+        output,
+        [
+            {
+                "text": "Source",
+                "html": '<p><span style="font-size:12pt">Source</span></p>',
+            }
+        ],
+    )
+
+    assert "Порядок текста" in result["warnings"]
+    with ZipFile(output) as archive:
+        assert archive.read("word/document.xml") == original
