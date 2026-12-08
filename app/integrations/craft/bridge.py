@@ -31,6 +31,7 @@ from app.integrations.craft.install import (
 )
 from app.integrations.craft.install import CraftError as CraftError
 from app.integrations.craft.pdf_docx import apply_rich_pdf_styles
+from app.integrations.craft.pdf_docx_layout import apply_pdf_layout
 from app.integrations.craft.releases import version_key
 
 
@@ -276,44 +277,137 @@ class CraftBridge:
     def _export_pdf_to_docx(
         self, source: str, output: str, run: Callable[..., tuple[str, str]]
     ) -> dict[str, str]:
-        """Экспортирует редактируемый DOCX и дополняет его стилями из исходного PDF."""
+        """Экспортирует DOCX, восстанавливая абзацы и геометрию из исходного PDF."""
         with tempfile.TemporaryDirectory(prefix="multifora-pdf-to-docx-") as directory:
-            script = Path(directory) / "export.json"
-            steps = [
+            export_script = Path(directory) / "export.json"
+            export_steps = [
                 {"tool": "doc_open", "args": {"path": source}},
                 {"tool": "doc_export_office", "args": {"doc": 1, "path": output}},
                 {"tool": "text_extract", "args": {"doc": 1, "format": "html"}},
             ]
-            script.write_text(json.dumps(steps, ensure_ascii=False), encoding="utf-8")
+            export_script.write_text(json.dumps(export_steps, ensure_ascii=False), encoding="utf-8")
             try:
-                stdout, stderr = run("run", "--script", script, "--report")
+                stdout, stderr = run("run", "--script", export_script, "--report")
             except CraftError as error:
                 if not Path(output).is_file() or not Path(output).stat().st_size:
                     raise
                 return {
                     "warnings": (
-                        "Базовый DOCX создан, но PdfCraft не смог получить дополнительное оформление "
-                        f"исходного текста: {error}"
+                        "Базовый DOCX создан, но PdfCraft не смог извлечь текст и оформление "
+                        f"исходного PDF: {error}"
                     )
                 }
 
             report = json.loads(stdout)
             warnings = self._script_warnings((stdout, stderr)).get("warnings", "")
-            extract_step = next(
-                (step for step in report.get("steps", []) if step.get("tool") == "text_extract"),
-                None,
-            )
-            values = extract_step.get("result") if isinstance(extract_step, dict) else None
-            extracted = values[0] if isinstance(values, list) and values else None
+
+            def step_value(data: dict, tool: str, occurrence: int = 0):
+                matches = [step for step in data.get("steps", []) if step.get("tool") == tool]
+                if occurrence >= len(matches):
+                    return None
+                value = matches[occurrence].get("result")
+                if isinstance(value, list):
+                    return value[0] if value else None
+                return value if isinstance(value, dict) else None
+
+            opened = step_value(report, "doc_open")
+            extracted = step_value(report, "text_extract")
+            page_count = opened.get("pages", 0) if isinstance(opened, dict) else 0
+            try:
+                page_count = int(page_count)
+            except (TypeError, ValueError):
+                page_count = 0
+
+            layout_pages = []
+            layout_warning = ""
+            if 0 < page_count <= 200:
+                layout_script = Path(directory) / "layout.json"
+                layout_steps = [{"tool": "doc_open", "args": {"path": source}}]
+                for page in range(1, page_count + 1):
+                    layout_steps.extend(
+                        [
+                            {"tool": "text_paragraphs", "args": {"doc": 1, "page": page}},
+                            {"tool": "text_lines", "args": {"doc": 1, "page": page}},
+                        ]
+                    )
+                layout_steps.append({"tool": "doc_close", "args": {"doc": 1}})
+                layout_script.write_text(json.dumps(layout_steps, ensure_ascii=False), encoding="utf-8")
+                try:
+                    layout_stdout, layout_stderr = run("run", "--script", layout_script, "--report")
+                    layout_report = json.loads(layout_stdout)
+                    layout_warning = self._script_warnings((layout_stdout, layout_stderr)).get("warnings", "")
+                    for page in range(1, page_count + 1):
+                        paragraph_result = step_value(layout_report, "text_paragraphs", page - 1)
+                        line_result = step_value(layout_report, "text_lines", page - 1)
+                        if (
+                            not isinstance(paragraph_result, dict)
+                            or not isinstance(line_result, dict)
+                            or not isinstance(paragraph_result.get("paragraphs"), list)
+                            or not isinstance(line_result.get("lines"), list)
+                        ):
+                            layout_pages = []
+                            layout_warning = (
+                                f"PdfCraft не вернул геометрию текста для страницы {page}; "
+                                "будет использован базовый экспорт."
+                            )
+                            break
+                        layout_pages.append(
+                            {
+                                "page": page,
+                                "paragraphs": paragraph_result["paragraphs"],
+                                "lines": line_result["lines"],
+                            }
+                        )
+                except CraftError as error:
+                    layout_pages = []
+                    layout_warning = f"Не удалось получить геометрию PDF: {error}"
+            elif page_count > 200:
+                layout_warning = (
+                    "Для документов длиннее 200 страниц восстановление точной геометрии пропущено; "
+                    "использован базовый экспорт."
+                )
+
             if isinstance(extracted, dict) and isinstance(extracted.get("pages"), list):
                 try:
-                    styled = apply_rich_pdf_styles(
-                        Path(output), extracted["pages"], html_truncated=bool(extracted.get("html_truncated"))
-                    )
+                    if layout_pages:
+                        layout_result = apply_pdf_layout(
+                            Path(output),
+                            extracted["pages"],
+                            layout_pages,
+                            html_truncated=bool(extracted.get("html_truncated")),
+                        )
+                    else:
+                        layout_result = {"applied": False, "warnings": layout_warning}
+                    if layout_result.get("applied"):
+                        styled_warnings = str(layout_result.get("warnings") or "")
+                    else:
+                        fallback = apply_rich_pdf_styles(Path(output), extracted["pages"])
+                        styled_warnings = "\n".join(
+                            part
+                            for part in (
+                                str(layout_result.get("warnings") or ""),
+                                fallback.get("warnings", ""),
+                            )
+                            if part
+                        )
                 except (OSError, ValueError, BadZipFile, ET.ParseError) as error:
-                    styled = {"warnings": f"Базовый DOCX создан, но дополнительное оформление не применено: {error}"}
-                if styled.get("warnings"):
-                    warnings = "\n".join(part for part in (warnings, styled["warnings"]) if part)
+                    try:
+                        fallback = apply_rich_pdf_styles(Path(output), extracted["pages"])
+                        styled_warnings = "\n".join(
+                            part
+                            for part in (
+                                f"Не удалось полностью восстановить геометрию: {error}",
+                                fallback.get("warnings", ""),
+                            )
+                            if part
+                        )
+                    except (OSError, ValueError, BadZipFile, ET.ParseError) as fallback_error:
+                        styled_warnings = (
+                            "Базовый DOCX создан, но дополнительное оформление не применено: "
+                            f"{fallback_error}"
+                        )
+                if styled_warnings:
+                    warnings = "\n".join(part for part in (warnings, styled_warnings) if part)
             else:
                 warnings = "\n".join(
                     part
@@ -323,6 +417,8 @@ class CraftBridge:
                     )
                     if part
                 )
+            if layout_warning and layout_pages:
+                warnings = "\n".join(part for part in (warnings, layout_warning) if part)
             return {"warnings": warnings} if warnings else {}
 
     def _dispatch(self, engine, op, params, *, checkpoint=None):
