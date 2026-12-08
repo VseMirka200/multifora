@@ -59,7 +59,7 @@ def _fixture():
                     "editor_text": "Title",
                     "rows": [[1]],
                     "lines": [1],
-                    "rect": [125, 50, 225, 62],
+                    "box": [125, 50, 225, 62],
                     "font": "TimesNewRomanPS-BoldMT",
                     "size": 12,
                 },
@@ -69,15 +69,15 @@ def _fixture():
                     "editor_text": "Editable line\nnext",
                     "rows": [[2], [3]],
                     "lines": [2, 3],
-                    "rect": [100, 70, 250, 96],
+                    "box": [100, 70, 250, 96],
                     "font": "TimesNewRomanPSMT",
                     "size": 12,
                 },
             ],
             "lines": [
-                {"line": 1, "text": "Title", "rect": [125, 50, 225, 62], "font": "TimesNewRomanPS-BoldMT", "size": 12},
-                {"line": 2, "text": "Editable line", "rect": [100, 70, 250, 82], "font": "TimesNewRomanPSMT", "size": 12},
-                {"line": 3, "text": "next", "rect": [100, 83.8, 140, 95.8], "font": "TimesNewRomanPSMT", "size": 12},
+                {"number": 1, "text": "Title", "box": [125, 50, 225, 62], "font": "TimesNewRomanPS-BoldMT", "size": 12},
+                {"number": 2, "text": "Editable line", "box": [100, 70, 250, 82], "font": "TimesNewRomanPSMT", "size": 12},
+                {"number": 3, "text": "next", "box": [100, 83.8, 140, 95.8], "font": "TimesNewRomanPSMT", "size": 12},
             ],
         }
     ]
