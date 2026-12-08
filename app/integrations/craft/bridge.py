@@ -12,6 +12,8 @@ from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from time import monotonic
+from xml.etree import ElementTree as ET
+from zipfile import BadZipFile
 
 from app.infrastructure.app_data import _log_ignored_error
 from app.infrastructure.assets import application_root
@@ -304,9 +306,12 @@ class CraftBridge:
             values = extract_step.get("result") if isinstance(extract_step, dict) else None
             extracted = values[0] if isinstance(values, list) and values else None
             if isinstance(extracted, dict) and isinstance(extracted.get("pages"), list):
-                styled = apply_rich_pdf_styles(
-                    Path(output), extracted["pages"], html_truncated=bool(extracted.get("html_truncated"))
-                )
+                try:
+                    styled = apply_rich_pdf_styles(
+                        Path(output), extracted["pages"], html_truncated=bool(extracted.get("html_truncated"))
+                    )
+                except (OSError, ValueError, BadZipFile, ET.ParseError) as error:
+                    styled = {"warnings": f"Базовый DOCX создан, но дополнительное оформление не применено: {error}"}
                 if styled.get("warnings"):
                     warnings = "\n".join(part for part in (warnings, styled["warnings"]) if part)
             else:
