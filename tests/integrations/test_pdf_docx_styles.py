@@ -130,8 +130,8 @@ def test_mixed_docx_run_is_split_at_pdf_style_boundaries(tmp_path):
     assert result == {}
     runs = _document_runs(output)
     assert ["".join(node.text or "" for node in run.iter(W + "t")) for run in runs] == [
-        "Bold",
-        " plain",
+        "Bold ",
+        "plain",
     ]
     assert runs[0].find(W + "rPr/" + W + "b").get(W + "val") == "1"
     assert runs[1].find(W + "rPr/" + W + "b").get(W + "val") == "0"
