@@ -204,10 +204,12 @@ def _register_xml_namespaces(data: bytes) -> dict[str, str]:
 
 def _restore_unused_namespaces(data: bytes, namespaces: dict[str, str]) -> bytes:
     """Возвращает объявления пространств имён, которые ElementTree считает неиспользуемыми."""
-    end = data.find(b">")
-    if end < 0:
+    declaration_end = data.find(b"?>") if data.startswith(b"<?xml") else -1
+    root_start = data.find(b"<", declaration_end + 2 if declaration_end >= 0 else 0)
+    end = data.find(b">", root_start)
+    if root_start < 0 or end < 0:
         return data
-    opening = data[:end]
+    opening = data[root_start:end]
     declarations = []
     for prefix, uri in namespaces.items():
         name = f"xmlns:{prefix}" if prefix else "xmlns"
