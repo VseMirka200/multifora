@@ -23,5 +23,10 @@
     "url": "https://github.com/storytold/photocraft/releases/download/v0.23.1/photocraft-0.23.1-windows-x64-portable.zip",
     "size": 143135209,
     "sha256": "6317e764ecfa804227c38079311bea489283ab383ef040c81ef2fd6d86bd60b1"
+  },
+  "vectorcraft": {
+    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.25.1/vectorcraft-0.25.1-windows-x64-portable.zip",
+    "size": 240486244,
+    "sha256": "2b9249c9deec9a300b626adb2a9aede38d83da51439c92c0f3da28e6c1cacd52"
   }
 }

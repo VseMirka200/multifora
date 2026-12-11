@@ -35,7 +35,7 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 
 ## Лицензии движков
 
-Установщик Windows включает PdfCraft, WordCraft, DeckCraft, GridCraft и PhotoCraft. Переносимая версия загружает недостающие CLI из официальных выпусков ArtCraft. Код движков доступен по MIT или Apache 2.0. Сведения об авторстве доступны в настройках движков, оригиналы уведомлений находятся рядом с CLI. Подробнее — [лицензия Мультифоры и авторство ArtCraft](../project/license.md).
+Установщик Windows включает PdfCraft, WordCraft, DeckCraft, GridCraft, PhotoCraft и VectorCraft. Переносимая версия загружает недостающие CLI из официальных выпусков ArtCraft. Код движков доступен по MIT или Apache 2.0. Сведения об авторстве доступны в настройках движков, оригиналы уведомлений находятся рядом с CLI. Подробнее — [лицензия Мультифоры и авторство ArtCraft](../project/license.md).
 
 ## Запуск из исходного кода
 

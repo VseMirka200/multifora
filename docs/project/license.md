@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## Движки и сторонние компоненты
 
-Мультифора использует CLI-движки ArtCraft: [PdfCraft](https://github.com/storytold/pdfcraft), [WordCraft](https://github.com/storytold/wordcraft), [DeckCraft](https://github.com/storytold/deckcraft), [GridCraft](https://github.com/storytold/gridcraft) и [PhotoCraft](https://github.com/storytold/photocraft).
+Мультифора использует CLI-движки ArtCraft: [PdfCraft](https://github.com/storytold/pdfcraft), [WordCraft](https://github.com/storytold/wordcraft), [DeckCraft](https://github.com/storytold/deckcraft), [GridCraft](https://github.com/storytold/gridcraft), [PhotoCraft](https://github.com/storytold/photocraft) и [VectorCraft](https://github.com/storytold/vectorcraft).
 
 Код каждого движка доступен по MIT или Apache License 2.0 по выбору получателя. Шрифты, значки, словари и другие сторонние ресурсы сохраняют собственные лицензии. При распространении движков сохраняйте оригинальные лицензионные уведомления. Проверенные уведомления доступны в [каталоге licenses/craft](https://github.com/VseMirka200/multifora/tree/main/licenses/craft).
 

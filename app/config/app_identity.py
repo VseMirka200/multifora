@@ -1,7 +1,7 @@
 """Название, версия и публичные ссылки Мультифоры."""
 
 APP_DISPLAY_NAME = "Мультифора"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 APP_WINDOW_TITLE = APP_DISPLAY_NAME
 
 REPO = "VseMirka200/multifora"

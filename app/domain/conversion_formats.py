@@ -26,6 +26,13 @@ FORMAT_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "BMP": (".bmp", ".dib"),
     "TIFF": (".tif", ".tiff"),
     "GIF": (".gif",),
+    "SVG": (".svg",),
+    "SVGZ": (".svgz",),
+    "AI": (".ai",),
+    "EPS": (".eps", ".epsf"),
+    "DXF": (".dxf",),
+    "EMF": (".emf",),
+    "WMF": (".wmf",),
     "HEIC": (".heic",),
     "HEIF": (".heif", ".hif"),
 }
