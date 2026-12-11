@@ -38,7 +38,6 @@ from app.ui.settings.bindings import _collect_settings_data
 from app.ui.settings.engines import CraftSettings
 from app.ui.theme.control_styles import (
     ACTION_BUTTON_HEIGHT,
-    DIALOG_MARGINS,
     FIELD_HEIGHT,
     MAIN_BUTTON_HEIGHT,
     SPACE_MD,
@@ -954,8 +953,6 @@ class MainWindowSmokeTests(unittest.TestCase):
             patch.object(MultiforaMainWindow, "load_settings"),
             patch.object(MultiforaMainWindow, "save_settings"),
             patch.object(MultiforaMainWindow, "process_startup_queue"),
-            patch.object(MultiforaMainWindow, "_show_operation_starting"),
-            patch.object(MultiforaMainWindow, "_show_progress_dialog"),
         ):
             source = Path(directory) / "source.txt"
             target = source.with_name("test_source.txt")
@@ -991,6 +988,10 @@ class MainWindowSmokeTests(unittest.TestCase):
                 QApplication.processEvents()
                 self.assertFalse(source.exists())
                 self.assertEqual(target.read_text(encoding="utf-8"), "Проверка переименования")
+                progress = window.progress_dialog
+                self.assertTrue(progress.terminal.isVisible())
+                self.assertIn("> Переименование: source.txt", progress.terminal.toPlainText())
+                self.assertIn("«Переименование»: успешно завершена", progress.terminal.toPlainText())
                 self.assertEqual(labels, [("Переименовать (Enter)", "Отмена (Esc)")] * 2)
             finally:
                 window.queue_timer.stop()
@@ -1045,50 +1046,6 @@ class MainWindowSmokeTests(unittest.TestCase):
                             self.assertEqual(action.call_count, 4 if name == operation else 0)
                             action.reset_mock()
             finally:
-                window.deleteLater()
-
-    def test_progress_dialog_expands_for_wrapped_status(self):
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            settings_path = os.path.join(tmp_dir, "settings.json")
-            with (
-                patch(
-                    "app.ui.settings.bindings.get_settings_file_path",
-                    return_value=settings_path,
-                ),
-                patch.object(MultiforaMainWindow, "create_ipc_server", return_value=None),
-            ):
-                window = MultiforaMainWindow()
-
-            try:
-                window._show_progress_dialog("PDF сжат и заменен (Авто (стандарт)): ВСР 15.pdf (-38.7%)")
-                self.app.processEvents()
-
-                left, _top, right, _bottom = DIALOG_MARGINS
-                available_width = window.progress_dialog.width() - left - right
-                required_height = window.progress_dialog.status_label.heightForWidth(available_width)
-                self.assertGreater(
-                    required_height,
-                    window.progress_dialog.status_label.fontMetrics().height(),
-                )
-                self.assertGreaterEqual(
-                    window.progress_dialog.status_label.minimumHeight(),
-                    required_height,
-                )
-                window._show_progress_dialog("Длинная строка о конвертации " * 100)
-                self.app.processEvents()
-                self.assertGreater(
-                    window.progress_dialog.status_label.minimumHeight(),
-                    window.progress_dialog.status_scroll.maximumHeight(),
-                )
-                self.assertLessEqual(
-                    window.progress_dialog.status_scroll.maximumHeight(),
-                    max(80, window.progress_dialog.screen().availableGeometry().height() // 3),
-                )
-            finally:
-                if hasattr(window, "queue_timer"):
-                    window.queue_timer.stop()
-                if hasattr(window, "_settings_save_timer"):
-                    window._settings_save_timer.stop()
                 window.deleteLater()
 
     def test_file_columns_sort_in_both_directions(self):

@@ -51,8 +51,7 @@ class CraftWorker(OperationWorker):
         # Запоминаем и успех, и ошибку установки, чтобы не повторять загрузку для каждого файла.
         if engine not in self._prepared_engines:
             self._check_cancel()
-            if isinstance(self.request, ConversionRequest):
-                self.status.emit(f"Подготовка движка {engine}")
+            self.status.emit(f"Подготовка движка {engine}")
             try:
                 bridge.ensure(engine, checkpoint=self._check_cancel, status=self.status.emit)
             except CraftError as error:
@@ -97,8 +96,6 @@ class CraftWorker(OperationWorker):
                 break
             except Exception as exc:
                 self._record_error(item, str(exc), cause=exc)
-                if isinstance(request, ConversionRequest):
-                    self.status.emit(f"Ошибка: {file_label}. {exc}")
                 if (export := operations.page_exports.get(item.path)) is not None:
                     self.errors[-1].update(retryable=True, page_export=export)
             self.progress.emit(int((i + 1) * 100 / max(1, len(self.files))))

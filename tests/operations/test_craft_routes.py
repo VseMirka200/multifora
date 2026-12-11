@@ -192,6 +192,7 @@ def test_merge_service_prepares_docx_in_place_in_the_order_of_inputs(tmp_path):
 
     assert calls == [("wordcraft", "convert"), ("pdfcraft", "merge")]
     assert result.path == str(output)
+    assert service.status.call_args.args == ("Объединение страниц в merged.pdf",)
     assert output.read_bytes() == b"merged"
     assert first.read_bytes() == b"first"
     assert second.read_bytes() == b"second"
@@ -206,11 +207,14 @@ def test_compression_preserves_multiple_frames(tmp_path, monkeypatch):
     monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
     request = CompressionRequest(50, "image", "auto", False, "replace", "")
     worker = CraftWorker(request, [OperationFile.from_item(FileItem(str(source)))])
+    statuses = []
+    worker.status.connect(statuses.append)
     worker.run()
 
     ensure.assert_not_called()
     assert not worker.errors
     assert worker.warnings
+    assert statuses[-1].startswith("Предупреждение: animated.webp.")
     assert len(worker.compression_sizes) == 1
     assert source.read_bytes() == original
 
@@ -222,9 +226,12 @@ def test_compression_rejects_removed_presentation_mode(tmp_path, monkeypatch):
     monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
     request = CompressionRequest(85, "presentation", "auto", False, "alongside", "")
     worker = CraftWorker(request, [OperationFile.from_item(FileItem(str(source)))])
+    statuses = []
+    worker.status.connect(statuses.append)
     worker.run()
 
     assert len(worker.errors) == 1
+    assert statuses[-1].startswith("Ошибка: slides.potx.")
     ensure.assert_not_called()
     assert list(tmp_path.iterdir()) == [source]
     assert source.read_bytes() == b"original slides"

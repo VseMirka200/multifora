@@ -404,7 +404,7 @@ def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch
         first_page.unlink()
 
     host = OperationLifecycleMixin()
-    host._operations = Mock(last_request=request)
+    host._operations = Mock(last_request=request, worker=None)
     host._collect_file_items_by_paths = Mock(return_value=[item])
     host._show_operation_starting = Mock()
     host._start_operation = Mock(return_value=False)

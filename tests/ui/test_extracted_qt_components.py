@@ -116,7 +116,7 @@ def test_progress_dialog_emits_cancel_and_resets():
     cancel = Mock()
     dialog.cancel_requested.connect(cancel)
     dialog.show_progress("Подготовка", indeterminate=True)
-    assert dialog.status_label.text() == "Подготовка"
+    assert dialog.terminal.toPlainText() == "> Подготовка"
     assert dialog.progress_bar.maximum() == 0
     dialog.show_progress("Обработка")
     dialog.progress_bar.setValue(50)
@@ -130,34 +130,43 @@ def test_progress_dialog_emits_cancel_and_resets():
     assert app is not None
 
 
-def test_conversion_terminal_keeps_the_log_until_completion_is_dismissed():
+def test_operation_terminal_keeps_log_and_clears_it_for_next_operation():
     app = QApplication.instance() or QApplication([])
     dialog = OperationProgressDialog(None, "dark")
     cancel = Mock()
     dialog.cancel_requested.connect(cancel)
-    dialog.start_conversion_terminal()
+    dialog.show_progress("Подготовка конвертации", indeterminate=True)
     dialog.show_progress("Конвертация")
     dialog.set_status("Получено файлов: 2")
     dialog.set_status("1/2: <файл>.png → JPG")
     dialog.apply_theme("light")
-    assert dialog.status_scroll.isHidden()
     assert dialog.terminal.isVisible()
+    assert dialog.terminal.isReadOnly()
     assert dialog.terminal.toPlainText().splitlines() == [
-        "> Запуск модуля конвертации",
+        "> Подготовка конвертации",
+        "> Конвертация",
         "> Получено файлов: 2",
         "> 1/2: <файл>.png → JPG",
     ]
 
-    dialog.finish_conversion_terminal("Конвертация завершена")
+    width, height = dialog.width(), dialog.height()
+    dialog.set_status("Очень длинное имя файла " * 100)
+    app.processEvents()
+    assert dialog.width() == width and dialog.height() == height
+    assert dialog.terminal.verticalScrollBar().maximum() > 0
+
+    dialog.show_completion("Конвертация завершена")
     assert dialog.terminal.toPlainText().endswith("> Конвертация завершена")
     assert dialog.cancel_button.text() == "Закрыть"
-    dialog.cancel_button.click()
+    QTest.keyClick(dialog, Qt.Key.Key_Escape)
     cancel.assert_not_called()
     assert not dialog.isVisible()
     dialog.show_progress("Сжатие")
-    assert dialog.terminal.isHidden()
-    assert dialog.terminal.toPlainText() == ""
-    assert dialog.status_label.text() == "Сжатие"
+    assert dialog.terminal.isVisible()
+    assert dialog.terminal.toPlainText() == "> Сжатие"
+    dialog.show_completion("Сжатие завершено")
+    dialog.show_progress("Объединение")
+    assert dialog.terminal.toPlainText() == "> Объединение"
     dialog.reset()
     dialog.deleteLater()
     assert app is not None
