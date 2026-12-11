@@ -1,0 +1,17 @@
+:root {
+  color-scheme: light dark;
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+body { margin: 0; }
+header { border-bottom: 1px solid GrayText; }
+nav, main { max-width: 72rem; margin-inline: auto; padding: 1rem 1.5rem; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+nav a:first-child { font-weight: 700; }
+main { overflow-wrap: anywhere; }
+img, iframe { max-width: 100%; }
+img { height: auto; }
+pre, table { overflow-x: auto; }
+pre { padding: .8rem 1rem; background: color-mix(in srgb, CanvasText 8%, Canvas); }
+table { display: block; border-collapse: collapse; }
+th, td { padding: .4rem .7rem; border: 1px solid GrayText; text-align: start; }

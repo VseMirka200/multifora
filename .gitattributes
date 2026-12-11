@@ -1,5 +1,6 @@
 # Управление окончаниями строк
-*.py text eol=lf
+*.rs text eol=lf
+Cargo.lock text eol=lf
 *.txt text eol=lf
 *.md text eol=lf
 *.json text eol=lf

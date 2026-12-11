@@ -3,11 +3,6 @@ logs/
 *.log
 *.log.*
 
-# Кэш Python
-__pycache__/
-*.py[cod]
-*$py.class
-
 # Временные файлы и файлы редакторов
 *.tmp
 *.bak
@@ -19,39 +14,19 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Виртуальные окружения
+# Локальные папки разработки из предыдущих версий
 .venv/
-.venv-build/
-.venv-multifora/
-.venv-check/
-.venv-docs/
-venv/
-
-# Кэши тестов, проверки типов и линтера
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Покрытие кода тестами
-.coverage
-htmlcov/
+.venv-*/
 
 # Артефакты сборки
 /build/
+/target/
 dist/
 site/
-*.egg-info/
-
-# Конфигурации PyInstaller
-*.spec
-!/scripts/build/Multifora.spec
 
 # Настройки IDE и редакторов
 .idea/
 .vscode/
-
-# Локальные и временные ресурсы интерфейса
-app/ui/assets/
 
 # Локальные настройки и учётные данные
 .env

@@ -1,6 +1,6 @@
 $version = $env:RELEASE_TAG
 $archive = "dist/Multifora-$version-windows-x64.zip"
-Compress-Archive -Path dist/Multifora/* -DestinationPath $archive -Force
+Compress-Archive -Path dist/Multifora-Rust/* -DestinationPath $archive -Force
 
 $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
 "$hash  $(Split-Path $archive -Leaf)" | Set-Content -Encoding ascii "dist/Multifora-$version-windows-x64.sha256"

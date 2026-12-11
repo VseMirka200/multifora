@@ -11,16 +11,25 @@ permissions:
   contents: read
 
 jobs:
-  test-windows:
-    name: Проверка качества в Windows
+  test-rust-windows:
+    name: Проверить Rust-версию в Windows
     runs-on: windows-latest
     timeout-minutes: 20
-    env:
-      QT_QPA_PLATFORM: offscreen
-
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Проверить зависимости, стиль и тесты
-        uses: ./.github/actions/python-quality
+      - name: Настроить Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Проверить стиль и тесты Rust
+        shell: pwsh
+        run: |
+          cargo +stable fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +stable clippy --locked --all-targets --all-features -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +stable test --locked --all-features
+      - name: Собрать и запустить Rust-приложение
+        shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: ./scripts/build/build_rust.ps1

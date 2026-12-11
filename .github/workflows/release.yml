@@ -32,11 +32,15 @@ jobs:
       - name: Проверить принадлежность релизного коммита защищённой main
         shell: bash
         run: |
+          set -euo pipefail
+          commit=$(git rev-parse --verify 'HEAD^{commit}')
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            python .github/scripts/verify_release_commit.py --tag "$GITHUB_REF_NAME"
-          else
-            python .github/scripts/verify_release_commit.py
+            ref="refs/tags/$GITHUB_REF_NAME"
+            git check-ref-format "$ref"
+            test "$(git rev-parse --verify "$ref^{commit}")" = "$commit"
           fi
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
 
       - name: Определить версию и коммит выпуска
         id: release
@@ -47,9 +51,9 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
-            version=$(sed -nE 's/^APP_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/config/app_identity.py)
+            version=$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' Cargo.toml)
             if [[ -z "$version" || "$tag" != "v$version" ]]; then
-              echo "Тег $tag должен соответствовать APP_VERSION (ожидается v$version)." >&2
+              echo "Тег $tag должен соответствовать версии Cargo.toml (ожидается v$version)." >&2
               exit 1
             fi
           else
@@ -58,7 +62,7 @@ jobs:
               echo "Этот коммит уже вошёл в выпуск $latest."
               exit 0
             fi
-            tag=$(python .github/scripts/release_version.py)
+            tag=$(pwsh -NoProfile -File .github/scripts/release_version.ps1)
           fi
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true) == false ]]; then
             echo "Выпуск $tag уже опубликован."
@@ -75,7 +79,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     env:
-      QT_QPA_PLATFORM: offscreen
+      RUSTUP_TOOLCHAIN: stable
       RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
 
     steps:
@@ -86,20 +90,21 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.prepare-release.outputs.commit }}
 
-      - name: Проверить зависимости, стиль и тесты
-        uses: ./.github/actions/python-quality
+      - name: Настроить Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+
+      - name: Проверить стиль и тесты
+        shell: pwsh
+        run: |
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --all-features
 
       - name: Записать версию выпуска в сборку
         shell: pwsh
-        run: python .github/scripts/release_version.py --stamp $env:RELEASE_TAG
-
-      - name: Собрать приложение
-        shell: cmd
-        run: call scripts\build\build_app.bat
-
-      - name: Проверить состав переносимой сборки
-        shell: pwsh
-        run: ./scripts/build/verify_application_bundle.ps1 -ApplicationPath dist/Multifora
+        run: ./.github/scripts/release_version.ps1 -Stamp $env:RELEASE_TAG
 
       - name: Установить Inno Setup
         shell: pwsh
@@ -117,10 +122,8 @@ jobs:
       - name: Собрать установщик Windows
         shell: pwsh
         run: |
-          cmd /c scripts\build\build_installer.bat --skip-app-build
-          if ($LASTEXITCODE -ne 0) {
-            throw "Не удалось собрать установщик."
-          }
+          ./scripts/build/build_rust_installer.ps1 -BundleEngines
+          ./scripts/build/verify_application_bundle.ps1 -ApplicationPath dist/Multifora-Rust
 
       - name: Проверить установку и операции приложения
         shell: pwsh

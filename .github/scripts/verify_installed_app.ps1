@@ -1,6 +1,7 @@
+$ErrorActionPreference = 'Stop'
 $version = $env:RELEASE_TAG.TrimStart('v')
 $installer = (Resolve-Path "dist/installer/Multifora-Setup-$version.exe").Path
-$bundle = (Resolve-Path "dist/Multifora").Path
+$bundle = (Resolve-Path "dist/Multifora-Rust").Path
 $runId = [guid]::NewGuid().ToString("N").Substring(0, 8)
 $installedPath = Join-Path $env:RUNNER_TEMP "mf-install-$runId"
 $diagnostics = Join-Path $env:RUNNER_TEMP "Multifora-install-diagnostics/$runId"
@@ -25,11 +26,10 @@ foreach ($file in Get-ChildItem -LiteralPath $bundle -Recurse -File) {
   Assert-SameFile $file.FullName (Join-Path $installedPath $relative)
 }
 
-$bundleKey = (Get-FileHash -LiteralPath "$bundle/_internal/engines/releases.json").Hash.Substring(0, 24).ToLowerInvariant()
-$engineBundle = (Resolve-Path "dist/installer-engines/$bundleKey").Path
+$engineBundle = (Resolve-Path "build/rust-installer-engines").Path
 foreach ($file in Get-ChildItem -LiteralPath $engineBundle -Recurse -File) {
   $relative = [IO.Path]::GetRelativePath($engineBundle, $file.FullName)
-  Assert-SameFile $file.FullName (Join-Path "$installedPath/_internal/engines/bundled" $relative)
+  Assert-SameFile $file.FullName (Join-Path "$installedPath/engines/bundled" $relative)
 }
 
 # Изолированный профиль проверяет работу движков из установщика без пользовательского кеша.
@@ -39,7 +39,6 @@ $smokeEnvironment = @{
   USERPROFILE = $profileRoot
   LOCALAPPDATA = (Join-Path $profileRoot "local")
   APPDATA = (Join-Path $profileRoot "AppData/Roaming")
-  QT_QPA_PLATFORM = "windows"
 }
 try {
   foreach ($key in $smokeEnvironment.Keys) {
