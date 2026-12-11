@@ -199,12 +199,25 @@ jobs:
           (cd "$root/installer" && sha256sum -c "$(basename "$silent_installer_sum")")
           assets=("$archive" "$archive_sum" "$installer" "$installer_sum" "$silent_installer" "$silent_installer_sum")
           gh auth setup-git
-          refs=$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")
-          commit=$(awk '$2 ~ /\^\{\}$/ {peeled=$1; next} {ref=$1} END {print peeled ? peeled : ref}' <<< "$refs")
+          tag_commit() {
+            git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$TAG" "refs/tags/$TAG^{}" |
+              awk '$2 ~ /\^\{\}$/ {peeled=$1; next} {ref=$1} END {print peeled ? peeled : ref}'
+          }
+          commit=$(tag_commit)
           if [[ -z "$commit" ]]; then
-            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --silent
-          elif [[ "$commit" != "$TARGET" ]]; then
-            echo "Тег $TAG уже указывает на другой коммит." >&2
+            if response=$(gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET"); then
+              commit="$TARGET"
+            else
+              printf '%s\n' "$response" >&2
+              commit=$(tag_commit)
+              if [[ -z "$commit" ]]; then
+                echo "GitHub не создал тег $TAG для коммита $TARGET. Проверьте правила создания тегов в настройках репозитория." >&2
+                exit 1
+              fi
+            fi
+          fi
+          if [[ "$commit" != "$TARGET" ]]; then
+            echo "Тег $TAG указывает на $commit. Сборка выполнена из $TARGET." >&2
             exit 1
           fi
           title="Мультифора $TAG"
