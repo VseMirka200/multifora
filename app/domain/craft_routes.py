@@ -13,8 +13,10 @@ GRID_OUTPUTS = ("XLSX", "CSV", "TSV", "HTML", "PDF")
 PHOTO_COMMON = ("JPG", "JPEG", "PNG", "WEBP", "BMP", "TIFF", "GIF")
 PHOTO_INPUTS = (*PHOTO_COMMON, "HEIC", "HEIF")
 PHOTO_OUTPUTS = (*PHOTO_COMMON, "PDF")
+VECTOR_FORMATS = ("SVG", "SVGZ", "AI", "EPS", "DXF", "EMF", "WMF")
+SVG_OUTPUTS = (*VECTOR_FORMATS[1:], *PHOTO_OUTPUTS)
 PDF_IMAGE_OUTPUTS = ("PNG", "JPG", "JPEG", "TIFF", "WEBP", "BMP")
-PDF_OUTPUTS = (*PDF_IMAGE_OUTPUTS, "TXT")
+PDF_OUTPUTS = ("DOCX", "SVG", *PDF_IMAGE_OUTPUTS, "TXT")
 PDF_PHOTO_OUTPUTS = frozenset({".webp", ".bmp"})
 JPEG_EXTENSIONS = frozenset((*FORMAT_EXTENSIONS["JPG"], *FORMAT_EXTENSIONS["JPEG"]))
 IMAGE_QUALITY_EXTENSIONS = JPEG_EXTENSIONS | {".webp"}
@@ -29,13 +31,13 @@ SOURCES = {
     "auto_document": (*WORD_INPUTS, "PDF"),
     "presentation": DECK_INPUTS,
     "spreadsheet": GRID_INPUTS,
-    "auto_image": PHOTO_INPUTS,
+    "auto_image": (*PHOTO_INPUTS, *VECTOR_FORMATS),
 }
 TARGETS = {
     "auto_document": tuple(dict.fromkeys((*WORD_OUTPUTS, *PDF_OUTPUTS))),
     "presentation": DECK_OUTPUTS,
     "spreadsheet": GRID_OUTPUTS,
-    "auto_image": PHOTO_OUTPUTS,
+    "auto_image": (*PHOTO_OUTPUTS, *VECTOR_FORMATS),
 }
 
 
@@ -60,14 +62,21 @@ def route(source: str, target: str, conversion_type: str | None = None) -> Route
         return Route("deckcraft", "render_pages" if target == "PNG" else "convert")
     if conversion_type in (None, "auto_document"):
         if source == "PDF":
+            if target == "DOCX":
+                return Route("pdfcraft")
+            if target == "SVG":
+                return Route("vectorcraft", "render_pages")
             if target in PDF_IMAGE_OUTPUTS:
                 return Route("pdfcraft", "render_pages")
             if target == "TXT":
                 return Route("pdfcraft", "text")
         if source in WORD_INPUTS and target in WORD_OUTPUTS:
             return Route("wordcraft", "render_pages" if target == "PNG" else "convert")
-    if conversion_type in (None, "auto_image") and source in PHOTO_INPUTS and target in PHOTO_OUTPUTS:
-        return Route("photocraft")
+    if conversion_type in (None, "auto_image"):
+        if (source == "SVG" and target in SVG_OUTPUTS) or (source in VECTOR_FORMATS and target == "SVG"):
+            return Route("vectorcraft")
+        if source in PHOTO_INPUTS and target in PHOTO_OUTPUTS:
+            return Route("photocraft")
     return None
 
 

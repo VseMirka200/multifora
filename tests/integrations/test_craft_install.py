@@ -25,7 +25,7 @@ from scripts.engines.bundle import bundle_engines
 def test_manifest_only_lists_supported_engines():
     manifest = CraftBridge().root / "releases.json"
     assert set(json.loads(manifest.read_text(encoding="utf-8"))) == set(ENGINES)
-    assert "vectorcraft" not in ENGINES
+    assert "vectorcraft" in ENGINES
 
 
 @pytest.fixture
@@ -372,14 +372,17 @@ def test_craft_cli_cancellation_stops_running_process(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("remove_first_page", [False, True])
-def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch, remove_first_page):
+@pytest.mark.parametrize(("target", "engine"), [("PNG", "pdfcraft"), ("SVG", "vectorcraft")])
+def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch, remove_first_page, target, engine):
     source = tmp_path / "report.pdf"
     source.write_bytes(b"fixture")
     item = FileItem(str(source))
-    request = ConversionRequest("auto_document", "PNG", "alongside", "")
+    request = ConversionRequest("auto_document", target, "alongside", "")
+    suffix = f".{target.lower()}"
     attempts = []
 
-    def render(_engine, operation, **params):
+    def render(selected_engine, operation, **params):
+        assert selected_engine == engine
         if operation == "page_count":
             return {"pages": 2}
         page = params["page"]
@@ -395,7 +398,7 @@ def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch
     worker.run()
     assert attempts == [0, 1]
     assert worker.errors[0]["retryable"]
-    first_page = tmp_path / "report_0001.png"
+    first_page = tmp_path / f"report_0001{suffix}"
     assert first_page.is_file()
     if remove_first_page:
         first_page.unlink()
@@ -415,12 +418,82 @@ def test_retry_multipage_export_only_renders_missing_pages(tmp_path, monkeypatch
 
     assert not retry.errors
     assert attempts[2:] == ([0, 1] if remove_first_page else [1])
-    assert sorted(path.name for path in tmp_path.glob("*.png")) == ["report_0001.png", "report_0002.png"]
+    assert sorted(path.name for path in tmp_path.glob(f"*{suffix}")) == [
+        f"report_0001{suffix}", f"report_0002{suffix}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("extra_font", "wordcraft_fails", "expected"),
+    [
+        ("TimesNewRomanPS-BoldMT", False, b"formatted DOCX"),
+        ("ArialMT", False, b"exported DOCX"),
+        ("TimesNewRomanPS-BoldMT", True, b"exported DOCX"),
+    ],
+)
+def test_pdf_to_docx_worker_preserves_single_font_and_reports_partial_content(
+    tmp_path, monkeypatch, extra_font, wordcraft_fails, expected
+):
+    source = tmp_path / "Отчёт за год.PDF"
+    source.write_bytes(b"source PDF")
+    existing = source.with_suffix(".docx")
+    existing.write_bytes(b"existing DOCX")
+
+    def run(engine, command, *args, checkpoint):
+        if engine == "wordcraft":
+            assert command == "run"
+            file_flag, docx, *commands, save_flag, output = args
+            assert file_flag == "--file" and save_flag == "--save"
+            assert Path(docx).read_bytes() == b"exported DOCX"
+            assert commands == ["--cmd", "select.all", "--cmd", 'format.font={"name": "Times New Roman"}']
+            if wordcraft_fails:
+                raise CraftError("WordCraft failed")
+            Path(output).write_bytes(b"formatted DOCX")
+            return "", ""
+        script_flag, script, report_flag = args
+        assert (engine, command, script_flag, report_flag) == ("pdfcraft", "run", "--script", "--report")
+        open_step, info_step, export_step = json.loads(script.read_text(encoding="utf-8"))
+        assert open_step == {"tool": "doc_open", "args": {"path": str(source)}}
+        assert info_step == {"tool": "doc_info", "args": {"doc": 1}}
+        assert export_step["tool"] == "doc_export_office"
+        assert export_step["args"]["doc"] == 1
+        output = Path(export_step["args"]["path"])
+        assert output.suffix == ".docx"
+        output.write_bytes(b"exported DOCX")
+        steps = [
+            {"result": [{"doc": 1}]},
+            {"result": [{"fonts": [{"name": "TimesNewRomanPSMT"}, {"name": extra_font}]}]},
+            {"result": [{"truncated": True, "truncated_pages": [2]}]},
+        ]
+        return json.dumps({"steps": steps}), ""
+
+    ensure = Mock()
+    monkeypatch.setattr("app.workers.craft_worker.bridge.ensure", ensure)
+    monkeypatch.setattr("app.workers.craft_worker.bridge.require", Mock())
+    monkeypatch.setattr("app.workers.craft_worker.bridge._run", run)
+    request = ConversionRequest("auto_document", "DOCX", "alongside", "", source_format="PDF")
+    worker = CraftWorker(request, [OperationFile.from_item(FileItem(str(source)))])
+    worker.run()
+
+    assert not worker.errors
+    engines = ["pdfcraft"] if extra_font == "ArialMT" else ["pdfcraft", "wordcraft"]
+    assert [call.args[0] for call in ensure.call_args_list] == engines
+    assert "на страницах 2" in str(worker.warnings)
+    assert ("WordCraft failed" in str(worker.warnings)) == wordcraft_fails
+    assert source.read_bytes() == b"source PDF"
+    assert existing.read_bytes() == b"existing DOCX"
+    exported, = set(tmp_path.glob("*.docx")) - {existing}
+    assert exported.read_bytes() == expected
+    assert set(tmp_path.iterdir()) == {source, existing, exported}
 
 
 @pytest.mark.parametrize(
     ("source", "target", "engines"),
-    [("docx", "PDF", ["wordcraft"]), ("pdf", "WEBP", ["pdfcraft", "photocraft"])],
+    [
+        ("docx", "PDF", ["wordcraft"]),
+        ("pdf", "WEBP", ["pdfcraft", "photocraft"]),
+        ("pdf", "SVG", ["vectorcraft"]),
+    ],
 )
 def test_conversion_prepares_engines_once_per_batch(source, target, engines, tmp_path, monkeypatch):
     sources = []

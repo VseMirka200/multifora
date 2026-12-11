@@ -53,6 +53,7 @@ WordCraft      https://github.com/storytold/wordcraft
 DeckCraft      https://github.com/storytold/deckcraft
 GridCraft      https://github.com/storytold/gridcraft
 PhotoCraft     https://github.com/storytold/photocraft
+VectorCraft    https://github.com/storytold/vectorcraft
 
 Multifora
 
