@@ -23,6 +23,7 @@ ENGINE_NAMES = {
     "deckcraft": "DeckCraft",
     "gridcraft": "GridCraft",
     "photocraft": "PhotoCraft",
+    "vectorcraft": "VectorCraft",
 }
 ENGINES = tuple(ENGINE_NAMES)
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"

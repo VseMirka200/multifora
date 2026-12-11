@@ -198,6 +198,8 @@ class ConversionActionsMixin:
             hint = ""
             if category_selected == PRESENTATION_CATEGORY and target_combo.currentText() == "PNG":
                 hint = "DeckCraft создаёт отдельный PNG для каждого слайда."
+            elif target_combo.currentText() == "SVG" and source_selected and source_combo.currentText() == "PDF":
+                hint = "VectorCraft создаёт отдельный SVG для каждой страницы PDF."
             elif category_selected == "Таблицы" and target_combo.currentText() == "PDF":
                 hint = "GridCraft: PDF содержит активный лист, а не всю книгу."
             target_combo.setToolTip(hint)
@@ -320,13 +322,20 @@ class ConversionActionsMixin:
         if not accepted:
             return
         destination = output_dir if output_mode == "custom" else OUTPUT_MODE_LABELS[output_mode]
+        warn_about_layout = source_label == "PDF" and target_label == "DOCX"
+        message = f"Конвертировать файлы ({len(files)}) из {source_label} в {target_label}?\nСохранение: {destination}"
+        if warn_about_layout:
+            message += (
+                "\n\nПри преобразовании PDF в Word часть оформления может потеряться. "
+                "Проверьте шрифты, выравнивание, таблицы и расположение изображений после конвертации."
+            )
         if not self.show_russian_message_box(
             "Подтверждение конвертации",
-            f"Конвертировать файлы ({len(files)}) из {source_label} в {target_label}?\n"
-            f"Сохранение: {destination}",
+            message,
+            icon=QMessageBox.Icon.Warning if warn_about_layout else QMessageBox.Icon.Question,
             yes_text="Конвертировать",
             no_text="Отмена",
-            can_skip=True,
+            can_skip=not warn_about_layout,
         ):
             return
         self._conversion_category_override = category_label

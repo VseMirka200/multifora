@@ -83,10 +83,38 @@ class CraftOperations:
             result = self.call(engine, op, output=tmp, **kwargs)
             if validate is not None:
                 validate()
-            if isinstance(result, dict):
-                warnings = result.get("warnings") or result.get("importWarnings") or result.get("diagnostics")
-                if warnings:
-                    self.warn(item, str(warnings))
+            self._report_warnings(item, result)
+        return FileItem(dest)
+
+    def _report_warnings(self, item: OperationSource | None, result: dict) -> None:
+        if isinstance(result, dict):
+            warnings = result.get("warnings") or result.get("importWarnings") or result.get("diagnostics")
+            if warnings:
+                self.warn(item, str(warnings))
+
+    def _convert_pdf_to_docx(self, item: OperationSource, dest: str) -> FileItem:
+        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+        with (
+            atomic_output_path(dest) as candidate,
+            tempfile.TemporaryDirectory(prefix=".multifora-docx-", dir=os.path.dirname(candidate)) as directory,
+        ):
+            raw_docx = os.path.join(directory, "export.docx")
+            result = self.call("pdfcraft", "convert", input=item.path, output=raw_docx)
+            self._report_warnings(item, result)
+            font_family = result.get("font_family")
+            if font_family:
+                try:
+                    result = self.call(
+                        "wordcraft", "apply_font", input=raw_docx, output=candidate, font_family=font_family
+                    )
+                except (CraftError, OSError) as error:
+                    self.warn(item, f"Не удалось восстановить шрифт «{font_family}» в DOCX: {error}")
+                else:
+                    self._report_warnings(item, result)
+                    self.checkpoint()
+                    return FileItem(dest)
+            self.checkpoint()
+            os.replace(raw_docx, candidate)
         return FileItem(dest)
 
     def _render_pages(
@@ -163,6 +191,9 @@ class CraftOperations:
             self._render_pages(item, req, new_files, engine=selected.engine, folder=folder, extension=extension)
             return
         dest = get_unique_path(os.path.join(folder, converted_name(item.name, extension)))
+        if selected.engine == "pdfcraft" and extension == ".docx":
+            new_files.append(self._convert_pdf_to_docx(item, dest))
+            return
         new_files.append(self._produce(dest, selected.engine, selected.operation, item=item, input=item.path))
 
     def compress(
@@ -227,6 +258,8 @@ class CraftOperations:
             if isinstance(result, dict) and (result.get("warnings") or result.get("diagnostics")):
                 self.warn(item, str(result.get("warnings") or result.get("diagnostics")))
             sizes.append(CompressionSize(dest, source_stat.st_size, after))
+            reduction = (source_stat.st_size - after) / source_stat.st_size
+            self.status(f"{item.name}: размер уменьшен на {reduction:.1%}")
 
     def _validate_merge_sources(self, files: Sequence[OperationSource], stamps: tuple[FileStamp, ...]) -> None:
         if not stamps:
@@ -253,6 +286,7 @@ class CraftOperations:
         if req.output_format.lower() == "docx":
             if req.page_order or any(Path(f.path).suffix.lower() != ".docx" for f in files):
                 raise CraftError("Объединение в DOCX принимает только целые документы")
+            self.status(f"Объединение документов в {Path(req.output_path).name}")
             return self._produce(
                 req.output_path,
                 "wordcraft",
@@ -276,7 +310,7 @@ class CraftOperations:
                 else:
                     raise CraftError("Объединение поддерживает PDF и DOCX → PDF")
                 self.progress(index * 70 // len(files))
-            self.status("Объединение страниц")
+            self.status(f"Объединение страниц в {Path(req.output_path).name}")
             return self._produce(
                 req.output_path,
                 "pdfcraft",

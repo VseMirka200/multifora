@@ -104,9 +104,13 @@ class OperationWorker(QThread):
         elif cause is not None and "negative availWidth" in str(cause):
             entry["explanation"] = "Не удалось разместить таблицу в PDF. Проверьте ширину её ячеек."
         self.errors.append(entry)
+        self.status.emit(f"Ошибка: {file_item.name}. {message}" if file_item is not None else f"Ошибка: {message}")
 
     def _record_warning(self, file_item: OperationSource | None, message: str) -> None:
         self.warnings.append({"path": getattr(file_item, "path", None), "message": message})
+        self.status.emit(
+            f"Предупреждение: {file_item.name}. {message}" if file_item is not None else f"Предупреждение: {message}"
+        )
 
     def _emit_finished(
         self,

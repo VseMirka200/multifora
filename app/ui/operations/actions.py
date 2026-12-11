@@ -60,7 +60,7 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
         """Передаёт итог в журнал и сводку и обновляет файлы в очереди."""
         if not result.errors and self._operation_errors:
             result.errors = self._operation_errors
-        self._log_operation_result(result)
+        summary = self._log_operation_result(result)
         self._operation_errors = []
         new_files, updated_files = result.new_files, result.updated_files
         request = self._last_operation_request
@@ -69,14 +69,7 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
             can_retry=request is not None and not isinstance(request, MergeRequest),
         )
 
-        if isinstance(request, ConversionRequest):
-            status, _level = _RESULT_LOG[result.outcome]
-            self.progress_dialog.finish_conversion_terminal(
-                f"{status.capitalize()}. Результатов: {len(new_files)}. "
-                f"Ошибок: {len(result.errors)}. Предупреждений: {len(result.warnings)}."
-            )
-        else:
-            self.progress_dialog.reset()
+        self.progress_dialog.show_completion(summary)
         if callable(getattr(self, "_update_compress_button", None)):
             self._update_compress_button()
 
@@ -114,16 +107,16 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
 
         self._close_after_operation()
 
-    def _log_operation_result(self, result: OperationResult) -> None:
+    def _log_operation_result(self, result: OperationResult) -> str:
         request = self._last_operation_request
         operation = f" «{_OPERATION_NAMES[request.kind]}»" if request is not None else ""
         status, level = _RESULT_LOG[result.outcome]
-        self.log_event(
+        summary = (
             f"Операция{operation}: {status}. Новых файлов: {len(result.new_files)}, "
             f"обновлено: {len(result.updated_files)}, ошибок: {len(result.errors)}, "
-            f"предупреждений: {len(result.warnings)}.",
-            level,
+            f"предупреждений: {len(result.warnings)}."
         )
+        self.log_event(summary, level)
         # Критическая ошибка уже записана при получении отдельного сигнала. Не повторяем её в сводке.
         reported_errors = {issue["message"] for issue in self._operation_errors}
         for issues, issue_level in ((result.errors, "ERROR"), (result.warnings, "WARNING")):
@@ -133,6 +126,7 @@ class WorkerOpsMixin(OperationsCompressUiMixin, MergeActionsMixin):
                 if issue_level == "ERROR" and not name and message in reported_errors:
                     continue
                 self.log_event(f"{name}: {message}" if name else message, issue_level)
+        return summary
 
     def _close_after_operation(self):
         if not self._pending_close or self._operation_is_running():

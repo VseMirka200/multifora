@@ -30,6 +30,23 @@ from app.integrations.craft.install import (
 from app.integrations.craft.install import CraftError as CraftError
 from app.integrations.craft.releases import version_key
 
+_PDF_WORD_FONT_NAMES = {
+    "Arial": "Arial",
+    "ArialMT": "Arial",
+    "Arial-BoldMT": "Arial",
+    "Arial-ItalicMT": "Arial",
+    "Arial-BoldItalicMT": "Arial",
+    "Calibri": "Calibri",
+    "Calibri-Bold": "Calibri",
+    "Calibri-Italic": "Calibri",
+    "Calibri-BoldItalic": "Calibri",
+    "Times New Roman": "Times New Roman",
+    "TimesNewRomanPSMT": "Times New Roman",
+    "TimesNewRomanPS-BoldMT": "Times New Roman",
+    "TimesNewRomanPS-ItalicMT": "Times New Roman",
+    "TimesNewRomanPS-BoldItalicMT": "Times New Roman",
+}
+
 
 class CraftTimeoutError(CraftError, TimeoutError):
     """CLI не завершил команду за отведённое время."""
@@ -241,6 +258,17 @@ class CraftBridge:
         def run(*args):
             return self._run(engine, *args, checkpoint=checkpoint)
 
+        if engine == "vectorcraft":
+            if op == "page_count":
+                artboards = json.loads(run("--safe-mode", "info", source)[0]).get("artboards")
+                if not isinstance(artboards, list) or not artboards:
+                    raise CraftError("VectorCraft: не найдены страницы для экспорта")
+                return {"pages": len(artboards)}
+            if op == "convert":
+                return self._warnings(run("--safe-mode", "convert", source, output))
+            if op == "render":
+                return self._warnings(run("--safe-mode", "convert", source, output, "--artboard", params["page"]))
+
         if op == "page_count" and engine in {"wordcraft", "deckcraft", "pdfcraft"}:
             data = json.loads(run("info", source)[0])
             count = data.get("slides") if engine == "deckcraft" else data.get("pages", data.get("page_count"))
@@ -254,6 +282,27 @@ class CraftBridge:
                 return self._warnings(run("convert", source, output, "--strict"))
             if engine in {"wordcraft", "deckcraft", "gridcraft", "photocraft"}:
                 return self._warnings(run("convert", source, output))
+            if engine == "pdfcraft" and extension == ".docx":
+                stdout, stderr = self._run_pdf_script(
+                    Path(output).parent, source, run, ("doc_info", {}), ("doc_export_office", {"path": output})
+                )
+                steps = json.loads(stdout)["steps"]
+                result = steps[-1]["result"][0]
+                warnings = self._warnings((json.dumps(result, ensure_ascii=False), stderr))
+                if result.get("truncated"):
+                    pages = ", ".join(map(str, result["truncated_pages"]))
+                    message = f"При экспорте PDF часть содержимого пропущена на страницах {pages}."
+                    warnings["warnings"] = "\n".join(filter(None, (warnings.get("warnings"), message)))
+                # Общий шрифт можно восстановить без подмены разных шрифтов одним.
+                fonts = steps[1]["result"][0].get("fonts", [])
+                families = {_PDF_WORD_FONT_NAMES.get(font.get("name")) for font in fonts}
+                font_family = next(iter(families)) if len(families) == 1 else None
+                return {**warnings, "font_family": font_family}
+        if engine == "wordcraft" and op == "apply_font":
+            font = json.dumps({"name": params["font_family"]})
+            return self._warnings(
+                run("run", "--file", source, "--cmd", "select.all", "--cmd", f"format.font={font}", "--save", output)
+            )
         if op == "render":
             page = params["page"]
             if engine == "wordcraft":
@@ -330,12 +379,28 @@ class CraftBridge:
                     warnings.extend(map(str, value) if isinstance(value, list) else [str(value)])
         return {"warnings": "\n".join(warnings)} if warnings else {}
 
+    @staticmethod
+    def _run_pdf_script(
+        directory: Path, source: str, run: Callable[..., tuple[str, str]], *commands: tuple[str, dict[str, object]]
+    ) -> tuple[str, str]:
+        script = directory / "steps.json"
+        script.write_text(
+            json.dumps(
+                [
+                    {"tool": "doc_open", "args": {"path": source}},
+                    # В новом сеансе первый открытый документ получает id 1.
+                    *({"tool": tool, "args": {"doc": 1, **options}} for tool, options in commands),
+                ]
+            ),
+            encoding="utf-8",
+        )
+        return run("run", "--script", script, "--report")
+
     def _compress_pdf(self, source, output, method, run):
         with tempfile.TemporaryDirectory() as directory:
             if method in {"quality", "optimize"}:
                 compression = "zip" if method == "quality" else "retain"
                 options = {
-                    "doc": 1,
                     "path": output,
                     "color": {"downsample": False, "compression": compression},
                     "gray": {"downsample": False, "compression": compression},
@@ -346,17 +411,7 @@ class CraftBridge:
                     "remove_invalid_links": False,
                     "remove_unreferenced_dests": False,
                 }
-                script = Path(directory) / "optimize.json"
-                script.write_text(
-                    json.dumps(
-                        [
-                            {"tool": "doc_open", "args": {"path": source}},
-                            {"tool": "doc_optimize", "args": options},
-                        ]
-                    ),
-                    encoding="utf-8",
-                )
-                return self._warnings(run("run", "--script", script, "--report"))
+                return self._warnings(self._run_pdf_script(Path(directory), source, run, ("doc_optimize", options)))
             run(
                 "batch",
                 source,

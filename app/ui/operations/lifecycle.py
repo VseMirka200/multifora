@@ -41,13 +41,11 @@ class OperationLifecycleMixin:
             can_start=self._ensure_operation_can_start,
             connect=lambda worker: connect_operation_worker(self, worker),
         )
-        if not started:
-            self._hide_progress_dialog()
-        else:
-            if isinstance(request, ConversionRequest):
-                self.progress_dialog.start_conversion_terminal()
+        if started:
             self.operation_result_panel.set_pending("Выполняется операция")
             self._refresh_launch_button_states()
+        elif not self._operation_is_running():
+            self._hide_progress_dialog()
         return started
 
     def _operation_start_block_reason(self) -> str:
@@ -180,6 +178,8 @@ class OperationLifecycleMixin:
             destructive=changes_sources,
             can_skip=not changes_sources,
         ):
+            return
+        if not self._ensure_operation_can_start():
             return
         self._show_operation_starting("Подготовка повторного выполнения операции")
         if self._start_operation(request, files):

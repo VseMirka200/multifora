@@ -82,6 +82,7 @@ nav:
       - Журнал изменений: project/changelog.md
       - Кодекс поведения: project/code-of-conduct.md
       - Безопасность: project/security.md
+      - Лицензия MIT и авторство: project/license.md
 
 extra:
   social:
