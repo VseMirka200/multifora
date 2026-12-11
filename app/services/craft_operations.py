@@ -258,6 +258,8 @@ class CraftOperations:
             if isinstance(result, dict) and (result.get("warnings") or result.get("diagnostics")):
                 self.warn(item, str(result.get("warnings") or result.get("diagnostics")))
             sizes.append(CompressionSize(dest, source_stat.st_size, after))
+            reduction = (source_stat.st_size - after) / source_stat.st_size
+            self.status(f"{item.name}: размер уменьшен на {reduction:.1%}")
 
     def _validate_merge_sources(self, files: Sequence[OperationSource], stamps: tuple[FileStamp, ...]) -> None:
         if not stamps:
@@ -284,6 +286,7 @@ class CraftOperations:
         if req.output_format.lower() == "docx":
             if req.page_order or any(Path(f.path).suffix.lower() != ".docx" for f in files):
                 raise CraftError("Объединение в DOCX принимает только целые документы")
+            self.status(f"Объединение документов в {Path(req.output_path).name}")
             return self._produce(
                 req.output_path,
                 "wordcraft",
@@ -307,7 +310,7 @@ class CraftOperations:
                 else:
                     raise CraftError("Объединение поддерживает PDF и DOCX → PDF")
                 self.progress(index * 70 // len(files))
-            self.status("Объединение страниц")
+            self.status(f"Объединение страниц в {Path(req.output_path).name}")
             return self._produce(
                 req.output_path,
                 "pdfcraft",
