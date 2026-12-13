@@ -115,9 +115,9 @@
 | [app/ui/window/support.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/support.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/workers/craft_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/craft_worker.py) | — | не начато | — | не подтверждён | не применим |
 | [app/workers/factory.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/factory.py) | — | не начато | — | не подтверждён | не применим |
-| [app/workers/file_metadata_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/file_metadata_worker.py) | — | не начато | — | не подтверждён | не применим |
-| [app/workers/operation_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/operation_worker.py) | — | не начато | — | не подтверждён | не применим |
-| [app/workers/rename_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/rename_worker.py) | — | не начато | — | не подтверждён | не применим |
+| [app/workers/file_metadata_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/file_metadata_worker.py) | platform/src/worker.rs | реализовано; UI не подключён | CI ожидается | не подтверждён полностью | не применим |
+| [app/workers/operation_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/operation_worker.py) | platform/src/worker.rs | частично: события, отмена, rename | CI ожидается | не подтверждён полностью | не применим |
+| [app/workers/rename_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/rename_worker.py) | platform/src/worker.rs | реализовано; UI не подключён | CI ожидается | не подтверждён полностью | не применим |
 
 ## Проверяемые сценарии (срезы 01–03)
 
