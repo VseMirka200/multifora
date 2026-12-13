@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use multifora_core::{
     files::{natural_sort_key, FileItem, OperationFile},
     formats::FileType,
-    operations::{compressed_name, converted_name, ConversionOutputMode, OperationIssue, OperationResult, Outcome, RenameRequest},
+    operations::{
+        compressed_name, converted_name, ConversionOutputMode, OperationIssue, OperationResult,
+        Outcome, RenameRequest,
+    },
 };
 
 #[test]
@@ -11,7 +14,10 @@ fn natural_sort_uses_decimal_digits_and_full_fold() {
     assert!(natural_sort_key("file2") < natural_sort_key("file10"));
     assert_eq!(natural_sort_key("Straße02"), natural_sort_key("STRASSE٢"));
     assert_eq!(natural_sort_key("file𝟚"), natural_sort_key("file2"));
-    assert!(natural_sort_key("file99999999999999999999") < natural_sort_key("file100000000000000000000"));
+    assert!(
+        natural_sort_key("file99999999999999999999")
+            < natural_sort_key("file100000000000000000000")
+    );
     assert!(natural_sort_key("2") < natural_sort_key("a"));
 }
 
@@ -32,26 +38,56 @@ fn file_snapshots_and_display_labels() {
 
 #[test]
 fn retry_preserves_requested_path_order() {
-    let request = RenameRequest { pairs: vec![(PathBuf::from("a"),"A".into()),(PathBuf::from("b"),"B".into())] };
-    let retry = request.for_retry(&[PathBuf::from("b"),PathBuf::from("missing"),PathBuf::from("a")]);
-    assert_eq!(retry.pairs,vec![(PathBuf::from("b"),"B".into()),(PathBuf::from("a"),"A".into())]);
+    let request = RenameRequest {
+        pairs: vec![
+            (PathBuf::from("a"), "A".into()),
+            (PathBuf::from("b"), "B".into()),
+        ],
+    };
+    let retry = request.for_retry(&[
+        PathBuf::from("b"),
+        PathBuf::from("missing"),
+        PathBuf::from("a"),
+    ]);
+    assert_eq!(
+        retry.pairs,
+        vec![
+            (PathBuf::from("b"), "B".into()),
+            (PathBuf::from("a"), "A".into())
+        ]
+    );
 }
 
 #[test]
 fn outcome_precedence_and_names() {
-    let issue = OperationIssue { message: "error".into(),path:None,name:None,explanation:None,retryable:None,page_export:None };
+    let issue = OperationIssue {
+        message: "error".into(),
+        path: None,
+        name: None,
+        explanation: None,
+        retryable: None,
+        page_export: None,
+    };
     let mut result = OperationResult::default();
-    assert_eq!(result.outcome(),Outcome::Success);
+    assert_eq!(result.outcome(), Outcome::Success);
     result.warnings.push(issue.clone());
-    assert_eq!(result.outcome(),Outcome::Warning);
+    assert_eq!(result.outcome(), Outcome::Warning);
     result.errors.push(issue);
-    assert_eq!(result.outcome(),Outcome::Failed);
-    result.new_files.push(FileItem::from_parts(PathBuf::from("x"),true,1));
-    assert_eq!(result.outcome(),Outcome::Partial);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    result
+        .new_files
+        .push(FileItem::from_parts(PathBuf::from("x"), true, 1));
+    assert_eq!(result.outcome(), Outcome::Partial);
     result.cancelled = true;
-    assert_eq!(result.outcome(),Outcome::Cancelled);
-    assert_eq!(converted_name("file.tar.gz",".pdf"),"file.tar.pdf");
-    assert_eq!(compressed_name("file.tar.gz","pdf"),"file.tar_compressed.pdf");
-    assert_eq!(converted_name(".gitignore",".txt"),".gitignore.txt");
-    assert_eq!(ConversionOutputMode::Custom.directory(Path::new("a"),Path::new("")),Path::new("a").join("Конвертированные"));
+    assert_eq!(result.outcome(), Outcome::Cancelled);
+    assert_eq!(converted_name("file.tar.gz", ".pdf"), "file.tar.pdf");
+    assert_eq!(
+        compressed_name("file.tar.gz", "pdf"),
+        "file.tar_compressed.pdf"
+    );
+    assert_eq!(converted_name(".gitignore", ".txt"), ".gitignore.txt");
+    assert_eq!(
+        ConversionOutputMode::Custom.directory(Path::new("a"), Path::new("")),
+        Path::new("a").join("Конвертированные")
+    );
 }

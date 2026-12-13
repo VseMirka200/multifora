@@ -12,3 +12,6 @@ multifora-core = { path = "../multifora-core" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 imagesize = "0.13"
 kamadak-exif = "0.6"
+
+[dev-dependencies]
+serde_json = { version = "1.0", features = ["preserve_order"] }

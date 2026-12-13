@@ -1,6 +1,9 @@
 //! Typed requests, progress checkpoints and result contracts.
 
-use std::{collections::HashMap, path::{Path, PathBuf}};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     files::{FileItem, OperationFile},
@@ -22,8 +25,13 @@ pub struct RenameRequest {
 
 impl RenameRequest {
     pub fn for_retry(&self, paths: &[PathBuf]) -> Self {
-        let names: HashMap<_, _> = self.pairs.iter().map(|(p,n)| (p,n)).collect();
-        Self { pairs: paths.iter().filter_map(|path| names.get(path).map(|name| (path.clone(), (*name).clone()))).collect() }
+        let names: HashMap<_, _> = self.pairs.iter().map(|(p, n)| (p, n)).collect();
+        Self {
+            pairs: paths
+                .iter()
+                .filter_map(|path| names.get(path).map(|name| (path.clone(), (*name).clone())))
+                .collect(),
+        }
     }
 }
 
@@ -38,8 +46,10 @@ pub enum ConversionOutputMode {
 impl ConversionOutputMode {
     pub const fn id(self) -> &'static str {
         match self {
-            Self::Ask => "ask", Self::Alongside => "alongside",
-            Self::SourceSubfolder => "source_subfolder", Self::Custom => "custom",
+            Self::Ask => "ask",
+            Self::Alongside => "alongside",
+            Self::SourceSubfolder => "source_subfolder",
+            Self::Custom => "custom",
         }
     }
 
@@ -61,7 +71,11 @@ pub enum ImageOutputMode {
 
 impl ImageOutputMode {
     pub const fn id(self) -> &'static str {
-        match self { Self::Replace => "replace", Self::Alongside => "alongside", Self::Custom => "custom" }
+        match self {
+            Self::Replace => "replace",
+            Self::Alongside => "alongside",
+            Self::Custom => "custom",
+        }
     }
 }
 
@@ -75,7 +89,12 @@ pub enum PdfMethod {
 
 impl PdfMethod {
     pub const fn id(self) -> &'static str {
-        match self { Self::Auto => "auto", Self::Max => "max", Self::Quality => "quality", Self::Optimize => "optimize" }
+        match self {
+            Self::Auto => "auto",
+            Self::Max => "max",
+            Self::Quality => "quality",
+            Self::Optimize => "optimize",
+        }
     }
 }
 
@@ -111,7 +130,12 @@ pub enum OperationRequest {
 
 impl OperationRequest {
     pub const fn kind(&self) -> &'static str {
-        match self { Self::Rename(_) => "rename", Self::Convert(_) => "convert", Self::Compress(_) => "compress", Self::Merge(_) => "merge" }
+        match self {
+            Self::Rename(_) => "rename",
+            Self::Convert(_) => "convert",
+            Self::Compress(_) => "compress",
+            Self::Merge(_) => "merge",
+        }
     }
 }
 
@@ -144,8 +168,11 @@ pub enum Outcome {
 impl Outcome {
     pub const fn id(self) -> &'static str {
         match self {
-            Self::Cancelled => "cancelled", Self::Partial => "partial", Self::Failed => "failed",
-            Self::Warning => "warning", Self::Success => "success",
+            Self::Cancelled => "cancelled",
+            Self::Partial => "partial",
+            Self::Failed => "failed",
+            Self::Warning => "warning",
+            Self::Success => "success",
         }
     }
 }
@@ -165,7 +192,11 @@ impl OperationResult {
         if self.cancelled {
             Outcome::Cancelled
         } else if !self.errors.is_empty() {
-            if self.new_files.is_empty() && self.updated_files.is_empty() { Outcome::Failed } else { Outcome::Partial }
+            if self.new_files.is_empty() && self.updated_files.is_empty() {
+                Outcome::Failed
+            } else {
+                Outcome::Partial
+            }
         } else if !self.warnings.is_empty() {
             Outcome::Warning
         } else {
@@ -183,6 +214,13 @@ pub fn converted_name(name: &str, extension: &str) -> String {
 }
 
 pub fn compressed_name(name: &str, extension: &str) -> String {
-    let dot = if extension.is_empty() || extension.starts_with('.') { "" } else { "." };
-    format!("{}_compressed{dot}{extension}", crate::templates::split_name(name).0)
+    let dot = if extension.is_empty() || extension.starts_with('.') {
+        ""
+    } else {
+        "."
+    };
+    format!(
+        "{}_compressed{dot}{extension}",
+        crate::templates::split_name(name).0
+    )
 }

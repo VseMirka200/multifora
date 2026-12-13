@@ -9,7 +9,7 @@ use std::{
 };
 
 use chrono::{DateTime, Local, NaiveDateTime, Utc};
-use exif::{In, Reader, Tag, Value};
+use exif::{Context, In, Reader, Tag, Value};
 use multifora_core::{
     files::FileItem,
     formats::FileType,
@@ -20,9 +20,16 @@ use multifora_core::{
 pub fn read_file_item(path: &Path, allow_directories: bool) -> io::Result<FileItem> {
     let info = fs::metadata(path)?;
     if !info.is_file() && !(allow_directories && info.is_dir()) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Путь не указывает на файл или папку"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Путь не указывает на файл или папку",
+        ));
     }
-    Ok(FileItem::from_parts(path.to_owned(), info.is_file(), info.len()))
+    Ok(FileItem::from_parts(
+        path.to_owned(),
+        info.is_file(),
+        info.len(),
+    ))
 }
 
 pub fn refresh_file_item(item: &mut FileItem) -> io::Result<bool> {
@@ -47,7 +54,8 @@ fn local_date(time: SystemTime) -> Option<String> {
     let ns = unix_ns(time);
     let seconds = i64::try_from(ns.div_euclid(1_000_000_000)).ok()?;
     let nanos = ns.rem_euclid(1_000_000_000) as u32;
-    DateTime::<Utc>::from_timestamp(seconds, nanos).map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
+    DateTime::<Utc>::from_timestamp(seconds, nanos)
+        .map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
 }
 
 #[cfg(windows)]
@@ -79,14 +87,27 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
     }
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetFileInformationByHandleEx(handle: *mut c_void, class: i32, info: *mut c_void, length: u32) -> i32;
+        fn GetFileInformationByHandleEx(
+            handle: *mut c_void,
+            class: i32,
+            info: *mut c_void,
+            length: u32,
+        ) -> i32;
         fn GetFileInformationByHandle(handle: *mut c_void, info: *mut FileInformation) -> i32;
     }
     let handle = file.as_raw_handle();
     let mut info = MaybeUninit::<FileIdInfo>::uninit();
     // SAFETY: the live file handle and appropriately sized writable structure
     // are valid for FileIdInfo (18). Only read on success.
-    if unsafe { GetFileInformationByHandleEx(handle, 18, info.as_mut_ptr().cast(), std::mem::size_of::<FileIdInfo>() as u32) } != 0 {
+    if unsafe {
+        GetFileInformationByHandleEx(
+            handle,
+            18,
+            info.as_mut_ptr().cast(),
+            std::mem::size_of::<FileIdInfo>() as u32,
+        )
+    } != 0
+    {
         let info = unsafe { info.assume_init() };
         return Ok((info.volume, u128::from_le_bytes(info.id)));
     }
@@ -96,7 +117,10 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
         return Err(io::Error::last_os_error());
     }
     let info = unsafe { info.assume_init() };
-    Ok((u64::from(info.volume), (u128::from(info.index_high) << 32) | u128::from(info.index_low)))
+    Ok((
+        u64::from(info.volume),
+        (u128::from(info.index_high) << 32) | u128::from(info.index_low),
+    ))
 }
 
 pub fn file_stamp(path: &Path) -> io::Result<FileStamp> {
@@ -117,9 +141,17 @@ pub fn file_stamp(path: &Path) -> io::Result<FileStamp> {
     #[cfg(not(any(windows, unix)))]
     let (info, device, inode) = (fs::metadata(path)?, 0, 0);
     if !info.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Путь не указывает на файл"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Путь не указывает на файл",
+        ));
     }
-    Ok(FileStamp { device, inode, size: info.len(), modified_ns: unix_ns(info.modified()?) })
+    Ok(FileStamp {
+        device,
+        inode,
+        size: info.len(),
+        modified_ns: unix_ns(info.modified()?),
+    })
 }
 
 fn created_date(info: &FsMetadata) -> Option<String> {
@@ -148,24 +180,41 @@ fn parent_name(path: &Path) -> String {
             _ => normalized.push(component.as_os_str()),
         }
     }
-    normalized.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    normalized
+        .parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn exif_date(path: &Path) -> Option<String> {
     let mut reader = BufReader::new(File::open(path).ok()?);
     let exif = Reader::new().read_from_container(&mut reader).ok()?;
-    let field = [Tag::DateTimeOriginal, Tag::DateTimeDigitized, Tag::DateTime]
-        .into_iter().find_map(|tag| exif.get_field(tag, In::PRIMARY))?;
-    let Value::Ascii(values) = &field.value else { return None; };
-    let date = std::str::from_utf8(values.first()?).ok()?.trim_matches('\0');
-    NaiveDateTime::parse_from_str(date, "%Y:%m:%d %H:%M:%S").ok()
+    let field = [
+        Tag::DateTimeOriginal,
+        Tag::DateTimeDigitized,
+        Tag(Context::Tiff, 36867),
+        Tag::DateTime,
+    ]
+        .into_iter()
+        .find_map(|tag| exif.get_field(tag, In::PRIMARY))?;
+    let Value::Ascii(values) = &field.value else {
+        return None;
+    };
+    let date = std::str::from_utf8(values.first()?)
+        .ok()?
+        .trim_matches('\0');
+    NaiveDateTime::parse_from_str(date, "%Y:%m:%d %H:%M:%S")
+        .ok()
         .map(|value| value.date().format("%Y-%m-%d").to_string())
 }
 
 /// Header-only dimensions, without decoding potentially enormous images.
 fn image_metadata(path: &Path) -> Metadata {
     let mut values = Metadata::new();
-    let Ok(size) = imagesize::size(path) else { return values; };
+    let Ok(size) = imagesize::size(path) else {
+        return values;
+    };
     // Match Pillow's default decompression-bomb error threshold.
     if size.width == 0 || size.height == 0 || size.width.saturating_mul(size.height) > 178_956_970 {
         return values;
@@ -185,8 +234,14 @@ pub struct RenameMetadataCache {
 
 impl RenameMetadataCache {
     fn image_values(&mut self, path: &Path) -> Metadata {
-        let Ok(revision) = file_stamp(path) else { return Metadata::new(); };
-        if let Some(index) = self.images.iter().position(|(stored, stamp, _)| stored == path && *stamp == revision) {
+        let Ok(revision) = file_stamp(path) else {
+            return Metadata::new();
+        };
+        if let Some(index) = self
+            .images
+            .iter()
+            .position(|(stored, stamp, _)| stored == path && *stamp == revision)
+        {
             let item = self.images.remove(index).expect("cache index");
             let values = item.2.clone();
             self.images.push_front(item);
@@ -194,13 +249,19 @@ impl RenameMetadataCache {
         }
         let values = image_metadata(path);
         if file_stamp(path).is_ok_and(|stamp| stamp == revision) {
-            self.images.push_front((path.to_owned(), revision, values.clone()));
+            self.images
+                .push_front((path.to_owned(), revision, values.clone()));
             self.images.truncate(256);
         }
         values
     }
 
-    pub fn read(&mut self, path: &Path, fields: &BTreeSet<MetadataField>, is_file: bool) -> Metadata {
+    pub fn read(
+        &mut self,
+        path: &Path,
+        fields: &BTreeSet<MetadataField>,
+        is_file: bool,
+    ) -> Metadata {
         use MetadataField::*;
         let mut values = Metadata::new();
         if fields.contains(&Parent) {
@@ -209,7 +270,9 @@ impl RenameMetadataCache {
         if fields.iter().all(|field| *field == Parent) {
             return values;
         }
-        let Ok(info) = fs::metadata(path) else { return values; };
+        let Ok(info) = fs::metadata(path) else {
+            return values;
+        };
         if is_file && fields.contains(&Size) {
             values.insert(Size, info.len().to_string());
         }
@@ -224,7 +287,10 @@ impl RenameMetadataCache {
                 values.insert(Created, date);
             }
         }
-        if is_file && fields.iter().any(|field| field.is_image()) && FileType::from_path(path, true) == FileType::Image {
+        if is_file
+            && fields.iter().any(|field| field.is_image())
+            && FileType::from_path(path, true) == FileType::Image
+        {
             values.extend(self.image_values(path));
         }
         values

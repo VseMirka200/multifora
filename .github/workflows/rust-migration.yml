@@ -28,14 +28,6 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
-      # Temporary resolution step: commit the emitted lockfile, then remove this step.
-      - name: Resolve migration dependencies
-        run: |
-          cargo generate-lockfile
-          Write-Host "LOCKFILE-BEGIN"
-          Get-Content Cargo.lock
-          Write-Host "LOCKFILE-END"
-        shell: pwsh
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check
@@ -173,6 +165,50 @@ jobs:
           if differences:
               raise AssertionError(ascii(differences[:10]))
           print(f"Matched {len(cases)} rename template cases.")
+          '@
+          $env:PYTHONIOENCODING = "utf-8"
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $oracle | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare actual file metadata to Pillow baseline
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $oracle = @'
+          import json, os, subprocess, tempfile
+          from pathlib import Path
+          from PIL import Image
+          from app.infrastructure.rename_metadata import rename_metadata
+          fields = frozenset({"parent","size","created","modified","file_date","width","height","exif_date"})
+          with tempfile.TemporaryDirectory() as directory:
+              root = Path(directory) / "Archive"
+              root.mkdir()
+              files = []
+              for format, extension in [("JPEG","jpg"),("PNG","png"),("GIF","gif"),("WEBP","webp"),("TIFF","tiff"),("BMP","bmp")]:
+                  path = root / ("photo." + extension)
+                  image = Image.new("RGB",(16,9),(42,100,200))
+                  exif = Image.Exif()
+                  exif[36867] = "2024:02:03 10:20:30"
+                  kwargs = {"exif":exif} if format in ("JPEG","PNG","WEBP","TIFF") else {}
+                  image.save(path, format=format, **kwargs)
+                  files.append((path,True))
+              corrupt = root / "bad.jpg"
+              corrupt.write_bytes(b"bad")
+              files.extend([(corrupt,True),(root,False),(root / "missing.jpg",True)])
+              expected = [rename_metadata(str(path), fields, is_file=is_file) for path,is_file in files]
+              actual = subprocess.run(
+                  ["cargo","run","--quiet","--locked","-p","multifora-platform","--example","metadata_oracle"],
+                  input="".join(json.dumps({"path":str(path),"is_file":is_file},ensure_ascii=True)+"\n" for path,is_file in files),
+                  encoding="utf-8",capture_output=True,check=True,
+              )
+              actual = [json.loads(line) for line in actual.stdout.splitlines()]
+              assert len(actual)==len(expected), (len(actual),len(expected))
+              differences = [(str(files[i][0]),e,a) for i,(e,a) in enumerate(zip(expected,actual)) if e!=a]
+              if differences:
+                  raise AssertionError(ascii(differences))
+              print(f"Matched {len(files)} real-file metadata cases against Pillow.")
           '@
           $env:PYTHONIOENCODING = "utf-8"
           $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
