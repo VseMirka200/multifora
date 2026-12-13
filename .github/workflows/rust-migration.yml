@@ -214,3 +214,38 @@ jobs:
           $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $oracle | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compare original settings normalization
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $oracle = @'
+          import json, subprocess
+          from dataclasses import asdict
+          from app.config.settings_values import normalize_settings
+          cases = [{}, {"auto_clear":True}, {"auto_clear_by_operation":{"rename":False,"unknown":True}},
+              {"auto_clear_enabled":False,"auto_clear_by_operation":{"rename":True}},
+              {"operations_tab_id":"compress","operations_tab_label":"Сжатие","operations_tab_index":1},
+              {"theme_mode":" DARK ","window_pos":["-12",13.9],"window_size":[0,600],"main_splitter_sizes":[-1,2]},
+              {"custom_templates":{"A":{"data":{"template":"{name}"}},"B":{"type":"Добавить текст в начало","data":{"prefix":"x"}}}},
+              {"file_list_view_state":{"sort_column":"٢","sort_order":"descending"},"window_geometry":"abcd","template_session":{"rule":"x"}},
+              {"auto_update_engines":1,"skip_copy_confirmations":"true","desktop_shortcut":[],"start_menu_shortcut":"false"},
+              {"conversion_output_mode":"bad","image_compression_output_mode":"replace","conversion_output_path":" /tmp/ ","image_compression_output_path":"C:\\Output"},
+              {"window_size":[2147483648,1],"window_pos":[True,False],"main_splitter_sizes":["1_000","2"]}]
+          cases += [{"operations_tab_index":n} for n in range(-1,7)]
+          cases += [{"operations_tab_label":"","operations_tab_index":None},{"operations_tab_label":"Объединение"},
+              {"template_session":[],"custom_templates":[],"window_geometry":3}]
+          expected = [json.loads(json.dumps(asdict(normalize_settings(case)))) for case in cases]
+          result = subprocess.run(["cargo","run","--quiet","--locked","-p","multifora-core","--example","settings_oracle"],
+              input="".join(json.dumps(case,ensure_ascii=True)+"\n" for case in cases),encoding="utf-8",capture_output=True,check=True)
+          actual = [json.loads(line) for line in result.stdout.splitlines()]
+          assert len(expected)==len(actual), (len(expected),len(actual))
+          differences = [(cases[i],e,a) for i,(e,a) in enumerate(zip(expected,actual)) if e!=a]
+          if differences:
+              raise AssertionError(ascii(differences))
+          print(f"Matched {len(cases)} settings normalization cases.")
+          '@
+          $env:PYTHONIOENCODING = "utf-8"
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $oracle | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

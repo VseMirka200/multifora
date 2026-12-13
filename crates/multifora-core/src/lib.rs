@@ -8,6 +8,7 @@ pub mod operations;
 pub mod queue;
 pub mod rename;
 pub mod rename_plan;
+pub mod settings;
 pub mod template_library;
 pub mod templates;
 pub mod unicode;

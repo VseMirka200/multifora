@@ -5,7 +5,7 @@
 | Исходный файл | Rust | Реализация | Тестирование | Функциональный паритет / ограничения | Визуальный паритет |
 | --- | --- | --- | --- | --- | --- |
 | [app/config/app_identity.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/config/app_identity.py) | — | не начато | — | не подтверждён | не применим |
-| [app/config/settings_values.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/config/settings_values.py) | — | не начато | — | не подтверждён | не применим |
+| [app/config/settings_values.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/config/settings_values.py) | core/src/settings.rs | реализовано | CI ожидается | не подтверждён полностью | не применим |
 | [app/core/app_icons.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/core/app_icons.py) | — | фасад; потребители не проверены | — | не подтверждён | не применим |
 | [app/core/app_identity.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/core/app_identity.py) | — | фасад; потребители не проверены | — | не подтверждён | не применим |
 | [app/core/app_ipc.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/core/app_ipc.py) | — | фасад; потребители не проверены | — | не подтверждён | не применим |
@@ -30,7 +30,7 @@
 | [app/domain/operation_requests.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_requests.py) | core/operations.rs; core/merge.rs | реализовано | CI 05 ожидается | контракты; исполнители предстоят | не применим |
 | [app/domain/operation_result.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_result.py) | core/operations.rs | реализовано | CI 05 ожидается | исходы; UI не подключён | не применим |
 | [app/domain/rename_templates.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/rename_templates.py) | core/templates.rs; core/template_library.rs | частично | CI 04 | правила и JSON; regex helper и метаданные не закрыты | не применим |
-| [app/infrastructure/app_data.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_data.py) | — | не начато | — | не подтверждён | не применим |
+| [app/infrastructure/app_data.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_data.py) | platform/src/profile.rs, journal.rs | частично | CI ожидается | не подтверждён полностью | не применим |
 | [app/infrastructure/app_icons.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_icons.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/app_ipc.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_ipc.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/assets.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/assets.py) | — | не начато | — | не подтверждён | не применим |
@@ -38,7 +38,7 @@
 | [app/infrastructure/ipc_server.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/ipc_server.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/rename_metadata.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/rename_metadata.py) | platform/metadata.rs | частично | CI 05 ожидается | реальные заголовки/EXIF; полный набор Pillow не проверен | не применим |
 | [app/infrastructure/runtime_logging.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/runtime_logging.py) | — | не начато | — | не подтверждён | не применим |
-| [app/infrastructure/settings_storage.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/settings_storage.py) | — | не начато | — | не подтверждён | не применим |
+| [app/infrastructure/settings_storage.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/settings_storage.py) | platform/src/settings_store.rs | реализовано | CI ожидается | не подтверждён полностью | не применим |
 | [app/infrastructure/windows/context_menu.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/windows/context_menu.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/windows/shortcuts.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/windows/shortcuts.py) | — | не начато | — | не подтверждён | не применим |
 | [app/integrations/craft/bridge.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/integrations/craft/bridge.py) | — | не начато | — | не подтверждён | не применим |
@@ -110,7 +110,7 @@
 | [app/ui/widgets/workspace.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/widgets/workspace.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/window/lifecycle.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/lifecycle.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/window/main.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/main.py) | — | не начато | — | не подтверждён | не проверен |
-| [app/ui/window/operation_log.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/operation_log.py) | — | не начато | — | не подтверждён | не проверен |
+| [app/ui/window/operation_log.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/operation_log.py) | platform/src/journal.rs | частично: журнал и экспорт; UI отсутствует | CI ожидается | не подтверждён | не подтверждён |
 | [app/ui/window/ribbon.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/ribbon.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/window/support.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/window/support.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/workers/craft_worker.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/workers/craft_worker.py) | — | не начато | — | не подтверждён | не применим |

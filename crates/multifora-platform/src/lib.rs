@@ -2,8 +2,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod filesystem;
+pub mod journal;
 pub mod metadata;
 pub mod paths;
+pub mod profile;
 pub mod rename;
+pub mod settings_store;
 
 mod native_move;

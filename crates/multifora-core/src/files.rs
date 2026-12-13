@@ -97,7 +97,7 @@ const DECIMAL_ZEROES: &[u32] = &[
     0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
 ];
 
-fn decimal_digit(ch: char) -> Option<char> {
+pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     let code = u32::from(ch);
     let index = DECIMAL_ZEROES
         .partition_point(|zero| *zero <= code)
