@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("Unexpected engine version: {report}").into());
     }
     println!("{} {version}: verified official CLI", engine.id());
-    let mut bridge = CraftBridge::new(InstalledRunner::new(locator));
+    let mut bridge = CraftBridge::new(InstalledRunner { locator });
     let root = scratch.path().join("files");
     fs::create_dir(&root)?;
     let assert_magic = |path: &std::path::Path, magic: &[u8]| -> io::Result<()> {
