@@ -31,6 +31,7 @@ impl Entry {
 #[derive(Debug)]
 pub struct Outcome {
     pub actual_paths: Vec<PathBuf>,
+    pub completed: Vec<bool>,
     pub errors: Vec<(usize, io::Error)>,
     pub cancelled: bool,
 }
@@ -144,6 +145,7 @@ pub fn execute(
 ) -> io::Result<Outcome> {
     let mut result = Outcome {
         actual_paths: entries.iter().map(|entry| entry.source.clone()).collect(),
+        completed: vec![false; entries.len()],
         errors: Vec::new(),
         cancelled: false,
     };
@@ -170,7 +172,10 @@ pub fn execute(
             }
         });
         match moved {
-            Ok(()) => result.actual_paths[index] = entry.destination.clone(),
+            Ok(()) => {
+                result.actual_paths[index] = entry.destination.clone();
+                result.completed[index] = true;
+            }
             Err(error) => result.errors.push((index, error)),
         }
         progress(index);
@@ -220,7 +225,10 @@ fn execute_staged(
         }
         Ok::<(), io::Error>(())
     })();
-    let Err(error) = operation else { return };
+    let Err(error) = operation else {
+        result.completed.fill(true);
+        return;
+    };
     if error.kind() == io::ErrorKind::Interrupted && cancelled() {
         result.cancelled = true;
     } else {
