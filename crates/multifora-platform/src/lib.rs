@@ -1,6 +1,7 @@
 //! Native, no-overwrite file publication and transactional rename execution.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod craft;
 pub mod filesystem;
 pub mod journal;
 pub mod metadata;

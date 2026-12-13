@@ -37,7 +37,7 @@ pub fn move_without_overwriting(source: &Path, target: &Path) -> io::Result<()> 
     native_move::move_new(source, target)
 }
 
-fn create_staging_dir(folder: &Path) -> io::Result<PathBuf> {
+pub(crate) fn create_staging_dir(folder: &Path) -> io::Result<PathBuf> {
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let path = temporary_sibling(folder);
         let builder = fs::DirBuilder::new();
@@ -114,5 +114,28 @@ impl Drop for AtomicOutput {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.temporary);
         let _ = fs::remove_dir(&self.staging);
+    }
+}
+
+
+/// Private scratch directory on a chosen volume. Used for CLI-produced
+/// intermediate files; ownership is exclusive and all contents are temporary.
+#[derive(Debug)]
+pub struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    pub fn new(parent: &Path) -> io::Result<Self> {
+        fs::create_dir_all(parent)?;
+        create_staging_dir(parent).map(Self)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
