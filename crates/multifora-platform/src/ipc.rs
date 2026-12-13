@@ -1,0 +1,234 @@
+//! Single-instance launch protocol, compatible with the original Qt client.
+use std::{
+    collections::HashSet,
+    ffi::{OsStr, OsString},
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use sha2::{Digest, Sha256};
+use crate::{filesystem::{move_without_overwriting, ScratchDir}, paths::absolute_path, profile::Profile};
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{Instance, LocalFileServer, send_files_to_running_instance, ensure_token};
+
+const MAX_PAYLOAD: usize = 1024 * 1024;
+
+fn invalid(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+fn valid_token(token: &str) -> bool {
+    token.len()==32 && token.bytes().all(|b|b.is_ascii_hexdigit())
+}
+fn token_path(profile:&Profile)->PathBuf {
+    profile.directory().join("ipc_token.txt")
+}
+pub fn load_token(profile:&Profile)->io::Result<Option<String>>{
+    let file=match File::open(token_path(profile)){
+        Ok(file)=>file,
+        Err(error) if error.kind()==io::ErrorKind::NotFound=>return Ok(None),
+        Err(error)=>return Err(error),
+    };
+    let mut token=String::new();
+    file.take(256).read_to_string(&mut token)?;
+    let token=token.trim();
+    Ok(valid_token(token).then(||token.to_owned()))
+}
+pub fn delete_token(profile:&Profile)->io::Result<()>{
+    match fs::remove_file(token_path(profile)){
+        Ok(())=>Ok(()),
+        Err(error) if error.kind()==io::ErrorKind::NotFound=>Ok(()),
+        Err(error)=>Err(error),
+    }
+}
+pub fn server_name(profile:&Profile,token:Option<&str>)->String{
+    let home=format!("{:x}",Sha256::digest(profile.home().to_string_lossy().as_bytes()));
+    match token {
+        Some(token)=>{
+            let suffix=format!("{:x}",Sha256::digest(token.as_bytes()));
+            format!("Multifora_IPC_{}_{}",&home[..12],&suffix[..24])
+        }
+        None=>format!("Multifora_IPC_{}",&home[..12]),
+    }
+}
+
+fn normalize_candidate(candidate:&OsStr)->PathBuf{
+    if let Some(text)=candidate.to_str(){
+        let text=text.trim_matches(['"','\'']);
+        if text.starts_with("file://"){
+            if let Ok(url)=reqwest::Url::parse(text){
+                if let Ok(path)=url.to_file_path(){return path;}
+            }
+        }
+        return PathBuf::from(text);
+    }
+    PathBuf::from(candidate)
+}
+
+fn split_quoted(argument:&str)->Option<Vec<OsString>>{
+    // Match the useful Windows shlex fallback: a launch string may itself
+    // contain several quoted paths. Backslashes remain literal.
+    let mut result=Vec::new();
+    let mut part=String::new();
+    let mut quote=None;
+    for ch in argument.chars(){
+        match quote{
+            Some(q) if ch==q=>quote=None,
+            Some(_)=>part.push(ch),
+            None if matches!(ch,'\''|'"')=>quote=Some(ch),
+            None if ch.is_whitespace()=>{
+                if !part.is_empty(){result.push(OsString::from(std::mem::take(&mut part)));}
+            }
+            None=>part.push(ch),
+        }
+    }
+    if quote.is_some(){return None;}
+    if !part.is_empty(){result.push(part.into());}
+    Some(result)
+}
+
+pub fn collect_startup_files(args:&[OsString],excluded:&[PathBuf])->Vec<PathBuf>{
+    let args=args.iter().filter(|arg|{
+        let text=arg.to_string_lossy();
+        !text.is_empty() && !text.starts_with('-') && !(cfg!(windows)&&text.starts_with('/'))
+    }).collect::<Vec<_>>();
+    let excluded=excluded.iter().filter_map(|p|absolute_path(p).ok()).collect::<HashSet<_>>();
+    let collect=|args:Vec<&OsStr>|{
+        let mut seen=HashSet::new();
+        args.into_iter().filter_map(|arg|{
+            let path=normalize_candidate(arg);
+            if path.as_os_str().is_empty() || !path.exists(){return None;}
+            let key=absolute_path(&path).ok()?;
+            if excluded.contains(&key)||!seen.insert(key){return None;}
+            Some(path)
+        }).collect::<Vec<_>>()
+    };
+    let paths=collect(args.iter().map(|arg|arg.as_os_str()).collect());
+    if !paths.is_empty(){return paths;}
+    let mut split=Vec::new();
+    for arg in args{
+        let Some(parts)=arg.to_str().and_then(split_quoted) else{return paths;};
+        split.extend(parts);
+    }
+    collect(split.iter().map(|arg|arg.as_os_str()).collect())
+}
+
+pub fn encode_payload(token:&str,paths:&[PathBuf])->io::Result<Vec<u8>>{
+    if !valid_token(token){return Err(invalid("Неверный IPC-токен"));}
+    let mut payload=format!("TOKEN:{token}\n");
+    for path in paths{
+        let text=path.to_str().ok_or_else(||invalid("IPC требует путь Unicode"))?;
+        if text.is_empty(){continue;}
+        if text.contains(['\n','\r','\0']){return Err(invalid("Недопустимый путь IPC"));}
+        payload.push_str("ADD_FILE:");
+        payload.push_str(text);
+        payload.push('\n');
+        if payload.len()>MAX_PAYLOAD{return Err(invalid("IPC: превышен лимит данных"));}
+    }
+    Ok(payload.into_bytes())
+}
+
+pub fn decode_payload(token:&str,payload:&[u8])->io::Result<Vec<PathBuf>>{
+    if payload.len()>MAX_PAYLOAD{return Err(invalid("IPC: превышен лимит данных"));}
+    let text=String::from_utf8_lossy(payload);
+    let mut lines=text.lines();
+    let supplied=lines.next().and_then(|line|line.strip_prefix("TOKEN:")).unwrap_or("");
+    // Compare all token bytes, not a prefix.
+    let diff=token.as_bytes().iter().zip(supplied.as_bytes()).fold(0u8,|diff,(a,b)|diff|(a^b));
+    if !valid_token(token)||supplied.len()!=token.len()||diff!=0{return Err(invalid("IPC: неверный токен"));}
+    Ok(lines.filter_map(|line|line.strip_prefix("ADD_FILE:")).filter_map(|line|{
+        let path=normalize_candidate(OsStr::new(line.trim()));
+        (!path.as_os_str().is_empty()&&path.exists()).then_some(path)
+    }).collect())
+}
+
+fn queue_dir(profile:&Profile)->io::Result<PathBuf>{
+    let path=profile.directory().join("queue");
+    fs::create_dir_all(&path)?;
+    Ok(path)
+}
+
+pub fn enqueue_files(profile:&Profile,paths:&[PathBuf])->io::Result<()>{
+    if paths.is_empty(){return Ok(());}
+    let folder=queue_dir(profile)?;
+    let scratch=ScratchDir::new(&folder)?;
+    let temp=scratch.path().join("queue.txt");
+    let mut file=File::create(&temp)?;
+    for path in paths{
+        let text=path.to_str().ok_or_else(||invalid("Очередь требует путь Unicode"))?;
+        if text.contains(['\n','\r','\0']){return Err(invalid("Недопустимый путь очереди"));}
+        if !text.is_empty(){writeln!(file,"{text}")?;}
+    }
+    file.sync_all()?;
+    drop(file);
+    let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let dest=folder.join(format!("queue_{}_{stamp}.txt",std::process::id()));
+    move_without_overwriting(&temp,&dest)
+}
+
+pub fn drain_queued_files(profile:&Profile)->io::Result<Vec<PathBuf>>{
+    let folder=queue_dir(profile)?;
+    let mut paths=Vec::new();
+    for entry in fs::read_dir(folder)?{
+        let entry=entry?;
+        let name=entry.file_name();
+        let name=name.to_string_lossy();
+        if entry.file_type()?.is_file()&&name.starts_with("queue_")&&name.ends_with(".txt"){
+            paths.push(entry.path());
+        }
+    }
+    paths.sort();
+    let mut result=Vec::new();
+    let mut seen=HashSet::new();
+    for path in paths{
+        // Keep unreadable entries rather than losing queued input.
+        let mut text=String::new();
+        let file=File::open(&path)?;
+        file.take(MAX_PAYLOAD as u64+1).read_to_string(&mut text)?;
+        if text.len()>MAX_PAYLOAD{return Err(invalid("Превышен размер файла очереди"));}
+        fs::remove_file(&path)?;
+        for line in text.lines(){
+            let path=normalize_candidate(OsStr::new(line.trim()));
+            if !path.as_os_str().is_empty()&&path.exists()&&seen.insert(path.clone()){result.push(path);}
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    const TOKEN:&str="0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn original_protocol_preserves_unicode_order_and_rejects_bad_token(){
+        let dir=ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let a=dir.path().join("Документ 1.txt");
+        let b=dir.path().join("second.txt");
+        fs::write(&a,b"1").unwrap();
+        fs::write(&b,b"2").unwrap();
+        let payload=encode_payload(TOKEN,&[a.clone(),b.clone()]).unwrap();
+        assert_eq!(decode_payload(TOKEN,&payload).unwrap(),vec![a,b]);
+        assert!(decode_payload("ffffffffffffffffffffffffffffffff",&payload).is_err());
+        assert!(decode_payload(TOKEN,&vec![0;MAX_PAYLOAD+1]).is_err());
+    }
+    #[test]
+    fn startup_args_and_persistent_queue(){
+        let dir=ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile=Profile::from_home(dir.path().to_owned());
+        let a=dir.path().join("hello world.txt");
+        let b=dir.path().join("another.txt");
+        fs::write(&a,b"a").unwrap();
+        fs::write(&b,b"b").unwrap();
+        let args=vec![OsString::from("--flag"),a.as_os_str().to_owned(),a.as_os_str().to_owned()];
+        assert_eq!(collect_startup_files(&args,&[]),vec![a.clone()]);
+        let joined=format!("\"{}\" \"{}\"",a.display(),b.display());
+        assert_eq!(collect_startup_files(&[joined.into()],&[]),vec![a.clone(),b.clone()]);
+        enqueue_files(&profile,&[a.clone(),a.clone(),b.clone()]).unwrap();
+        assert_eq!(drain_queued_files(&profile).unwrap(),vec![a,b]);
+        assert!(drain_queued_files(&profile).unwrap().is_empty());
+    }
+}

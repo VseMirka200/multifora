@@ -3,6 +3,7 @@
 
 pub mod craft;
 pub mod filesystem;
+pub mod ipc;
 pub mod journal;
 pub mod metadata;
 pub mod paths;
