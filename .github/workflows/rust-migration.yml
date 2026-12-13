@@ -1,0 +1,83 @@
+# Migration checks are intentionally isolated from release and production workflows.
+name: Rust migration checks
+
+on:
+  push:
+    branches: [rust-migration]
+  pull_request:
+    branches: [rust-migration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup override set stable
+          rustc --version
+          cargo --version
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check
+        if: ${{ !cancelled() }}
+        run: cargo check --workspace --all-targets --locked
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked
+      - name: Release build
+        if: ${{ !cancelled() }}
+        run: cargo build --workspace --release --locked
+      - name: Compare format registry to original Python implementation
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $oracle = @'
+          from app.domain.conversion_formats import FORMAT_EXTENSIONS, suffix_for_format
+          from app.domain.craft_routes import SOURCES, TARGETS, route, COMPRESSION_EXTENSIONS
+          from app.domain.file_types import FILE_TYPE_EXTENSIONS, KNOWN_FILE_EXTENSIONS
+          from app.ui.operations.conversion.formats import CATEGORY_CONVERSION_TYPES, compatible_targets_for_source
+
+          for label, extensions in FORMAT_EXTENSIONS.items():
+              print(f"format|{label}|{','.join(extensions)}|{suffix_for_format(label)}")
+          for category, kind in CATEGORY_CONVERSION_TYPES.items():
+              print(f"category|{kind}|{','.join(SOURCES[kind])}|{','.join(TARGETS[kind])}")
+              for source in FORMAT_EXTENSIONS:
+                  print(f"targets|{kind}|{source}|{','.join(compatible_targets_for_source(category, source))}")
+          for kind in (None, *CATEGORY_CONVERSION_TYPES.values()):
+              for source in FORMAT_EXTENSIONS:
+                  for target in FORMAT_EXTENSIONS:
+                      result = route(source, target, kind)
+                      engine, operation = (result.engine, result.operation) if result else ("-", "-")
+                      print(f"route|{kind or '-'}|{source}|{target}|{engine}|{operation}")
+          for extension in sorted(KNOWN_FILE_EXTENSIONS):
+              kind = next(k for k, extensions in FILE_TYPE_EXTENSIONS.items() if extension in extensions)
+              print(f"extension|{extension}|{kind}|{int(extension in COMPRESSION_EXTENSIONS['image'])}|{int(extension in COMPRESSION_EXTENSIONS['pdf'])}")
+          '@
+          $expected = @($oracle | python -)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $actual = @(cargo run --quiet --locked -p multifora-core --example route_matrix)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($expected.Count -ne $actual.Count) {
+            throw "Registry size differs: expected $($expected.Count), actual $($actual.Count)"
+          }
+          for ($i = 0; $i -lt $expected.Count; $i++) {
+            if ($expected[$i] -cne $actual[$i]) {
+              throw "Registry difference at line $($i + 1): $($expected[$i]) != $($actual[$i])"
+            }
+          }
+          Write-Host "Matched $($expected.Count) registry lines."
