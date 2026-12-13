@@ -9,3 +9,6 @@ description = "Native filesystem and platform services for Multifora"
 
 [dependencies]
 multifora-core = { path = "../multifora-core" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+imagesize = "0.13"
+kamadak-exif = "0.6"

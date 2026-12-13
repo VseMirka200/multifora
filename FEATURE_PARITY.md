@@ -24,19 +24,19 @@
 | [app/diagnostics/release_smoke.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/diagnostics/release_smoke.py) | — | не начато | — | не подтверждён | не применим |
 | [app/domain/conversion_formats.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/conversion_formats.py) | core/formats.rs | реализовано | CI 01/02 | реестр подтверждён | не применим |
 | [app/domain/craft_routes.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/craft_routes.py) | core/formats.rs | реализовано | CI 01/02 | маршруты подтверждены; CLI нет | не применим |
-| [app/domain/file_models.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/file_models.py) | — | не начато | — | не подтверждён | не применим |
+| [app/domain/file_models.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/file_models.py) | core/files.rs; platform/metadata.rs | частично | CI 05 ожидается | снимки и сортировка; GUI не подключён | не применим |
 | [app/domain/file_types.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/file_types.py) | core/formats.rs | реализовано | CI 01/02 | реестр подтверждён | не применим |
 | [app/domain/merge.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/merge.py) | core/merge.rs | реализовано | CI 01/02 | план подтверждён; выполнение нет | не применим |
-| [app/domain/operation_requests.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_requests.py) | — | не начато | — | не подтверждён | не применим |
-| [app/domain/operation_result.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_result.py) | — | не начато | — | не подтверждён | не применим |
-| [app/domain/rename_templates.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/rename_templates.py) | core/templates.rs; core/template_library.rs | частично | CI 04 ожидается | правила и JSON; regex helper и метаданные не закрыты | не применим |
+| [app/domain/operation_requests.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_requests.py) | core/operations.rs; core/merge.rs | реализовано | CI 05 ожидается | контракты; исполнители предстоят | не применим |
+| [app/domain/operation_result.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_result.py) | core/operations.rs | реализовано | CI 05 ожидается | исходы; UI не подключён | не применим |
+| [app/domain/rename_templates.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/rename_templates.py) | core/templates.rs; core/template_library.rs | частично | CI 04 | правила и JSON; regex helper и метаданные не закрыты | не применим |
 | [app/infrastructure/app_data.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_data.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/app_icons.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_icons.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/app_ipc.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_ipc.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/assets.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/assets.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/filesystem.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/filesystem.py) | platform/filesystem.rs; platform/paths.rs | частично | CI 02/03 | публикация/ключи; stamp и имена результата предстоят | не применим |
 | [app/infrastructure/ipc_server.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/ipc_server.py) | — | не начато | — | не подтверждён | не применим |
-| [app/infrastructure/rename_metadata.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/rename_metadata.py) | — | не начато | — | не подтверждён | не применим |
+| [app/infrastructure/rename_metadata.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/rename_metadata.py) | platform/metadata.rs | частично | CI 05 ожидается | реальные заголовки/EXIF; полный набор Pillow не проверен | не применим |
 | [app/infrastructure/runtime_logging.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/runtime_logging.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/settings_storage.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/settings_storage.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/windows/context_menu.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/windows/context_menu.py) | — | не начато | — | не подтверждён | не применим |
@@ -67,7 +67,7 @@
 | [app/ui/operations/progress.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/progress.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/actions.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/actions.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/layout.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/layout.py) | — | не начато | — | не подтверждён | не проверен |
-| [app/ui/operations/rename/library.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/library.py) | core/template_library.rs | частично | CI 04 ожидается | логика библиотеки; диалоги и persistence нет | не проверен |
+| [app/ui/operations/rename/library.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/library.py) | core/template_library.rs | частично | CI 04 | логика библиотеки; диалоги и persistence нет | не проверен |
 | [app/ui/operations/rename/numbering.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/numbering.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/panel.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/panel.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/parameters.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/parameters.py) | — | не начато | — | не подтверждён | не проверен |
@@ -131,7 +131,9 @@
 | Конкурентный вывод, пустой результат, очистка | infrastructure/filesystem.py | platform/filesystem.rs | да | filesystem_parity | проверенные случаи | н/п |
 | Unicode, относительные, UNC и длинные пути | infrastructure/filesystem.py | core/unicode.rs, platform/paths.rs | да | path_parity, CI 03 | проверенные пути; UNC только лексический | н/п |
 
-| Стандартные правила, маски, legacy JSON, импорт и порядок шаблонов | domain/rename_templates.py, ui/operations/rename/library.py | core/templates.rs, template_library.rs | частично | template_parity; CI 04 ожидается | метаданные, UI и хранение не проверены | не проверен |
+| Стандартные правила, маски, legacy JSON, импорт и порядок шаблонов | domain/rename_templates.py, ui/operations/rename/library.py | core/templates.rs, template_library.rs | частично | template_parity; CI 04 (239 случаев) | метаданные, UI и хранение не проверены | не проверен |
+
+| Метаданные, EXIF, размеры, даты, file stamp и natural sort | infrastructure/rename_metadata.py, filesystem.py, domain/file_models.py | platform/metadata.rs, core/files.rs | частично | metadata_parity, operation_contracts, CI 05 ожидается | полный набор Pillow и UI не проверены | н/п |
 
 ## Независимые обязательства выпуска
 

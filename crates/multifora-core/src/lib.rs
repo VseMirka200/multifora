@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod formats;
+pub mod files;
+pub mod operations;
 pub mod merge;
 pub mod queue;
 pub mod rename;
