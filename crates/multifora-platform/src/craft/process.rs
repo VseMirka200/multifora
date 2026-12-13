@@ -8,9 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use multifora_core::formats::Engine;
-use crate::worker::Cancellation;
 use super::EngineLocator;
+use crate::worker::Cancellation;
+use multifora_core::formats::Engine;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CliOutput {
@@ -35,8 +35,14 @@ pub fn execute_cli(
     cancel.checkpoint()?;
     let executable = std::fs::canonicalize(executable)?;
     let mut command = Command::new(&executable);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    if let Some(parent) = executable.parent() { command.current_dir(parent); }
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(parent) = executable.parent() {
+        command.current_dir(parent);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -47,14 +53,19 @@ pub fn execute_cli(
     let stderr = drain(child.stderr.take().expect("piped stderr"));
     let start = Instant::now();
     let status = loop {
-        if let Err(error) = cancel.checkpoint() { break Err(error); }
+        if let Err(error) = cancel.checkpoint() {
+            break Err(error);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => {}
             Err(error) => break Err(error),
         }
         if start.elapsed() >= timeout {
-            break Err(io::Error::new(io::ErrorKind::TimedOut, "Истекло время ожидания CLI"));
+            break Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Истекло время ожидания CLI",
+            ));
         }
         thread::sleep(Duration::from_millis(25).min(timeout.saturating_sub(start.elapsed())));
     };
@@ -63,7 +74,9 @@ pub fn execute_cli(
         let _ = child.wait();
     }
     let read = |handle: thread::JoinHandle<io::Result<Vec<u8>>>| {
-        handle.join().map_err(|_| io::Error::other("CLI pipe reader panicked"))?
+        handle
+            .join()
+            .map_err(|_| io::Error::other("CLI pipe reader panicked"))?
     };
     let stdout = read(stdout)?;
     let stderr = read(stderr)?;
@@ -74,15 +87,32 @@ pub fn execute_cli(
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     };
     if !status.success() {
-        let error = if output.stderr.is_empty() { &output.stdout } else { &output.stderr };
-        let tail = error.chars().rev().take(8000).collect::<Vec<_>>().into_iter().rev().collect::<String>();
+        let error = if output.stderr.is_empty() {
+            &output.stdout
+        } else {
+            &output.stderr
+        };
+        let tail = error
+            .chars()
+            .rev()
+            .take(8000)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<String>();
         return Err(io::Error::other(format!("CLI ({status}): {tail}")));
     }
     Ok(output)
 }
 
 pub trait CraftRunner {
-    fn run(&mut self, engine: Engine, args: &[OsString], timeout: Duration, cancel: &Cancellation) -> io::Result<CliOutput>;
+    fn run(
+        &mut self,
+        engine: Engine,
+        args: &[OsString],
+        timeout: Duration,
+        cancel: &Cancellation,
+    ) -> io::Result<CliOutput>;
 }
 
 pub struct InstalledRunner {
@@ -90,8 +120,14 @@ pub struct InstalledRunner {
 }
 
 impl CraftRunner for InstalledRunner {
-    fn run(&mut self, engine: Engine, args: &[OsString], timeout: Duration, cancel: &Cancellation) -> io::Result<CliOutput> {
+    fn run(
+        &mut self,
+        engine: Engine,
+        args: &[OsString],
+        timeout: Duration,
+        cancel: &Cancellation,
+    ) -> io::Result<CliOutput> {
         let installation = self.locator.require(engine)?;
-        execute_cli(&installation.cli,args,timeout,cancel)
+        execute_cli(&installation.cli, args, timeout, cancel)
     }
 }

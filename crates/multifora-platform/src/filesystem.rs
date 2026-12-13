@@ -117,7 +117,6 @@ impl Drop for AtomicOutput {
     }
 }
 
-
 /// Private scratch directory on a chosen volume. Used for CLI-produced
 /// intermediate files; ownership is exclusive and all contents are temporary.
 #[derive(Debug)]
