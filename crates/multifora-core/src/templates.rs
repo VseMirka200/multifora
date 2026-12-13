@@ -72,7 +72,12 @@ fn push_title(ch: char, output: &mut String) {
     if title[0] == 0 {
         output.push(ch);
     } else {
-        output.extend(title.into_iter().filter(|n| *n != 0).filter_map(char::from_u32));
+        output.extend(
+            title
+                .into_iter()
+                .filter(|n| *n != 0)
+                .filter_map(char::from_u32),
+        );
     }
 }
 
@@ -86,9 +91,10 @@ pub fn apply_case_mode(value: &str, mode: CaseMode) -> String {
         CaseMode::Lower => value.to_lowercase(),
         CaseMode::Upper => value.to_uppercase(),
         CaseMode::Sentence => {
-            if let Some((index, first)) = value.char_indices().find(|(_, ch)| {
-                ch.to_lowercase().ne(ch.to_uppercase())
-            }) {
+            if let Some((index, first)) = value
+                .char_indices()
+                .find(|(_, ch)| ch.to_lowercase().ne(ch.to_uppercase()))
+            {
                 let mut out = value[..index].to_owned();
                 push_title(first, &mut out);
                 let lower = value[index..].to_lowercase();
@@ -135,14 +141,19 @@ pub enum DateChoice {
 
 impl DateChoice {
     pub fn from_index(index: i64) -> Self {
-        if index == 1 { Self::DayFirst } else { Self::Iso }
+        if index == 1 {
+            Self::DayFirst
+        } else {
+            Self::Iso
+        }
     }
 
     fn render(self, date: NaiveDate) -> String {
         date.format(match self {
             Self::Iso => "%Y-%m-%d",
             Self::DayFirst => "%d-%m-%Y",
-        }).to_string()
+        })
+        .to_string()
     }
 }
 
@@ -179,14 +190,20 @@ pub struct NumberOptions {
 
 impl Default for NumberOptions {
     fn default() -> Self {
-        Self { start: 1, step: 1, digits: 3 }
+        Self {
+            start: 1,
+            step: 1,
+            digits: 3,
+        }
     }
 }
 
 impl NumberOptions {
     pub fn number(self, offset: usize) -> Result<u64, TemplateError> {
         let offset = u64::try_from(offset).map_err(|_| error("Слишком большой номер."))?;
-        self.step.checked_mul(offset).and_then(|n| self.start.checked_add(n))
+        self.step
+            .checked_mul(offset)
+            .and_then(|n| self.start.checked_add(n))
             .ok_or_else(|| error("Слишком большой номер."))
     }
 
@@ -194,27 +211,54 @@ impl NumberOptions {
         if !(1..=32).contains(&self.digits) {
             return Err(error("Недопустимая ширина номера."));
         }
-        Ok(format!("{:0width$}", self.number(offset)?, width = self.digits))
+        Ok(format!(
+            "{:0width$}",
+            self.number(offset)?,
+            width = self.digits
+        ))
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StandardRule {
-    Add { position: Position, text: String },
-    RemoveChars { position: Position, count: usize },
+    Add {
+        position: Position,
+        text: String,
+    },
+    RemoveChars {
+        position: Position,
+        count: usize,
+    },
     RemoveText(String),
-    Replace { find: String, replacement: String },
+    Replace {
+        find: String,
+        replacement: String,
+    },
     Case(CaseMode),
     DatePrefix(DateChoice),
-    Numbering { mode: NumberingMode, options: NumberOptions },
+    Numbering {
+        mode: NumberingMode,
+        options: NumberOptions,
+    },
 }
 
 impl StandardRule {
-    pub fn render(&self, name: &str, offset: usize, today: NaiveDate) -> Result<String, TemplateError> {
+    pub fn render(
+        &self,
+        name: &str,
+        offset: usize,
+        today: NaiveDate,
+    ) -> Result<String, TemplateError> {
         let (stem, suffix) = split_name(name);
         let result = match self {
-            Self::Add { position: Position::Start, text } => format!("{text}{name}"),
-            Self::Add { position: Position::End, text } => format!("{stem}{text}{suffix}"),
+            Self::Add {
+                position: Position::Start,
+                text,
+            } => format!("{text}{name}"),
+            Self::Add {
+                position: Position::End,
+                text,
+            } => format!("{stem}{text}{suffix}"),
             Self::RemoveChars { position, count } => {
                 let length = stem.chars().count();
                 if length <= *count {
@@ -229,7 +273,9 @@ impl StandardRule {
                 }
             }
             Self::RemoveText(text) if !text.is_empty() => name.replace(text, ""),
-            Self::Replace { find, replacement } if !find.is_empty() => name.replace(find, replacement),
+            Self::Replace { find, replacement } if !find.is_empty() => {
+                name.replace(find, replacement)
+            }
             Self::RemoveText(_) | Self::Replace { .. } => name.to_owned(),
             Self::Case(mode) => format!("{}{suffix}", apply_case_mode(stem, *mode)),
             Self::DatePrefix(choice) => format!("{}_{name}", choice.render(today)),
@@ -238,7 +284,9 @@ impl StandardRule {
                 match mode {
                     NumberingMode::Simple { separator } => format!("{number}{separator}{name}"),
                     NumberingMode::Prefix { prefix } => format!("{prefix}{number}{suffix}"),
-                    NumberingMode::Date(choice) => format!("{}_{number}{suffix}", choice.render(today)),
+                    NumberingMode::Date(choice) => {
+                        format!("{}_{number}{suffix}", choice.render(today))
+                    }
                 }
             }
         };
@@ -261,25 +309,36 @@ pub enum MetadataField {
 impl MetadataField {
     pub const fn id(self) -> &'static str {
         match self {
-            Self::Created => "created", Self::Modified => "modified",
-            Self::FileDate => "file_date", Self::ExifDate => "exif_date",
-            Self::Width => "width", Self::Height => "height", Self::Parent => "parent",
+            Self::Created => "created",
+            Self::Modified => "modified",
+            Self::FileDate => "file_date",
+            Self::ExifDate => "exif_date",
+            Self::Width => "width",
+            Self::Height => "height",
+            Self::Parent => "parent",
             Self::Size => "size",
         }
     }
 
     fn from_id(id: &str) -> Option<Self> {
         match id {
-            "created" => Some(Self::Created), "modified" => Some(Self::Modified),
-            "file_date" => Some(Self::FileDate), "exif_date" => Some(Self::ExifDate),
-            "width" => Some(Self::Width), "height" => Some(Self::Height),
-            "parent" => Some(Self::Parent), "size" => Some(Self::Size),
+            "created" => Some(Self::Created),
+            "modified" => Some(Self::Modified),
+            "file_date" => Some(Self::FileDate),
+            "exif_date" => Some(Self::ExifDate),
+            "width" => Some(Self::Width),
+            "height" => Some(Self::Height),
+            "parent" => Some(Self::Parent),
+            "size" => Some(Self::Size),
             _ => None,
         }
     }
 
     fn is_date(self) -> bool {
-        matches!(self, Self::Created | Self::Modified | Self::FileDate | Self::ExifDate)
+        matches!(
+            self,
+            Self::Created | Self::Modified | Self::FileDate | Self::ExifDate
+        )
     }
 
     pub fn is_image(self) -> bool {
@@ -299,8 +358,10 @@ enum DateFormat {
 impl DateFormat {
     fn from_spec(spec: &str) -> Option<Self> {
         match spec {
-            "" => Some(Self::Iso), "compact" => Some(Self::Compact),
-            "dmy" => Some(Self::DayFirst), _ => None,
+            "" => Some(Self::Iso),
+            "compact" => Some(Self::Compact),
+            "dmy" => Some(Self::DayFirst),
+            _ => None,
         }
     }
 
@@ -310,11 +371,13 @@ impl DateFormat {
         }
         let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
             .map_err(|_| error(format!("Недопустимая дата «{date}».")))?;
-        Ok(date.format(match self {
-            Self::Iso => "%Y-%m-%d",
-            Self::Compact => "%Y%m%d",
-            Self::DayFirst => "%d-%m-%Y",
-        }).to_string())
+        Ok(date
+            .format(match self {
+                Self::Iso => "%Y-%m-%d",
+                Self::Compact => "%Y%m%d",
+                Self::DayFirst => "%d-%m-%Y",
+            })
+            .to_string())
     }
 }
 
@@ -336,7 +399,14 @@ pub struct CustomTemplate {
 }
 
 impl CustomTemplate {
-    pub fn render(&self, stem: &str, extension: &str, offset: usize, date: NaiveDate, metadata: &Metadata) -> Result<String, TemplateError> {
+    pub fn render(
+        &self,
+        stem: &str,
+        extension: &str,
+        offset: usize,
+        date: NaiveDate,
+        metadata: &Metadata,
+    ) -> Result<String, TemplateError> {
         let number = self.numbering.number(offset)?;
         let mut result = String::new();
         let today = date.format("%Y-%m-%d").to_string();
@@ -361,15 +431,29 @@ impl CustomTemplate {
         if result.trim().is_empty() {
             return Err(error("Шаблон создаёт пустое имя."));
         }
-        if !extension.is_empty() && has_extension && casefold(&result).ends_with(&casefold(extension)) {
+        if !extension.is_empty()
+            && has_extension
+            && casefold(&result).ends_with(&casefold(extension))
+        {
             return Ok(result);
         }
         result.push_str(extension);
         Ok(result)
     }
 
-    pub fn render_item(&self, name: &str, is_file: bool, offset: usize, date: NaiveDate, metadata: &Metadata) -> Result<String, TemplateError> {
-        let (stem, extension) = if is_file { split_name(name) } else { (name, "") };
+    pub fn render_item(
+        &self,
+        name: &str,
+        is_file: bool,
+        offset: usize,
+        date: NaiveDate,
+        metadata: &Metadata,
+    ) -> Result<String, TemplateError> {
+        let (stem, extension) = if is_file {
+            split_name(name)
+        } else {
+            (name, "")
+        };
         self.render(stem, extension, offset, date, metadata)
     }
 }
@@ -384,7 +468,11 @@ fn parse_ascii_integer(value: &str, max_digits: usize, max: u64) -> Option<u64> 
 fn number_width(value: &str) -> Option<usize> {
     let width = value.strip_suffix('d')?;
     // The Python regex permits an optional zero followed by 1–2 ASCII digits.
-    let width = if width.len() == 3 { width.strip_prefix('0')? } else { width };
+    let width = if width.len() == 3 {
+        width.strip_prefix('0')?
+    } else {
+        width
+    };
     parse_ascii_integer(width, 2, 32).map(|n| n as usize)
 }
 
@@ -394,9 +482,15 @@ fn number_options(spec: &str) -> Result<NumberOptions, TemplateError> {
         let accepted = if let Some((key, value)) = part.split_once('=') {
             match key.trim() {
                 "fmt" => number_width(value.trim()).map(|n| options.digits = n),
-                "digits" | "width" => parse_ascii_integer(value.trim(), 9, 32).map(|n| options.digits = n as usize),
-                "start" => parse_ascii_integer(value.trim(), 9, 999_999_999).map(|n| options.start = n),
-                "step" => parse_ascii_integer(value.trim(), 9, 999_999_999).map(|n| options.step = n),
+                "digits" | "width" => {
+                    parse_ascii_integer(value.trim(), 9, 32).map(|n| options.digits = n as usize)
+                }
+                "start" => {
+                    parse_ascii_integer(value.trim(), 9, 999_999_999).map(|n| options.start = n)
+                }
+                "step" => {
+                    parse_ascii_integer(value.trim(), 9, 999_999_999).map(|n| options.step = n)
+                }
                 _ => None,
             }
         } else {
@@ -420,18 +514,36 @@ fn number_field(field: &str) -> Option<&str> {
     }
 }
 
-fn parse_field(raw: &str, numbering: &mut Option<NumberOptions>, metadata: &mut BTreeSet<MetadataField>) -> Result<Part, TemplateError> {
+fn parse_field(
+    raw: &str,
+    numbering: &mut Option<NumberOptions>,
+    metadata: &mut BTreeSet<MetadataField>,
+) -> Result<Part, TemplateError> {
     let (field, spec) = raw.split_once(':').unwrap_or((raw, ""));
     if field.contains('!') {
-        return Err(error(format!("Недопустимое поле «{{{field}}}» в маске имени.")));
+        return Err(error(format!(
+            "Недопустимое поле «{{{field}}}» в маске имени."
+        )));
     }
     if let Some(inline) = number_field(field) {
-        let combined = [inline, spec].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(",");
+        let combined = [inline, spec]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(",");
         let options = number_options(&combined)?;
         let first = numbering.get_or_insert(options);
-        return Ok(Part::Number(if combined.is_empty() { first.digits } else { options.digits }));
+        return Ok(Part::Number(if combined.is_empty() {
+            first.digits
+        } else {
+            options.digits
+        }));
     }
-    let invalid_spec = || error(format!("Недопустимый формат поля «{{{field}:{spec}}}» в маске имени."));
+    let invalid_spec = || {
+        error(format!(
+            "Недопустимый формат поля «{{{field}:{spec}}}» в маске имени."
+        ))
+    };
     match field {
         "name" => {
             let mode = match spec {
@@ -443,9 +555,12 @@ fn parse_field(raw: &str, numbering: &mut Option<NumberOptions>, metadata: &mut 
         }
         "ext" if spec.is_empty() => Ok(Part::Extension),
         "ext" => Err(invalid_spec()),
-        "date" => Ok(Part::Date(DateFormat::from_spec(spec).ok_or_else(invalid_spec)?)),
+        "date" => Ok(Part::Date(
+            DateFormat::from_spec(spec).ok_or_else(invalid_spec)?,
+        )),
         _ => {
-            let field = MetadataField::from_id(field).ok_or_else(|| error(format!("Недопустимое поле «{{{field}}}» в маске имени.")))?;
+            let field = MetadataField::from_id(field)
+                .ok_or_else(|| error(format!("Недопустимое поле «{{{field}}}» в маске имени.")))?;
             if !field.is_date() && !spec.is_empty() {
                 return Err(invalid_spec());
             }
@@ -494,7 +609,9 @@ pub fn parse_custom_template(pattern: &str) -> Result<CustomTemplate, TemplateEr
         parts.push(Part::Literal(literal));
     }
     Ok(CustomTemplate {
-        parts, numbering: numbering.unwrap_or_default(), metadata_fields,
+        parts,
+        numbering: numbering.unwrap_or_default(),
+        metadata_fields,
     })
 }
 
@@ -509,36 +626,78 @@ impl RenameRule {
     /// Historical rule names/data are normalized by template_library first.
     pub fn from_data(rule: &str, data: &Map<String, Value>) -> Result<Self, TemplateError> {
         let (rule, data) = crate::template_library::migrate_rename_rule(rule, data.clone());
-        let text = |key: &str, default: &str| data.get(key).and_then(Value::as_str).unwrap_or(default).to_owned();
-        let int = |key: &str, default: i64| data.get(key).and_then(Value::as_i64).unwrap_or(default);
-        let position = if text("position", "start") == "end" { Position::End } else { Position::Start };
+        let text = |key: &str, default: &str| {
+            data.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or(default)
+                .to_owned()
+        };
+        let int =
+            |key: &str, default: i64| data.get(key).and_then(Value::as_i64).unwrap_or(default);
+        let position = if text("position", "start") == "end" {
+            Position::End
+        } else {
+            Position::Start
+        };
         let date = DateChoice::from_index(int("date_format", 0));
         let standard = match rule.as_str() {
-            "Добавить текст" => StandardRule::Add { position, text: text("text", "префикс_") },
-            "Удалить символы" => StandardRule::RemoveChars { position, count: int("count", 1).clamp(1, 1000) as usize },
-            "Удалить определенный текст" => StandardRule::RemoveText(text("remove_text", "")),
-            "Заменить текст другим" => StandardRule::Replace { find: text("find", ""), replacement: text("replace", "") },
-            "Изменить регистр" => StandardRule::Case(CaseMode::from_id(&text("case_mode", "lower")).unwrap_or(CaseMode::Lower)),
+            "Добавить текст" => StandardRule::Add {
+                position,
+                text: text("text", "префикс_"),
+            },
+            "Удалить символы" => StandardRule::RemoveChars {
+                position,
+                count: int("count", 1).clamp(1, 100) as usize,
+            },
+            "Удалить определенный текст" => {
+                StandardRule::RemoveText(text("remove_text", ""))
+            }
+            "Заменить текст другим" => StandardRule::Replace {
+                find: text("find", ""),
+                replacement: text("replace", ""),
+            },
+            "Изменить регистр" => StandardRule::Case(
+                CaseMode::from_id(&text("case_mode", "lower")).unwrap_or(CaseMode::Lower),
+            ),
             "Дата в начале названия" => StandardRule::DatePrefix(date),
             "Нумерация" => {
                 let mode = match text("numbering_mode", NUMBERING_MODES[0]).as_str() {
-                    "Нумерация с префиксом" => NumberingMode::Prefix { prefix: text("prefix", "фото_") },
+                    "Нумерация с префиксом" => NumberingMode::Prefix {
+                        prefix: text("prefix", "фото_"),
+                    },
                     "Нумерация с датой" => NumberingMode::Date(date),
-                    _ => NumberingMode::Simple { separator: text("separator", "_").chars().take(5).collect() },
+                    _ => NumberingMode::Simple {
+                        separator: text("separator", "_").chars().take(5).collect(),
+                    },
                 };
-                StandardRule::Numbering { mode, options: NumberOptions {
-                    start: int("start", 1).clamp(1, 9999) as u64,
-                    step: int("step", 1).clamp(1, 100) as u64,
-                    digits: int("digits", 3).clamp(1, 6) as usize,
-                }}
+                StandardRule::Numbering {
+                    mode,
+                    options: NumberOptions {
+                        start: int("start", 1).clamp(1, 9999) as u64,
+                        step: int("step", 1).clamp(1, 100) as u64,
+                        digits: int("digits", 3).clamp(1, 6) as usize,
+                    },
+                }
             }
-            CUSTOM_RENAME_RULE => return Ok(Self::Custom(parse_custom_template(&text("template", "фото_{num:03d}_{date}_{name}"))?)),
+            CUSTOM_RENAME_RULE => {
+                return Ok(Self::Custom(parse_custom_template(&text(
+                    "template",
+                    "фото_{num:03d}_{date}_{name}",
+                ))?))
+            }
             _ => return Err(error(format!("Неизвестное правило «{rule}»."))),
         };
         Ok(Self::Standard(standard))
     }
 
-    pub fn render(&self, name: &str, is_file: bool, offset: usize, today: NaiveDate, metadata: &Metadata) -> Result<String, TemplateError> {
+    pub fn render(
+        &self,
+        name: &str,
+        is_file: bool,
+        offset: usize,
+        today: NaiveDate,
+        metadata: &Metadata,
+    ) -> Result<String, TemplateError> {
         match self {
             Self::Standard(rule) => rule.render(name, offset, today),
             Self::Custom(template) => template.render_item(name, is_file, offset, today, metadata),

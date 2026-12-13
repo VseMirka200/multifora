@@ -28,14 +28,6 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
-      # Temporary resolution step: commit the emitted lockfile, then remove this step.
-      - name: Resolve migration dependencies
-        run: |
-          cargo generate-lockfile
-          Write-Host "LOCKFILE-BEGIN"
-          Get-Content Cargo.lock
-          Write-Host "LOCKFILE-END"
-        shell: pwsh
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check
@@ -112,5 +104,69 @@ jobs:
               raise AssertionError(f"{len(diffs)} casefold differences: {diffs[:50]}")
           print(f"Matched {len(points)} Unicode {unicodedata.unidata_version} scalar folds.")
           '@
+          $oracle | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare rename templates to Python
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $oracle = @'
+          import json, subprocess, os
+          from datetime import date
+          from app.domain.rename_templates import render_standard_name, parse_custom_template, migrate_rename_rule
+          day = date(2026, 12, 3)
+          cases, expected = [], []
+          names = ["report.pdf", "Фото_ЁЛКА.JPG", "my FILE.txt", "a.b.c", ".gitignore", "ß ǆ ΟΣ.txt", "__01_ёЛКА и ДОГОВОР", "a{date}.jpg", "ΌΣ.txt"]
+          rules = [
+              ("Добавить текст", {"position": "start", "text": "новый_"}),
+              ("Добавить текст", {"position": "end", "text": "_copy"}),
+              ("Удалить символы", {"position": "start", "count": 2}),
+              ("Удалить символы", {"position": "end", "count": 2}),
+              ("Удалить определенный текст", {"remove_text": "a"}),
+              ("Заменить текст другим", {"find": ".", "replace": "_"}),
+              ("Дата в начале названия", {"date_format": 0}),
+              ("Дата в начале названия", {"date_format": 1}),
+              ("Простая нумерация", {"start": 2, "step": 3, "digits": 4, "separator": "_"}),
+              ("Нумерация с префиксом", {"start": 1, "step": 2, "digits": 3, "prefix": "фото_"}),
+              ("Нумерация с датой", {"start": 9, "step": 2, "digits": 2, "date_format": 1}),
+          ] + [("Изменить регистр", {"case_mode": mode}) for mode in ("lower", "upper", "title", "sentence", "swap")]
+          for rule, data in rules:
+              for offset, name in enumerate(names):
+                  cases.append({"kind":"standard", "rule":rule, "data":data, "name":name, "offset":offset})
+                  migrated_rule, migrated_data = migrate_rename_rule(rule, data)
+                  expected.append({"value":render_standard_name(migrated_rule, name, migrated_data, offset, day)})
+          patterns = [
+              "{name}", "фото_{num:04d,start=10,step=2}_{name}.{ext}",
+              "{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}",
+              "{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}",
+              "{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}",
+              "{exif_date:compact}_{width}x{height}_{name}", "{created:dmy}_{modified:compact}_{file_date}_{name}",
+              "{name}{exif_date:compact}", "{name}.{ext}", "{{name}}",
+              "{unknown}", "{name", "{num:999999999d}", "{num:step=0}", "{name:bad}", "{size:compact}", "{name!r}", "{num:digits=33}", "}",
+          ]
+          meta = {"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}
+          for pattern in patterns:
+              for offset, name in enumerate(names[:5]):
+                  cases.append({"kind":"custom","pattern":pattern,"name":name,"offset":offset,"metadata":meta})
+                  try:
+                      template = parse_custom_template(pattern)
+                      stem, suffix = os.path.splitext(name)
+                      expected.append({"value":template.render(stem,suffix,template.start+offset*template.step,day.isoformat(),meta)})
+                  except ValueError:
+                      expected.append({"error":True})
+          result = subprocess.run(
+              ["cargo","run","--quiet","--locked","-p","multifora-core","--example","template_oracle"],
+              input="".join(json.dumps(case,ensure_ascii=True)+"\n" for case in cases),
+              encoding="utf-8",capture_output=True,check=True,
+          )
+          actual = [json.loads(line) for line in result.stdout.splitlines()]
+          assert len(actual)==len(expected), (len(actual),len(expected))
+          differences = [(cases[i],e,a) for i,(e,a) in enumerate(zip(expected,actual)) if e!=a]
+          if differences:
+              raise AssertionError(ascii(differences[:10]))
+          print(f"Matched {len(cases)} rename template cases.")
+          '@
+          $env:PYTHONIOENCODING = "utf-8"
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $oracle | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -10,13 +10,40 @@ use crate::{
 
 pub type TemplateLibrary = Map<String, Value>;
 
-pub fn migrate_rename_rule(rule: &str, mut data: Map<String, Value>) -> (String, Map<String, Value>) {
+pub fn migrate_rename_rule(
+    rule: &str,
+    mut data: Map<String, Value>,
+) -> (String, Map<String, Value>) {
     let mut rule = rule.to_owned();
     let legacy = match casefold(&rule).as_str() {
-        "добавить текст в начало" => Some(("Добавить текст", "start", "text", "prefix", Value::from("префикс_"))),
-        "добавить текст в конец" => Some(("Добавить текст", "end", "text", "suffix", Value::from("_суффикс"))),
-        "удалить символы с начала" => Some(("Удалить символы", "start", "count", "remove_start", Value::from(1))),
-        "удалить символы с конца" => Some(("Удалить символы", "end", "count", "remove_end", Value::from(1))),
+        "добавить текст в начало" => Some((
+            "Добавить текст",
+            "start",
+            "text",
+            "prefix",
+            Value::from("префикс_"),
+        )),
+        "добавить текст в конец" => Some((
+            "Добавить текст",
+            "end",
+            "text",
+            "suffix",
+            Value::from("_суффикс"),
+        )),
+        "удалить символы с начала" => Some((
+            "Удалить символы",
+            "start",
+            "count",
+            "remove_start",
+            Value::from(1),
+        )),
+        "удалить символы с конца" => Some((
+            "Удалить символы",
+            "end",
+            "count",
+            "remove_end",
+            Value::from(1),
+        )),
         _ => None,
     };
     if let Some((name, position, field, old_field, default)) = legacy {
@@ -33,12 +60,17 @@ pub fn migrate_rename_rule(rule: &str, mut data: Map<String, Value>) -> (String,
             break;
         }
     }
-    if let Some(name) = RENAME_RULES.into_iter().find(|name| casefold(name) == casefold(&rule)) {
+    if let Some(name) = RENAME_RULES
+        .into_iter()
+        .find(|name| casefold(name) == casefold(&rule))
+    {
         rule = name.into();
         data.retain(|key, value| match key.as_str() {
             "position" | "text" | "remove_text" | "find" | "replace" | "case_mode"
             | "numbering_mode" | "separator" | "prefix" | "template" => value.is_string(),
-            "count" | "start" | "step" | "digits" | "date_format" => value.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
+            "count" | "start" | "step" | "digits" | "date_format" => {
+                value.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
+            }
             _ => true,
         });
     }
@@ -47,17 +79,29 @@ pub fn migrate_rename_rule(rule: &str, mut data: Map<String, Value>) -> (String,
 
 pub fn normalize_saved_templates(value: &Value) -> TemplateLibrary {
     let mut templates = Map::new();
-    let Some(source) = value.as_object() else { return templates; };
+    let Some(source) = value.as_object() else {
+        return templates;
+    };
     for (name, payload) in source {
-        if name.trim().is_empty() { continue; }
-        let Some(payload) = payload.as_object() else { continue; };
-        let Some(data) = payload.get("data").and_then(Value::as_object) else { continue; };
+        if name.trim().is_empty() {
+            continue;
+        }
+        let Some(payload) = payload.as_object() else {
+            continue;
+        };
+        let Some(data) = payload.get("data").and_then(Value::as_object) else {
+            continue;
+        };
         let rule = match payload.get("type") {
             Some(Value::String(rule)) => rule.as_str(),
-            None | Some(Value::Null) if data.get("template").is_some_and(Value::is_string) => CUSTOM_RENAME_RULE,
+            None | Some(Value::Null) if data.get("template").is_some_and(Value::is_string) => {
+                CUSTOM_RENAME_RULE
+            }
             _ => continue,
         };
-        if rule.trim().is_empty() { continue; }
+        if rule.trim().is_empty() {
+            continue;
+        }
         let (rule, data) = migrate_rename_rule(rule.trim(), data.clone());
         let mut item = Map::new();
         item.insert("type".into(), Value::from(rule));
@@ -72,7 +116,10 @@ pub fn normalize_saved_templates(value: &Value) -> TemplateLibrary {
 
 pub fn matching_name<'a>(templates: &'a TemplateLibrary, name: &str) -> Option<&'a str> {
     let key = casefold(name.trim());
-    templates.keys().find(|name| casefold(name.trim()) == key).map(String::as_str)
+    templates
+        .keys()
+        .find(|name| casefold(name.trim()) == key)
+        .map(String::as_str)
 }
 
 /// Import in file order, resolving case-insensitive collisions as "name (2)".
@@ -90,11 +137,15 @@ pub fn import_templates(templates: &mut TemplateLibrary, imported: TemplateLibra
 
 pub fn rename_template(templates: &mut TemplateLibrary, old: &str, new: &str) -> bool {
     let new = new.trim();
-    if new.is_empty() || new == old || !templates.contains_key(old)
-        || matching_name(templates, new).is_some_and(|name| name != old) {
+    if new.is_empty()
+        || new == old
+        || !templates.contains_key(old)
+        || matching_name(templates, new).is_some_and(|name| name != old)
+    {
         return false;
     }
-    *templates = std::mem::take(templates).into_iter()
+    *templates = std::mem::take(templates)
+        .into_iter()
         .map(|(key, value)| (if key == old { new.to_owned() } else { key }, value))
         .collect();
     true
