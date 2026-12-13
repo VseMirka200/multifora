@@ -165,6 +165,28 @@ cargo run --locked --bin multifora
 | `cargo test --locked --all-features` | Регрессионные тесты. |
 | `cargo run --locked --features docs --bin multifora-docs -- build/site` | Сайт документации с проверкой ссылок. |
 
+### Обязательные проверки перед слиянием
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace --release
+```
+
+Матрица маршрутов из исходной Python-версии проверяется тестом
+`routes_match_python_baseline` (5120 сочетаний). Для проверки реальных
+движков на Windows выполните:
+
+```powershell
+cargo run --locked --release --bin multifora -- --bundle-engines engines/bundled
+cargo test --locked --test rust_operations -- --ignored
+```
+
+Полная эквивалентность интерфейса, профиля и установщика требует отдельных
+проверок в Windows; прохождение модульных тестов само по себе её не доказывает.
+
 ### Сборка на GitHub
 
 | Процесс | Назначение |
