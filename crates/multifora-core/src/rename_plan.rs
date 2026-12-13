@@ -62,16 +62,22 @@ impl RenameIssue {
 
 pub fn analyze_rename_plan<K: Eq + Hash>(
     inputs: &[RenameInput],
-    key: impl Fn(&Path) -> K,
+    key: impl Fn(&Path) -> io::Result<K>,
     mut exists: impl FnMut(&Path) -> io::Result<bool>,
 ) -> io::Result<Vec<RenameIssue>> {
     let targets: Vec<_> = inputs.iter().map(RenameInput::target).collect();
-    let target_keys: Vec<_> = targets.iter().map(|p| key(p)).collect();
+    let target_keys: Vec<_> = inputs.iter().zip(&targets).map(|(input, target)| {
+        if validate_windows_name(&input.requested_name).is_ok() {
+            key(target).map(Some)
+        } else {
+            Ok(None)
+        }
+    }).collect::<io::Result<_>>()?;
     let mut counts = HashMap::new();
-    for target in &target_keys {
+    for target in target_keys.iter().flatten() {
         *counts.entry(target).or_insert(0_usize) += 1;
     }
-    let sources: HashSet<_> = inputs.iter().map(|input| key(&input.source)).collect();
+    let sources: HashSet<_> = inputs.iter().map(|input| key(&input.source)).collect::<io::Result<_>>()?;
     let mut issues = Vec::new();
     for ((input, target), target_key) in inputs.iter().zip(&targets).zip(&target_keys) {
         let issue = |kind| RenameIssue {
@@ -83,10 +89,11 @@ pub fn analyze_rename_plan<K: Eq + Hash>(
             issues.push(issue(RenameIssueKind::InvalidName(error)));
             continue;
         }
+        let target_key = target_key.as_ref().expect("validated name has a key");
         if counts[target_key] > 1 {
             issues.push(issue(RenameIssueKind::DuplicateTarget));
         }
-        if *target_key != key(&input.source) && exists(target)? {
+        if *target_key != key(&input.source)? && exists(target)? {
             issues.push(issue(RenameIssueKind::ExistingTarget {
                 in_batch: sources.contains(target_key),
             }));
@@ -170,10 +177,10 @@ fn split_name(name: &str) -> (&str, &str) {
 /// replacing a destination: this calculation cannot reserve filesystem names.
 pub fn resolve_rename_targets<K: Eq + Hash>(
     inputs: &[RenameInput],
-    key: impl Fn(&Path) -> K,
+    key: impl Fn(&Path) -> io::Result<K>,
     mut exists: impl FnMut(&Path) -> io::Result<bool>,
 ) -> Result<Vec<PathBuf>, RenamePlanError> {
-    let source_keys: Vec<_> = inputs.iter().map(|input| key(&input.source)).collect();
+    let source_keys: Vec<_> = inputs.iter().map(|input| key(&input.source)).collect::<io::Result<_>>()?;
     if source_keys.iter().collect::<HashSet<_>>().len() != source_keys.len() {
         return Err(RenamePlanError::DuplicateSource);
     }
@@ -187,10 +194,11 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
         })?;
         requested.push(input.target());
     }
+    let target_keys: Vec<_> = requested.iter().map(|target| key(target)).collect::<io::Result<_>>()?;
     let vacated: HashSet<_> = source_keys
         .iter()
-        .zip(&requested)
-        .filter(|(source, target)| **source != key(target))
+        .zip(&target_keys)
+        .filter(|(source, target)| source != target)
         .map(|(source, _)| source)
         .collect();
     let mut reserved = HashSet::new();
@@ -200,7 +208,7 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
         let mut candidate = target.clone();
         let mut number = 0;
         loop {
-            let candidate_key = key(&candidate);
+            let candidate_key = key(&candidate)?;
             if !reserved.contains(&candidate_key)
                 && (candidate_key == *own_key
                     || vacated.contains(&candidate_key)

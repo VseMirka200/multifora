@@ -8,6 +8,4 @@ repository.workspace = true
 description = "Native filesystem and platform services for Multifora"
 
 [dependencies]
-
-[dev-dependencies]
 multifora-core = { path = "../multifora-core" }

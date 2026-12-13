@@ -5,27 +5,13 @@ use std::{io, path::Path};
 
 #[cfg(windows)]
 pub fn move_new(source: &Path, target: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
     }
 
-    fn wide_path(path: &Path) -> io::Result<Vec<u16>> {
-        let mut value: Vec<_> = path.as_os_str().encode_wide().collect();
-        if value.contains(&0) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "path contains NUL",
-            ));
-        }
-        value.push(0);
-        Ok(value)
-    }
-
-    let source = wide_path(source)?;
-    let target = wide_path(target)?;
+    let source = crate::paths::wide_api_path(source)?;
+    let target = crate::paths::wide_api_path(target)?;
     // SAFETY: both buffers are live NUL-terminated UTF-16 paths. Zero flags
     // forbid replacing an existing target and forbid a cross-volume copy.
     let result = unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 0) };

@@ -3,5 +3,6 @@
 
 pub mod filesystem;
 pub mod rename;
+pub mod paths;
 
 mod native_move;

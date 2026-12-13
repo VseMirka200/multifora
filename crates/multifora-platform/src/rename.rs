@@ -42,7 +42,7 @@ fn move_to_temporary(source: &Path) -> io::Result<PathBuf> {
 pub fn rename_batch<K: Eq + Hash>(
     sources: &[PathBuf],
     targets: &[PathBuf],
-    key: impl Fn(&Path) -> K,
+    key: impl Fn(&Path) -> io::Result<K>,
     mut cancelled: impl FnMut() -> bool,
     mut on_done: impl FnMut(usize),
 ) -> io::Result<RenameOutcome> {
@@ -55,7 +55,9 @@ pub fn rename_batch<K: Eq + Hash>(
     let moves: Vec<_> = sources
         .iter()
         .zip(targets)
-        .map(|(source, target)| (key(source), key(target)))
+        .map(|(source, target)| Ok((key(source)?, key(target)?)))
+        .collect::<io::Result<Vec<_>>>()?
+        .into_iter()
         .filter(|(source, target)| source != target)
         .collect();
     let vacated: HashSet<_> = moves.iter().map(|(source, _)| source).collect();
@@ -161,4 +163,27 @@ pub fn rename_batch<K: Eq + Hash>(
         }
     }
     Ok(outcome)
+}
+
+/// Inspect a batch using the same path identity as its execution.
+pub fn inspect_plan(inputs: &[multifora_core::rename_plan::RenameInput]) -> io::Result<Vec<multifora_core::rename_plan::RenameIssue>> {
+    multifora_core::rename_plan::analyze_rename_plan(inputs, crate::paths::normalized_path_key, lexists)
+}
+
+/// Resolve a batch using native path identity and filesystem probes.
+pub fn resolve_plan(inputs: &[multifora_core::rename_plan::RenameInput]) -> Result<Vec<PathBuf>, multifora_core::rename_plan::RenamePlanError> {
+    multifora_core::rename_plan::resolve_rename_targets(inputs, crate::paths::normalized_path_key, lexists)
+}
+
+/// Resolve all absolute paths before mutating files; CWD cannot change the
+/// interpretation of a relative path partway through the transaction.
+pub fn execute_batch(
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    cancelled: impl FnMut() -> bool,
+    on_done: impl FnMut(usize),
+) -> io::Result<RenameOutcome> {
+    let sources = sources.iter().map(|p| crate::paths::absolute_path(p)).collect::<io::Result<Vec<_>>>()?;
+    let targets = targets.iter().map(|p| crate::paths::absolute_path(p)).collect::<io::Result<Vec<_>>>()?;
+    rename_batch(&sources, &targets, crate::paths::normalized_path_key, cancelled, on_done)
 }

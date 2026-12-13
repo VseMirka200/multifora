@@ -60,11 +60,7 @@ impl Drop for TestDir {
     }
 }
 
-/// Test fixtures use absolute ASCII leaf names. The complete application path
-/// normalization and Unicode casefold adapter is a separate migration task.
-fn fixture_key(path: &Path) -> String {
-    path.to_string_lossy().to_ascii_lowercase()
-}
+use multifora_platform::paths::normalized_path_key;
 
 fn pair(dir: &TestDir) -> [PathBuf; 2] {
     [
@@ -82,7 +78,7 @@ fn swap_names_without_losing_contents() {
     let outcome = rename_batch(
         &files,
         &targets,
-        fixture_key,
+        normalized_path_key,
         || false,
         |index| completed.push(index),
     )
@@ -107,7 +103,7 @@ fn cancellation_rolls_back_dependent_batch() {
     let outcome = rename_batch(
         &files,
         &targets,
-        fixture_key,
+        normalized_path_key,
         || completed.get() > 0,
         |_| completed.set(completed.get() + 1),
     )
@@ -130,7 +126,7 @@ fn independent_cancellation_preserves_completed_changes() {
     let outcome = rename_batch(
         &files,
         &targets,
-        fixture_key,
+        normalized_path_key,
         || completed.get(),
         |_| completed.set(true),
     )
@@ -153,7 +149,7 @@ fn occupied_target_rolls_back_without_overwrite() {
     let outcome = rename_batch(
         &files,
         &targets,
-        fixture_key,
+        normalized_path_key,
         || false,
         |_| fs::write(&target, b"external target").unwrap(),
     )
@@ -177,7 +173,7 @@ fn blocked_rollback_reports_preserved_path() {
     let outcome = rename_batch(
         &files,
         &targets,
-        fixture_key,
+        normalized_path_key,
         || false,
         |_| {
             fs::write(&files[0], b"external source").unwrap();
@@ -306,7 +302,7 @@ fn planning_resolves_conflicts_in_queue_order() {
     dir.file("same.txt", b"external");
     dir.file("same_1.txt", b"external");
     let inputs = [input(&files[0], "same.txt"), input(&files[1], "same.txt")];
-    let issues = analyze_rename_plan(&inputs, fixture_key, lexists).unwrap();
+    let issues = analyze_rename_plan(&inputs, normalized_path_key, lexists).unwrap();
     assert_eq!(issues.len(), 4);
     assert_eq!(issues[0].kind, RenameIssueKind::DuplicateTarget);
     assert_eq!(
@@ -315,15 +311,15 @@ fn planning_resolves_conflicts_in_queue_order() {
     );
     assert!(!issues.iter().any(|issue| issue.blocking()));
     assert!(format_rename_plan_issues(&issues, 1).contains("И ещё 3"));
-    let targets = resolve_rename_targets(&inputs, fixture_key, lexists).unwrap();
+    let targets = resolve_rename_targets(&inputs, normalized_path_key, lexists).unwrap();
     assert_eq!(
         targets,
         vec![dir.path("same_2.txt"), dir.path("same_3.txt")]
     );
     let invalid = [input(&files[0], "CON.txt")];
-    assert!(analyze_rename_plan(&invalid, fixture_key, lexists).unwrap()[0].blocking());
+    assert!(analyze_rename_plan(&invalid, normalized_path_key, lexists).unwrap()[0].blocking());
     assert!(matches!(
-        resolve_rename_targets(&invalid, fixture_key, lexists),
+        resolve_rename_targets(&invalid, normalized_path_key, lexists),
         Err(RenamePlanError::InvalidName { .. })
     ));
 }
@@ -337,7 +333,7 @@ fn planning_allows_vacated_but_not_unchanged_sources() {
         input(&files[1], "first.txt"),
     ];
     assert_eq!(
-        resolve_rename_targets(&swap, fixture_key, lexists).unwrap(),
+        resolve_rename_targets(&swap, normalized_path_key, lexists).unwrap(),
         vec![files[1].clone(), files[0].clone()]
     );
     let unchanged = [
@@ -345,12 +341,12 @@ fn planning_allows_vacated_but_not_unchanged_sources() {
         input(&files[1], "second.txt"),
     ];
     assert_eq!(
-        resolve_rename_targets(&unchanged, fixture_key, lexists).unwrap(),
+        resolve_rename_targets(&unchanged, normalized_path_key, lexists).unwrap(),
         vec![dir.path("second_1.txt"), files[1].clone()]
     );
     let duplicate = [input(&files[0], "a.txt"), input(&files[0], "b.txt")];
     assert!(matches!(
-        resolve_rename_targets(&duplicate, fixture_key, lexists),
+        resolve_rename_targets(&duplicate, normalized_path_key, lexists),
         Err(RenamePlanError::DuplicateSource)
     ));
 }

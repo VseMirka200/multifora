@@ -72,7 +72,7 @@ pub struct AtomicOutput {
 
 impl AtomicOutput {
     pub fn new(destination: &Path) -> io::Result<Self> {
-        let destination = std::path::absolute(destination)?;
+        let destination = crate::paths::absolute_path(destination)?;
         let name = destination.file_name().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "output filename is missing")
         })?;
