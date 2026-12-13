@@ -28,6 +28,14 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
+      - name: Resolve lockfile for dependency migration
+        shell: pwsh
+        run: |
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "LOCKFILE-BEGIN"
+          Get-Content Cargo.lock
+          Write-Host "LOCKFILE-END"
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check
