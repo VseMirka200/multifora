@@ -128,7 +128,9 @@ pub enum RenamePlanError {
 impl fmt::Display for RenamePlanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DuplicateSource => f.write_str("Один файл добавлен в переименование несколько раз"),
+            Self::DuplicateSource => {
+                f.write_str("Один файл добавлен в переименование несколько раз")
+            }
             Self::InvalidName { name, reason } => {
                 write!(f, "Недопустимое имя «{name}»: {reason}")
             }

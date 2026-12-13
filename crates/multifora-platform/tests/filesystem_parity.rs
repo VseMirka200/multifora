@@ -2,8 +2,7 @@
 
 use std::{
     cell::Cell,
-    fs,
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -186,7 +185,10 @@ fn blocked_rollback_reports_preserved_path() {
         },
     )
     .unwrap();
-    assert_eq!(outcome.errors.iter().map(|e| e.0).collect::<Vec<_>>(), vec![1, 0]);
+    assert_eq!(
+        outcome.errors.iter().map(|e| e.0).collect::<Vec<_>>(),
+        vec![1, 0]
+    );
     assert!(outcome
         .errors
         .iter()
@@ -242,7 +244,10 @@ fn competing_publishers_never_overwrite() {
             .map(|worker| worker.join().unwrap())
             .collect::<Vec<_>>()
     });
-    let winners: Vec<_> = results.iter().filter(|(_, result)| result.is_ok()).collect();
+    let winners: Vec<_> = results
+        .iter()
+        .filter(|(_, result)| result.is_ok())
+        .collect();
     assert_eq!(winners.len(), 1);
     assert!(results
         .iter()
@@ -311,7 +316,10 @@ fn planning_resolves_conflicts_in_queue_order() {
     assert!(!issues.iter().any(|issue| issue.blocking()));
     assert!(format_rename_plan_issues(&issues, 1).contains("И ещё 3"));
     let targets = resolve_rename_targets(&inputs, fixture_key, lexists).unwrap();
-    assert_eq!(targets, vec![dir.path("same_2.txt"), dir.path("same_3.txt")]);
+    assert_eq!(
+        targets,
+        vec![dir.path("same_2.txt"), dir.path("same_3.txt")]
+    );
     let invalid = [input(&files[0], "CON.txt")];
     assert!(analyze_rename_plan(&invalid, fixture_key, lexists).unwrap()[0].blocking());
     assert!(matches!(
@@ -324,12 +332,18 @@ fn planning_resolves_conflicts_in_queue_order() {
 fn planning_allows_vacated_but_not_unchanged_sources() {
     let dir = TestDir::new();
     let files = pair(&dir);
-    let swap = [input(&files[0], "second.txt"), input(&files[1], "first.txt")];
+    let swap = [
+        input(&files[0], "second.txt"),
+        input(&files[1], "first.txt"),
+    ];
     assert_eq!(
         resolve_rename_targets(&swap, fixture_key, lexists).unwrap(),
         vec![files[1].clone(), files[0].clone()]
     );
-    let unchanged = [input(&files[0], "second.txt"), input(&files[1], "second.txt")];
+    let unchanged = [
+        input(&files[0], "second.txt"),
+        input(&files[1], "second.txt"),
+    ];
     assert_eq!(
         resolve_rename_targets(&unchanged, fixture_key, lexists).unwrap(),
         vec![dir.path("second_1.txt"), files[1].clone()]

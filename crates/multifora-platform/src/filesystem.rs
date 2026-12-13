@@ -40,12 +40,14 @@ pub fn move_without_overwriting(source: &Path, target: &Path) -> io::Result<()> 
 fn create_staging_dir(folder: &Path) -> io::Result<PathBuf> {
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let path = temporary_sibling(folder);
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
+            let mut builder = builder;
             builder.mode(0o700);
-        }
+            builder
+        };
         match builder.create(&path) {
             Ok(()) => return Ok(path),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
