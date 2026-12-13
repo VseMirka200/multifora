@@ -66,3 +66,45 @@ pub(super) fn multiple_frames(path: &Path) -> io::Result<bool> {
     }
     Ok(false)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filesystem::ScratchDir;
+
+    #[test]
+    fn detect_apng_webp_and_tiff_without_decoding_pixels() {
+        let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let apng = dir.path().join("animation.png");
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend_from_slice(&8_u32.to_be_bytes());
+        bytes.extend_from_slice(b"acTL");
+        bytes.extend_from_slice(&2_u32.to_be_bytes());
+        bytes.extend_from_slice(&0_u32.to_be_bytes());
+        bytes.extend_from_slice(&0_u32.to_be_bytes());
+        std::fs::write(&apng, &bytes).unwrap();
+        assert!(multiple_frames(&apng).unwrap());
+        bytes[16..20].copy_from_slice(&1_u32.to_be_bytes());
+        std::fs::write(&apng, &bytes).unwrap();
+        assert!(!multiple_frames(&apng).unwrap());
+
+        let webp = dir.path().join("animation.webp");
+        let mut bytes = b"RIFF\x14\0\0\0WEBP".to_vec();
+        bytes.extend_from_slice(b"ANMF\0\0\0\0ANMF\0\0\0\0");
+        std::fs::write(&webp, bytes).unwrap();
+        assert!(multiple_frames(&webp).unwrap());
+
+        let tiff = dir.path().join("pages.tiff");
+        let mut bytes = b"II\x2a\0\x08\0\0\0".to_vec();
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&14_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        std::fs::write(&tiff, &bytes).unwrap();
+        assert!(multiple_frames(&tiff).unwrap());
+        bytes[10..14].copy_from_slice(&0_u32.to_le_bytes());
+        std::fs::write(&tiff, &bytes).unwrap();
+        assert!(!multiple_frames(&tiff).unwrap());
+    }
+}
