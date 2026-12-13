@@ -1,0 +1,24 @@
+name: Official ArtCraft Windows smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [rust-migration]
+    paths:
+      - '.github/workflows/rust-artcraft-smoke.yml'
+      - 'crates/multifora-platform/examples/artcraft_smoke.rs'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [pdfcraft, wordcraft, deckcraft, gridcraft, photocraft, vectorcraft]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Download verified official engine and exercise its CLI
+        run: cargo +stable run --release --locked -p multifora-platform --example artcraft_smoke -- ${{ matrix.engine }}
