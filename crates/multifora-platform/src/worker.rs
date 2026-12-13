@@ -4,7 +4,7 @@
 use std::{
     collections::HashSet,
     fs, io,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
@@ -41,7 +41,10 @@ impl Cancellation {
 
     pub fn checkpoint(&self) -> io::Result<()> {
         if self.is_cancelled() {
-            Err(io::Error::new(io::ErrorKind::Interrupted, "Операция отменена пользователем"))
+            Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Операция отменена пользователем",
+            ))
         } else {
             Ok(())
         }
@@ -124,7 +127,10 @@ fn scan_candidates(
                 }
             }
         }
-        ScanRequest::Contents { entries, mut existing } => {
+        ScanRequest::Contents {
+            entries,
+            mut existing,
+        } => {
             let extensions = known_extensions();
             let mut visit = |path: PathBuf, report: &mut ScanReport| {
                 let key = match normalized_path_key(&path) {
@@ -138,7 +144,9 @@ fn scan_candidates(
                     report.duplicates += 1;
                     return true;
                 }
-                if !extension(&path).is_some_and(|ext| extensions.contains(ext.to_lowercase().as_str())) {
+                if !extension(&path)
+                    .is_some_and(|ext| extensions.contains(ext.to_lowercase().as_str()))
+                {
                     report.unsupported_paths.push(path);
                     return true;
                 }
@@ -194,29 +202,39 @@ pub fn start_scan(request: ScanRequest, batch_size: usize) -> io::Result<Worker<
     let cancellation = Cancellation::default();
     let cancel = cancellation.clone();
     let (sender, events) = mpsc::sync_channel(4);
-    let thread = thread::Builder::new().name("multifora-metadata".into()).spawn(move || {
-        let mut batch = Vec::new();
-        let mut report = scan_candidates(request, &cancel, |path, report| {
-            match read_file_item(&path, allow_directories) {
-                Ok(item) => batch.push(item),
-                Err(error) => report.errors.push((path, error.to_string())),
+    let thread = thread::Builder::new()
+        .name("multifora-metadata".into())
+        .spawn(move || {
+            let mut batch = Vec::new();
+            let mut report = scan_candidates(request, &cancel, |path, report| {
+                match read_file_item(&path, allow_directories) {
+                    Ok(item) => batch.push(item),
+                    Err(error) => report.errors.push((path, error.to_string())),
+                }
+                batch.len() < batch_size
+                    || send_batch(
+                        &sender,
+                        ScanEvent::Batch(std::mem::take(&mut batch)),
+                        &cancel,
+                    )
+            });
+            if !batch.is_empty() && !cancel.is_cancelled() {
+                let _ = send_batch(&sender, ScanEvent::Batch(batch), &cancel);
             }
-            batch.len() < batch_size
-                || send_batch(&sender, ScanEvent::Batch(std::mem::take(&mut batch)), &cancel)
-        });
-        if !batch.is_empty() && !cancel.is_cancelled() {
-            let _ = send_batch(&sender, ScanEvent::Batch(batch), &cancel);
-        }
-        report.cancelled = cancel.is_cancelled();
-        // Completion is sent if there is space. If the consumer stopped
-        // draining while cancelling, channel closure also indicates completion.
-        if cancel.is_cancelled() {
-            let _ = sender.try_send(ScanEvent::Finished(report));
-        } else {
-            let _ = send_batch(&sender, ScanEvent::Finished(report), &cancel);
-        }
-    })?;
-    Ok(Worker { events, cancellation, thread: Some(thread) })
+            report.cancelled = cancel.is_cancelled();
+            // Completion is sent if there is space. If the consumer stopped
+            // draining while cancelling, channel closure also indicates completion.
+            if cancel.is_cancelled() {
+                let _ = sender.try_send(ScanEvent::Finished(report));
+            } else {
+                let _ = send_batch(&sender, ScanEvent::Finished(report), &cancel);
+            }
+        })?;
+    Ok(Worker {
+        events,
+        cancellation,
+        thread: Some(thread),
+    })
 }
 
 #[derive(Debug)]
@@ -227,19 +245,27 @@ pub enum OperationEvent {
     Finished(OperationResult),
 }
 
-pub fn issue(item: Option<&OperationFile>, message: String, kind: Option<io::ErrorKind>) -> OperationIssue {
+pub fn issue(
+    item: Option<&OperationFile>,
+    message: String,
+    kind: Option<io::ErrorKind>,
+) -> OperationIssue {
     let (explanation, retryable) = match kind {
         Some(io::ErrorKind::PermissionDenied) => (
-            Some("Нет доступа к файлу или папке. Проверьте права и закройте открытый файл.".into()), Some(true)
+            Some("Нет доступа к файлу или папке. Проверьте права и закройте открытый файл.".into()),
+            Some(true),
         ),
         Some(io::ErrorKind::NotFound) => (
-            Some("Файл или папка недоступны по указанному пути.".into()), None
+            Some("Файл или папка недоступны по указанному пути.".into()),
+            None,
         ),
         Some(io::ErrorKind::TimedOut) => (
-            Some("Истекло время ожидания обработки файла.".into()), Some(true)
+            Some("Истекло время ожидания обработки файла.".into()),
+            Some(true),
         ),
         _ if message.contains("negative availWidth") => (
-            Some("Не удалось разместить таблицу в PDF. Проверьте ширину её ячеек.".into()), None
+            Some("Не удалось разместить таблицу в PDF. Проверьте ширину её ячеек.".into()),
+            None,
         ),
         _ => (None, None),
     };
@@ -276,24 +302,46 @@ pub fn run_rename(
 ) -> OperationResult {
     let mut result = OperationResult::default();
     let setup = (|| {
-        if files.len() != request.pairs.len() || files.iter().zip(&request.pairs).any(|(file, pair)| file.path != pair.0) {
+        if files.len() != request.pairs.len()
+            || files
+                .iter()
+                .zip(&request.pairs)
+                .any(|(file, pair)| file.path != pair.0)
+        {
             return Err("Исходные файлы и запрос переименования не совпадают".to_owned());
         }
-        let inputs = files.iter().zip(&request.pairs).map(|(file, (_, name))| RenameInput {
-            source: file.path.clone(),
-            folder: file.folder.clone(),
-            requested_name: name.clone(),
-        }).collect::<Vec<_>>();
+        let inputs = files
+            .iter()
+            .zip(&request.pairs)
+            .map(|(file, (_, name))| RenameInput {
+                source: file.path.clone(),
+                folder: file.folder.clone(),
+                requested_name: name.clone(),
+            })
+            .collect::<Vec<_>>();
         let targets = resolve_plan(&inputs).map_err(|error| error.to_string())?;
-        let sources = inputs.into_iter().map(|input| input.source).collect::<Vec<_>>();
+        let sources = inputs
+            .into_iter()
+            .map(|input| input.source)
+            .collect::<Vec<_>>();
         Ok((sources, targets))
     })();
     match setup {
         Ok((sources, targets)) => {
-            match execute_batch(&sources, &targets, || cancel.is_cancelled(), |index| {
-                emit(OperationEvent::Status(format!("Переименование: {}", files[index].name.to_string_lossy())));
-                emit(OperationEvent::Progress(((index + 1) * 100 / files.len()) as u8));
-            }) {
+            match execute_batch(
+                &sources,
+                &targets,
+                || cancel.is_cancelled(),
+                |index| {
+                    emit(OperationEvent::Status(format!(
+                        "Переименование: {}",
+                        files[index].name.to_string_lossy()
+                    )));
+                    emit(OperationEvent::Progress(
+                        ((index + 1) * 100 / files.len()) as u8,
+                    ));
+                },
+            ) {
                 Ok(outcome) => {
                     for (index, error) in outcome.errors {
                         let item = files.get(index);
@@ -321,7 +369,9 @@ pub fn run_rename(
     }
     result.cancelled |= cancel.is_cancelled();
     if result.cancelled {
-        emit(OperationEvent::Status("Операция отменена пользователем".into()));
+        emit(OperationEvent::Status(
+            "Операция отменена пользователем".into(),
+        ));
     }
     result
 }
@@ -334,18 +384,27 @@ pub fn start_operation(
     let cancellation = Cancellation::default();
     let cancel = cancellation.clone();
     let (sender, events) = mpsc::channel();
-    let thread = thread::Builder::new().name("multifora-operation".into()).spawn(move || {
-        let mut emit = |event| {
-            if sender.send(event).is_err() {
-                cancel.cancel();
-            }
-        };
-        let result = run(&cancel, &mut emit);
-        let _ = sender.send(OperationEvent::Finished(result));
-    })?;
-    Ok(Worker { events, cancellation, thread: Some(thread) })
+    let thread = thread::Builder::new()
+        .name("multifora-operation".into())
+        .spawn(move || {
+            let mut emit = |event| {
+                if sender.send(event).is_err() {
+                    cancel.cancel();
+                }
+            };
+            let result = run(&cancel, &mut emit);
+            let _ = sender.send(OperationEvent::Finished(result));
+        })?;
+    Ok(Worker {
+        events,
+        cancellation,
+        thread: Some(thread),
+    })
 }
 
-pub fn start_rename(request: RenameRequest, files: Vec<OperationFile>) -> io::Result<Worker<OperationEvent>> {
+pub fn start_rename(
+    request: RenameRequest,
+    files: Vec<OperationFile>,
+) -> io::Result<Worker<OperationEvent>> {
     start_operation(move |cancel, emit| run_rename(&request, &files, cancel, emit))
 }

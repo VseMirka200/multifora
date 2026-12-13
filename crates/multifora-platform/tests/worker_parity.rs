@@ -6,7 +6,10 @@ use std::{
     time::Duration,
 };
 
-use multifora_core::{files::OperationFile, operations::{Outcome, RenameRequest}};
+use multifora_core::{
+    files::OperationFile,
+    operations::{Outcome, RenameRequest},
+};
 use multifora_platform::{
     metadata::read_file_item,
     paths::normalized_path_key,
@@ -19,7 +22,9 @@ impl TestDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
             let path = std::env::temp_dir().join(format!(
-                "multifora-worker-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)
+                "multifora-worker-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             match fs::create_dir(&path) {
                 Ok(()) => return Self(path),
@@ -30,7 +35,9 @@ impl TestDir {
     }
 }
 impl Drop for TestDir {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 fn file(folder: &Path, name: &str) -> PathBuf {
@@ -42,7 +49,9 @@ fn file(folder: &Path, name: &str) -> PathBuf {
 #[test]
 fn scans_in_order_in_bounded_batches() {
     let dir = TestDir::new();
-    let paths = (0..600).map(|i| file(&dir.0, &format!("{i}.pdf"))).collect::<Vec<_>>();
+    let paths = (0..600)
+        .map(|i| file(&dir.0, &format!("{i}.pdf")))
+        .collect::<Vec<_>>();
     let worker = start_scan(ScanRequest::Paths(paths.clone()), 128).unwrap();
     let mut collected = Vec::new();
     let mut sizes = Vec::new();
@@ -75,10 +84,19 @@ fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
     let inside = file(&folder, "inside.png");
     let ignored = file(&folder, "ignored.xyz");
     let nested = file(&sub, "nested.pdf");
-    let worker = start_scan(ScanRequest::Contents {
-        entries: vec![(first.clone(), false),(folder, true),(last.clone(), false),(inside.clone(), false)],
-        existing: HashSet::from([normalized_path_key(&last).unwrap()]),
-    }, 2).unwrap();
+    let worker = start_scan(
+        ScanRequest::Contents {
+            entries: vec![
+                (first.clone(), false),
+                (folder, true),
+                (last.clone(), false),
+                (inside.clone(), false),
+            ],
+            existing: HashSet::from([normalized_path_key(&last).unwrap()]),
+        },
+        2,
+    )
+    .unwrap();
     let mut collected = Vec::new();
     loop {
         match worker.events.recv_timeout(Duration::from_secs(10)).unwrap() {
@@ -108,8 +126,16 @@ fn background_rename_produces_updated_paths_and_progress() {
     let dir = TestDir::new();
     let first = file(&dir.0, "first.pdf");
     let second = file(&dir.0, "second.pdf");
-    let files = [&first, &second].into_iter().map(|path| OperationFile::from(&read_file_item(path,true).unwrap())).collect();
-    let request = RenameRequest { pairs: vec![(first.clone(),"second.pdf".into()),(second.clone(),"first.pdf".into())] };
+    let files = [&first, &second]
+        .into_iter()
+        .map(|path| OperationFile::from(&read_file_item(path, true).unwrap()))
+        .collect();
+    let request = RenameRequest {
+        pairs: vec![
+            (first.clone(), "second.pdf".into()),
+            (second.clone(), "first.pdf".into()),
+        ],
+    };
     let worker = start_rename(request, files).unwrap();
     let mut progress = Vec::new();
     loop {
@@ -124,7 +150,7 @@ fn background_rename_produces_updated_paths_and_progress() {
         }
     }
     worker.join().unwrap();
-    assert_eq!(progress, vec![50,100]);
-    assert_eq!(fs::read_to_string(first).unwrap(),"second.pdf");
-    assert_eq!(fs::read_to_string(second).unwrap(),"first.pdf");
+    assert_eq!(progress, vec![50, 100]);
+    assert_eq!(fs::read_to_string(first).unwrap(), "second.pdf");
+    assert_eq!(fs::read_to_string(second).unwrap(), "first.pdf");
 }
