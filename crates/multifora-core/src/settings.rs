@@ -1,6 +1,6 @@
 //! Normalize the original Multifora JSON profile without GUI state.
-use serde_json::{json, Map, Value};
 use crate::{files::decimal_digit, template_library::normalize_saved_templates};
+use serde_json::{json, Map, Value};
 
 pub const AUTO_CLEAR_OPERATIONS: [&str; 4] = ["rename", "convert", "merge", "compress"];
 pub const TAB_IDS: [&str; 5] = ["home", "rename", "convert", "compress", "merge"];
@@ -100,7 +100,11 @@ fn pair(value: &Value) -> Option<[i32; 2]> {
 }
 
 fn valid(value: String, allowed: &[&str], fallback: &str) -> String {
-    if allowed.contains(&value.as_str()) { value } else { fallback.into() }
+    if allowed.contains(&value.as_str()) {
+        value
+    } else {
+        fallback.into()
+    }
 }
 
 impl Default for SavedSettings {
@@ -114,17 +118,27 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
     let get = |key: &str| data.get(key).unwrap_or(&null);
     let operation_values = get("auto_clear_by_operation").as_object();
     let legacy = truth(get("auto_clear"));
-    let auto_clear_by_operation = AUTO_CLEAR_OPERATIONS.into_iter().map(|op| {
-        let enabled = operation_values.map_or(legacy, |values| values.get(op).is_some_and(truth));
-        (op.to_owned(), Value::Bool(enabled))
-    }).collect();
+    let auto_clear_by_operation = AUTO_CLEAR_OPERATIONS
+        .into_iter()
+        .map(|op| {
+            let enabled =
+                operation_values.map_or(legacy, |values| values.get(op).is_some_and(truth));
+            (op.to_owned(), Value::Bool(enabled))
+        })
+        .collect();
     let auto_clear_enabled = data.get("auto_clear_enabled").map_or_else(
-        || operation_values.map_or(legacy, |values| values.values().any(truth)), truth);
+        || operation_values.map_or(legacy, |values| values.values().any(truth)),
+        truth,
+    );
     let mut tab_label = match get("operations_tab_id").as_str() {
         Some(id) if TAB_IDS.contains(&id) => id.to_owned(),
         _ => text_or(get("operations_tab_label"), ""),
     };
-    let mut tab_index = if tab_label.is_empty() { integer(get("operations_tab_index")) } else { None };
+    let mut tab_index = if tab_label.is_empty() {
+        integer(get("operations_tab_index"))
+    } else {
+        None
+    };
     if tab_label.is_empty() {
         tab_label = match tab_index {
             Some(0) => "Переименование",
@@ -132,9 +146,12 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
             Some(2) => "Объединение",
             Some(3) => "Сжатие",
             _ => "",
-        }.into();
-        if !tab_label.is_empty() || tab_index == Some(4)
-            || (tab_index.is_none() && data.contains_key("operations_tab_label")) {
+        }
+        .into();
+        if !tab_label.is_empty()
+            || tab_index == Some(4)
+            || (tab_index.is_none() && data.contains_key("operations_tab_label"))
+        {
             tab_index = Some(0);
         }
     }
@@ -151,10 +168,22 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
         auto_check_updates: truth(get("auto_check_updates")),
         auto_update_engines: get("auto_update_engines") == &Value::Bool(true),
         window_maximized: truth(get("window_maximized")),
-        theme_mode: valid(text_or(get("theme_mode"), "system").to_lowercase(), &["system", "dark", "light"], "system"),
-        conversion_output_mode: valid(text_or(get("conversion_output_mode"), ""), &["ask", "alongside", "source_subfolder", "custom"], "ask"),
+        theme_mode: valid(
+            text_or(get("theme_mode"), "system").to_lowercase(),
+            &["system", "dark", "light"],
+            "system",
+        ),
+        conversion_output_mode: valid(
+            text_or(get("conversion_output_mode"), ""),
+            &["ask", "alongside", "source_subfolder", "custom"],
+            "ask",
+        ),
         conversion_output_path: text_or(get("conversion_output_path"), ""),
-        image_compression_output_mode: valid(text_or(get("image_compression_output_mode"), ""), &["replace", "alongside", "custom"], "alongside"),
+        image_compression_output_mode: valid(
+            text_or(get("image_compression_output_mode"), ""),
+            &["replace", "alongside", "custom"],
+            "alongside",
+        ),
         image_compression_output_path: text_or(get("image_compression_output_path"), ""),
         operations_tab_label: tab_label,
         operations_tab_index: tab_index,
@@ -163,7 +192,10 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
         custom_templates: normalize_saved_templates(get("custom_templates")),
         sort_column: integer(sort_value("sort_column")),
         sort_descending: sort_value("sort_order").as_str() == Some("descending"),
-        window_geometry: get("window_geometry").as_str().filter(|s| !s.is_empty()).map(str::to_owned),
+        window_geometry: get("window_geometry")
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
         window_pos: pair(get("window_pos")),
         window_size: pair(get("window_size")).filter(|p| p[0] > 0 && p[1] > 0),
     }
@@ -209,13 +241,21 @@ impl SavedSettings {
         values.remove("sort_column");
         values.remove("sort_descending");
         result.extend(values);
-        result.insert("operations_tab_id".into(), if TAB_IDS.contains(&self.operations_tab_label.as_str()) {
-            json!(self.operations_tab_label)
-        } else { Value::Null });
-        result.insert("file_list_view_state".into(), json!({
-            "sort_column": self.sort_column,
-            "sort_order": if self.sort_descending { "descending" } else { "ascending" }
-        }));
+        result.insert(
+            "operations_tab_id".into(),
+            if TAB_IDS.contains(&self.operations_tab_label.as_str()) {
+                json!(self.operations_tab_label)
+            } else {
+                Value::Null
+            },
+        );
+        result.insert(
+            "file_list_view_state".into(),
+            json!({
+                "sort_column": self.sort_column,
+                "sort_order": if self.sort_descending { "descending" } else { "ascending" }
+            }),
+        );
         result
     }
 }

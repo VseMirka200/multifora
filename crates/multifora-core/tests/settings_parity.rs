@@ -44,6 +44,10 @@ fn roundtrip_preserves_unknown_fields_and_template_order() {
     let saved = settings.profile_json(original);
     assert_eq!(saved["future_field"], original["future_field"]);
     assert_eq!(normalize_settings(&saved), settings);
-    let names = saved["custom_templates"].as_object().unwrap().keys().collect::<Vec<_>>();
+    let names = saved["custom_templates"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect::<Vec<_>>();
     assert_eq!(names, vec!["First", "Second"]);
 }

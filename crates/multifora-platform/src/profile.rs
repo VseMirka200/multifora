@@ -1,5 +1,8 @@
 //! Original profile locations, including three legacy locations.
-use std::{io, path::{Path, PathBuf}};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 pub const SETTINGS_FILENAME: &str = "multifora_settings.json";
 pub const LOG_FILENAME: &str = "multifora_logs.txt";
@@ -24,7 +27,8 @@ impl Profile {
         } else {
             std::env::var_os("HOME")
         };
-        home.filter(|p| !p.is_empty()).map(Self::from_home)
+        home.filter(|p| !p.is_empty())
+            .map(Self::from_home)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "User profile not found"))
     }
 
@@ -40,9 +44,15 @@ impl Profile {
     pub fn legacy_settings(&self) -> [PathBuf; 3] {
         let roaming = self.roaming();
         [
-            roaming.join("python").join("Multifora").join(SETTINGS_FILENAME),
+            roaming
+                .join("python")
+                .join("Multifora")
+                .join(SETTINGS_FILENAME),
             roaming.join(SETTINGS_FILENAME),
-            self.home.join("Documents").join("Multifora").join(SETTINGS_FILENAME),
+            self.home
+                .join("Documents")
+                .join("Multifora")
+                .join(SETTINGS_FILENAME),
         ]
     }
     pub fn journal_path(&self) -> PathBuf {

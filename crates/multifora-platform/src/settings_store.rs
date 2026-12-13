@@ -1,12 +1,12 @@
 //! Atomic JSON persistence and migration of legacy profiles.
+use crate::{filesystem::AtomicOutput, paths::normalized_path_key, profile::Profile};
+use serde_json::{Map, Value};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufReader, Write},
     path::{Path, PathBuf},
     time::SystemTime,
 };
-use serde_json::{Map, Value};
-use crate::{filesystem::AtomicOutput, paths::normalized_path_key, profile::Profile};
 
 pub fn read_settings(path: &Path) -> io::Result<Option<Map<String, Value>>> {
     let file = match File::open(path) {
@@ -18,7 +18,10 @@ pub fn read_settings(path: &Path) -> io::Result<Option<Map<String, Value>>> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     match value {
         Value::Object(data) => Ok(Some(data)),
-        _ => Err(io::Error::new(io::ErrorKind::InvalidData, "Settings root must be an object")),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Settings root must be an object",
+        )),
     }
 }
 
@@ -36,7 +39,10 @@ fn write_settings_with(
     let target = crate::paths::absolute_path(path)?;
     let output = AtomicOutput::new(&target)?;
     {
-        let mut file = OpenOptions::new().write(true).truncate(true).open(output.path())?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(output.path())?;
         serde_json::to_writer_pretty(&mut file, data)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         file.flush()?;
@@ -67,10 +73,15 @@ pub fn migrate_legacy_settings(
         match normalized_path_key(candidate) {
             Ok(key) if key == target_key => continue,
             Ok(_) => {}
-            Err(error) => { report(candidate, &error); continue; }
+            Err(error) => {
+                report(candidate, &error);
+                continue;
+            }
         }
         match modified(candidate) {
-            Ok(Some(time)) if target_time.is_none_or(|old| time > old) => newer.push((time, candidate)),
+            Ok(Some(time)) if target_time.is_none_or(|old| time > old) => {
+                newer.push((time, candidate))
+            }
             Ok(_) => {}
             Err(error) => report(candidate, &error),
         }
@@ -80,7 +91,10 @@ pub fn migrate_legacy_settings(
         let data = match read_settings(candidate) {
             Ok(Some(data)) => data,
             Ok(None) => continue,
-            Err(error) => { report(candidate, &error); continue; }
+            Err(error) => {
+                report(candidate, &error);
+                continue;
+            }
         };
         if modified(target)?.is_some_and(|current| current >= time) {
             return Ok(false);
@@ -114,7 +128,9 @@ mod tests {
             static NEXT: AtomicU64 = AtomicU64::new(0);
             loop {
                 let path = std::env::temp_dir().join(format!(
-                    "multifora-settings-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)
+                    "multifora-settings-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
                 ));
                 match fs::create_dir(&path) {
                     Ok(()) => return Self(path),
@@ -125,7 +141,9 @@ mod tests {
         }
     }
     impl Drop for TestDir {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     fn data(value: i32) -> Map<String, Value> {
@@ -140,16 +158,23 @@ mod tests {
         write_settings(&path, &data(1)).unwrap();
         let error = write_settings_with(&path, &data(2), |_, _| {
             Err(io::Error::new(io::ErrorKind::PermissionDenied, "blocked"))
-        }).unwrap_err();
+        })
+        .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(read_settings(&path).unwrap(), Some(data(1)));
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
         write_settings(&path, &data(3)).unwrap();
         assert_eq!(read_settings(&path).unwrap(), Some(data(3)));
         fs::write(&path, b"[]").unwrap();
-        assert_eq!(read_settings(&path).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            read_settings(&path).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
         fs::write(&path, b"{").unwrap();
-        assert_eq!(read_settings(&path).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            read_settings(&path).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]
@@ -165,7 +190,10 @@ mod tests {
         fs::write(&candidates[2], b"broken").unwrap();
         for (index, path) in candidates.iter().enumerate() {
             let file = File::options().write(true).open(path).unwrap();
-            file.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(100 + index as u64)).unwrap();
+            file.set_modified(
+                SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(100 + index as u64),
+            )
+            .unwrap();
         }
         let mut errors = Vec::new();
         let target = initialize_settings_path(&profile, |p, _| errors.push(p.to_owned())).unwrap();

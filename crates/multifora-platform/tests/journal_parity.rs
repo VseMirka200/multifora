@@ -1,5 +1,12 @@
-use std::{fs, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
-use multifora_platform::{journal::{Journal, normalize_log_value}, profile::Profile};
+use multifora_platform::{
+    journal::{normalize_log_value, Journal},
+    profile::Profile,
+};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 struct TestDir(PathBuf);
 impl TestDir {
@@ -7,7 +14,9 @@ impl TestDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
             let path = std::env::temp_dir().join(format!(
-                "multifora-journal-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)
+                "multifora-journal-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             match fs::create_dir(&path) {
                 Ok(()) => return Self(path),
@@ -18,7 +27,9 @@ impl TestDir {
     }
 }
 impl Drop for TestDir {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 #[test]

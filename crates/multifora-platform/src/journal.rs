@@ -1,4 +1,6 @@
 //! Existing text journal, migration from "lods", bounded memory and export.
+use crate::{filesystem::move_without_overwriting, profile::Profile};
+use chrono::{DateTime, Local};
 use std::{
     collections::VecDeque,
     ffi::OsString,
@@ -7,15 +9,18 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use chrono::{DateTime, Local};
-use crate::{filesystem::move_without_overwriting, profile::Profile};
 
 pub fn format_log_line_at(message: &str, level: &str, time: DateTime<Local>) -> String {
     format!("[{}] [{level}] {message}", time.format("%Y-%m-%d %H:%M:%S"))
 }
 
 pub fn normalize_log_value(value: &str) -> String {
-    value.replace(['\r', '\n'], " ").trim().chars().take(120).collect()
+    value
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .chars()
+        .take(120)
+        .collect()
 }
 
 #[derive(Debug)]
@@ -38,7 +43,11 @@ impl Journal {
             }
         }
         fs::create_dir_all(directory)?;
-        Ok(Self { path, max_lines, memory: Mutex::new(VecDeque::new()) })
+        Ok(Self {
+            path,
+            max_lines,
+            memory: Mutex::new(VecDeque::new()),
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -46,34 +55,58 @@ impl Journal {
     }
 
     pub fn log(&self, message: &str, level: &str) -> io::Result<()> {
-        if message.is_empty() { return Ok(()); }
+        if message.is_empty() {
+            return Ok(());
+        }
         let line = format_log_line_at(message, level, Local::now());
         let mut lines = self.memory.lock().unwrap_or_else(|e| e.into_inner());
         lines.push_back(line.clone());
-        if self.max_lines != 0 && lines.len() > self.max_lines { lines.pop_front(); }
-        let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        if self.max_lines != 0 && lines.len() > self.max_lines {
+            lines.pop_front();
+        }
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         file.write_all(format!("{line}\n").as_bytes())
     }
 
     pub fn read(&self) -> String {
         match fs::read(&self.path) {
             Ok(data) => String::from_utf8_lossy(&data).trim().to_owned(),
-            Err(_) => self.memory.lock().unwrap_or_else(|e| e.into_inner())
-                .iter().cloned().collect::<Vec<_>>().join("\n").trim().to_owned(),
+            Err(_) => self
+                .memory
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_owned(),
         }
     }
 
     pub fn suggested_export_name() -> String {
-        format!("multifora_logs_{}.txt", Local::now().format("%Y-%m-%d_%H-%M-%S"))
+        format!(
+            "multifora_logs_{}.txt",
+            Local::now().format("%Y-%m-%d_%H-%M-%S")
+        )
     }
 
     /// Export only after the caller has explicitly selected a path.
     pub fn export(&self, path: &Path) -> io::Result<PathBuf> {
         let logs = self.read();
         if logs.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Нет логов для сохранения."));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Нет логов для сохранения.",
+            ));
         }
-        let target = if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt")) {
+        let target = if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+        {
             path.to_owned()
         } else {
             let mut name = OsString::from(path.as_os_str());
