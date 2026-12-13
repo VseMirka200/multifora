@@ -1,0 +1,164 @@
+//! Rename batches with the original cancellation and rollback semantics.
+
+use std::{
+    collections::HashSet,
+    hash::Hash,
+    io,
+    path::{Path, PathBuf},
+};
+
+use crate::filesystem::{lexists, move_without_overwriting, temporary_sibling, MAX_TEMP_ATTEMPTS};
+
+#[derive(Debug, Default)]
+pub struct RenameOutcome {
+    /// Index and actual path of each completed or recovered item.
+    pub successes: Vec<(usize, PathBuf)>,
+    pub errors: Vec<(usize, io::Error)>,
+    pub cancelled: bool,
+}
+
+fn move_to_temporary(source: &Path) -> io::Result<PathBuf> {
+    let folder = source.parent().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "rename source has no parent")
+    })?;
+    for _ in 0..MAX_TEMP_ATTEMPTS {
+        let candidate = temporary_sibling(folder);
+        match move_without_overwriting(source, &candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "cannot find a temporary rename path",
+    ))
+}
+
+/// Independent renames preserve completed changes on cancellation. A batch
+/// whose targets overlap vacated sources is staged in temporary names and
+/// rolled back on interruption/failure. The identity key must be the same one
+/// used to plan the paths; the OS independently enforces no-replace moves.
+pub fn rename_batch<K: Eq + Hash>(
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    key: impl Fn(&Path) -> K,
+    mut cancelled: impl FnMut() -> bool,
+    mut on_done: impl FnMut(usize),
+) -> io::Result<RenameOutcome> {
+    if sources.len() != targets.len() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Размеры списков файлов и целевых имён различаются",
+        ));
+    }
+    let moves: Vec<_> = sources
+        .iter()
+        .zip(targets)
+        .map(|(source, target)| (key(source), key(target)))
+        .filter(|(source, target)| source != target)
+        .collect();
+    let vacated: HashSet<_> = moves.iter().map(|(source, _)| source).collect();
+    let dependent = moves.iter().any(|(_, target)| vacated.contains(target));
+    let mut outcome = RenameOutcome::default();
+    if !dependent {
+        for (index, (source, target)) in sources.iter().zip(targets).enumerate() {
+            if cancelled() {
+                outcome.cancelled = true;
+                break;
+            }
+            match move_without_overwriting(source, target) {
+                Ok(()) => outcome.successes.push((index, target.clone())),
+                Err(error) => outcome.errors.push((index, error)),
+            }
+            on_done(index);
+        }
+        return Ok(outcome);
+    }
+
+    let mut temporary = vec![None; sources.len()];
+    let mut placed = Vec::new();
+    let mut failure = None;
+    for (index, (source, target)) in sources.iter().zip(targets).enumerate() {
+        if cancelled() {
+            outcome.cancelled = true;
+            break;
+        }
+        if source == target {
+            continue;
+        }
+        match move_to_temporary(source) {
+            Ok(path) => temporary[index] = Some(path),
+            Err(error) => {
+                failure = Some((index, error));
+                break;
+            }
+        }
+    }
+
+    if failure.is_none() && !outcome.cancelled {
+        for (index, target) in targets.iter().enumerate() {
+            if cancelled() {
+                outcome.cancelled = true;
+                break;
+            }
+            if let Some(path) = &temporary[index] {
+                match move_without_overwriting(path, target) {
+                    Ok(()) => placed.push(index),
+                    Err(error) => {
+                        failure = Some((index, error));
+                        break;
+                    }
+                }
+            }
+            outcome.successes.push((index, target.clone()));
+            on_done(index);
+        }
+    }
+
+    if failure.is_none() && !outcome.cancelled {
+        return Ok(outcome);
+    }
+    if let Some(error) = failure {
+        outcome.errors.push(error);
+    }
+
+    // Vacate final targets first so original paths can be restored.
+    outcome.successes.clear();
+    let mut remaining_targets = HashSet::new();
+    for index in placed.into_iter().rev() {
+        if let Some(path) = &temporary[index] {
+            if let Err(error) = move_without_overwriting(&targets[index], path) {
+                outcome.errors.push((index, error));
+                remaining_targets.insert(index);
+            }
+        }
+    }
+    for (index, temp) in temporary.iter_mut().enumerate().rev() {
+        if let Some(path) = temp {
+            match lexists(path) {
+                Ok(false) => {}
+                Ok(true) => match move_without_overwriting(path, &sources[index]) {
+                    Ok(()) => *temp = None,
+                    Err(error) => outcome.errors.push((index, error)),
+                },
+                Err(error) => outcome.errors.push((index, error)),
+            }
+        }
+    }
+    for (index, (target, temp)) in targets.iter().zip(&temporary).enumerate() {
+        let actual = if remaining_targets.contains(&index) {
+            Some(target)
+        } else {
+            temp.as_ref()
+        };
+        if let Some(path) = actual {
+            match lexists(path) {
+                Ok(true) => outcome.successes.push((index, path.clone())),
+                Ok(false) => {}
+                Err(error) => outcome.errors.push((index, error)),
+            }
+        }
+    }
+    Ok(outcome)
+}
