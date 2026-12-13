@@ -28,6 +28,14 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
+      # Temporary resolution step: commit the emitted lockfile, then remove this step.
+      - name: Resolve migration dependencies
+        run: |
+          cargo generate-lockfile
+          Write-Host "LOCKFILE-BEGIN"
+          Get-Content Cargo.lock
+          Write-Host "LOCKFILE-END"
+        shell: pwsh
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check

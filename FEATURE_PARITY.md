@@ -29,12 +29,12 @@
 | [app/domain/merge.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/merge.py) | core/merge.rs | реализовано | CI 01/02 | план подтверждён; выполнение нет | не применим |
 | [app/domain/operation_requests.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_requests.py) | — | не начато | — | не подтверждён | не применим |
 | [app/domain/operation_result.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/operation_result.py) | — | не начато | — | не подтверждён | не применим |
-| [app/domain/rename_templates.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/rename_templates.py) | — | не начато | — | не подтверждён | не применим |
+| [app/domain/rename_templates.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/domain/rename_templates.py) | core/templates.rs; core/template_library.rs | частично | CI 04 ожидается | правила и JSON; regex helper и метаданные не закрыты | не применим |
 | [app/infrastructure/app_data.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_data.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/app_icons.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_icons.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/app_ipc.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/app_ipc.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/assets.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/assets.py) | — | не начато | — | не подтверждён | не применим |
-| [app/infrastructure/filesystem.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/filesystem.py) | platform/filesystem.rs; platform/paths.rs | частично | CI 02; 03 ожидается | публикация/ключи; stamp и имена результата предстоят | не применим |
+| [app/infrastructure/filesystem.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/filesystem.py) | platform/filesystem.rs; platform/paths.rs | частично | CI 02/03 | публикация/ключи; stamp и имена результата предстоят | не применим |
 | [app/infrastructure/ipc_server.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/ipc_server.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/rename_metadata.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/rename_metadata.py) | — | не начато | — | не подтверждён | не применим |
 | [app/infrastructure/runtime_logging.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/infrastructure/runtime_logging.py) | — | не начато | — | не подтверждён | не применим |
@@ -48,9 +48,9 @@
 | [app/integrations/updates/installer.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/integrations/updates/installer.py) | — | не начато | — | не подтверждён | не применим |
 | [app/main.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/main.py) | — | не начато | — | не подтверждён | не применим |
 | [app/services/craft_operations.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/craft_operations.py) | — | не начато | — | не подтверждён | не применим |
-| [app/services/rename_plan.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_plan.py) | core/rename_plan.rs; platform/rename.rs | реализовано | CI 02; 03 ожидается | частично | не применим |
-| [app/services/rename_transaction.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_transaction.py) | platform/rename.rs | реализовано | CI 02; 03 ожидается | частично; вложенные папки и реальные UNC не проверены | не применим |
-| [app/services/rename_validation.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_validation.py) | core/rename.rs; core/rename_plan.rs | реализовано | CI 02; 03 ожидается | частично; Unicode/пути | не применим |
+| [app/services/rename_plan.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_plan.py) | core/rename_plan.rs; platform/rename.rs | реализовано | CI 02/03 | частично | не применим |
+| [app/services/rename_transaction.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_transaction.py) | platform/rename.rs | реализовано | CI 02/03 | частично; вложенные папки и реальные UNC не проверены | не применим |
+| [app/services/rename_validation.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/services/rename_validation.py) | core/rename.rs; core/rename_plan.rs | реализовано | CI 02/03 | частично; Unicode/пути | не применим |
 | [app/ui/operations/actions.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/actions.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/compression/actions.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/compression/actions.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/compression/panel.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/compression/panel.py) | — | не начато | — | не подтверждён | не проверен |
@@ -67,7 +67,7 @@
 | [app/ui/operations/progress.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/progress.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/actions.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/actions.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/layout.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/layout.py) | — | не начато | — | не подтверждён | не проверен |
-| [app/ui/operations/rename/library.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/library.py) | — | не начато | — | не подтверждён | не проверен |
+| [app/ui/operations/rename/library.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/library.py) | core/template_library.rs | частично | CI 04 ожидается | логика библиотеки; диалоги и persistence нет | не проверен |
 | [app/ui/operations/rename/numbering.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/numbering.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/panel.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/panel.py) | — | не начато | — | не подтверждён | не проверен |
 | [app/ui/operations/rename/parameters.py](https://github.com/VseMirka200/multifora/blob/ad13602d633309fb9faeffc6289db744f73e38ff/app/ui/operations/rename/parameters.py) | — | не начато | — | не подтверждён | не проверен |
@@ -129,7 +129,9 @@
 | Имена Windows, коллизии, свободные суффиксы | services/rename_validation.py, rename_plan.py | core/rename.rs, rename_plan.rs | да | filesystem_parity | проверенные случаи | не проверен |
 | Обмен имён, отмена, откат, заблокированное восстановление | services/rename_transaction.py | platform/rename.rs | да | filesystem_parity | проверенные случаи | н/п |
 | Конкурентный вывод, пустой результат, очистка | infrastructure/filesystem.py | platform/filesystem.rs | да | filesystem_parity | проверенные случаи | н/п |
-| Unicode, относительные, UNC и длинные пути | infrastructure/filesystem.py | core/unicode.rs, platform/paths.rs | да | path_parity, CI 03 ожидается | ещё не подтверждён; UNC только лексический | н/п |
+| Unicode, относительные, UNC и длинные пути | infrastructure/filesystem.py | core/unicode.rs, platform/paths.rs | да | path_parity, CI 03 | проверенные пути; UNC только лексический | н/п |
+
+| Стандартные правила, маски, legacy JSON, импорт и порядок шаблонов | domain/rename_templates.py, ui/operations/rename/library.py | core/templates.rs, template_library.rs | частично | template_parity; CI 04 ожидается | метаданные, UI и хранение не проверены | не проверен |
 
 ## Независимые обязательства выпуска
 
