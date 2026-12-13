@@ -446,17 +446,22 @@ fn real_process_drains_both_pipes_and_times_out() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
 
-
 use multifora_core::{
     files::OperationFile,
     formats::{Category, CompressionKind, Format},
     merge::{MergeFormat, MergeRequest},
-    operations::{CompressionRequest, ConversionOutputMode, ConversionRequest, ImageOutputMode, OperationRequest, Outcome},
+    operations::{
+        CompressionRequest, ConversionOutputMode, ConversionRequest, ImageOutputMode,
+        OperationRequest, Outcome,
+    },
 };
-use multifora_platform::{craft::run_craft, metadata::{file_stamp, read_file_item}};
+use multifora_platform::{
+    craft::run_craft,
+    metadata::{file_stamp, read_file_item},
+};
 
 fn item(path: &Path) -> OperationFile {
-    OperationFile::from(&read_file_item(path,false).unwrap())
+    OperationFile::from(&read_file_item(path, false).unwrap())
 }
 fn conversion() -> ConversionRequest {
     ConversionRequest {
@@ -469,85 +474,139 @@ fn conversion() -> ConversionRequest {
         page_exports: Vec::new(),
     }
 }
-fn compression(replace:bool) -> OperationRequest {
+fn compression(replace: bool) -> OperationRequest {
     OperationRequest::Compress(CompressionRequest {
-        level:80, compression_type:CompressionKind::Pdf,
-        pdf_method:PdfMethod::Auto, replace_pdf:replace,
-        image_output_mode:ImageOutputMode::Alongside,
-        image_output_dir:PathBuf::new(), pdf_output_dir:PathBuf::new(),
+        level: 80,
+        compression_type: CompressionKind::Pdf,
+        pdf_method: PdfMethod::Auto,
+        replace_pdf: replace,
+        image_output_mode: ImageOutputMode::Alongside,
+        image_output_dir: PathBuf::new(),
+        pdf_output_dir: PathBuf::new(),
     })
 }
 
 #[test]
 fn export_retry_checks_completed_file_stamps_and_does_not_overwrite() {
-    let dir=scratch();
-    let pdf=input(dir.path(),"file.pdf");
-    let mut bridge=CraftBridge::new(Recorder{fail_page:Some("2".into()),..Recorder::default()});
-    let source=item(&pdf);
-    let cancel=Cancellation::default();
-    let mut req=conversion();
-    let first=run_craft(&mut bridge,&OperationRequest::Convert(req.clone()),std::slice::from_ref(&source),&cancel,&mut |_|{});
-    assert_eq!(first.outcome(),Outcome::Partial);
-    assert_eq!(first.new_files.len(),1);
-    let page=dir.path().join("file_0001.png");
-    assert_eq!(first.new_files[0].path,page);
-    req.page_exports.push(first.errors[0].page_export.clone().unwrap());
-    assert_eq!(first.errors[0].retryable,Some(true));
-    bridge.runner.fail_page=None;
-    let second=run_craft(&mut bridge,&OperationRequest::Convert(req.clone()),std::slice::from_ref(&source),&cancel,&mut |_|{});
-    assert_eq!(second.new_files.len(),2);
-    assert_eq!(fs::read(&page).unwrap(),b"converted");
-    fs::write(&page,b"user edited").unwrap();
-    let third=run_craft(&mut bridge,&OperationRequest::Convert(req),&[source],&cancel,&mut |_|{});
-    assert_eq!(third.new_files.len(),3);
+    let dir = scratch();
+    let pdf = input(dir.path(), "file.pdf");
+    let mut bridge = CraftBridge::new(Recorder {
+        fail_page: Some("2".into()),
+        ..Recorder::default()
+    });
+    let source = item(&pdf);
+    let cancel = Cancellation::default();
+    let mut req = conversion();
+    let first = run_craft(
+        &mut bridge,
+        &OperationRequest::Convert(req.clone()),
+        std::slice::from_ref(&source),
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(first.outcome(), Outcome::Partial);
+    assert_eq!(first.new_files.len(), 1);
+    let page = dir.path().join("file_0001.png");
+    assert_eq!(first.new_files[0].path, page);
+    req.page_exports
+        .push(first.errors[0].page_export.clone().unwrap());
+    assert_eq!(first.errors[0].retryable, Some(true));
+    bridge.runner.fail_page = None;
+    let second = run_craft(
+        &mut bridge,
+        &OperationRequest::Convert(req.clone()),
+        std::slice::from_ref(&source),
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(second.new_files.len(), 2);
+    assert_eq!(fs::read(&page).unwrap(), b"converted");
+    fs::write(&page, b"user edited").unwrap();
+    let third = run_craft(
+        &mut bridge,
+        &OperationRequest::Convert(req),
+        &[source],
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(third.new_files.len(), 3);
     assert!(dir.path().join("file_0001_1.png").exists());
-    assert_eq!(fs::read(page).unwrap(),b"user edited");
+    assert_eq!(fs::read(page).unwrap(), b"user edited");
 }
 
 #[test]
 fn compression_only_publishes_smaller_files_and_checks_source_before_replace() {
-    let dir=scratch();
-    let pdf=input(dir.path(),"file.pdf");
-    let cancel=Cancellation::default();
-    let mut bridge=CraftBridge::new(Recorder::default());
-    fs::write(&pdf,b"tiny").unwrap();
-    let result=run_craft(&mut bridge,&compression(false),&[item(&pdf)],&cancel,&mut |_|{});
-    assert_eq!(result.outcome(),Outcome::Warning);
+    let dir = scratch();
+    let pdf = input(dir.path(), "file.pdf");
+    let cancel = Cancellation::default();
+    let mut bridge = CraftBridge::new(Recorder::default());
+    fs::write(&pdf, b"tiny").unwrap();
+    let result = run_craft(
+        &mut bridge,
+        &compression(false),
+        &[item(&pdf)],
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(result.outcome(), Outcome::Warning);
     assert!(result.new_files.is_empty());
-    assert_eq!(result.compression_sizes[0].before,4);
-    assert_eq!(result.compression_sizes[0].after,4);
-    fs::write(&pdf,vec![42;100]).unwrap();
-    let result=run_craft(&mut bridge,&compression(false),&[item(&pdf)],&cancel,&mut |_|{});
-    assert_eq!(result.new_files.len(),1);
-    assert_eq!(result.compression_sizes[0].after,5);
-    assert_eq!(fs::metadata(&pdf).unwrap().len(),100);
-    bridge.runner.mutate=Some(pdf.clone());
-    let result=run_craft(&mut bridge,&compression(true),&[item(&pdf)],&cancel,&mut |_|{});
-    assert_eq!(result.outcome(),Outcome::Failed);
+    assert_eq!(result.compression_sizes[0].before, 4);
+    assert_eq!(result.compression_sizes[0].after, 4);
+    fs::write(&pdf, vec![42; 100]).unwrap();
+    let result = run_craft(
+        &mut bridge,
+        &compression(false),
+        &[item(&pdf)],
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(result.new_files.len(), 1);
+    assert_eq!(result.compression_sizes[0].after, 5);
+    assert_eq!(fs::metadata(&pdf).unwrap().len(), 100);
+    bridge.runner.mutate = Some(pdf.clone());
+    let result = run_craft(
+        &mut bridge,
+        &compression(true),
+        &[item(&pdf)],
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(result.outcome(), Outcome::Failed);
     assert!(result.updated_files.is_empty());
-    assert_eq!(fs::read(&pdf).unwrap(),b"source changed during command");
-    let result=run_craft(&mut bridge,&compression(true),&[item(&pdf)],&cancel,&mut |_|{});
-    assert_eq!(result.updated_files.len(),1);
-    assert_eq!(fs::read(&pdf).unwrap(),b"small");
+    assert_eq!(fs::read(&pdf).unwrap(), b"source changed during command");
+    let result = run_craft(
+        &mut bridge,
+        &compression(true),
+        &[item(&pdf)],
+        &cancel,
+        &mut |_| {},
+    );
+    assert_eq!(result.updated_files.len(), 1);
+    assert_eq!(fs::read(&pdf).unwrap(), b"small");
 }
 
 #[test]
 fn merge_rechecks_stamps_after_cli_and_preserves_input() {
-    let dir=scratch();
-    let pdf=input(dir.path(),"first.pdf");
-    let docx=input(dir.path(),"second.docx");
-    let output=dir.path().join("merged.pdf");
-    let request=OperationRequest::Merge(MergeRequest{output_format:MergeFormat::Pdf,output_path:output.clone(),page_order:vec![(0,0),(1,0)],source_stamps:vec![file_stamp(&pdf).unwrap(),file_stamp(&docx).unwrap()]});
-    let sources=[item(&pdf),item(&docx)];
-    let cancel=Cancellation::default();
-    let mut bridge=CraftBridge::new(Recorder::default());
-    let result=run_craft(&mut bridge,&request,&sources,&cancel,&mut |_|{});
-    assert_eq!(result.new_files.len(),1);
-    assert_eq!(fs::read(&pdf).unwrap(),b"source");
+    let dir = scratch();
+    let pdf = input(dir.path(), "first.pdf");
+    let docx = input(dir.path(), "second.docx");
+    let output = dir.path().join("merged.pdf");
+    let request = OperationRequest::Merge(MergeRequest {
+        output_format: MergeFormat::Pdf,
+        output_path: output.clone(),
+        page_order: vec![(0, 0), (1, 0)],
+        source_stamps: vec![file_stamp(&pdf).unwrap(), file_stamp(&docx).unwrap()],
+    });
+    let sources = [item(&pdf), item(&docx)];
+    let cancel = Cancellation::default();
+    let mut bridge = CraftBridge::new(Recorder::default());
+    let result = run_craft(&mut bridge, &request, &sources, &cancel, &mut |_| {});
+    assert_eq!(result.new_files.len(), 1);
+    assert_eq!(fs::read(&pdf).unwrap(), b"source");
     fs::remove_file(&output).unwrap();
-    bridge.runner.mutate=Some(pdf.clone());
-    let result=run_craft(&mut bridge,&request,&sources,&cancel,&mut |_|{});
-    assert_eq!(result.outcome(),Outcome::Failed);
+    bridge.runner.mutate = Some(pdf.clone());
+    let result = run_craft(&mut bridge, &request, &sources, &cancel, &mut |_| {});
+    assert_eq!(result.outcome(), Outcome::Failed);
     assert!(!output.exists());
-    assert_eq!(fs::read(&pdf).unwrap(),b"source changed during command");
+    assert_eq!(fs::read(&pdf).unwrap(), b"source changed during command");
 }
