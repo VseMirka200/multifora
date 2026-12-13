@@ -66,18 +66,25 @@ pub fn analyze_rename_plan<K: Eq + Hash>(
     mut exists: impl FnMut(&Path) -> io::Result<bool>,
 ) -> io::Result<Vec<RenameIssue>> {
     let targets: Vec<_> = inputs.iter().map(RenameInput::target).collect();
-    let target_keys: Vec<_> = inputs.iter().zip(&targets).map(|(input, target)| {
-        if validate_windows_name(&input.requested_name).is_ok() {
-            key(target).map(Some)
-        } else {
-            Ok(None)
-        }
-    }).collect::<io::Result<_>>()?;
+    let target_keys: Vec<_> = inputs
+        .iter()
+        .zip(&targets)
+        .map(|(input, target)| {
+            if validate_windows_name(&input.requested_name).is_ok() {
+                key(target).map(Some)
+            } else {
+                Ok(None)
+            }
+        })
+        .collect::<io::Result<_>>()?;
     let mut counts = HashMap::new();
     for target in target_keys.iter().flatten() {
         *counts.entry(target).or_insert(0_usize) += 1;
     }
-    let sources: HashSet<_> = inputs.iter().map(|input| key(&input.source)).collect::<io::Result<_>>()?;
+    let sources: HashSet<_> = inputs
+        .iter()
+        .map(|input| key(&input.source))
+        .collect::<io::Result<_>>()?;
     let mut issues = Vec::new();
     for ((input, target), target_key) in inputs.iter().zip(&targets).zip(&target_keys) {
         let issue = |kind| RenameIssue {
@@ -180,7 +187,10 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
     key: impl Fn(&Path) -> io::Result<K>,
     mut exists: impl FnMut(&Path) -> io::Result<bool>,
 ) -> Result<Vec<PathBuf>, RenamePlanError> {
-    let source_keys: Vec<_> = inputs.iter().map(|input| key(&input.source)).collect::<io::Result<_>>()?;
+    let source_keys: Vec<_> = inputs
+        .iter()
+        .map(|input| key(&input.source))
+        .collect::<io::Result<_>>()?;
     if source_keys.iter().collect::<HashSet<_>>().len() != source_keys.len() {
         return Err(RenamePlanError::DuplicateSource);
     }
@@ -194,7 +204,10 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
         })?;
         requested.push(input.target());
     }
-    let target_keys: Vec<_> = requested.iter().map(|target| key(target)).collect::<io::Result<_>>()?;
+    let target_keys: Vec<_> = requested
+        .iter()
+        .map(|target| key(target))
+        .collect::<io::Result<_>>()?;
     let vacated: HashSet<_> = source_keys
         .iter()
         .zip(&target_keys)

@@ -2,7 +2,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod filesystem;
-pub mod rename;
 pub mod paths;
+pub mod rename;
 
 mod native_move;

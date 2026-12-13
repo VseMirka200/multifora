@@ -81,3 +81,28 @@ jobs:
             }
           }
           Write-Host "Matched $($expected.Count) registry lines."
+      - name: Compare Unicode casefold to Python
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $oracle = @'
+          import subprocess
+          import unicodedata
+
+          # Compare every changed scalar and all assigned unchanged scalars.
+          # Unassigned scalars can acquire mappings in a newer Rust Unicode version.
+          points = [i for i in range(0x110000) if not 0xD800 <= i <= 0xDFFF
+                    and unicodedata.category(chr(i)) != "Cn"]
+          expected = [",".join(f"{ord(c):x}" for c in chr(i).casefold()) for i in points]
+          actual = subprocess.run(
+              ["cargo", "run", "--quiet", "--locked", "-p", "multifora-core", "--example", "casefold_oracle"],
+              input="".join(f"{i:x}\n" for i in points), text=True, capture_output=True, check=True,
+          ).stdout.splitlines()
+          assert len(expected) == len(actual), (len(expected), len(actual))
+          diffs = [(f"U+{i:04X}", e, a) for i, e, a in zip(points, expected, actual) if e != a]
+          if diffs:
+              raise AssertionError(f"{len(diffs)} casefold differences: {diffs[:50]}")
+          print(f"Matched {len(points)} Unicode {unicodedata.unidata_version} scalar folds.")
+          '@
+          $oracle | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

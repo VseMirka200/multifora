@@ -16,7 +16,10 @@ pub fn absolute_path(path: &Path) -> io::Result<PathBuf> {
         return std::env::current_dir();
     }
     if path.as_os_str().as_encoded_bytes().contains(&0) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path contains NUL",
+        ));
     }
     let full = std::path::absolute(path)?;
     #[cfg(not(windows))]
@@ -48,7 +51,11 @@ fn encode(path: &Path) -> Vec<u16> {
 
 #[cfg(windows)]
 fn prefix(value: &[u16], prefix: &str) -> bool {
-    value.iter().copied().take(prefix.len()).eq(prefix.encode_utf16())
+    value
+        .iter()
+        .copied()
+        .take(prefix.len())
+        .eq(prefix.encode_utf16())
 }
 
 /// Normal Windows paths and their explicit long-path spellings denote the
@@ -63,7 +70,9 @@ fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
         return value;
     };
     if tail.split(|unit| *unit == 92).any(|component| {
-        component.last().is_some_and(|last| *last == 32 || *last == 46)
+        component
+            .last()
+            .is_some_and(|last| *last == 32 || *last == 46)
             || component.contains(&47)
     }) {
         return value;
@@ -101,8 +110,15 @@ fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
     // SAFETY: invariant locale is NUL-terminated; source is live with explicit length.
     let capacity = unsafe {
         LCMapStringEx(
-            locale.as_ptr(), 0x100, value.as_ptr(), length,
-            core::ptr::null_mut(), 0, core::ptr::null(), core::ptr::null_mut(), 0,
+            locale.as_ptr(),
+            0x100,
+            value.as_ptr(),
+            length,
+            core::ptr::null_mut(),
+            0,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+            0,
         )
     };
     if capacity == 0 {
@@ -112,8 +128,15 @@ fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
     // SAFETY: destination is separately allocated with the requested capacity.
     let written = unsafe {
         LCMapStringEx(
-            locale.as_ptr(), 0x100, value.as_ptr(), length,
-            result.as_mut_ptr(), capacity, core::ptr::null(), core::ptr::null_mut(), 0,
+            locale.as_ptr(),
+            0x100,
+            value.as_ptr(),
+            length,
+            result.as_mut_ptr(),
+            capacity,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+            0,
         )
     };
     if written == 0 {
@@ -148,7 +171,10 @@ pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     {
         use std::os::windows::ffi::OsStringExt;
         let value = strip_safe_verbatim(encode(&full));
-        let separators: Vec<_> = value.into_iter().map(|u| if u == 47 { 92 } else { u }).collect();
+        let separators: Vec<_> = value
+            .into_iter()
+            .map(|u| if u == 47 { 92 } else { u })
+            .collect();
         let lower = invariant_lower(&separators)?;
         Ok(PathKey(OsString::from_wide(&fold_wide(&lower))))
     }
@@ -178,9 +204,9 @@ pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     }
     #[cfg(not(any(windows, unix)))]
     {
-        let value = full.to_str().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "path is not Unicode")
-        })?;
+        let value = full
+            .to_str()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "path is not Unicode"))?;
         Ok(PathKey(multifora_core::unicode::casefold(value).into()))
     }
 }
@@ -193,7 +219,11 @@ pub(crate) fn wide_api_path(path: &Path) -> io::Result<Vec<u16>> {
     let value = encode(&full);
     let mut result = if value.len() >= 248 && !prefix(&value, r"\\?\") && !prefix(&value, r"\\.\") {
         if prefix(&value, r"\\") {
-            [r"\\?\UNC\".encode_utf16().collect::<Vec<_>>(), value[2..].to_vec()].concat()
+            [
+                r"\\?\UNC\".encode_utf16().collect::<Vec<_>>(),
+                value[2..].to_vec(),
+            ]
+            .concat()
         } else {
             [r"\\?\".encode_utf16().collect::<Vec<_>>(), value].concat()
         }
