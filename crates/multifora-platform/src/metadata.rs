@@ -196,8 +196,8 @@ fn exif_date(path: &Path) -> Option<String> {
         Tag(Context::Tiff, 36867),
         Tag::DateTime,
     ]
-        .into_iter()
-        .find_map(|tag| exif.get_field(tag, In::PRIMARY))?;
+    .into_iter()
+    .find_map(|tag| exif.get_field(tag, In::PRIMARY))?;
     let Value::Ascii(values) = &field.value else {
         return None;
     };
