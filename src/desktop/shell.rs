@@ -79,6 +79,7 @@ fn remove(path: &str) -> io::Result<()> {
 pub(super) fn context_menu(register: bool) -> io::Result<()> {
     if register {
         let exe = std::env::current_exe()?;
+        let icon_file = wide(super::native::icon_path().unwrap_or_else(|| exe.clone()));
         let exe = wide(exe);
         let command = ['"' as u16]
             .into_iter()
@@ -87,7 +88,7 @@ pub(super) fn context_menu(register: bool) -> io::Result<()> {
             .collect::<Vec<_>>();
         let icon = ['"' as u16]
             .into_iter()
-            .chain(exe.iter().copied().take(exe.len() - 1))
+            .chain(icon_file.iter().copied().take(icon_file.len() - 1))
             .chain(wide("\",0"))
             .collect::<Vec<_>>();
         for root in ROOTS {
@@ -119,13 +120,15 @@ $path = Join-Path -Path $folder -ChildPath 'Мультифора.lnk'
 $link = $shell.CreateShortcut($path)
 $link.TargetPath = $env:MULTIFORA_SHORTCUT_EXE
 $link.WorkingDirectory = Split-Path -LiteralPath $env:MULTIFORA_SHORTCUT_EXE
-$link.IconLocation = "$env:MULTIFORA_SHORTCUT_EXE,0"
+$link.IconLocation = "$env:MULTIFORA_SHORTCUT_ICON,0"
 $link.Description = 'Мультифора'
 $link.Save()
 "#;
     let root = std::env::var_os("SystemRoot")
         .ok_or_else(|| io::Error::other("Не найдена папка Windows"))?;
     let powershell = PathBuf::from(root).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let executable = std::env::current_exe()?;
+    let icon = super::native::icon_path().unwrap_or_else(|| executable.clone());
     let result = Command::new(powershell)
         .args([
             "-NoLogo",
@@ -138,7 +141,8 @@ $link.Save()
             "MULTIFORA_SHORTCUT_FOLDER",
             if desktop { "Desktop" } else { "Programs" },
         )
-        .env("MULTIFORA_SHORTCUT_EXE", std::env::current_exe()?)
+        .env("MULTIFORA_SHORTCUT_EXE", executable)
+        .env("MULTIFORA_SHORTCUT_ICON", icon)
         .creation_flags(0x0800_0000)
         .output()?;
     if !result.status.success() {

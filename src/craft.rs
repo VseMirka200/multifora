@@ -65,13 +65,13 @@ pub struct Convert<'a> {
 #[derive(Debug, Default)]
 pub struct ExportProgress {
     identity: Option<ExportIdentity>,
-    pages: BTreeMap<usize, (PathBuf, Stamp)>,
+    pages: BTreeMap<usize, (PathBuf, FileRevision)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct ExportIdentity {
     source: PathBuf,
-    stamp: Stamp,
+    stamp: FileRevision,
     directory: PathBuf,
     extension: &'static str,
     route: Route,
@@ -145,23 +145,23 @@ fn validate_output(path: &Path, allow_empty: bool) -> io::Result<u64> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Stamp {
+pub struct FileRevision {
     size: u64,
     modified: std::time::SystemTime,
     created: Option<std::time::SystemTime>,
 }
 
-fn stamp(path: &Path) -> io::Result<Stamp> {
+pub fn file_revision(path: &Path) -> io::Result<FileRevision> {
     let metadata = fs::metadata(path)?;
-    Ok(Stamp {
+    Ok(FileRevision {
         size: metadata.len(),
         modified: metadata.modified()?,
         created: metadata.created().ok(),
     })
 }
 
-fn check_stamp(path: &Path, expected: &Stamp) -> io::Result<()> {
-    if &stamp(path)? != expected {
+fn check_stamp(path: &Path, expected: &FileRevision) -> io::Result<()> {
+    if &file_revision(path)? != expected {
         return Err(io::Error::other(format!(
             "Исходник «{}» изменился во время операции",
             path.display()
@@ -182,8 +182,59 @@ impl Craft {
         workspace: &Path,
         cancelled: &impl Fn() -> bool,
     ) -> io::Result<PagePreview> {
+        self.with_preview_pdf(
+            source,
+            workspace,
+            cancelled,
+            |pdf, scratch, pages, check| {
+                if page >= pages {
+                    return Err(io::Error::other("Страницы с таким номером нет"));
+                }
+                let image = self
+                    .render_preview(pdf, scratch, page, 55, cancelled)?
+                    .thumbnail(480, 620)
+                    .to_rgb8();
+                check()?;
+                Ok(PagePreview { pages, image })
+            },
+        )
+    }
+
+    pub fn visit_thumbnails(
+        &self,
+        source: &Path,
+        workspace: &Path,
+        cancelled: &impl Fn() -> bool,
+        mut visit: impl FnMut(usize, image::RgbImage) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.with_preview_pdf(
+            source,
+            workspace,
+            cancelled,
+            |pdf, scratch, pages, check| {
+                for page in 0..pages {
+                    checkpoint(cancelled)?;
+                    let image = self
+                        .render_preview(pdf, scratch, page, 36, cancelled)?
+                        .thumbnail(72, 88)
+                        .to_rgb8();
+                    check()?;
+                    visit(page, image)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    fn with_preview_pdf<T>(
+        &self,
+        source: &Path,
+        workspace: &Path,
+        cancelled: &impl Fn() -> bool,
+        visit: impl FnOnce(&Path, &Scratch, usize, &dyn Fn() -> io::Result<()>) -> io::Result<T>,
+    ) -> io::Result<T> {
         let source = input(source)?;
-        let original = stamp(&source)?;
+        let original = file_revision(&source)?;
         if self.installed(Engine::Pdf)?.is_none() {
             return Err(io::Error::other(
                 "Установите PdfCraft, чтобы просматривать страницы",
@@ -206,35 +257,40 @@ impl Craft {
             _ => return Err(io::Error::other("Предпросмотр доступен для PDF и DOCX")),
         };
         let pages = self.page_count(Engine::Pdf, &pdf, cancelled)?;
-        if page >= pages {
-            return Err(io::Error::other("Страницы с таким номером нет"));
-        }
+        let check = || check_stamp(&source, &original);
+        visit(&pdf, &scratch, pages, &check)
+    }
+
+    fn render_preview(
+        &self,
+        pdf: &Path,
+        scratch: &Scratch,
+        page: usize,
+        dpi: u16,
+        cancelled: &impl Fn() -> bool,
+    ) -> io::Result<image::DynamicImage> {
         let path = scratch.path().join("preview.png");
         let args = [
             os("render"),
-            os(&pdf),
+            os(pdf),
             os("--page"),
             os((page + 1).to_string()),
             os("--dpi"),
-            os("55"),
+            os(dpi.to_string()),
             os("--out"),
             os(&path),
         ];
         self.run(Engine::Pdf, &args, cancelled)?;
-        check_stamp(&source, &original)?;
         checkpoint(cancelled)?;
-        let mut reader = image::ImageReader::open(path)?;
+        let mut reader = image::ImageReader::open(&path)?;
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(8192);
         limits.max_image_height = Some(8192);
         limits.max_alloc = Some(128 * 1024 * 1024);
         reader.limits(limits);
-        let image = reader
-            .decode()
-            .map_err(io::Error::other)?
-            .thumbnail(276, 350)
-            .to_rgb8();
-        Ok(PagePreview { pages, image })
+        let image = reader.decode().map_err(io::Error::other)?;
+        fs::remove_file(path)?;
+        Ok(image)
     }
 
     fn run(
@@ -457,7 +513,7 @@ impl Craft {
                 options.target
             ))
         })?;
-        let original = stamp(&source)?;
+        let original = file_revision(&source)?;
         let directory = directory(&source, options.folder)?;
         let identity = ExportIdentity {
             source: source.clone(),
@@ -479,7 +535,7 @@ impl Craft {
             checkpoint(cancelled)?;
             check_stamp(&source, &original)?;
             if progress.pages.get(&index).is_some_and(|(path, original)| {
-                stamp(path).is_ok_and(|current| &current == original)
+                file_revision(path).is_ok_and(|current| &current == original)
             }) {
                 continue;
             }
@@ -512,7 +568,7 @@ impl Craft {
                 }
             };
             validate_output(&candidate, matches!(extension, "txt" | "md"))?;
-            let candidate_stamp = stamp(&candidate)?;
+            let candidate_stamp = file_revision(&candidate)?;
             check_stamp(&source, &original)?;
             checkpoint(cancelled)?;
             let path = publish(&candidate, &directory.join(name), true)?;
@@ -530,6 +586,18 @@ impl Craft {
         target: &Path,
         format: MergeFormat,
         pages: &[(usize, usize)],
+        cancelled: &impl Fn() -> bool,
+    ) -> io::Result<Output> {
+        self.merge_with_revisions(sources, target, format, pages, None, cancelled)
+    }
+
+    pub fn merge_with_revisions(
+        &self,
+        sources: &[PathBuf],
+        target: &Path,
+        format: MergeFormat,
+        pages: &[(usize, usize)],
+        revisions: Option<&[FileRevision]>,
         cancelled: &impl Fn() -> bool,
     ) -> io::Result<Output> {
         if (pages.is_empty() && sources.len() < 2) || (!pages.is_empty() && pages.len() < 2) {
@@ -552,8 +620,14 @@ impl Craft {
             .collect::<io::Result<Vec<_>>>()?;
         let stamps = sources
             .iter()
-            .map(|path| stamp(path))
+            .map(|path| file_revision(path))
             .collect::<io::Result<Vec<_>>>()?;
+        if revisions.is_some_and(|expected| expected != stamps) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Состав или содержимое документов изменилось. Выберите страницы заново",
+            ));
+        }
         for source in &sources {
             if path_key(source)? == target_key {
                 return Err(io::Error::other(
@@ -686,7 +760,7 @@ impl Craft {
                 ));
             }
         };
-        let original = stamp(&source)?;
+        let original = file_revision(&source)?;
         if image_frames::multiple(&source, format)? {
             return Ok(Compression {
                 output: None,

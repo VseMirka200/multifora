@@ -68,6 +68,25 @@ pub(super) fn active(
         .collect()
 }
 
+pub(super) fn conversion_formats(
+    files: &[PathBuf],
+    family: Option<Family>,
+    source: Option<&str>,
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    let sources: BTreeSet<_> = files
+        .iter()
+        .filter_map(|path| formats::for_path(path))
+        .filter(|format| formats::targets(format, family).next().is_some())
+        .collect();
+    let targets: BTreeSet<_> = sources
+        .iter()
+        .copied()
+        .filter(|format| source.is_none_or(|selected| selected == *format))
+        .flat_map(|format| formats::targets(format, family))
+        .collect();
+    (sources.into_iter().collect(), targets.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +105,17 @@ mod tests {
         );
         assert_eq!(visible(&files, "", 3), vec![2]);
         assert_eq!(visible(&files, "", 5), vec![3]);
+    }
+
+    #[test]
+    fn format_choices_match_the_family_and_selected_source() {
+        let files = ["Фото.png", "презентация.pptx", "документ.pdf"].map(PathBuf::from);
+        let (sources, targets) = conversion_formats(&files, None, Some("PPTX"));
+        assert_eq!(sources, ["PDF", "PNG", "PPTX"]);
+        assert_eq!(targets, ["JPEG", "JPG", "PDF", "PNG"]);
+        let (sources, targets) = conversion_formats(&files, Some(Family::Document), None);
+        assert_eq!(sources, ["PDF"]);
+        assert!(targets.contains(&"SVG"));
+        assert!(!targets.contains(&"PDF"));
     }
 }

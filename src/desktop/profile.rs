@@ -7,6 +7,7 @@ use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 
 const FILE: &str = "multifora_settings.json";
+const CLEAR_KEYS: &[&str] = &["rename", "convert", "merge", "compress"];
 
 pub(super) struct Profile {
     path: Option<PathBuf>,
@@ -15,8 +16,73 @@ pub(super) struct Profile {
 }
 
 impl Profile {
+    pub fn theme(&self) -> super::appearance::Mode {
+        super::appearance::Mode::from_setting(self.data["theme_mode"].as_str().unwrap_or_default())
+    }
+
+    pub fn set_theme(&mut self, theme: super::appearance::Mode) -> io::Result<()> {
+        let previous = std::mem::replace(&mut self.data["theme_mode"], json!(theme.setting()));
+        if let Err(error) = self.save() {
+            self.data["theme_mode"] = previous;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub fn flag(&self, key: &str) -> bool {
         self.data[key].as_bool().unwrap_or(false)
+    }
+
+    pub fn auto_clear_master(&self) -> bool {
+        self.data["auto_clear_enabled"]
+            .as_bool()
+            .unwrap_or_else(|| {
+                self.data["auto_clear_by_operation"]
+                    .as_object()
+                    .map_or_else(
+                        || self.flag("auto_clear"),
+                        |operations| {
+                            operations
+                                .values()
+                                .any(|value| value.as_bool() == Some(true))
+                        },
+                    )
+            })
+    }
+
+    pub fn auto_clear_operation(&self, key: &str) -> bool {
+        self.data["auto_clear_by_operation"]
+            .as_object()
+            .map_or_else(
+                || self.flag("auto_clear"),
+                |operations| {
+                    operations
+                        .get(key)
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                },
+            )
+    }
+
+    pub fn toggle_auto_clear(&mut self, key: Option<&str>) -> io::Result<()> {
+        let previous = self.data.clone();
+        let active = self.auto_clear_master();
+        if let Some(key) = key {
+            let mut operations = CLEAR_KEYS
+                .iter()
+                .map(|&key| (key.to_owned(), json!(self.auto_clear_operation(key))))
+                .collect::<Map<_, _>>();
+            operations.insert(key.to_owned(), json!(!self.auto_clear_operation(key)));
+            self.data["auto_clear_by_operation"] = Value::Object(operations);
+            self.data["auto_clear_enabled"] = json!(active);
+        } else {
+            self.data["auto_clear_enabled"] = json!(!active);
+        }
+        if let Err(error) = self.save() {
+            self.data = previous;
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn remember_flag(&mut self, key: &str, enabled: bool) {
@@ -210,12 +276,7 @@ impl Profile {
             .cloned()
             .unwrap_or_default();
         let count = super::templates::merge(&mut templates, imported)?;
-        let previous =
-            std::mem::replace(&mut self.data["custom_templates"], Value::Object(templates));
-        if let Err(error) = self.save() {
-            self.data["custom_templates"] = previous;
-            return Err(error);
-        }
+        self.commit_templates(templates)?;
         Ok(count)
     }
 
@@ -227,35 +288,75 @@ impl Profile {
         write_atomic(path, &Value::Object(templates.clone()))
     }
 
-    pub fn store_mask(&mut self, mask: &str) -> io::Result<()> {
-        if !self.can_write {
-            return Err(io::Error::other(
-                "Исходный профиль недоступен или повреждён",
-            ));
+    pub fn matching_template(&self, name: &str) -> Option<&str> {
+        let name = name.trim().to_lowercase();
+        self.data["custom_templates"]
+            .as_object()?
+            .keys()
+            .find(|existing| existing.trim().to_lowercase() == name)
+            .map(String::as_str)
+    }
+
+    pub fn store_template(
+        &mut self,
+        name: &str,
+        mut entry: Value,
+        replace: bool,
+    ) -> io::Result<String> {
+        let name = super::templates::name(name)?;
+        let existing = self.matching_template(name);
+        if !replace && existing.is_some() {
+            return Err(io::Error::other("Шаблон с таким именем уже существует"));
         }
-        if !self.data["custom_templates"].is_object() {
-            self.data["custom_templates"] = json!({});
+        let title = existing.unwrap_or(name).to_owned();
+        let mut library = self.template_library();
+        entry["created"] = library
+            .get(&title)
+            .and_then(|entry| entry.get("created"))
+            .cloned()
+            .unwrap_or_else(|| json!(Local::now().date_naive().to_string()));
+        library.insert(title.clone(), entry);
+        self.commit_templates(library)?;
+        Ok(title)
+    }
+
+    pub fn rename_template(&mut self, source: &str, destination: &str) -> io::Result<String> {
+        let destination = super::templates::name(destination)?;
+        if self
+            .matching_template(destination)
+            .is_some_and(|existing| existing != source)
+        {
+            return Err(io::Error::other("Шаблон с таким именем уже существует"));
         }
-        let mut name: String = mask.chars().take(80).collect();
-        let title = name.clone();
-        let mut index = 1;
-        while let Some(previous) = self.data["custom_templates"].get(&name) {
-            if previous["data"]["template"].as_str() == Some(mask) {
-                return Ok(());
-            }
-            index += 1;
-            name = format!("{title} ({index})");
-        }
-        self.data["custom_templates"][&name] = json!({
-            "type": "Пользовательский шаблон",
-            "data": {"template": mask},
-            "created": Local::now().date_naive().to_string()
-        });
+        let mut library = self.template_library();
+        let entry = library
+            .remove(source)
+            .ok_or_else(|| io::Error::other("Шаблон не найден"))?;
+        library.insert(destination.to_owned(), entry);
+        self.commit_templates(library)?;
+        Ok(destination.to_owned())
+    }
+
+    pub fn remove_template(&mut self, name: &str) -> io::Result<()> {
+        let mut library = self.template_library();
+        library
+            .remove(name)
+            .ok_or_else(|| io::Error::other("Шаблон не найден"))?;
+        self.commit_templates(library)
+    }
+
+    fn template_library(&self) -> Map<String, Value> {
+        self.data["custom_templates"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn commit_templates(&mut self, templates: Map<String, Value>) -> io::Result<()> {
+        let previous =
+            std::mem::replace(&mut self.data["custom_templates"], Value::Object(templates));
         if let Err(error) = self.save() {
-            self.data["custom_templates"]
-                .as_object_mut()
-                .unwrap()
-                .remove(&name);
+            self.data["custom_templates"] = previous;
             return Err(error);
         }
         Ok(())
@@ -335,4 +436,58 @@ fn pair(value: &Value) -> Option<[i32; 2]> {
         first.as_i64()?.try_into().ok()?,
         second.as_i64()?.try_into().ok()?,
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_queue_preferences_and_named_templates_survive_profile_writes() {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("build")
+            .join(uuid::Uuid::new_v4().simple().to_string());
+        let path = directory.join(FILE);
+        let mut profile = Profile {
+            path: Some(path.clone()),
+            can_write: true,
+            data: json!({"auto_clear": true, "unrelated": 17, "custom_templates": {
+                "Архив": {"type": "Пользовательский шаблон", "data": {"template": "{name}"}, "created": "2025-01-03"}
+            }}),
+        };
+        assert!(profile.auto_clear_master());
+        assert!(profile.auto_clear_operation("rename"));
+        profile.toggle_auto_clear(Some("rename")).unwrap();
+        assert!(!profile.auto_clear_operation("rename"));
+        assert!(profile.auto_clear_operation("convert"));
+        let updated =
+            json!({"type": "Пользовательский шаблон", "data": {"template": "{name:upper}"}});
+        assert!(
+            profile
+                .store_template("архив", updated.clone(), false)
+                .is_err()
+        );
+        assert_eq!(
+            profile.store_template("архив", updated, true).unwrap(),
+            "Архив"
+        );
+        assert_eq!(
+            profile.rename_template("Архив", " Работа ").unwrap(),
+            "Работа"
+        );
+        let stored = read(&path).unwrap();
+        assert_eq!(
+            stored["custom_templates"]["Работа"]["created"],
+            "2025-01-03"
+        );
+        assert_eq!(stored["unrelated"], 17);
+        profile.remove_template("Работа").unwrap();
+        assert!(
+            read(&path).unwrap()["custom_templates"]
+                .as_object()
+                .unwrap()
+                .is_empty()
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

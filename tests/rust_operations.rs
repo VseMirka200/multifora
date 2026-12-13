@@ -1,10 +1,13 @@
 use chrono::NaiveDate;
-use multifora::craft::{Convert, Craft, ExportProgress, Folder, MergeFormat, PdfMethod};
+use multifora::craft::{
+    Convert, Craft, ExportProgress, Folder, MergeFormat, PdfMethod, file_revision,
+};
 use multifora::formats::{self, Engine, Family, Route};
 use multifora::rename::{self, Rule, Template};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 
 struct Fixtures(PathBuf);
@@ -70,10 +73,12 @@ fn rename_swaps_copies_and_rolls_back_on_cancellation() {
     let result = rename::execute(&entries, || cancel.get(), |_| cancel.set(true)).unwrap();
     assert!(result.cancelled);
     assert!(result.errors.is_empty());
+    assert_eq!(result.completed, vec![false, false]);
     assert_eq!(fs::read_to_string(&a).unwrap(), "a");
     assert_eq!(fs::read_to_string(&b).unwrap(), "b");
     let result = rename::execute(&entries, || false, |_| {}).unwrap();
     assert!(result.errors.is_empty());
+    assert_eq!(result.completed, vec![true, true]);
     assert_eq!(fs::read_to_string(&a).unwrap(), "b");
     assert_eq!(fs::read_to_string(&b).unwrap(), "a");
 }
@@ -135,6 +140,48 @@ fn multi_frame_compression_preserves_input_without_starting_cli() {
 }
 
 #[test]
+fn merging_selected_pages_stops_when_a_source_changed_after_preview() {
+    let fixture = Fixtures::new();
+    let source = fixture.file("исходный.pdf", "PDF fixture");
+    let revisions = [file_revision(&source).unwrap()];
+    fs::write(&source, "Different content with a different size").unwrap();
+    let craft = Craft::new(fixture.0.join("engines"), fixture.0.join("cache"));
+    let output = fixture.0.join("итог.pdf");
+    let error = craft
+        .merge_with_revisions(
+            &[source],
+            &output,
+            MergeFormat::Pdf,
+            &[(0, 0), (0, 1)],
+            Some(&revisions),
+            &|| false,
+        )
+        .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert!(!output.exists());
+    assert!(!fixture.0.join("cache").exists());
+}
+
+#[test]
+fn metadata_reads_dimensions_and_exif_without_decoding_pixels() {
+    let fixture = Fixtures::new();
+    let png = fixture.0.join("Фото.png");
+    image::RgbImage::new(17, 8).save(&png).unwrap();
+    let template = Template::parse("{width}x{height}_{exif_date}_{name}").unwrap();
+    let fields = rename::metadata::for_template(&png, &template).unwrap();
+    assert_eq!(fields["width"], "17");
+    assert_eq!(fields["height"], "8");
+    assert!(!fields.contains_key("exif_date"));
+
+    // TIFF с одним полем DateTime, где ASCII-строка начинается сразу после каталога IFD.
+    let mut tiff = b"II\x2a\0\x08\0\0\0\x01\0\x32\x01\x02\0\x14\0\0\0\x1a\0\0\0\0\0\0\0".to_vec();
+    tiff.extend_from_slice(b"2024:07:03 08:09:10\0");
+    let tiff = fixture.file("Дата.tiff", tiff);
+    let fields = rename::metadata::for_template(&tiff, &template).unwrap();
+    assert_eq!(fields["exif_date"], "2024-07-03");
+}
+
+#[test]
 #[ignore = "требует локальных WordCraft и PdfCraft из манифеста"]
 fn craft_smoke_with_real_windows_engines() {
     let fixture = Fixtures::new();
@@ -189,6 +236,59 @@ fn craft_smoke_with_real_windows_engines() {
         2
     );
     let original = fs::read(&merged).unwrap();
+    let preview = craft
+        .preview_page(&merged, 1, &fixture.0, &|| false)
+        .unwrap();
+    assert_eq!(preview.pages, 2);
+    assert!(preview.image.width() > 0 && preview.image.height() > 0);
+    let mut thumbnail_pages = Vec::new();
+    craft
+        .visit_thumbnails(&merged, &fixture.0, &|| false, |page, image| {
+            assert!(image.width() <= 72 && image.height() <= 88);
+            thumbnail_pages.push(page);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(thumbnail_pages, vec![0, 1]);
+    let cancel_thumbnails = Cell::new(false);
+    let interrupted = craft.visit_thumbnails(
+        &merged,
+        &fixture.0,
+        &|| cancel_thumbnails.get(),
+        |page, _| {
+            assert_eq!(page, 0);
+            cancel_thumbnails.set(true);
+            Ok(())
+        },
+    );
+    assert_eq!(interrupted.unwrap_err().kind(), io::ErrorKind::Interrupted);
+    assert_eq!(fs::read(&merged).unwrap(), original);
+    let mut docx = None;
+    craft
+        .convert(
+            &first,
+            &Convert {
+                target: "DOCX",
+                source: Some("HTML"),
+                family: Some(Family::Document),
+                folder: &Folder::Beside,
+                sample: false,
+            },
+            &|| false,
+            |output| docx = Some(output.path),
+        )
+        .unwrap();
+    let docx = docx.unwrap();
+    let original_docx = fs::read(&docx).unwrap();
+    let mut pages = Vec::new();
+    craft
+        .visit_thumbnails(&docx, &fixture.0, &|| false, |page, _| {
+            pages.push(page);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(pages, [0]);
+    assert_eq!(fs::read(&docx).unwrap(), original_docx);
     let export = Convert {
         target: "PNG",
         source: Some("PDF"),

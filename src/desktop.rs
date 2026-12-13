@@ -1,6 +1,8 @@
+mod appearance;
 mod instance;
 mod jobs;
 mod native;
+mod pages;
 mod preview;
 mod profile;
 mod queue;
@@ -13,18 +15,35 @@ use multifora::formats::{self, Family};
 use multifora::rename::{Case, Rule, Template};
 use multifora::updates;
 use native::{create, message, send, set_text, text, wide};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use templates::NumberingMode;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    BeginPaint, EndPaint, HDC, InvalidateRect, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_ERASE,
+    RDW_INVALIDATE, RedrawWindow, ScreenToClient,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::SystemServices::{SS_BITMAP, SS_CENTERIMAGE};
-use windows_sys::Win32::UI::Controls::{EM_REPLACESEL, EM_SCROLLCARET, EM_SETCUEBANNER, EM_SETSEL};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows_sys::Win32::System::SystemServices::SS_OWNERDRAW;
+use windows_sys::Win32::UI::Controls::{
+    DRAWITEMSTRUCT, EM_REPLACESEL, EM_SCROLLCARET, EM_SETCUEBANNER, EM_SETSEL, LVN_BEGINDRAG,
+    LVN_ITEMCHANGED, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, NMLISTVIEW, ODT_BUTTON, ODT_COMBOBOX,
+    ODT_LISTBOX, ODT_STATIC,
+};
+use windows_sys::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow,
+    SetProcessDpiAwarenessContext,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture,
+    SetFocus, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F1, VK_F5, VK_F6, VK_F7, VK_F8, VK_LEFT,
+    VK_RIGHT,
+};
 use windows_sys::Win32::UI::Shell::{DragAcceptFiles, HDROP};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -33,7 +52,6 @@ const REMOVE: u16 = 102;
 const CLEAR: u16 = 103;
 const UP: u16 = 104;
 const DOWN: u16 = 105;
-const OPERATION: u16 = 106;
 const MODE: u16 = 107;
 const PREVIEW: u16 = 108;
 const EXECUTE: u16 = 109;
@@ -53,27 +71,77 @@ const CATEGORY: u16 = 122;
 const FILE_QUEUE: u16 = 123;
 const IMPORT_TEMPLATES: u16 = 124;
 const EXPORT_TEMPLATES: u16 = 125;
-const PREVIOUS_DOCUMENT: u16 = 126;
-const NEXT_DOCUMENT: u16 = 127;
-const PREVIOUS_PAGE: u16 = 128;
-const NEXT_PAGE: u16 = 129;
-const ADD_PAGE: u16 = 130;
-const CLOSE_PREVIEW: u16 = 131;
+const PAGE_GRID: u16 = 126;
+const PREVIOUS_PAGE: u16 = 127;
+const NEXT_PAGE: u16 = 128;
+const SELECT_PAGES: u16 = 129;
 const CHECK_UPDATE: u16 = 132;
 const AUTO_UPDATE_CHECK: u16 = 133;
-const PREVIEW_CONTROLS: [u16; 6] = [
-    PREVIOUS_DOCUMENT,
-    NEXT_DOCUMENT,
-    PREVIOUS_PAGE,
-    NEXT_PAGE,
-    ADD_PAGE,
-    CLOSE_PREVIEW,
+const OPERATION_TABS: [u16; 4] = [134, 135, 136, 137];
+const THEME_SYSTEM: u16 = 138;
+const THEME_LIGHT: u16 = 139;
+const THEME_DARK: u16 = 140;
+const FOCUS_SEARCH: u16 = 141;
+const SELECT_VISIBLE: u16 = 142;
+const OPEN_FOLDER: u16 = 143;
+const RENAME_TEMPLATE: u16 = 144;
+const REMOVE_TEMPLATE: u16 = 145;
+const AUTO_CLEAR: u16 = 146;
+const CLEAR_BY_OPERATION: [(u16, &str, &str); 3] = [
+    (147, "rename", "После переименования"),
+    (148, "convert", "После конвертации"),
+    (149, "compress", "После сжатия"),
 ];
+const SOURCE_FORMAT: u16 = 150;
+const TARGET_FORMAT: u16 = 151;
+const ADD_FOLDER: u16 = 152;
+const SETTINGS: u16 = 153;
+const DETAILS: u16 = 154;
+const QUEUE_ACTIONS: u16 = 155;
+const RULE_FIELD: u16 = 160;
+const SELECT_HEADER: u16 = 157;
+const EXTENSIONS: u16 = 158;
+const NUMBERING_TABS: [(u16, NumberingMode, &str); 3] = [
+    (170, NumberingMode::Simple, "Простая"),
+    (171, NumberingMode::Prefix, "С префиксом"),
+    (172, NumberingMode::Date, "С датой"),
+];
+const NUMBER_EDIT: u16 = 173;
+const DATE_FORMATS: [(u16, &str, &str); 2] =
+    [(176, "2024-01-15", "ymd"), (177, "15-01-2024", "dmy")];
+const DEFAULT_NUMBERS: [&str; 3] = ["1", "1", "3"];
+const AUTO_SOURCE: &str = "Все подходящие форматы";
+const TAB_LABELS: [&str; 4] = ["Переименование", "Конвертация", "Объединение", "Сжатие"];
+const MIN_WIDTH: i32 = 773;
+const MIN_HEIGHT: i32 = 565;
 
+macro_rules! icon {
+    ($name:literal) => {
+        include_str!(concat!("../assets/ui/icons/light/", $name, ".svg"))
+    };
+}
+
+const ICONS: &[(u16, &str)] = &[
+    (ADD, icon!("add-file")),
+    (ADD_FOLDER, icon!("add-folder")),
+    (REMOVE, icon!("remove")),
+    (CLEAR, icon!("clear-selection")),
+    (HELP, icon!("guide")),
+    (SAVE_TEMPLATE, icon!("save")),
+    (OPEN, icon!("document")),
+    (OPEN_FOLDER, icon!("choose-folder")),
+    (DETAILS, icon!("help")),
+    (ENGINES, icon!("settings")),
+    (OPERATION_TABS[0], icon!("rename")),
+    (OPERATION_TABS[1], icon!("convert")),
+    (OPERATION_TABS[2], icon!("merge")),
+    (OPERATION_TABS[3], icon!("compress")),
+];
+const GRID_BUTTONS: [u16; 2] = [PREVIOUS_PAGE, NEXT_PAGE];
 const RENAME_MODES: &[&str] = &[
-    "Маска",
-    "Префикс",
-    "Суффикс",
+    "Пользовательский шаблон",
+    "Добавить текст в начало",
+    "Добавить текст в конец",
     "Удалить с начала",
     "Удалить с конца",
     "Удалить текст",
@@ -95,12 +163,27 @@ const COMPRESS_MODES: &[&str] = &[
 struct App {
     window: HWND,
     controls: BTreeMap<u16, HWND>,
+    buttons: Vec<HWND>,
+    queue_menu: Menu,
+    pages: pages::Pages,
+    style: appearance::Style,
+    operation: usize,
     queue: HWND,
     log: HWND,
     count: HWND,
-    preview_picture: HWND,
-    preview_caption: HWND,
-    preview: Option<preview::Preview>,
+    rule_label: HWND,
+    queue_header: HWND,
+    empty_queue: HWND,
+    show_details: bool,
+    preview_dirty: Cell<bool>,
+    proposed_names: BTreeMap<PathBuf, String>,
+    numbering: NumberingMode,
+    number_fields: [HWND; 3],
+    number_labels: [HWND; 3],
+    number_options: [String; 3],
+    number_values: [[String; 3]; 3],
+    plain_prefix: String,
+    grid: preview::Grid,
     labels: [HWND; 3],
     parameters: [HWND; 3],
     files: Vec<PathBuf>,
@@ -108,6 +191,7 @@ struct App {
     marked: BTreeSet<PathBuf>,
     output: Option<PathBuf>,
     active: Option<Active>,
+    clear_scope: Option<BTreeSet<PathBuf>>,
     update: Option<UpdateAction>,
     retry: Option<Box<Job>>,
     closing: bool,
@@ -125,70 +209,133 @@ enum UpdateAction {
     Installer(updates::Installer),
 }
 
+struct Menu(HMENU);
+
+impl Drop for Menu {
+    fn drop(&mut self) {
+        unsafe { DestroyMenu(self.0) };
+    }
+}
+
 impl App {
     fn new(window: HWND) -> io::Result<Self> {
-        create_menu(window)?;
+        let queue_menu = menu_items(&[
+            (REMOVE, "Убрать выбранные"),
+            (CLEAR, "Очистить очередь"),
+            (UP, "Выше"),
+            (DOWN, "Ниже"),
+            (RETRY, "Повторить операцию"),
+        ])?;
+        append_menu(
+            queue_menu.0,
+            "Шаблоны",
+            &[
+                (IMPORT_TEMPLATES, "Импортировать шаблоны JSON"),
+                (EXPORT_TEMPLATES, "Экспортировать шаблоны JSON"),
+                (RENAME_TEMPLATE, "Переименовать выбранный шаблон"),
+                (REMOVE_TEMPLATE, "Удалить выбранный шаблон"),
+            ],
+        )?;
+        let profile = profile::Profile::load();
+        let dpi = unsafe { GetDpiForWindow(window) }.max(96);
+        let mut style = appearance::Style::new(profile.theme(), dpi)?;
+        style.load_icons(ICONS);
         let mut controls = BTreeMap::new();
         let mut entries = Vec::new();
+        let mut button_handles = Vec::new();
         let buttons = [
-            (ADD, "Добавить файлы", 12, 12, 126),
-            (REMOVE, "Убрать", 145, 12, 84),
-            (CLEAR, "Очистить", 236, 12, 88),
-            (UP, "Выше", 332, 12, 70),
-            (DOWN, "Ниже", 409, 12, 70),
-            (ENGINES, "Движки", 487, 12, 88),
-            (HELP, "Руководство", 582, 12, 104),
-            (PREVIEW, "Предпросмотр", 12, 171, 120),
-            (EXECUTE, "Выполнить", 139, 171, 100),
-            (CANCEL, "Отмена", 246, 171, 82),
-            (OPEN, "Открыть результат", 335, 171, 144),
-            (SAVE_TEMPLATE, "Сохранить маску", 487, 171, 128),
-            (RETRY, "Повторить", 622, 171, 86),
+            (ADD, "Добавить файлы", 12, 164, 168),
+            (ADD_FOLDER, "Добавить папку", 186, 164, 148),
+            (QUEUE_ACTIONS, "Действия", 340, 164, 92),
+            (SAVE_TEMPLATE, "Сохранить шаблон", 20, 118, 206),
+            (PREVIEW, "Предпросмотр", 438, 164, 162),
+            (CANCEL, "Отмена", 606, 164, 67),
+            (RETRY, "Повторить", 679, 164, 76),
+            (OPEN, "Открыть", 0, 0, 0),
+            (OPEN_FOLDER, "Папка результата", 0, 0, 0),
+            (DETAILS, "Подробности", 0, 0, 0),
+            (EXECUTE, "Выполнить", 0, 0, 0),
+            (SETTINGS, "Настройки", 0, 0, 0),
+            (HELP, "Справка", 0, 0, 0),
         ];
         for (index, label, x, y, width) in buttons {
-            let control = create(window, index, "BUTTON", label, WS_TABSTOP)?;
+            let control = create(
+                window,
+                index,
+                "BUTTON",
+                label,
+                WS_TABSTOP | BS_OWNERDRAW as u32,
+            )?;
+            button_handles.push(control);
             controls.insert(index, control);
-            entries.push((x, y, width, 28, control));
+            if width > 0 {
+                entries.push((x, y, width, 28, control));
+            }
+        }
+        for (index, (id, label)) in OPERATION_TABS.into_iter().zip(TAB_LABELS).enumerate() {
+            let control = create(
+                window,
+                id,
+                "BUTTON",
+                label,
+                WS_TABSTOP | BS_OWNERDRAW as u32,
+            )?;
+            button_handles.push(control);
+            controls.insert(id, control);
+            let (x, width) = [(12, 155), (173, 132), (401, 132), (311, 84)][index];
+            entries.push((x, 1, width, 32, control));
+        }
+        for (id, label) in NUMBERING_TABS
+            .map(|(id, _, label)| (id, label))
+            .into_iter()
+            .chain(DATE_FORMATS.map(|(id, label, _)| (id, label)))
+        {
+            let control = create(
+                window,
+                id,
+                "BUTTON",
+                label,
+                WS_TABSTOP | BS_OWNERDRAW as u32,
+            )?;
+            button_handles.push(control);
+            controls.insert(id, control);
         }
         for (id, label) in [
-            (PREVIOUS_DOCUMENT, "← Документ"),
-            (NEXT_DOCUMENT, "Документ →"),
-            (PREVIOUS_PAGE, "← Страница"),
-            (NEXT_PAGE, "Страница →"),
-            (ADD_PAGE, "Добавить страницу"),
-            (CLOSE_PREVIEW, "Закрыть"),
+            (PREVIOUS_PAGE, "← Переместить"),
+            (NEXT_PAGE, "Переместить →"),
         ] {
-            let control = create(window, id, "BUTTON", label, WS_TABSTOP)?;
+            let control = create(
+                window,
+                id,
+                "BUTTON",
+                label,
+                WS_TABSTOP | BS_OWNERDRAW as u32,
+            )?;
+            button_handles.push(control);
             unsafe { ShowWindow(control, SW_HIDE) };
             controls.insert(id, control);
         }
-        let preview_picture = create(window, 0, "STATIC", "", SS_BITMAP | SS_CENTERIMAGE)?;
-        let preview_caption = create(window, 0, "STATIC", "", 0)?;
-        unsafe {
-            ShowWindow(preview_picture, SW_HIDE);
-            ShowWindow(preview_caption, SW_HIDE);
-        }
-        for (id, x, width) in [
-            (OPERATION, 12, 220),
-            (MODE, 240, 240),
-            (TEMPLATES, 488, 198),
-            (CATEGORY, 272, 210),
+        let grid = preview::Grid::new(window, PAGE_GRID)?;
+        for (id, x, y, width) in [
+            (MODE, 20, 61, 206),
+            (TEMPLATES, 20, 90, 206),
+            (EXTENSIONS, 12, 200, 128),
+            (CATEGORY, 146, 200, 104),
+            (SOURCE_FORMAT, 409, 52, 220),
+            (TARGET_FORMAT, 409, 82, 220),
         ] {
             let control = create(
                 window,
                 id,
                 "COMBOBOX",
                 "",
-                WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST as u32,
+                WS_TABSTOP
+                    | WS_VSCROLL
+                    | (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32,
             )?;
+            native::style_combo(control)?;
             controls.insert(id, control);
-            entries.push((
-                x,
-                if id == CATEGORY { 207 } else { 50 },
-                width,
-                260,
-                control,
-            ));
+            entries.push((x, y, width, 260, control));
         }
         combo(controls[&CATEGORY], queue::CATEGORIES);
         let search = create(
@@ -205,23 +352,38 @@ impl App {
             wide("Поиск по имени файла").as_ptr() as LPARAM,
         );
         controls.insert(SEARCH, search);
-        entries.push((12, 208, 252, 24, search));
         let count = create(window, 0, "STATIC", "", 0)?;
-        entries.push((490, 209, 195, 25, count));
-        combo(
-            controls[&OPERATION],
-            &["Переименование", "Конвертация", "Объединение", "Сжатие"],
-        );
+        let rule_label = create(window, 0, "STATIC", "Правило", 0)?;
+        entries.push((21, 42, 205, 18, rule_label));
+        let queue_header = create(
+            window,
+            SELECT_HEADER,
+            "STATIC",
+            "",
+            SS_OWNERDRAW | windows_sys::Win32::System::SystemServices::SS_NOTIFY,
+        )?;
+        let empty_queue = create(window, 0, "STATIC", "", SS_OWNERDRAW)?;
         let mut labels = [null_mut(); 3];
         let mut parameters = [null_mut(); 3];
+        let mut number_fields = [null_mut(); 3];
+        let mut number_labels = [null_mut(); 3];
         for index in 0..3 {
             labels[index] = create(window, 0, "STATIC", "", 0)?;
             parameters[index] = create(
                 window,
-                0,
+                RULE_FIELD + index as u16,
                 "EDIT",
                 "",
                 WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
+            )?;
+            number_labels[index] =
+                create(window, 0, "STATIC", ["Начало", "Шаг", "Цифры"][index], 0)?;
+            number_fields[index] = create(
+                window,
+                NUMBER_EDIT + index as u16,
+                "EDIT",
+                DEFAULT_NUMBERS[index],
+                WS_TABSTOP | WS_BORDER | (ES_AUTOHSCROLL | ES_NUMBER) as u32,
             )?;
         }
         let queue = create(
@@ -232,10 +394,15 @@ impl App {
             WS_TABSTOP
                 | WS_BORDER
                 | WS_VSCROLL
-                | WS_HSCROLL
-                | (LBS_EXTENDEDSEL | LBS_NOTIFY) as u32,
+                | (LBS_MULTIPLESEL
+                    | LBS_NOTIFY
+                    | LBS_OWNERDRAWFIXED
+                    | LBS_HASSTRINGS
+                    | LBS_NOINTEGRALHEIGHT) as u32,
         )?;
-        send(queue, LB_SETHORIZONTALEXTENT, 1600, 0);
+        for edit in parameters.into_iter().chain(number_fields).chain([search]) {
+            native::style_edit(edit)?;
+        }
         let log = create(
             window,
             0,
@@ -250,13 +417,28 @@ impl App {
         )?;
         let mut app = Self {
             window,
+            queue_menu,
+            pages: pages::Pages::new(window)?,
+            buttons: button_handles,
+            style,
+            operation: profile.operation(),
             controls,
             queue,
             log,
             count,
-            preview_picture,
-            preview_caption,
-            preview: None,
+            rule_label,
+            queue_header,
+            empty_queue,
+            show_details: false,
+            preview_dirty: Cell::new(true),
+            proposed_names: BTreeMap::new(),
+            numbering: NumberingMode::Simple,
+            number_fields,
+            number_labels,
+            number_options: ["_".to_owned(), "фото_".to_owned(), "ymd".to_owned()],
+            number_values: std::array::from_fn(|_| DEFAULT_NUMBERS.map(str::to_owned)),
+            plain_prefix: String::new(),
+            grid,
             labels,
             parameters,
             files: Vec::new(),
@@ -264,86 +446,414 @@ impl App {
             marked: BTreeSet::new(),
             output: None,
             active: None,
+            clear_scope: None,
             update: None,
             retry: None,
             closing: false,
-            profile: profile::Profile::load(),
+            profile,
             entries,
         };
-        send(
-            app.controls[&OPERATION],
-            CB_SETCURSEL,
-            app.profile.operation(),
-            0,
-        );
+        app.apply_style();
         app.operation_changed();
-        app.update_check_menu();
-        unsafe { EnableWindow(app.controls[&OPEN], 0) };
+        unsafe {
+            EnableWindow(app.controls[&OPEN], 0);
+            EnableWindow(app.controls[&OPEN_FOLDER], 0);
+            ShowWindow(app.log, SW_HIDE);
+        }
         Ok(app)
+    }
+
+    fn apply_style(&self) {
+        let controls = self
+            .controls
+            .values()
+            .copied()
+            .chain(self.labels)
+            .chain(self.parameters)
+            .chain(self.number_fields)
+            .chain(self.number_labels)
+            .chain(self.pages.controls())
+            .chain([
+                self.queue,
+                self.log,
+                self.count,
+                self.rule_label,
+                self.queue_header,
+                self.empty_queue,
+                self.grid.window,
+                self.grid.caption,
+            ]);
+        self.style.fonts(controls, self.log, self.count);
+        self.style.thumbnail_colors(self.grid.window);
+        send(self.queue, LB_SETITEMHEIGHT, 0, self.style.px(32) as LPARAM);
+        for id in [
+            MODE,
+            TEMPLATES,
+            CATEGORY,
+            EXTENSIONS,
+            SOURCE_FORMAT,
+            TARGET_FORMAT,
+        ] {
+            send(
+                self.controls[&id],
+                CB_SETITEMHEIGHT,
+                0,
+                self.style.px(28) as LPARAM,
+            );
+            send(
+                self.controls[&id],
+                CB_SETITEMHEIGHT,
+                usize::MAX,
+                self.style.px(24) as LPARAM,
+            );
+        }
+        self.style.chrome(self.window);
+        unsafe {
+            RedrawWindow(
+                self.window,
+                null(),
+                null_mut(),
+                RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN,
+            );
+        }
+    }
+
+    fn change_style(&mut self, mode: appearance::Mode, dpi: u32) -> io::Result<()> {
+        let mut style = appearance::Style::new(mode, dpi)?;
+        style.load_icons(ICONS);
+        let previous = std::mem::replace(&mut self.style, style);
+        self.apply_style();
+        self.layout();
+        drop(previous);
+        Ok(())
+    }
+
+    fn draw(&self, item: &DRAWITEMSTRUCT) {
+        match item.CtlType {
+            ODT_BUTTON => {
+                let id = item.CtlID as u16;
+                let role = if id == EXECUTE || id == ADD {
+                    appearance::Role::Primary
+                } else if matches!(id, SETTINGS | HELP) {
+                    appearance::Role::Tab(self.pages.selected(id))
+                } else if let Some(index) = OPERATION_TABS.iter().position(|&tab| tab == id) {
+                    appearance::Role::Tab(!self.pages.active() && index == self.operation)
+                } else if let Some((_, mode, _)) =
+                    NUMBERING_TABS.iter().find(|&&(number, _, _)| number == id)
+                {
+                    appearance::Role::Choice(self.numbering == *mode)
+                } else if let Some((_, _, format)) =
+                    DATE_FORMATS.iter().find(|&&(control, _, _)| control == id)
+                {
+                    appearance::Role::Choice(self.number_options[2] == *format)
+                } else {
+                    self.pages
+                        .role(id, self)
+                        .unwrap_or(appearance::Role::Normal)
+                };
+                self.style.button(item, role);
+            }
+            ODT_LISTBOX if item.hwndItem == self.queue => {
+                let row = item.itemID as usize;
+                let file = self
+                    .visible
+                    .get(row)
+                    .and_then(|&index| self.files.get(index));
+                let name = file
+                    .and_then(|path| path.file_name())
+                    .map(|name| name.to_string_lossy())
+                    .unwrap_or_default();
+                let proposed = file
+                    .and_then(|path| self.proposed_names.get(path))
+                    .map_or("", String::as_str);
+                let extension = file
+                    .and_then(|path| path.extension())
+                    .map(|extension| extension.to_string_lossy().to_uppercase())
+                    .unwrap_or_default();
+                let folder = file
+                    .and_then(|path| path.parent())
+                    .map(Path::to_string_lossy)
+                    .unwrap_or_default();
+                let columns = if self.operation() == 0 {
+                    [&*name, proposed, &extension]
+                } else {
+                    [&*name, &extension, &*folder]
+                };
+                self.style.queue_row(
+                    item,
+                    columns,
+                    file.is_some_and(|file| self.marked.contains(file)),
+                    false,
+                    self.has_page_grid(),
+                );
+            }
+            ODT_COMBOBOX => {
+                self.style
+                    .row(item, &combo_label(item.hwndItem, item.itemID), None, false)
+            }
+            ODT_STATIC if item.hwndItem == self.queue_header => {
+                self.style.queue_row(
+                    item,
+                    if self.operation() == 0 {
+                        ["Старое имя", "Новое имя", "Тип файла"]
+                    } else if self.has_page_grid() {
+                        ["Исходные документы", "Формат", ""]
+                    } else {
+                        ["Имя файла", "Тип файла", "Исходная папка"]
+                    },
+                    !self.visible.is_empty()
+                        && self
+                            .visible
+                            .iter()
+                            .all(|&index| self.marked.contains(&self.files[index])),
+                    true,
+                    self.has_page_grid(),
+                );
+            }
+            ODT_STATIC if item.hwndItem == self.empty_queue => {
+                self.style.empty_queue(item, !self.files.is_empty());
+            }
+            _ => {}
+        }
     }
 
     fn layout(&self) {
         let mut rect = RECT::default();
         unsafe { GetClientRect(self.window, &mut rect) };
-        let width = (rect.right - 24).max(0);
+        let px = |value| self.style.px(value);
+        let width = (rect.right - px(24)).max(0);
+        let place = |control, x, y, w: i32, h: i32| unsafe {
+            MoveWindow(control, x, y, w.max(0), h.max(0), 0);
+        };
         for &(x, y, w, h, control) in &self.entries {
-            unsafe { MoveWindow(control, x, y, w, h, 1) };
+            let y = if self.has_page_grid() && matches!(y, 164 | 200) {
+                y - 54
+            } else {
+                y
+            };
+            place(control, px(x), px(y), px(w), px(h));
         }
+        place(
+            self.controls[&SETTINGS],
+            rect.right - px(206),
+            px(1),
+            px(104),
+            px(32),
+        );
+        place(
+            self.controls[&HELP],
+            rect.right - px(99),
+            px(1),
+            px(87),
+            px(32),
+        );
         for index in 0..3 {
-            let y = 85 + index as i32 * 26;
-            unsafe {
-                MoveWindow(self.labels[index], 12, y + 3, 235, 22, 1);
-                MoveWindow(self.parameters[index], 250, y, (width - 238).max(0), 24, 1);
-            }
+            let y = 52 + index as i32 * 30;
+            place(self.labels[index], px(242), px(y + 4), px(162), px(23));
+            place(
+                self.parameters[index],
+                px(409),
+                px(y),
+                rect.right - px(433),
+                px(27),
+            );
         }
-        let panels = (rect.bottom - 264).max(0);
-        let log_height = panels / 3;
-        let queue_height = panels - log_height;
-        let panel_width = if self.preview.is_some() { 302 } else { 0 };
-        unsafe {
-            MoveWindow(
-                self.queue,
-                12,
-                240,
-                (width - panel_width).max(0),
-                queue_height,
-                1,
-            );
-            MoveWindow(
-                self.log,
-                12,
-                250 + queue_height,
-                (width - panel_width).max(0),
-                log_height,
-                1,
-            );
-            if self.preview.is_some() {
-                let x = width - panel_width + 22;
-                MoveWindow(self.preview_caption, x, 240, 278, 23, 1);
-                for (index, id) in PREVIEW_CONTROLS.iter().enumerate() {
-                    MoveWindow(
-                        self.controls[id],
-                        x + (index as i32 % 2) * 142,
-                        267 + (index as i32 / 2) * 29,
-                        136,
-                        25,
-                        1,
-                    );
-                }
-                MoveWindow(
-                    self.preview_picture,
-                    x,
-                    356,
-                    278,
-                    (rect.bottom - 368).max(0),
-                    1,
+        if self.is_numbering() {
+            let start = px(403);
+            let end = rect.right - px(21);
+            let column = ((end - start - px(12)) / 3).max(0);
+            place(self.controls[&MODE], px(20), px(61), px(371), px(260));
+            for (index, (id, _, _)) in NUMBERING_TABS.iter().enumerate() {
+                place(
+                    self.controls[id],
+                    px(20 + index as i32 * 103),
+                    px(91),
+                    px(98),
+                    px(27),
                 );
             }
+            place(self.controls[&TEMPLATES], px(20), px(121), px(198), px(260));
+            place(
+                self.controls[&SAVE_TEMPLATE],
+                px(225),
+                px(121),
+                px(166),
+                px(27),
+            );
+            place(self.labels[1], start, px(43), end - start, px(18));
+            place(self.parameters[1], start, px(62), end - start, px(26));
+            for (index, (id, _, _)) in DATE_FORMATS.into_iter().enumerate() {
+                place(
+                    self.controls[&id],
+                    start + px(index as i32 * 123),
+                    px(62),
+                    px(117),
+                    px(26),
+                );
+            }
+            for index in 0..3 {
+                let x = start + (column + px(6)) * index as i32;
+                place(self.number_labels[index], x, px(94), column, px(18));
+                place(self.number_fields[index], x, px(113), column, px(28));
+            }
+        }
+        place(
+            self.controls[&SEARCH],
+            px(256),
+            px(if self.has_page_grid() { 146 } else { 200 }),
+            rect.right - px(268),
+            px(28),
+        );
+        let queue_width = if self.has_page_grid() {
+            width * 29 / 100
+        } else {
+            width
+        };
+        let footer = rect.bottom - px(45);
+        let info = footer - px(22);
+        let log_height = if self.show_details {
+            ((info - px(236)) / 3).clamp(px(54), px(160))
+        } else {
+            0
+        };
+        let list_bottom = info - log_height - px(8);
+        let list_top = px(if self.has_page_grid() { 183 } else { 237 });
+        let header_height = px(30);
+        place(
+            self.queue_header,
+            px(12),
+            list_top,
+            queue_width,
+            header_height,
+        );
+        place(
+            self.queue,
+            px(12),
+            list_top + header_height,
+            queue_width,
+            list_bottom - list_top - header_height,
+        );
+        place(
+            self.empty_queue,
+            px(12),
+            list_top,
+            queue_width,
+            list_bottom - list_top,
+        );
+        place(
+            self.log,
+            px(12),
+            list_bottom + px(4),
+            queue_width,
+            log_height,
+        );
+        place(self.count, px(15), info, width, px(19));
+        let gaps = px(6);
+        let slot = (width - gaps * 3) / 4;
+        for (index, id) in [OPEN, OPEN_FOLDER, DETAILS, EXECUTE]
+            .into_iter()
+            .enumerate()
+        {
+            let x = px(12) + (slot + gaps) * index as i32;
+            place(
+                self.controls[&id],
+                x,
+                footer,
+                if index < 3 {
+                    slot
+                } else {
+                    rect.right - px(12) - x
+                },
+                px(33),
+            );
+        }
+        if self.has_page_grid() {
+            let x = px(12) + queue_width + px(10);
+            let available = rect.right - px(12) - x;
+            place(self.grid.caption, x, list_top + px(31), available, px(26));
+            for (index, id) in GRID_BUTTONS.into_iter().enumerate() {
+                place(
+                    self.controls[&id],
+                    rect.right - px(254 - index as i32 * 123),
+                    list_top,
+                    px(119),
+                    px(27),
+                );
+            }
+            place(
+                self.grid.window,
+                x,
+                list_top + px(57),
+                available,
+                list_bottom - list_top - px(57),
+            );
+            self.grid.resize(&self.style, available);
+        }
+        self.pages.layout(&self.style, &rect, self.active.is_some());
+        unsafe {
+            RedrawWindow(
+                self.window,
+                null(),
+                null_mut(),
+                RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN,
+            );
+        }
+    }
+
+    fn paint_background(&self, dc: HDC) {
+        let mut area = RECT::default();
+        unsafe { GetClientRect(self.window, &mut area) };
+        let px = |value| self.style.px(value);
+        let card = RECT {
+            left: px(12),
+            top: px(40),
+            right: area.right - px(12),
+            bottom: px(if self.has_page_grid() { 101 } else { 155 }),
+        };
+        let card = if self.pages.active() {
+            self.pages.sidebar(&area, &self.style)
+        } else {
+            Some(card)
+        };
+        self.style.erase(dc, &area, card.as_ref());
+    }
+
+    fn open_page(&mut self, id: u16) {
+        let workspace = self
+            .controls
+            .iter()
+            .filter_map(|(&id, &control)| {
+                (!OPERATION_TABS.contains(&id) && !matches!(id, SETTINGS | HELP)).then_some(control)
+            })
+            .chain(self.labels)
+            .chain(self.parameters)
+            .chain(self.number_fields)
+            .chain(self.number_labels)
+            .chain([
+                self.rule_label,
+                self.log,
+                self.count,
+                self.queue,
+                self.queue_header,
+                self.empty_queue,
+                self.grid.window,
+                self.grid.caption,
+            ]);
+        self.pages.open(id, workspace);
+        self.update_buttons();
+        self.layout();
+    }
+
+    fn close_page(&mut self) {
+        if self.pages.active() {
+            self.pages.close();
+            self.refresh_queue();
+            self.layout();
         }
     }
 
     fn operation(&self) -> usize {
-        selected(self.controls[&OPERATION])
+        self.operation
     }
 
     fn mode(&self) -> usize {
@@ -351,8 +861,23 @@ impl App {
     }
 
     fn operation_changed(&mut self) {
-        self.close_preview();
         let operation = self.operation();
+        set_text(
+            self.controls[&PREVIEW],
+            if operation == 2 {
+                "Обновить страницы"
+            } else {
+                "Предпросмотр"
+            },
+        );
+        set_text(
+            self.controls[&EXECUTE],
+            ["Переименовать", "Конвертировать", "Объединить", "Сжать"][operation],
+        );
+        set_text(
+            self.rule_label,
+            ["Правило", "Тип файлов", "Формат результата", "Метод"][operation],
+        );
         combo(
             self.controls[&MODE],
             match operation {
@@ -364,6 +889,12 @@ impl App {
         );
         self.refresh_templates();
         self.mode_changed();
+        self.refresh_grid(false);
+        self.update_buttons();
+        unsafe { InvalidateRect(self.queue_header, null(), 0) };
+        for id in OPERATION_TABS {
+            unsafe { InvalidateRect(self.controls[&id], null(), 0) };
+        }
     }
 
     fn refresh_templates(&self) {
@@ -374,7 +905,130 @@ impl App {
         combo(self.controls[&TEMPLATES], &choices);
     }
 
+    fn select_template(&self, name: &str) {
+        if let Some(index) = self
+            .profile
+            .template_names()
+            .iter()
+            .position(|title| title == name)
+        {
+            send(self.controls[&TEMPLATES], CB_SETCURSEL, index + 1, 0);
+        }
+    }
+
+    fn selected_template(&self) -> Option<String> {
+        if self.operation() != 0 {
+            return None;
+        }
+        let index = selected(self.controls[&TEMPLATES]).checked_sub(1)?;
+        self.profile.template_names().into_iter().nth(index)
+    }
+
+    fn save_template(&mut self) -> io::Result<()> {
+        if self.operation() != 0 {
+            return Ok(());
+        }
+        let fields = self.parameters.map(text);
+        let entry = templates::capture(&self.rule(&fields)?, &fields[0])?;
+        let suggestion = self
+            .selected_template()
+            .unwrap_or_else(|| format!("Мой шаблон {}", self.profile.template_names().len() + 1));
+        let Some(name) = native::prompt_name(self.window, "Сохранить шаблон", &suggestion)?
+        else {
+            return Ok(());
+        };
+        let name = templates::name(&name)?;
+        let replace = if let Some(existing) = self.profile.matching_template(name) {
+            if !self.confirm(&format!("Обновить шаблон «{existing}»?")) {
+                return Ok(());
+            }
+            true
+        } else {
+            false
+        };
+        let title = self.profile.store_template(name, entry, replace)?;
+        self.refresh_templates();
+        self.select_template(&title);
+        self.append(&format!("Сохранён шаблон «{title}»"));
+        Ok(())
+    }
+
+    fn is_numbering(&self) -> bool {
+        self.operation() == 0 && self.mode() == 8
+    }
+
+    fn numbering_index(&self) -> usize {
+        match self.numbering {
+            NumberingMode::Simple => 0,
+            NumberingMode::Prefix => 1,
+            NumberingMode::Date => 2,
+        }
+    }
+
+    fn show_numbering(&self) {
+        let visible = self.is_numbering();
+        let dated = visible && self.numbering == NumberingMode::Date;
+        let show = if visible { SW_SHOW } else { SW_HIDE };
+        for control in self
+            .number_fields
+            .into_iter()
+            .chain(self.number_labels)
+            .chain(NUMBERING_TABS.map(|(id, _, _)| self.controls[&id]))
+        {
+            unsafe { ShowWindow(control, show) };
+        }
+        for (id, _, _) in DATE_FORMATS {
+            let control = self.controls[&id];
+            unsafe {
+                ShowWindow(control, if dated { SW_SHOW } else { SW_HIDE });
+                InvalidateRect(control, null(), 0);
+            }
+        }
+        if visible {
+            set_text(
+                self.labels[1],
+                ["Разделитель", "Префикс", "Формат даты"][self.numbering_index()],
+            );
+            set_text(
+                self.parameters[1],
+                &self.number_options[self.numbering_index()],
+            );
+            unsafe { ShowWindow(self.parameters[1], if dated { SW_HIDE } else { SW_SHOW }) };
+            for (field, value) in self
+                .number_fields
+                .into_iter()
+                .zip(&self.number_values[self.numbering_index()])
+            {
+                set_text(field, value);
+            }
+            for (id, _, _) in NUMBERING_TABS {
+                unsafe { InvalidateRect(self.controls[&id], null(), 0) };
+            }
+        }
+    }
+
+    fn manage_template(&mut self, command: u16) -> io::Result<()> {
+        let selected = self.selected_template().ok_or_else(|| {
+            io::Error::other("Выберите сохранённый шаблон на вкладке переименования")
+        })?;
+        if command == RENAME_TEMPLATE {
+            if let Some(name) = native::prompt_name(self.window, "Переименовать шаблон", &selected)?
+            {
+                let name = self.profile.rename_template(&selected, &name)?;
+                self.refresh_templates();
+                self.select_template(&name);
+                self.append(&format!("Шаблон переименован в «{name}»"));
+            }
+        } else if self.confirm(&format!("Удалить шаблон «{selected}»?")) {
+            self.profile.remove_template(&selected)?;
+            self.refresh_templates();
+            self.append(&format!("Шаблон «{selected}» удалён"));
+        }
+        Ok(())
+    }
+
     fn mode_changed(&self) {
+        self.preview_dirty.set(true);
         let (labels, defaults) = match (self.operation(), self.mode()) {
             (0, 0) => (["Маска имени", "", ""], ["{num:03d}_{name}", "", ""]),
             (0, 1 | 2) => (["Текст", "", ""], ["", "", ""]),
@@ -385,24 +1039,16 @@ impl App {
                 ["lower / upper / title / sentence / swap", "", ""],
                 ["lower", "", ""],
             ),
-            (0, 8) => (
-                [
-                    "Начало, шаг, разрядность",
-                    "Префикс",
-                    "Разделитель перед именем",
-                ],
-                ["1,1,3", "", "_"],
-            ),
+            (0, 8) => (["", "Разделитель", ""], ["", "", ""]),
             (0, _) => (["ymd / dmy", "", ""], ["ymd", "", ""]),
             (1, _) => (
                 [
-                    "Исходный формат (необязательно)",
+                    "Исходный формат",
                     "Целевой формат",
                     "Папка / рядом / подпапка",
                 ],
-                ["", "PDF", "подпапка"],
+                ["", "", "подпапка"],
             ),
-            (2, 0) => (["Страницы (документ:страница)", "", ""], ["", "", ""]),
             (2, _) => (["", "", ""], ["", "", ""]),
             (3, 4) => (
                 ["Качество JPEG и WebP, %", "Папка / рядом / заменить", ""],
@@ -416,7 +1062,7 @@ impl App {
             unsafe {
                 ShowWindow(
                     self.parameters[index],
-                    if labels[index].is_empty() {
+                    if labels[index].is_empty() || (self.operation() == 1 && index < 2) {
                         SW_HIDE
                     } else {
                         SW_SHOW
@@ -432,58 +1078,121 @@ impl App {
                 );
             }
         }
+        for id in [SOURCE_FORMAT, TARGET_FORMAT] {
+            unsafe {
+                ShowWindow(
+                    self.controls[&id],
+                    if self.operation() == 1 {
+                        SW_SHOW
+                    } else {
+                        SW_HIDE
+                    },
+                )
+            };
+        }
         if self.operation() == 1 {
             set_text(self.parameters[2], &self.profile.conversion_folder());
+            self.refresh_formats();
         } else if self.operation() == 3 && self.mode() == 4 {
             set_text(self.parameters[1], &self.profile.compression_folder());
         }
         self.update_buttons();
+        self.show_numbering();
+        self.layout();
     }
 
     fn update_buttons(&self) {
         let ready = i32::from(self.active.is_none());
         let operations = [
-            ADD, REMOVE, CLEAR, UP, DOWN, OPERATION, MODE, EXECUTE, ENGINES, SEARCH, CATEGORY,
+            ADD,
+            ADD_FOLDER,
+            QUEUE_ACTIONS,
+            MODE,
+            EXECUTE,
+            SEARCH,
+            CATEGORY,
+            EXTENSIONS,
+            SOURCE_FORMAT,
+            TARGET_FORMAT,
         ];
         for index in operations {
             unsafe { EnableWindow(self.controls[&index], ready) };
         }
+        for id in OPERATION_TABS {
+            unsafe {
+                EnableWindow(
+                    self.controls[&id],
+                    ready.max(i32::from(self.pages.active())),
+                )
+            };
+        }
+        if self.pages.active() {
+            self.layout();
+            return;
+        }
         for parameter in self.parameters {
             unsafe { EnableWindow(parameter, ready) };
         }
+        for control in self
+            .number_fields
+            .into_iter()
+            .chain(NUMBERING_TABS.map(|(id, _, _)| self.controls[&id]))
+            .chain(DATE_FORMATS.map(|(id, _, _)| self.controls[&id]))
+        {
+            unsafe { EnableWindow(control, ready) };
+        }
         let rename = self.operation() == 0;
-        let mask = rename && self.mode() == 0;
+        let has_files = !self.visible.is_empty();
+        let can_cancel = ready == 0 || self.grid.loading();
         unsafe {
+            EnableWindow(
+                self.controls[&EXECUTE],
+                ready * i32::from(self.can_execute()),
+            );
+            ShowWindow(
+                self.controls[&TEMPLATES],
+                if rename { SW_SHOW } else { SW_HIDE },
+            );
+            ShowWindow(
+                self.controls[&SAVE_TEMPLATE],
+                if rename { SW_SHOW } else { SW_HIDE },
+            );
+            ShowWindow(
+                self.controls[&CANCEL],
+                if can_cancel { SW_SHOW } else { SW_HIDE },
+            );
+            ShowWindow(
+                self.controls[&RETRY],
+                if self.retry.is_some() && ready != 0 {
+                    SW_SHOW
+                } else {
+                    SW_HIDE
+                },
+            );
             EnableWindow(
                 self.controls[&PREVIEW],
                 ready
                     * i32::from(
-                        self.operation() <= 1 || (self.operation() == 2 && self.mode() == 0),
+                        has_files
+                            && (self.operation() <= 1
+                                || (self.operation() == 2 && self.mode() == 0)),
                     ),
             );
             EnableWindow(self.controls[&TEMPLATES], ready * i32::from(rename));
-            EnableWindow(self.controls[&SAVE_TEMPLATE], ready * i32::from(mask));
-            EnableWindow(self.controls[&CANCEL], 1 - ready);
+            EnableWindow(self.controls[&SAVE_TEMPLATE], ready * i32::from(rename));
+            EnableWindow(self.controls[&CANCEL], i32::from(can_cancel));
             EnableWindow(
                 self.controls[&RETRY],
                 ready * i32::from(self.retry.is_some()),
             );
         }
-        if let Some(preview) = &self.preview {
-            for (id, available) in [
-                (PREVIOUS_DOCUMENT, preview.document > 0),
-                (NEXT_DOCUMENT, preview.document + 1 < preview.files.len()),
-                (PREVIOUS_PAGE, preview.page > 0),
-                (
-                    NEXT_PAGE,
-                    preview.pages.is_some_and(|pages| preview.page + 1 < pages),
-                ),
-                (ADD_PAGE, preview.pages.is_some()),
-                (CLOSE_PREVIEW, true),
-            ] {
-                unsafe { EnableWindow(self.controls[&id], ready * i32::from(available)) };
-            }
+        for id in GRID_BUTTONS {
+            unsafe { EnableWindow(self.controls[&id], ready * i32::from(!self.grid.loading())) };
         }
+    }
+    fn select_visible(&mut self) {
+        send(self.queue, LB_SETSEL, 1, -1);
+        self.sync_selection();
     }
 
     fn add(&mut self, paths: Vec<PathBuf>) {
@@ -520,11 +1229,30 @@ impl App {
     }
 
     fn refresh_queue(&mut self) {
+        let previous_extension = self.selected_format(EXTENSIONS);
+        let extensions: BTreeSet<_> = self
+            .files
+            .iter()
+            .filter_map(|path| path.extension().and_then(|extension| extension.to_str()))
+            .map(str::to_lowercase)
+            .collect();
+        let choices: Vec<_> = std::iter::once("Расширения")
+            .chain(extensions.iter().map(String::as_str))
+            .collect();
+        combo_preserving(self.controls[&EXTENSIONS], &choices, &previous_extension);
+        let extension = self.selected_format(EXTENSIONS);
         self.visible = queue::visible(
             &self.files,
             &text(self.controls[&SEARCH]),
             selected(self.controls[&CATEGORY]),
         );
+        if extension != "Расширения" {
+            self.visible.retain(|&index| {
+                self.files[index]
+                    .extension()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(&extension))
+            });
+        }
         send(self.queue, LB_RESETCONTENT, 0, 0);
         for (row, &index) in self.visible.iter().enumerate() {
             let file = &self.files[index];
@@ -535,6 +1263,23 @@ impl App {
             }
         }
         self.update_count();
+        self.refresh_formats();
+        self.preview_dirty.set(true);
+        self.refresh_grid(false);
+        if !self.pages.active() {
+            let (table, empty) = if self.visible.is_empty() {
+                (SW_HIDE, SW_SHOW)
+            } else {
+                (SW_SHOW, SW_HIDE)
+            };
+            unsafe {
+                ShowWindow(self.queue, table);
+                ShowWindow(self.queue_header, table);
+                ShowWindow(self.empty_queue, empty);
+                InvalidateRect(self.empty_queue, null(), 0);
+            }
+        }
+        self.update_buttons();
     }
 
     fn selection(&self) -> Vec<usize> {
@@ -549,97 +1294,63 @@ impl App {
         queue::active(&self.files, &self.visible, &self.marked)
     }
 
-    fn open_preview(&mut self) -> io::Result<()> {
+    fn has_page_grid(&self) -> bool {
+        self.operation() == 2 && self.mode() == 0
+    }
+
+    fn can_execute(&self) -> bool {
+        if self.operation() != 2 {
+            return !self.visible.is_empty();
+        }
         let files = self.active_files();
-        if files.is_empty()
-            || files
+        if self.has_page_grid() {
+            self.grid.can_merge(files.len())
+                && files
+                    .iter()
+                    .all(|file| matches!(formats::for_path(file), Some("PDF" | "DOCX")))
+        } else {
+            files.len() >= 2
+                && files
+                    .iter()
+                    .all(|file| formats::for_path(file) == Some("DOCX"))
+        }
+    }
+
+    fn refresh_grid(&mut self, force: bool) {
+        let show = self.has_page_grid();
+        if !self.pages.active() {
+            self.grid.show(show);
+            for id in GRID_BUTTONS {
+                unsafe { ShowWindow(self.controls[&id], if show { SW_SHOW } else { SW_HIDE }) };
+            }
+        }
+        let files = if show {
+            let files = self.active_files();
+            if files
                 .iter()
-                .any(|path| !matches!(formats::for_path(path), Some("PDF" | "DOCX")))
-        {
-            return Err(io::Error::other(
-                "Выберите документы PDF или DOCX для предпросмотра",
-            ));
-        }
-        let preview = preview::Preview::new(files)?;
-        self.close_preview();
-        self.preview = Some(preview);
-        unsafe {
-            ShowWindow(self.preview_caption, SW_SHOW);
-            ShowWindow(self.preview_picture, SW_SHOW);
-            for id in PREVIEW_CONTROLS {
-                ShowWindow(self.controls[&id], SW_SHOW);
+                .all(|file| matches!(formats::for_path(file), Some("PDF" | "DOCX")))
+            {
+                files
+            } else {
+                Vec::new()
             }
-        }
-        self.layout();
-        self.request_preview()
-    }
-
-    fn close_preview(&mut self) {
-        if let Some(mut preview) = self.preview.take() {
-            preview.clear_image(self.preview_picture);
-            unsafe {
-                ShowWindow(self.preview_caption, SW_HIDE);
-                ShowWindow(self.preview_picture, SW_HIDE);
-                for id in PREVIEW_CONTROLS {
-                    ShowWindow(self.controls[&id], SW_HIDE);
-                }
-            }
-            self.layout();
+        } else {
+            Vec::new()
+        };
+        if let Err(error) = self.grid.load(files, force) {
+            self.append(&error.to_string());
         }
     }
 
-    fn request_preview(&mut self) -> io::Result<()> {
-        if let Some(preview) = &mut self.preview {
-            preview.clear_image(self.preview_picture);
-            set_text(self.preview_caption, "Загрузка страницы…");
-            let source = preview.files[preview.document].clone();
-            self.active = Some(jobs::start(Job::Preview {
-                source,
-                page: preview.page,
-            })?);
+    fn poll_grid(&mut self) {
+        let loading = self.grid.loading();
+        if let Err(error) = self.grid.poll() {
+            self.append(&error.to_string());
+        }
+        if loading && !self.grid.loading() {
             self.update_buttons();
         }
-        Ok(())
     }
-
-    fn navigate_preview(&mut self, command: u16) -> io::Result<()> {
-        if let Some(preview) = &mut self.preview {
-            match command {
-                PREVIOUS_DOCUMENT if preview.document > 0 => {
-                    preview.document -= 1;
-                    preview.page = 0;
-                    preview.pages = None;
-                }
-                NEXT_DOCUMENT if preview.document + 1 < preview.files.len() => {
-                    preview.document += 1;
-                    preview.page = 0;
-                    preview.pages = None;
-                }
-                PREVIOUS_PAGE if preview.page > 0 => {
-                    preview.page -= 1;
-                    preview.pages = None;
-                }
-                NEXT_PAGE if preview.pages.is_some_and(|pages| preview.page + 1 < pages) => {
-                    preview.page += 1;
-                    preview.pages = None;
-                }
-                ADD_PAGE if preview.pages.is_some() => {
-                    preview.check(&queue::active(&self.files, &self.visible, &self.marked))?;
-                    let mut order = text(self.parameters[0]);
-                    if !order.trim().is_empty() {
-                        order.push_str(", ");
-                    }
-                    order.push_str(&format!("{}:{}", preview.document + 1, preview.page + 1));
-                    set_text(self.parameters[0], &order);
-                    return Ok(());
-                }
-                _ => return Ok(()),
-            }
-            self.request_preview()?;
-        }
-        Ok(())
-    }
-
     fn sync_selection(&mut self) {
         for (row, &index) in self.visible.iter().enumerate() {
             let file = &self.files[index];
@@ -650,6 +1361,34 @@ impl App {
             }
         }
         self.update_count();
+        self.refresh_formats();
+        self.preview_dirty.set(true);
+        self.refresh_grid(false);
+        self.update_buttons();
+        unsafe { InvalidateRect(self.queue_header, null(), 0) };
+    }
+
+    fn update_rename_preview(&mut self) {
+        if !self.preview_dirty.replace(false) {
+            return;
+        }
+        self.proposed_names.clear();
+        if self.operation() == 0
+            && !self.visible.is_empty()
+            && let Ok(rule) = self.rule(&self.parameters.map(text))
+            && let Ok(plan) = jobs::plan(&self.active_files(), &rule)
+        {
+            self.proposed_names
+                .extend(plan.into_iter().filter_map(|entry| {
+                    let name = entry
+                        .destination()
+                        .file_name()?
+                        .to_string_lossy()
+                        .into_owned();
+                    Some((entry.source().to_owned(), name))
+                }));
+        }
+        unsafe { InvalidateRect(self.queue, null(), 0) };
     }
 
     fn update_count(&self) {
@@ -661,6 +1400,52 @@ impl App {
                 self.files.len(),
                 self.marked.len()
             ),
+        );
+    }
+
+    fn conversion_family(&self) -> Option<Family> {
+        match self.mode() {
+            1 => Some(Family::Document),
+            2 => Some(Family::Presentation),
+            3 => Some(Family::Spreadsheet),
+            4 => Some(Family::Image),
+            _ => None,
+        }
+    }
+
+    fn selected_format(&self, id: u16) -> String {
+        let control = self.controls[&id];
+        combo_label(control, selected(control) as u32)
+    }
+
+    fn refresh_formats(&self) {
+        if self.operation() != 1 {
+            return;
+        }
+        let previous_source = self.selected_format(SOURCE_FORMAT);
+        let previous_target = self.selected_format(TARGET_FORMAT);
+        let available = self.active_files();
+        let (sources, _) = queue::conversion_formats(&available, self.conversion_family(), None);
+        let sources: Vec<_> = std::iter::once(AUTO_SOURCE).chain(sources).collect();
+        let source = if sources.contains(&previous_source.as_str()) {
+            previous_source.as_str()
+        } else {
+            AUTO_SOURCE
+        };
+        combo_preserving(self.controls[&SOURCE_FORMAT], &sources, source);
+        let (_, targets) = queue::conversion_formats(
+            &available,
+            self.conversion_family(),
+            (source != AUTO_SOURCE).then_some(source),
+        );
+        combo_preserving(
+            self.controls[&TARGET_FORMAT],
+            &targets,
+            if previous_target.is_empty() {
+                "PDF"
+            } else {
+                &previous_target
+            },
         );
     }
 
@@ -680,7 +1465,7 @@ impl App {
     }
 
     fn rule(&self, values: &[String; 3]) -> io::Result<Rule> {
-        let [first, second, third] = values;
+        let [first, second, _] = values;
         Ok(match self.mode() {
             0 => Rule::Template(Template::parse(first)?),
             1 | 2 => Rule::Add {
@@ -712,19 +1497,31 @@ impl App {
                 }
             }),
             8 => {
-                let values: Vec<_> = first.split(',').collect();
-                let [start, step, digits] = values.as_slice() else {
-                    return Err(io::Error::other(
-                        "Укажите начало, шаг и разрядность через запятую",
-                    ));
-                };
-                Rule::Sequence {
-                    start: number(start)?,
-                    step: number(step)?,
-                    digits: number(digits)?,
-                    prefix: second.clone(),
-                    separator: third.clone(),
-                    keep_name: true,
+                let [start, step, digits] = self.number_fields.map(text);
+                let (start, step, digits) = (number(&start)?, number(&step)?, number(&digits)?);
+                match self.numbering {
+                    NumberingMode::Date => Rule::DatedSequence {
+                        start,
+                        step,
+                        digits,
+                        day_first: second.trim() == "dmy",
+                    },
+                    NumberingMode::Prefix => Rule::Sequence {
+                        start,
+                        step,
+                        digits,
+                        prefix: second.clone(),
+                        separator: String::new(),
+                        keep_name: false,
+                    },
+                    NumberingMode::Simple => Rule::Sequence {
+                        start,
+                        step,
+                        digits,
+                        prefix: self.plain_prefix.clone(),
+                        separator: second.clone(),
+                        keep_name: true,
+                    },
                 }
             }
             _ => Rule::Date {
@@ -782,19 +1579,10 @@ impl App {
                 Job::Rename(entries)
             }
             1 => {
-                let target = second.trim().to_ascii_uppercase();
-                let family = match self.mode() {
-                    1 => Some(Family::Document),
-                    2 => Some(Family::Presentation),
-                    3 => Some(Family::Spreadsheet),
-                    4 => Some(Family::Image),
-                    _ => None,
-                };
-                let source = if first.trim().is_empty() {
-                    None
-                } else {
-                    Some(first.trim().to_ascii_uppercase())
-                };
+                let target = self.selected_format(TARGET_FORMAT);
+                let family = self.conversion_family();
+                let source = self.selected_format(SOURCE_FORMAT);
+                let source = (!source.is_empty() && source != AUTO_SOURCE).then_some(source);
                 let files: Vec<_> = files
                     .into_iter()
                     .filter(|path| {
@@ -837,15 +1625,26 @@ impl App {
                 } else {
                     (MergeFormat::Docx, "docx")
                 };
-                let pages = if self.mode() == 0 {
-                    page_order(first)?
+                if self.has_page_grid() && self.grid.loading() {
+                    return Err(io::Error::other("Дождитесь загрузки страниц"));
+                }
+                if files.iter().any(|file| match format {
+                    MergeFormat::Pdf => !matches!(formats::for_path(file), Some("PDF" | "DOCX")),
+                    MergeFormat::Docx => formats::for_path(file) != Some("DOCX"),
+                }) {
+                    return Err(io::Error::other(
+                        "Для выбранного формата результата в очереди есть неподходящие файлы",
+                    ));
+                }
+                let (pages, revisions) = if self.has_page_grid() {
+                    self.grid.plan(&files)?
                 } else {
-                    Vec::new()
+                    (Vec::new(), None)
                 };
-                if !pages.is_empty()
-                    && let Some(preview) = &self.preview
-                {
-                    preview.check(&files)?;
+                if (pages.is_empty() && files.len() < 2) || (!pages.is_empty() && pages.len() < 2) {
+                    return Err(io::Error::other(
+                        "Для объединения нужны два документа или две страницы",
+                    ));
                 }
                 let target = native::dialog(self.window, Some(extension))?
                     .into_iter()
@@ -861,6 +1660,7 @@ impl App {
                     target,
                     format,
                     pages,
+                    revisions,
                 }
             }
             _ => {
@@ -914,11 +1714,71 @@ impl App {
     }
 
     fn command(&mut self, id: u16, event: u16) -> io::Result<()> {
-        if self.active.is_some() && !matches!(id, CANCEL | OPEN | HELP) {
+        if pages::handles(id) {
+            self.open_page(id);
+            return Ok(());
+        }
+        if self.pages.active() && (OPERATION_TABS.contains(&id) || id == FOCUS_SEARCH) {
+            self.close_page();
+        }
+        if self.active.is_some() && !matches!(id, CANCEL | OPEN | OPEN_FOLDER | DETAILS) {
+            pages::action(self, id)?;
             return Ok(());
         }
         match id {
             ADD => self.add(native::dialog(self.window, None)?),
+            ADD_FOLDER => {
+                if let Some(folder) = native::folder_dialog(self.window)? {
+                    self.add(vec![folder]);
+                }
+            }
+            QUEUE_ACTIONS => self.popup(QUEUE_ACTIONS, &self.queue_menu),
+            DETAILS => {
+                self.show_details = !self.show_details;
+                unsafe { ShowWindow(self.log, if self.show_details { SW_SHOW } else { SW_HIDE }) };
+                self.layout();
+            }
+            SELECT_HEADER => {
+                let all_marked = self
+                    .visible
+                    .iter()
+                    .all(|&index| self.marked.contains(&self.files[index]));
+                send(self.queue, LB_SETSEL, usize::from(!all_marked), -1);
+                self.sync_selection();
+            }
+            field if (RULE_FIELD..RULE_FIELD + 3).contains(&field) && event == EN_CHANGE as u16 => {
+                if field == RULE_FIELD + 1 && self.is_numbering() {
+                    let index = self.numbering_index();
+                    self.number_options[index] = text(self.parameters[1]);
+                }
+                self.preview_dirty.set(true);
+            }
+            field
+                if (NUMBER_EDIT..NUMBER_EDIT + 3).contains(&field) && event == EN_CHANGE as u16 =>
+            {
+                let index = self.numbering_index();
+                let field = (field - NUMBER_EDIT) as usize;
+                self.number_values[index][field] = text(self.number_fields[field]);
+                self.preview_dirty.set(true);
+            }
+            target if NUMBERING_TABS.iter().any(|&(id, _, _)| id == target) => {
+                if let Some((_, mode, _)) = NUMBERING_TABS.iter().find(|&&(id, _, _)| id == target)
+                {
+                    self.number_options[self.numbering_index()] = text(self.parameters[1]);
+                    self.number_values[self.numbering_index()] = self.number_fields.map(text);
+                    self.numbering = *mode;
+                    self.preview_dirty.set(true);
+                    self.show_numbering();
+                }
+            }
+            target if DATE_FORMATS.iter().any(|&(id, _, _)| id == target) => {
+                if let Some((_, _, format)) = DATE_FORMATS.iter().find(|&&(id, _, _)| id == target)
+                {
+                    self.number_options[2] = (*format).to_owned();
+                    self.show_numbering();
+                    self.preview_dirty.set(true);
+                }
+            }
             CLEAR if self.confirm("Очистить очередь?") => {
                 self.files.clear();
                 self.marked.clear();
@@ -945,13 +1805,26 @@ impl App {
                     }
                 }
             }
-            OPERATION if event == CBN_SELCHANGE as u16 => self.operation_changed(),
+            tab if OPERATION_TABS.contains(&tab) => {
+                if let Some(index) = OPERATION_TABS.iter().position(|&id| id == tab)
+                    && index != self.operation
+                {
+                    self.operation = index;
+                    self.operation_changed();
+                }
+            }
             MODE if event == CBN_SELCHANGE as u16 => {
-                self.close_preview();
                 self.mode_changed();
+                self.refresh_grid(false);
+                self.update_buttons();
             }
             SEARCH if event == EN_CHANGE as u16 => self.refresh_queue(),
-            CATEGORY if event == CBN_SELCHANGE as u16 => self.refresh_queue(),
+            FOCUS_SEARCH => unsafe {
+                SetFocus(self.controls[&SEARCH]);
+            },
+            SELECT_VISIBLE => self.select_visible(),
+            CATEGORY | EXTENSIONS if event == CBN_SELCHANGE as u16 => self.refresh_queue(),
+            SOURCE_FORMAT if event == CBN_SELCHANGE as u16 => self.refresh_formats(),
             FILE_QUEUE if event == LBN_SELCHANGE as u16 => self.sync_selection(),
             TEMPLATES if event == CBN_SELCHANGE as u16 => {
                 if let Some(index) = selected(self.controls[&TEMPLATES]).checked_sub(1)
@@ -959,18 +1832,36 @@ impl App {
                 {
                     send(self.controls[&MODE], CB_SETCURSEL, preset.mode, 0);
                     self.mode_changed();
-                    for (field, value) in self.parameters.into_iter().zip(&preset.values) {
-                        set_text(field, value);
+                    if let Some(mode) = preset.numbering {
+                        self.numbering = mode;
+                        let option = if mode == NumberingMode::Simple {
+                            &preset.values[2]
+                        } else {
+                            &preset.values[1]
+                        };
+                        self.number_options[self.numbering_index()] = option.clone();
+                        if mode == NumberingMode::Simple {
+                            self.plain_prefix = preset.values[1].clone();
+                        }
+                        let index = self.numbering_index();
+                        for (field, value) in self.number_values[index]
+                            .iter_mut()
+                            .zip(preset.values[0].split(','))
+                        {
+                            *field = value.to_owned();
+                        }
+                        self.show_numbering();
+                        self.preview_dirty.set(true);
+                    } else {
+                        for (field, value) in self.parameters.into_iter().zip(&preset.values) {
+                            set_text(field, value);
+                        }
+                        self.preview_dirty.set(true);
                     }
                 }
             }
-            SAVE_TEMPLATE => {
-                let mask = text(self.parameters[0]);
-                Template::parse(&mask)?;
-                self.profile.store_mask(&mask)?;
-                self.refresh_templates();
-                self.append("Маска сохранена");
-            }
+            SAVE_TEMPLATE => self.save_template()?,
+            RENAME_TEMPLATE | REMOVE_TEMPLATE => self.manage_template(id)?,
             IMPORT_TEMPLATES | EXPORT_TEMPLATES => {
                 let save = id == EXPORT_TEMPLATES;
                 if let Some(path) = native::template_dialog(self.window, save)? {
@@ -984,11 +1875,15 @@ impl App {
                     }
                 }
             }
-            PREVIEW if self.operation() == 2 && self.mode() == 0 => self.open_preview()?,
-            PREVIOUS_DOCUMENT | NEXT_DOCUMENT | PREVIOUS_PAGE | NEXT_PAGE | ADD_PAGE => {
-                self.navigate_preview(id)?
+            PREVIEW if self.has_page_grid() => {
+                self.refresh_grid(true);
+                self.update_buttons();
             }
-            CLOSE_PREVIEW => self.close_preview(),
+            PREVIOUS_PAGE | NEXT_PAGE => self.grid.move_focused(id == NEXT_PAGE)?,
+            SELECT_PAGES => {
+                self.grid.select_all();
+                self.update_buttons();
+            }
             EXECUTE | PREVIEW => {
                 if let Some(job) = self.prepare(id == PREVIEW)? {
                     if self.operation() == 1 {
@@ -997,9 +1892,8 @@ impl App {
                     if self.operation() == 3 && self.mode() == 4 {
                         self.profile.remember_compression(&text(self.parameters[1]));
                     }
-                    self.active = Some(jobs::start(job)?);
+                    self.start_operation(job)?;
                     self.retry = None;
-                    self.update_buttons();
                 }
             }
             ENGINES => {
@@ -1020,19 +1914,55 @@ impl App {
                     self.profile.remember_flag("auto_check_updates", previous);
                     return Err(error);
                 }
-                self.update_check_menu();
+                self.layout();
             }
-            CANCEL => self.cancel(),
-            RETRY => {
-                if let Some(job) = self.retry.take() {
-                    self.active = Some(jobs::start(*job)?);
+            THEME_SYSTEM | THEME_LIGHT | THEME_DARK => {
+                let mode = match id {
+                    THEME_LIGHT => appearance::Mode::Light,
+                    THEME_DARK => appearance::Mode::Dark,
+                    _ => appearance::Mode::System,
+                };
+                let previous = self.style.mode;
+                self.change_style(mode, self.style.dpi)?;
+                if let Err(error) = self.profile.set_theme(mode) {
+                    let _ = self.change_style(previous, self.style.dpi);
+                    return Err(error);
+                }
+            }
+            CANCEL => {
+                if self.active.is_some() {
+                    self.cancel();
+                } else if self.grid.loading() {
+                    self.grid.cancel();
                     self.update_buttons();
                 }
             }
-            HELP => native::open(
-                self.window,
-                Path::new("https://vsemirka200.github.io/multifora/guide/quick-start/"),
-            )?,
+            RETRY => {
+                let confirmed = match self.retry.as_deref() {
+                    Some(Job::Rename(_)) => self
+                        .confirm("Повторить переименование оставшихся файлов по прежнему плану?"),
+                    Some(Job::Compress { replace: true, .. }) => {
+                        self.confirm("Повторить сжатие оставшихся файлов с заменой оригиналов?")
+                    }
+                    Some(_) => true,
+                    None => false,
+                };
+                if confirmed && let Some(job) = self.retry.take() {
+                    self.start_operation(*job)?;
+                }
+            }
+            AUTO_CLEAR => {
+                self.profile.toggle_auto_clear(None)?;
+                self.layout();
+            }
+            key if CLEAR_BY_OPERATION.iter().any(|&(id, _, _)| id == key) => {
+                if let Some((_, operation, _)) =
+                    CLEAR_BY_OPERATION.iter().find(|&&(id, _, _)| id == key)
+                {
+                    self.profile.toggle_auto_clear(Some(operation))?;
+                    self.layout();
+                }
+            }
             REGISTER_MENU | UNREGISTER_MENU => {
                 let register = id == REGISTER_MENU;
                 let prompt = if register {
@@ -1064,7 +1994,12 @@ impl App {
                     native::open(self.window, path)?;
                 }
             }
-            _ => {}
+            OPEN_FOLDER => {
+                if let Some(folder) = self.output.as_deref().and_then(Path::parent) {
+                    native::open(self.window, folder)?;
+                }
+            }
+            _ => pages::action(self, id)?,
         }
         Ok(())
     }
@@ -1075,14 +2010,37 @@ impl App {
         }
     }
 
-    fn update_check_menu(&self) {
-        let flags = MF_BYCOMMAND
-            | if self.profile.flag("auto_check_updates") {
-                MF_CHECKED
-            } else {
-                MF_UNCHECKED
+    fn start_operation(&mut self, job: Job) -> io::Result<()> {
+        let clear_scope = job
+            .auto_clear_key()
+            .filter(|key| {
+                self.profile.auto_clear_master() && self.profile.auto_clear_operation(key)
+            })
+            .map(|_| self.files.iter().cloned().collect());
+        self.active = Some(jobs::start(job)?);
+        self.clear_scope = clear_scope;
+        self.update_buttons();
+        Ok(())
+    }
+
+    fn popup(&self, control: u16, menu: &Menu) {
+        let mut area = RECT::default();
+        if unsafe { GetWindowRect(self.controls[&control], &mut area) } != 0 {
+            let command = unsafe {
+                TrackPopupMenu(
+                    menu.0,
+                    TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN,
+                    area.left,
+                    area.bottom,
+                    0,
+                    self.window,
+                    null(),
+                )
             };
-        unsafe { CheckMenuItem(GetMenu(self.window), u32::from(AUTO_UPDATE_CHECK), flags) };
+            if command != 0 {
+                unsafe { PostMessageW(self.window, WM_COMMAND, command as WPARAM, 0) };
+            }
+        }
     }
 
     fn handle_update(&mut self, update: UpdateAction) -> io::Result<()> {
@@ -1114,6 +2072,7 @@ impl App {
     }
 
     fn receive(&mut self) {
+        let mut queue_changed = false;
         while let Some(active) = &self.active {
             let event = match active.receiver.try_recv() {
                 Ok(event) => event,
@@ -1122,13 +2081,29 @@ impl App {
             };
             match event {
                 Event::Log(line) => self.append(&line),
-                Event::Output(output) => {
+                Event::Output {
+                    output,
+                    add_to_queue,
+                } => {
                     self.append(&format!("Готово — {}", output.path.display()));
                     for warning in output.warnings {
                         self.append(&warning);
                     }
+                    if add_to_queue {
+                        let before = self.files.len();
+                        self.add_file(output.path.clone());
+                        if self.files.len() != before {
+                            queue_changed = true;
+                            if let Some(scope) = &mut self.clear_scope {
+                                scope.insert(output.path.clone());
+                            }
+                        }
+                    }
                     self.output = Some(output.path);
-                    unsafe { EnableWindow(self.controls[&OPEN], 1) };
+                    unsafe {
+                        EnableWindow(self.controls[&OPEN], 1);
+                        EnableWindow(self.controls[&OPEN_FOLDER], 1);
+                    }
                 }
                 Event::Renamed(paths) => {
                     let marked = self.marked.clone();
@@ -1145,10 +2120,22 @@ impl App {
                             *file = actual.clone();
                         }
                     }
-                    self.refresh_queue();
+                    if let Some(scope) = &mut self.clear_scope {
+                        let relocated: Vec<_> = paths
+                            .iter()
+                            .filter_map(|(source, actual)| {
+                                scope.remove(source).then_some(actual.clone())
+                            })
+                            .collect();
+                        scope.extend(relocated);
+                    }
+                    queue_changed = true;
                     if let Some((_, path)) = paths.last() {
                         self.output = Some(path.clone());
-                        unsafe { EnableWindow(self.controls[&OPEN], 1) };
+                        unsafe {
+                            EnableWindow(self.controls[&OPEN], 1);
+                            EnableWindow(self.controls[&OPEN_FOLDER], 1);
+                        }
                     }
                 }
                 Event::Retry(job) => self.retry = Some(job),
@@ -1156,23 +2143,17 @@ impl App {
                 Event::Installer(installer) => {
                     self.update = Some(UpdateAction::Installer(installer))
                 }
-                Event::Preview(frame) => {
-                    if let Some(preview) = &mut self.preview
-                        && let Err(error) =
-                            preview.display(self.preview_picture, self.preview_caption, frame)
-                    {
-                        self.append(&error.to_string());
+                Event::Succeeded => {
+                    if let Some(scope) = self.clear_scope.take() {
+                        self.files.retain(|file| !scope.contains(file));
+                        self.marked.retain(|file| !scope.contains(file));
+                        queue_changed = true;
+                        self.append("Список очищен. Файлы на диске сохранены.");
                     }
                 }
                 Event::Done => {
                     self.active = None;
-                    if self
-                        .preview
-                        .as_ref()
-                        .is_some_and(|preview| preview.pages.is_none())
-                    {
-                        set_text(self.preview_caption, "Страница недоступна · см. журнал");
-                    }
+                    self.clear_scope = None;
                     self.update_buttons();
                     if self.closing {
                         self.update = None;
@@ -1184,6 +2165,9 @@ impl App {
                     }
                 }
             }
+        }
+        if queue_changed {
+            self.refresh_queue();
         }
     }
 
@@ -1205,54 +2189,7 @@ impl App {
     }
 }
 
-fn create_menu(window: HWND) -> io::Result<()> {
-    let menu = unsafe { CreateMenu() };
-    if menu.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let groups = [
-        (
-            "Windows",
-            [
-                (REGISTER_MENU, "Добавить команду в Проводник"),
-                (UNREGISTER_MENU, "Удалить команду из Проводника"),
-                (DESKTOP_SHORTCUT, "Создать ярлык на рабочем столе"),
-                (START_SHORTCUT, "Создать ярлык в меню «Пуск»"),
-            ]
-            .as_slice(),
-        ),
-        (
-            "Шаблоны",
-            [
-                (IMPORT_TEMPLATES, "Импортировать шаблоны JSON"),
-                (EXPORT_TEMPLATES, "Экспортировать шаблоны JSON"),
-            ]
-            .as_slice(),
-        ),
-        (
-            "Обновления",
-            [
-                (CHECK_UPDATE, "Проверить обновления"),
-                (AUTO_UPDATE_CHECK, "Проверять при запуске"),
-            ]
-            .as_slice(),
-        ),
-    ];
-    for (name, commands) in groups {
-        if let Err(error) = append_menu(menu, name, commands) {
-            unsafe { DestroyMenu(menu) };
-            return Err(error);
-        }
-    }
-    if unsafe { SetMenu(window, menu) } == 0 {
-        let error = io::Error::last_os_error();
-        unsafe { DestroyMenu(menu) };
-        return Err(error);
-    }
-    Ok(())
-}
-
-fn append_menu(menu: HMENU, name: &str, commands: &[(u16, &str)]) -> io::Result<()> {
+fn menu_items(commands: &[(u16, &str)]) -> io::Result<Menu> {
     let popup = unsafe { CreatePopupMenu() };
     if popup.is_null() {
         return Err(io::Error::last_os_error());
@@ -1266,13 +2203,16 @@ fn append_menu(menu: HMENU, name: &str, commands: &[(u16, &str)]) -> io::Result<
             return Err(error);
         }
     }
-    if unsafe { AppendMenuW(menu, MF_POPUP, popup as usize, wide(name).as_ptr()) } == 0 {
-        let error = io::Error::last_os_error();
-        unsafe {
-            DestroyMenu(popup);
-        }
-        return Err(error);
+    Ok(Menu(popup))
+}
+
+fn append_menu(menu: HMENU, name: &str, commands: &[(u16, &str)]) -> io::Result<()> {
+    let popup = menu_items(commands)?;
+    if unsafe { AppendMenuW(menu, MF_POPUP, popup.0 as usize, wide(name).as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
     }
+    // Уничтожение родительского меню освобождает прикреплённое подменю.
+    std::mem::forget(popup);
     Ok(())
 }
 
@@ -1288,6 +2228,28 @@ fn combo(control: HWND, choices: &[&str]) {
     send(control, CB_SETCURSEL, 0, 0);
 }
 
+fn combo_preserving(control: HWND, choices: &[&str], preferred: &str) {
+    combo(control, choices);
+    if let Some(index) = choices.iter().position(|&choice| choice == preferred) {
+        send(control, CB_SETCURSEL, index, 0);
+    }
+}
+
+fn combo_label(control: HWND, row: u32) -> String {
+    let length = send(control, CB_GETLBTEXTLEN, row as WPARAM, 0);
+    if length <= 0 {
+        return String::new();
+    }
+    let mut buffer = vec![0u16; length as usize + 1];
+    let copied = send(
+        control,
+        CB_GETLBTEXT,
+        row as WPARAM,
+        buffer.as_mut_ptr() as LPARAM,
+    );
+    String::from_utf16_lossy(&buffer[..copied.max(0) as usize])
+}
+
 fn number<T: std::str::FromStr>(input: &str) -> io::Result<T> {
     input
         .trim()
@@ -1301,25 +2263,6 @@ fn folder(value: &str, conversion: bool) -> Folder {
         "подпапка" if conversion => Folder::Converted,
         value => Folder::Custom(PathBuf::from(value)),
     }
-}
-
-fn page_order(value: &str) -> io::Result<Vec<(usize, usize)>> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            let (source, page) = value
-                .split_once(':')
-                .ok_or_else(|| io::Error::other("Укажите страницы в формате 1:1, 2:3"))?;
-            let index = |value| {
-                number::<usize>(value)?
-                    .checked_sub(1)
-                    .ok_or_else(|| io::Error::other("Нумерация начинается с 1"))
-            };
-            Ok((index(source)?, index(page)?))
-        })
-        .collect()
 }
 
 unsafe extern "system" fn window_proc(
@@ -1351,6 +2294,105 @@ unsafe extern "system" fn window_proc(
         && let Ok(mut app) = state.app.try_borrow_mut()
     {
         match id {
+            WM_ERASEBKGND | WM_PRINTCLIENT => {
+                app.paint_background(wparam as HDC);
+                return 1;
+            }
+            WM_PAINT => {
+                let mut paint = PAINTSTRUCT::default();
+                let dc = unsafe { BeginPaint(window, &mut paint) };
+                if !dc.is_null() {
+                    app.paint_background(dc);
+                }
+                unsafe { EndPaint(window, &paint) };
+                return 0;
+            }
+            native::PAINT_COMBO => {
+                let combo = lparam as HWND;
+                let mut area = RECT::default();
+                unsafe { GetClientRect(combo, &mut area) };
+                let label = combo_label(combo, selected(combo) as u32);
+                app.style.combo(
+                    wparam as HDC,
+                    &area,
+                    &label,
+                    unsafe { GetFocus() } == combo,
+                    unsafe { IsWindowEnabled(combo) } != 0,
+                );
+                return 1;
+            }
+            native::PRINT_EDIT => {
+                let edit = lparam as HWND;
+                let mut area = RECT::default();
+                unsafe { GetClientRect(edit, &mut area) };
+                let label = text(edit);
+                let cue = label.is_empty() && edit == app.controls[&SEARCH];
+                app.style.print_edit(
+                    wparam as HDC,
+                    &area,
+                    if cue {
+                        "Поиск по имени файла"
+                    } else {
+                        &label
+                    },
+                    cue,
+                );
+                return 1;
+            }
+            WM_DRAWITEM => {
+                if let Some(item) = unsafe { (lparam as *const DRAWITEMSTRUCT).as_ref() } {
+                    app.draw(item);
+                    return 1;
+                }
+            }
+            WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                let control = lparam as HWND;
+                if app.labels.contains(&control)
+                    || app.number_labels.contains(&control)
+                    || control == app.rule_label
+                {
+                    return app.style.card_label(wparam as HDC);
+                }
+                let field = id != WM_CTLCOLORSTATIC || control == app.log;
+                return app
+                    .style
+                    .control_color(wparam as HDC, field, control == app.count);
+            }
+            WM_SETTINGCHANGE | WM_THEMECHANGED | WM_SYSCOLORCHANGE => {
+                let (mode, dpi) = (app.style.mode, app.style.dpi);
+                if let Err(error) = app.change_style(mode, dpi) {
+                    app.append(&error.to_string());
+                }
+            }
+            WM_GETMINMAXINFO => {
+                if let Some(bounds) = unsafe { (lparam as *mut MINMAXINFO).as_mut() } {
+                    bounds.ptMinTrackSize.x = app.style.px(MIN_WIDTH);
+                    bounds.ptMinTrackSize.y = app.style.px(MIN_HEIGHT);
+                    return 0;
+                }
+            }
+            WM_DPICHANGED => {
+                let dpi = (wparam as u16).max(1) as u32;
+                let mode = app.style.mode;
+                if let Err(error) = app.change_style(mode, dpi) {
+                    app.append(&error.to_string());
+                }
+                if let Some(rect) = unsafe { (lparam as *const RECT).as_ref() } {
+                    unsafe {
+                        SetWindowPos(
+                            window,
+                            null_mut(),
+                            rect.left,
+                            rect.top,
+                            rect.right - rect.left,
+                            rect.bottom - rect.top,
+                            SWP_NOZORDER | SWP_NOACTIVATE,
+                        )
+                    };
+                }
+                app.layout();
+                return 0;
+            }
             WM_SIZE => {
                 app.layout();
                 return 0;
@@ -1361,12 +2403,65 @@ unsafe extern "system" fn window_proc(
                 }
                 return 0;
             }
+            WM_NOTIFY => {
+                if let Some(header) = unsafe { (lparam as *const NMHDR).as_ref() }
+                    && header.hwndFrom == app.grid.window
+                {
+                    if header.code == NM_CUSTOMDRAW {
+                        let event = unsafe { &*(lparam as *const NMCUSTOMDRAW) };
+                        return app.grid.draw(&app.style, event);
+                    } else if header.code == LVN_ITEMCHANGED {
+                        app.grid.update_caption();
+                        unsafe {
+                            EnableWindow(
+                                app.controls[&EXECUTE],
+                                i32::from(app.active.is_none() && app.can_execute()),
+                            );
+                        }
+                    } else if header.code == LVN_BEGINDRAG && app.active.is_none() {
+                        let event = unsafe { &*(lparam as *const NMLISTVIEW) };
+                        if app.grid.start_drag(event.iItem) {
+                            unsafe { SetCapture(window) };
+                        }
+                    }
+                    return 0;
+                }
+            }
+            WM_LBUTTONUP | WM_CAPTURECHANGED => {
+                let position = if id == WM_LBUTTONUP {
+                    let mut point = POINT::default();
+                    (unsafe { GetCursorPos(&mut point) } != 0
+                        && unsafe { ScreenToClient(app.grid.window, &mut point) } != 0)
+                        .then_some(point)
+                } else {
+                    None
+                };
+                let result = app.grid.end_drag(position);
+                if id == WM_LBUTTONUP && unsafe { GetCapture() } == window {
+                    unsafe { ReleaseCapture() };
+                }
+                if !matches!(result, Ok(false)) {
+                    if let Err(error) = result {
+                        app.append(&error.to_string());
+                    }
+                    return 0;
+                }
+            }
             WM_DROPFILES => {
                 app.add(native::drop_paths(wparam as HDROP));
                 return 0;
             }
             WM_TIMER => {
+                let App {
+                    style,
+                    buttons,
+                    pages,
+                    ..
+                } = &mut *app;
+                style.refresh_hover(buttons.iter().copied().chain(pages.buttons()));
                 app.receive();
+                app.poll_grid();
+                app.update_rename_preview();
                 let paths = std::mem::take(&mut *state.incoming.borrow_mut());
                 if !paths.is_empty() {
                     app.add(paths);
@@ -1383,7 +2478,7 @@ unsafe extern "system" fn window_proc(
                     return 0;
                 }
                 app.save_profile();
-                app.close_preview();
+                app.grid.clear();
             }
             _ => {}
         }
@@ -1399,6 +2494,7 @@ pub(super) fn startup_error(error: &io::Error) {
 }
 
 pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let _guard = if smoke {
         None
     } else {
@@ -1409,13 +2505,18 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
     };
     let class = instance::class();
     let instance = unsafe { GetModuleHandleW(null()) };
+    let dpi = unsafe { GetDpiForSystem() }.max(96) as i32;
+    let icon = native::Icon::load();
     let descriptor = WNDCLASSW {
         lpfnWndProc: Some(window_proc),
         hInstance: instance,
         lpszClassName: class.as_ptr(),
         hCursor: unsafe { LoadCursorW(null_mut(), IDC_ARROW) },
-        hIcon: unsafe { LoadIconW(null_mut(), IDI_APPLICATION) },
-        hbrBackground: 16usize as _,
+        hIcon: icon
+            .as_ref()
+            .map(native::Icon::handle)
+            .unwrap_or_else(|| unsafe { LoadIconW(null_mut(), IDI_APPLICATION) }),
+        hbrBackground: null_mut(),
         ..Default::default()
     };
     if unsafe { RegisterClassW(&descriptor) } == 0 {
@@ -1426,11 +2527,11 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
             0,
             class.as_ptr(),
             wide("Мультифора").as_ptr(),
-            WS_OVERLAPPEDWINDOW,
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            920,
-            660,
+            920 * dpi / 96,
+            660 * dpi / 96,
             null_mut(),
             null_mut(),
             instance,
@@ -1450,8 +2551,11 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
     app.add(paths);
     app.layout();
     if smoke {
+        let result = check_window(&mut app);
+        #[cfg(test)]
+        let result = result.and_then(|()| layout_tests::check_painted_window(app));
         unsafe { DestroyWindow(window) };
-        return Ok(());
+        return result;
     }
     let placement = app.profile.window();
     if app.profile.flag("auto_check_updates") {
@@ -1476,7 +2580,18 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
         DragAcceptFiles(window, 1);
         SetTimer(window, 1, 75, None);
         if let Some((x, y, width, height, maximized)) = placement {
-            MoveWindow(window, x, y, width, height, 1);
+            let (min_width, min_height) = {
+                let app = state.app.borrow();
+                (app.style.px(MIN_WIDTH), app.style.px(MIN_HEIGHT))
+            };
+            MoveWindow(
+                window,
+                x,
+                y,
+                width.max(min_width),
+                height.max(min_height),
+                1,
+            );
             ShowWindow(window, if maximized { SW_SHOWMAXIMIZED } else { SW_SHOW });
         } else {
             ShowWindow(window, SW_SHOW);
@@ -1492,12 +2607,15 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
                 break;
             }
             if msg.message == WM_KEYDOWN {
-                let command = match msg.wParam {
-                    0x70 => Some(HELP),
-                    0x74 => Some(EXECUTE),
-                    0x1b => Some(CANCEL),
-                    _ => None,
-                };
+                let ctrl = GetKeyState(VK_CONTROL as i32) < 0;
+                let focus = GetFocus();
+                let app = state.app.borrow();
+                let key = msg.wParam as u16;
+                let command = (focus == app.grid.window)
+                    .then(|| grid_command(key, ctrl))
+                    .flatten()
+                    .or_else(|| keyboard_command(key, ctrl, focus == app.queue));
+                drop(app);
                 if let Some(command) = command {
                     PostMessageW(window, WM_COMMAND, command as WPARAM, 0);
                     continue;
@@ -1508,6 +2626,75 @@ pub(super) fn run(paths: Vec<PathBuf>, smoke: bool) -> io::Result<()> {
                 DispatchMessageW(&msg);
             }
         }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod layout_tests;
+
+fn grid_command(key: u16, control: bool) -> Option<u16> {
+    match (key, control) {
+        (VK_LEFT, true) => Some(PREVIOUS_PAGE),
+        (VK_RIGHT, true) => Some(NEXT_PAGE),
+        (0x41, true) => Some(SELECT_PAGES),
+        _ => None,
+    }
+}
+
+fn keyboard_command(key: u16, control: bool, queue: bool) -> Option<u16> {
+    match (key, control, queue) {
+        (VK_F1, false, _) => Some(HELP),
+        (VK_F5, false, _) => Some(OPERATION_TABS[0]),
+        (VK_F6, false, _) => Some(OPERATION_TABS[1]),
+        (VK_F7, false, _) => Some(OPERATION_TABS[3]),
+        (VK_F8, false, _) => Some(OPERATION_TABS[2]),
+        (VK_ESCAPE, false, _) => Some(CANCEL),
+        (VK_DELETE, false, true) => Some(REMOVE),
+        (0x0d, false, true) => Some(EXECUTE),
+        (0x41, true, true) => Some(SELECT_VISIBLE),
+        (0x46, true, _) => Some(FOCUS_SEARCH),
+        (0x31, true, _) => Some(OPEN),
+        (0x32, true, _) => Some(OPEN_FOLDER),
+        _ => None,
+    }
+}
+
+fn check_window(app: &mut App) -> io::Result<()> {
+    use appearance::Mode;
+
+    app.files = vec![PathBuf::from(format!(
+        "C:/Проверка/{}/Длинный файл.pdf",
+        "Имя".repeat(90)
+    ))];
+    app.refresh_queue();
+    app.select_visible();
+    if app.active_files() != app.files
+        || keyboard_command(VK_F8, false, true) != Some(OPERATION_TABS[2])
+    {
+        return Err(io::Error::other(
+            "Проверка очереди и клавиатуры не пройдена",
+        ));
+    }
+    app.command(OPERATION_TABS[1], 0)?;
+    if combo_label(app.controls[&SOURCE_FORMAT], 1) != "PDF"
+        || formats::route("PDF", &app.selected_format(TARGET_FORMAT), None).is_none()
+    {
+        return Err(io::Error::other(
+            "В списках конвертации отсутствуют форматы из маршрута PDF",
+        ));
+    }
+    for (mode, dpi, row_height) in [(Mode::Light, 96, 32), (Mode::Dark, 144, 48)] {
+        app.change_style(mode, dpi)?;
+        if send(app.queue, LB_GETITEMHEIGHT, 0, 0) != row_height
+            || send(app.queue, LB_GETTEXTLEN, 0, 0) <= 260
+            || !app.style.has_icons(ICONS.len())
+        {
+            return Err(io::Error::other(
+                "Проверка оформления и масштабирования не пройдена",
+            ));
+        }
+        app.style.check_primary_button(app.controls[&ADD], ADD)?;
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
-use multifora::rename::Template;
-use serde_json::{Map, Value};
+use multifora::rename::{Case, Rule, Template};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::io;
 
@@ -35,6 +35,85 @@ pub(super) fn merge(
 pub(super) struct Preset {
     pub mode: usize,
     pub values: [String; 3],
+    pub numbering: Option<NumberingMode>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum NumberingMode {
+    Simple,
+    Prefix,
+    Date,
+}
+
+pub(super) fn name(value: &str) -> io::Result<&str> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().any(char::is_control) || value.encode_utf16().count() > 120
+    {
+        return Err(io::Error::other(
+            "Введите название шаблона длиной от 1 до 120 символов",
+        ));
+    }
+    Ok(value)
+}
+
+pub(super) fn capture(rule: &Rule, mask: &str) -> io::Result<Value> {
+    let (kind, data) = match rule {
+        Rule::Template(_) => ("Пользовательский шаблон", json!({"template": mask})),
+        Rule::Add { text, end } => (
+            "Добавить текст",
+            json!({"text": text, "position": if *end {"end"} else {"start"}}),
+        ),
+        Rule::RemoveCharacters { count, end } => (
+            "Удалить символы",
+            json!({"count": count, "position": if *end {"end"} else {"start"}}),
+        ),
+        Rule::Replace { find, replacement } => (
+            "Заменить текст другим",
+            json!({"find": find, "replace": replacement}),
+        ),
+        Rule::Case(case) => (
+            "Изменить регистр",
+            json!({"case_mode": match case {
+                Case::Lower => "lower", Case::Upper => "upper", Case::Title => "title", Case::Sentence => "sentence", Case::Swap => "swap",
+            }}),
+        ),
+        Rule::Sequence {
+            start,
+            step,
+            digits,
+            prefix,
+            separator,
+            keep_name,
+        } => (
+            "Нумерация",
+            json!({
+                "start": start, "step": step, "digits": digits, "prefix": prefix, "separator": separator,
+                "numbering_mode": if *keep_name {"Простая нумерация"} else {"Нумерация с префиксом"},
+            }),
+        ),
+        Rule::DatedSequence {
+            start,
+            step,
+            digits,
+            day_first,
+        } => (
+            "Нумерация",
+            json!({
+                "start": start, "step": step, "digits": digits, "numbering_mode": "Нумерация с датой", "date_format": u8::from(*day_first)
+            }),
+        ),
+        Rule::Date { day_first } => (
+            "Дата в начале названия",
+            json!({"date_format": u8::from(*day_first)}),
+        ),
+    };
+    let stored = json!({"type": kind, "data": data});
+    if preset(&stored).is_none() {
+        return Err(io::Error::other(
+            "Параметры шаблона вне поддерживаемого диапазона",
+        ));
+    }
+    Ok(stored)
 }
 
 pub(super) fn preset(entry: &Value) -> Option<Preset> {
@@ -49,6 +128,7 @@ pub(super) fn preset(entry: &Value) -> Option<Preset> {
     let one = |mode, value: &str| Preset {
         mode,
         values: [value.to_owned(), String::new(), String::new()],
+        numbering: None,
     };
     match kind.as_str() {
         "пользовательский шаблон" => {
@@ -89,6 +169,7 @@ pub(super) fn preset(entry: &Value) -> Option<Preset> {
         "удалить определенный текст" => Some(one(5, text("remove_text")?)),
         "заменить текст другим" => Some(Preset {
             mode: 6,
+            numbering: None,
             values: [
                 text("find")?.to_owned(),
                 text("replace")?.to_owned(),
@@ -110,37 +191,28 @@ pub(super) fn preset(entry: &Value) -> Option<Preset> {
                 .map(str::to_lowercase)
                 .unwrap_or(kind);
             let (start, step, digits) = (integer("start")?, integer("step")?, integer("digits")?);
-            let prefix = text("prefix").unwrap_or("");
-            let separator = text("separator").unwrap_or("_");
-            if numbering == "простая нумерация" {
-                return Some(Preset {
-                    mode: 8,
-                    values: [
-                        format!("{start},{step},{digits}"),
-                        String::new(),
-                        separator.to_owned(),
-                    ],
-                });
-            }
-            if !(1..=999_999_999).contains(&start)
-                || !(1..=999_999_999).contains(&step)
-                || !(1..=32).contains(&digits)
-            {
+            if !(1..=32).contains(&digits) {
                 return None;
             }
-            let prefix = if numbering == "нумерация с датой" {
-                if integer("date_format") == Some(1) {
-                    "{date:dmy}_".to_owned()
-                } else {
-                    "{date}_".to_owned()
-                }
-            } else {
-                prefix.replace('{', "{{").replace('}', "}}")
+            let numbering = match numbering.as_str() {
+                "нумерация с датой" => NumberingMode::Date,
+                "нумерация с префиксом" => NumberingMode::Prefix,
+                _ => NumberingMode::Simple,
             };
-            Some(one(
-                0,
-                &format!("{prefix}{{num:start={start},step={step},digits={digits}}}"),
-            ))
+            let prefix = match numbering {
+                NumberingMode::Date if integer("date_format") == Some(1) => "dmy",
+                NumberingMode::Date => "ymd",
+                _ => text("prefix").unwrap_or(""),
+            };
+            Some(Preset {
+                mode: 8,
+                numbering: Some(numbering),
+                values: [
+                    format!("{start},{step},{digits}"),
+                    prefix.to_owned(),
+                    text("separator").unwrap_or("_").to_owned(),
+                ],
+            })
         }
         _ => None,
     }
@@ -169,5 +241,22 @@ mod tests {
         assert!(library.contains_key("работа (2)"));
         assert!(!library.contains_key("Ошибочный"));
         assert_eq!(preset(&library["Добавление"]).unwrap().mode, 2);
+    }
+
+    #[test]
+    fn saved_numbering_restores_its_prefix_and_parameters() {
+        let rule = Rule::Sequence {
+            start: 4,
+            step: 2,
+            digits: 3,
+            prefix: "Фото-".into(),
+            separator: "_".into(),
+            keep_name: true,
+        };
+        let restored = preset(&capture(&rule, "").unwrap()).unwrap();
+        assert_eq!(restored.mode, 8);
+        assert_eq!(restored.values, ["4,2,3", "Фото-", "_"]);
+        assert_eq!(name("  Работа  ").unwrap(), "Работа");
+        assert!(name("Строка\nразрыва").is_err());
     }
 }

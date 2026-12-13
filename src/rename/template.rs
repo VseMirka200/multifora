@@ -36,6 +36,12 @@ pub enum Rule {
         separator: String,
         keep_name: bool,
     },
+    DatedSequence {
+        start: i64,
+        step: i64,
+        digits: usize,
+        day_first: bool,
+    },
     Date {
         day_first: bool,
     },
@@ -117,12 +123,19 @@ impl Rule {
                 separator,
                 keep_name,
             } => {
-                if !(1..=32).contains(digits) {
-                    return Err(invalid("Ширина номера должна быть от 1 до 32"));
-                }
-                let number = number(*start, *step, offset)?;
+                let number = sequence_number(*start, *step, *digits, offset)?;
                 let rest = if *keep_name { name } else { suffix };
-                Ok(format!("{prefix}{number:0digits$}{separator}{rest}"))
+                Ok(format!("{prefix}{number}{separator}{rest}"))
+            }
+            Self::DatedSequence {
+                start,
+                step,
+                digits,
+                day_first,
+            } => {
+                let number = sequence_number(*start, *step, *digits, offset)?;
+                let format = if *day_first { "%d-%m-%Y" } else { "%Y-%m-%d" };
+                Ok(format!("{}_{number}{suffix}", today.format(format)))
             }
             Self::Date { day_first } => {
                 let format = if *day_first { "%d-%m-%Y" } else { "%Y-%m-%d" };
@@ -131,6 +144,14 @@ impl Rule {
             Self::Template(template) => template.render(stem, suffix, offset, today, metadata),
         }
     }
+}
+
+fn sequence_number(start: i64, step: i64, digits: usize, offset: usize) -> io::Result<String> {
+    if !(1..=32).contains(&digits) {
+        return Err(invalid("Ширина номера должна быть от 1 до 32"));
+    }
+    let number = number(start, step, offset)?;
+    Ok(format!("{number:0digits$}"))
 }
 
 #[derive(Debug)]
