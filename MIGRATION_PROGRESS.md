@@ -26,7 +26,8 @@ Cargo Workspace содержит один настоящий библиотеч�
 - Добавлены девять регрессионных тестов в `crates/multifora-core/tests/domain_parity.rs`.
 - Добавлен дифференциальный пример `route_matrix` и workflow Windows/Linux. CI сравнивает каждый маршрут всех известных форматов и категорий, алиасы, порядок списков, совместимые цели и типы/фильтры расширений с действующим Python-кодом. Python здесь только временный эталон тестирования, не зависимость Rust-приложения.
 - Локальная среда Linux не содержит `cargo`, `rustc` и `rustup`. Сборка, fmt, check, clippy, test, GUI, измерения и проверка Windows локально **не выполнены**.
-- Результаты CI необходимо получить после публикации коммита; отсутствие результатов не считается успехом.
+- [Первый CI, Linux/Windows](https://github.com/VseMirka200/multifora/actions/runs/49131310187): Linux — check, Clippy, release build, 9/9 тестов и дифференциальное сравнение 5396 строк успешно; rustfmt выявил несоответствия. Windows — check и Clippy успешно, остальное на момент фиксации ещё выполнялось.
+- Исправления форматирования применены по фактическому diff rustfmt Linux (без изменения логики). Требуется повторный CI; первый запуск не зелёный.
 - `cargo fmt --all -- --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, `cargo build --workspace --release --locked`.
 
 ## Следующий конкретный шаг

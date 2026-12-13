@@ -44,7 +44,11 @@ pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
     if name.chars().count() > 255 {
         return Err(TooLong);
     }
-    let stem = name.split('.').next().unwrap_or("").trim_end_matches([' ', '.']);
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '.']);
     let stem = stem.to_uppercase();
     let bytes = stem.as_bytes();
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")

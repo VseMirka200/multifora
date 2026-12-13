@@ -36,7 +36,11 @@ pub fn resolve_selection<'a>(
     queue: &'a [QueueEntry],
     visible_ids: Option<&[QueueId]>,
 ) -> QueueSelection<'a> {
-    let checked: HashSet<_> = queue.iter().filter(|row| row.checked).map(|row| row.id).collect();
+    let checked: HashSet<_> = queue
+        .iter()
+        .filter(|row| row.checked)
+        .map(|row| row.id)
+        .collect();
     let visible: Vec<_> = match visible_ids {
         Some(ids) => {
             let by_id: HashMap<_, _> = queue.iter().map(|row| (row.id, row)).collect();

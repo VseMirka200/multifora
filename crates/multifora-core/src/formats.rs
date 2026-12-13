@@ -162,9 +162,11 @@ impl Format {
 
     pub fn from_path(path: &Path) -> Option<Self> {
         let suffix = extension(path)?;
-        Self::ALL
-            .into_iter()
-            .find(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(suffix)))
+        Self::ALL.into_iter().find(|f| {
+            f.extensions()
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(suffix))
+        })
     }
 
     pub fn matches_path(self, path: &Path) -> bool {
@@ -222,7 +224,13 @@ const DOCUMENT_TARGETS: &[Format] = &[
     Format::Bmp,
 ];
 const WORD_INPUTS: &[Format] = &[
-    Format::Doc, Format::Docx, Format::Odt, Format::Rtf, Format::Html, Format::Md, Format::Txt,
+    Format::Doc,
+    Format::Docx,
+    Format::Odt,
+    Format::Rtf,
+    Format::Html,
+    Format::Md,
+    Format::Txt,
 ];
 const WORD_OUTPUTS: &[Format] = &[
     Format::Docx,
@@ -236,7 +244,11 @@ const WORD_OUTPUTS: &[Format] = &[
 ];
 const DECK_INPUTS: &[Format] = &[Format::Ppt, Format::Pptx];
 const DECK_OUTPUTS: &[Format] = &[
-    Format::Pptx, Format::Pdf, Format::Png, Format::Jpg, Format::Jpeg,
+    Format::Pptx,
+    Format::Pdf,
+    Format::Png,
+    Format::Jpg,
+    Format::Jpeg,
 ];
 const GRID_INPUTS: &[Format] = &[
     Format::Xls,
@@ -248,7 +260,11 @@ const GRID_INPUTS: &[Format] = &[
     Format::Html,
 ];
 const GRID_OUTPUTS: &[Format] = &[
-    Format::Xlsx, Format::Csv, Format::Tsv, Format::Html, Format::Pdf,
+    Format::Xlsx,
+    Format::Csv,
+    Format::Tsv,
+    Format::Html,
+    Format::Pdf,
 ];
 const PHOTO_INPUTS: &[Format] = &[
     Format::Jpg,
@@ -272,7 +288,13 @@ const PHOTO_OUTPUTS: &[Format] = &[
     Format::Pdf,
 ];
 const VECTOR_FORMATS: &[Format] = &[
-    Format::Svg, Format::Svgz, Format::Ai, Format::Eps, Format::Dxf, Format::Emf, Format::Wmf,
+    Format::Svg,
+    Format::Svgz,
+    Format::Ai,
+    Format::Eps,
+    Format::Dxf,
+    Format::Emf,
+    Format::Wmf,
 ];
 const IMAGE_INPUTS: &[Format] = &[
     Format::Jpg,
@@ -310,7 +332,12 @@ const IMAGE_TARGETS: &[Format] = &[
     Format::Wmf,
 ];
 const PDF_IMAGE_OUTPUTS: &[Format] = &[
-    Format::Png, Format::Jpg, Format::Jpeg, Format::Tiff, Format::Webp, Format::Bmp,
+    Format::Png,
+    Format::Jpg,
+    Format::Jpeg,
+    Format::Tiff,
+    Format::Webp,
+    Format::Bmp,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -504,8 +531,7 @@ pub fn route(source: Format, target: Format, category: Option<Category>) -> Opti
     }
 
     if matches!(category, None | Some(Image)) {
-        if (source == Svg
-            && (VECTOR_FORMATS.contains(&target) || PHOTO_OUTPUTS.contains(&target)))
+        if (source == Svg && (VECTOR_FORMATS.contains(&target) || PHOTO_OUTPUTS.contains(&target)))
             || (VECTOR_FORMATS.contains(&source) && target == Svg)
         {
             return Some(Route::convert(VectorCraft));
@@ -522,14 +548,7 @@ pub fn route_for_path(path: &Path, target: Format, category: Option<Category>) -
 }
 
 const DOCUMENT_EXTRA: &[&str] = &[".tex", ".xml"];
-const PRESENTATION_EXTRA: &[&str] = &[
-    ".deckcraft",
-    ".odp",
-    ".pot",
-    ".potx",
-    ".pps",
-    ".ppsx",
-];
+const PRESENTATION_EXTRA: &[&str] = &[".deckcraft", ".odp", ".pot", ".potx", ".pps", ".ppsx"];
 const SPREADSHEET_EXTRA: &[&str] = &[".json", ".xlsb"];
 const IMAGE_EXTRA: &[&str] = &[
     ".af",

@@ -109,7 +109,10 @@ fn vector_and_page_render_contracts() {
         route(Ppt, Png, Some(Presentation)).unwrap().operation,
         RouteOperation::RenderPages
     );
-    assert_eq!(route(Pdf, Txt, None).unwrap().operation, RouteOperation::Text);
+    assert_eq!(
+        route(Pdf, Txt, None).unwrap().operation,
+        RouteOperation::Text
+    );
 }
 
 #[test]
@@ -173,7 +176,11 @@ fn row(id: u64, checked: bool, is_file: bool) -> QueueEntry {
 
 #[test]
 fn hidden_checkmarks_do_not_fall_back_to_all_visible() {
-    let rows = [row(1, true, true), row(2, false, true), row(3, false, false)];
+    let rows = [
+        row(1, true, true),
+        row(2, false, true),
+        row(3, false, false),
+    ];
     let selection = resolve_selection(&rows, Some(&[QueueId(2), QueueId(3)]));
     assert!(selection.items.is_empty());
     assert_eq!(selection.hidden_checked, 1);
@@ -181,7 +188,11 @@ fn hidden_checkmarks_do_not_fall_back_to_all_visible() {
 
 #[test]
 fn visible_order_and_folder_filter_are_independent() {
-    let rows = [row(1, false, true), row(2, false, false), row(3, false, true)];
+    let rows = [
+        row(1, false, true),
+        row(2, false, false),
+        row(3, false, true),
+    ];
     let selection = resolve_selection(&rows, Some(&[QueueId(3), QueueId(2), QueueId(1)]));
     assert_eq!(selection.items, vec![&rows[2], &rows[1], &rows[0]]);
     assert_eq!(selection.files_only(), vec![&rows[2], &rows[0]]);
