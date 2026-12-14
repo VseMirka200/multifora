@@ -84,6 +84,8 @@ try {
                     private_bytes = $proc.PrivateMemorySize64
                     idle_cpu_ms = [math]::Round($cpuDelta,2)
                     idle_elapsed_ms = [math]::Round($idle.Elapsed.TotalMilliseconds,2)
+                    idle_cpu_percent_one_core = [math]::Round(100 * $cpuDelta / $idle.Elapsed.TotalMilliseconds,2)
+                    idle_cpu_percent_total = [math]::Round(100 * $cpuDelta / ($idle.Elapsed.TotalMilliseconds * [Environment]::ProcessorCount),2)
                     threads = $proc.Threads.Count
                     handles = $proc.HandleCount
                     exe_bytes = (Get-Item -LiteralPath $exe).Length

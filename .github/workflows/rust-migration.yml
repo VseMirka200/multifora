@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -38,6 +38,13 @@ jobs:
         run: |
           $legacy = @(git ls-files | Where-Object { $_ -match '(^app/|^core/|^tests/|\.py[cod]?$|(^|/)requirements(/|\.txt$)|\.spec$|^pyproject\.toml$)' })
           if ($legacy.Count) { throw "Legacy application files: $($legacy -join ', ')" }
+      - name: Verify patched dependency graph
+        shell: bash
+        run: |
+          cargo tree --locked -i zip@9.9.0
+          cargo tree --locked -i quick-xml@0.41.0
+          if cargo tree --locked -i zip@2.6.1; then echo 'Vulnerable zip version remains'; exit 1; fi
+          if cargo tree --locked -i quick-xml@0.30.0; then echo 'Vulnerable quick-xml version remains'; exit 1; fi
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check

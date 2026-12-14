@@ -2,7 +2,7 @@ name: Cargo dependency audit
 on:
   push:
     branches: [rust-migration]
-    paths: ['**/Cargo.toml', 'Cargo.lock', '.github/workflows/security.yml']
+    paths: ['**/Cargo.toml', 'Cargo.lock', 'deny.toml', '.github/workflows/security.yml']
   pull_request:
     branches: [rust-migration]
     paths: ['**/Cargo.toml', 'Cargo.lock', '.github/workflows/security.yml']
@@ -17,3 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: cargo install cargo-audit --locked
       - run: cargo audit --file Cargo.lock
+      - name: Check advisory policy with cargo-deny
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny check advisories
