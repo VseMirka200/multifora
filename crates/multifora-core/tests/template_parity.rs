@@ -11,7 +11,7 @@ use multifora_core::{
 };
 use serde_json::json;
 
-fn today() -> NaiveDate {
+fn today() -> Date {
     Date::new(2026, 12, 3).unwrap()
 }
 
