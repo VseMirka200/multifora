@@ -1,9 +1,15 @@
 # Run side-by-side captures on the same Windows machine and DPI.
+param(
+    [string]$Python = 'python',
+    [string]$OutputRoot
+)
+
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
-$root = Join-Path (Get-Location) 'dist/visual-parity'
-if (Test-Path -LiteralPath $root) { throw 'Use a fresh dist/visual-parity directory' }
-New-Item -ItemType Directory -Path $root | Out-Null
+. ./scripts/build/test_rust_gui.ps1
+if (-not $OutputRoot) { $OutputRoot = 'dist/visual-parity/' + [guid]::NewGuid() }
+$root = (New-Item -ItemType Directory -Path $OutputRoot).FullName
+$failed = @()
 $fixtures = Join-Path $root 'fixtures'
 New-Item -ItemType Directory -Path $fixtures | Out-Null
 Set-Content -LiteralPath (Join-Path $fixtures 'file2.txt') -Value 'Multifora visual fixture' -Encoding utf8
@@ -19,17 +25,20 @@ foreach ($theme in @('dark','light')) {
         $rustOutput = Join-Path $folder 'rust'
         $paths = @()
         if ($case -eq 'rename-filled') { $paths = $fixtureFiles }
-        python scripts/visual/capture_python.py --profile (Join-Path $folder 'qt-profile') --output $qtOutput --theme $theme --scenario $case @paths
-        if ($LASTEXITCODE -ne 0) { throw "Qt capture failed: $theme/$case" }
-        $arguments = @('--migration-visual-test', (Join-Path $folder 'rust-profile'), $rustOutput, $case, $theme) + $paths
-        $quoted = @($arguments | ForEach-Object { '"' + $_ + '"' })
-        $process = Start-Process -FilePath $exe -ArgumentList $quoted -PassThru
-        if (-not $process.WaitForExit(90000)) {
-            Stop-Process -Id $process.Id -Force
-            throw "Rust capture timed out: $theme/$case"
+        try {
+            & $Python scripts/visual/capture_python.py --profile (Join-Path $folder 'qt-profile') --output $qtOutput --theme $theme --scenario $case @paths
+            if ($LASTEXITCODE -ne 0) { throw "Qt capture exited with $LASTEXITCODE" }
+            Invoke-RustGuiTest $exe (Join-Path $folder 'rust-profile') -CaptureArguments (@($rustOutput, $case, $theme) + $paths)
+            $captureError = Join-Path $rustOutput 'capture-error.txt'
+            if (Test-Path -LiteralPath $captureError) { throw (Get-Content -LiteralPath $captureError -Raw) }
+            & $Python scripts/visual/compare.py $qtOutput $rustOutput (Join-Path $folder 'comparison')
+            if ($LASTEXITCODE -ne 0) { throw "Comparison exited with $LASTEXITCODE" }
+        } catch {
+            $failed += "$theme/$case"
+            $_.ToString() | Set-Content -LiteralPath (Join-Path $folder 'capture-error.txt') -Encoding utf8
+            Write-Warning "$theme/${case}: $_"
         }
-        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $rustOutput 'window.png'))) { throw "Rust capture failed: $theme/$case" }
-        python scripts/visual/compare.py $qtOutput $rustOutput (Join-Path $folder 'comparison')
-        if ($LASTEXITCODE -ne 0) { throw "Comparison failed: $theme/$case" }
     }
 }
+Write-Host "Visual results: $root"
+if ($failed.Count) { throw "Failed visual scenarios: $($failed -join ', ')" }

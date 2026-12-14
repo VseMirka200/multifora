@@ -1,5 +1,6 @@
 # Exercise only the isolated Rust Preview installer on a Windows runner.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'test_rust_gui.ps1')
 $root = Join-Path $env:RUNNER_TEMP ("multifora-install-" + [guid]::NewGuid())
 $destination = Join-Path $root 'application'
 $profile = Join-Path $root 'persistent-profile'
@@ -11,6 +12,7 @@ if ($installers.Count -ne 1) { throw 'Expected exactly one preview installer' }
 $installer = $installers[0].FullName
 function Run-Checked([string]$File, [string[]]$Arguments, [int]$TimeoutMs) {
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
+    $null = $proc.Handle
     if (-not $proc.WaitForExit($TimeoutMs)) {
         Stop-Process -Id $proc.Id -Force
         throw "Timed out: $File"
@@ -40,8 +42,7 @@ function Smoke-Installed([string]$Name) {
         $env:PYTHONHOME = ''
         $env:PYTHONPATH = ''
         if (Get-Command python.exe -ErrorAction SilentlyContinue) { throw 'Python remains on the restricted PATH' }
-        Run-Checked $exe @('--migration-smoke-test', ('"' + $testProfile + '"')) 60000
-        if (-not (Test-Path -LiteralPath (Join-Path $testProfile 'window-closed.ok'))) { throw 'Missing GUI smoke marker' }
+        Invoke-RustGuiTest $exe $testProfile
     } finally {
         $env:PATH = $oldPath
         $env:PYTHONHOME = $oldPythonHome
@@ -55,13 +56,18 @@ function Uninstall-Preview {
     if (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe')) { throw 'Uninstall left the executable' }
     Assert-Preserved
 }
-Install-Preview
-Smoke-Installed 'first-launch'
-Uninstall-Preview
-Install-Preview
-Smoke-Installed 'second-launch'
-# Same-version reinstall over the existing preview, not over the Python release.
-Install-Preview
-Smoke-Installed 'after-reinstall'
-Uninstall-Preview
+try {
+    Install-Preview
+    Smoke-Installed 'first-launch'
+    Uninstall-Preview
+    Install-Preview
+    Smoke-Installed 'second-launch'
+    # Same-version reinstall over the existing preview, not over the Python release.
+    Install-Preview
+    Smoke-Installed 'after-reinstall'
+} finally {
+    if (Get-ChildItem -LiteralPath $destination -Filter 'unins*.exe' -ErrorAction SilentlyContinue) {
+        Uninstall-Preview
+    }
+}
 Write-Host 'Preview install, launch, uninstall, reinstall and same-version overwrite passed.'

@@ -23,37 +23,16 @@ jobs:
       - name: Launch bundled GUI using a fresh profile
         shell: pwsh
         run: |
+          . ./scripts/build/test_rust_gui.ps1
           $exe = (Resolve-Path 'dist/rust-migration/Multifora/Multifora.exe').Path
           $profile = Join-Path $env:RUNNER_TEMP ("multifora-smoke-" + [guid]::NewGuid())
-          $proc = Start-Process -FilePath $exe -ArgumentList @('--migration-smoke-test', ('"' + $profile + '"')) -PassThru
-          if (-not $proc.WaitForExit(60000)) {
-            Stop-Process -Id $proc.Id -Force
-            throw 'Rust GUI smoke test timed out'
-          }
-          if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $profile 'window-closed.ok'))) {
-            throw "GUI smoke failed: $($proc.ExitCode)"
-          }
-      - name: Compile independent preview installer
+          Invoke-RustGuiTest $exe $profile
+      - name: Package Rust preview and write SHA-256 files
         shell: pwsh
-        run: |
-          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'multifora-app' | Select-Object -ExpandProperty version
-          if (-not $version) { throw 'Version unavailable' }
-          $compiler = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $compiler) { $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source }
-          & $compiler /Qp "/DMyAppVersion=$version" scripts/build/rust_installer.iss
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+        run: ./scripts/build/package_rust_preview.ps1
       - name: Exercise install, launch, uninstall and reinstall
         shell: pwsh
         run: ./scripts/build/test_rust_installer.ps1
-      - name: Archive and checksum migration preview
-        shell: pwsh
-        run: |
-          Compress-Archive -Path 'dist/rust-migration/Multifora' -DestinationPath 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip'
-          $files = @(Get-Item 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip') + @(Get-ChildItem 'dist/rust-migration/installer/*.exe')
-          foreach ($file in $files) {
-            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii ($file.FullName + '.sha256')
-          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Multifora-Rust-Migration-Preview-Win64

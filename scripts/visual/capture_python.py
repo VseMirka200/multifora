@@ -87,6 +87,10 @@ def main():
         if widget is not None and widget.isVisible():
             pos = widget.mapTo(window, QPoint(0, 0))
             regions[key] = [pos.x(), pos.y(), widget.width(), widget.height()]
+    if window.input_search.isVisible():
+        toolbar = window._list_header_layout.geometry()
+        pos = window.input_search.parentWidget().mapTo(window, toolbar.topLeft())
+        regions["queue_toolbar"] = [pos.x(), pos.y(), toolbar.width(), toolbar.height()]
     (args.output / "geometry.json").write_text(json.dumps({
         "scenario":args.scenario, "theme":args.theme, "pixels":[screenshot.width(), screenshot.height()],
         "pixels_per_point":screenshot.devicePixelRatio(), "rows":len(window.files), "regions":regions

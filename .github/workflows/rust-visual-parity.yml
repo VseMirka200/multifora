@@ -6,7 +6,10 @@ on:
     branches: [rust-migration]
     paths:
       - '.github/workflows/rust-visual-parity.yml'
+      - '.cargo/config.toml'
       - 'scripts/visual/**'
+      - 'scripts/build/test_rust_gui.ps1'
+      - 'crates/multifora-app/**'
 
 permissions:
   contents: read
@@ -45,4 +48,5 @@ jobs:
             dist/visual-parity/**/difference.png
             dist/visual-parity/**/metrics.json
             dist/visual-parity/**/capture-error.txt
+            dist/visual-parity/**/*-stderr.txt
           if-no-files-found: warn
