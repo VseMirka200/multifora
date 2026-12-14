@@ -2,6 +2,11 @@ name: Rust and Qt visual comparison
 
 on:
   workflow_dispatch:
+  push:
+    branches: [rust-migration]
+    paths:
+      - '.github/workflows/rust-visual-parity.yml'
+      - 'scripts/visual/**'
 
 permissions:
   contents: read

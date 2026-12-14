@@ -42,6 +42,9 @@ jobs:
           if (-not $compiler) { $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source }
           & $compiler /Qp "/DMyAppVersion=$version" scripts/build/rust_installer.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Exercise install, launch, uninstall and reinstall
+        shell: pwsh
+        run: ./scripts/build/test_rust_installer.ps1
       - name: Archive and checksum migration preview
         shell: pwsh
         run: |
