@@ -144,7 +144,13 @@ mod tests {
             b"second update"
         );
         assert_eq!(
-            fs::read(profile.directory().join(BACKUP).join("settings-current.json")).unwrap(),
+            fs::read(
+                profile
+                    .directory()
+                    .join(BACKUP)
+                    .join("settings-current.json")
+            )
+            .unwrap(),
             b"initial"
         );
     }
