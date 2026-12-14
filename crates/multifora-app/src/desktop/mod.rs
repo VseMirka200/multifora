@@ -3,6 +3,7 @@ mod pages;
 mod rename;
 mod settings;
 mod theme;
+pub mod visual;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
@@ -73,6 +74,7 @@ pub struct Desktop {
     dirty: bool,
     closing: bool,
     smoke_frames: Option<u32>,
+    capture: Option<visual::Capture>,
     #[cfg(windows)]
     copy_requested: Option<Vec<PathBuf>>,
     #[cfg(windows)]
@@ -154,6 +156,7 @@ impl Desktop {
             dirty: true,
             closing: false,
             smoke_frames: smoke.then_some(0),
+            capture: None,
             #[cfg(windows)]
             copy_requested: None,
             #[cfg(windows)]
@@ -171,6 +174,40 @@ impl Desktop {
         result.receive_paths(startup);
         result
     }
+    pub fn configure_capture(&mut self, spec: visual::CaptureSpec) {
+        match spec.scenario.as_str() {
+            "rename" | "rename-filled" => {
+                self.app.queue.filter.page = Page::Rename;
+                self.rename = RenameEditor::restore(Some(&serde_json::json!({
+                    "selected_template": "Добавить текст",
+                    "template_data": {"position":"start","text":"префикс_"}
+                }).as_object().expect("fixed session").clone()));
+            }
+            "convert" => self.app.queue.filter.page = Page::Convert,
+            "compress" => self.app.queue.filter.page = Page::Compress,
+            "merge" => self.app.queue.filter.page = Page::Merge,
+            "settings-general" | "settings-queue" | "settings-windows" | "settings-engines" => {
+                self.settings = true;
+                self.settings_page = match spec.scenario.as_str() {
+                    "settings-queue" => 1,
+                    "settings-windows" => 2,
+                    "settings-engines" => 3,
+                    _ => 0,
+                };
+            }
+            "help" => self.help = true,
+            _ => {}
+        }
+        self.dirty = true;
+        self.capture = Some(visual::Capture::new(spec));
+    }
+
+    fn visual_mark(&mut self, name: &str, rect: egui::Rect) {
+        if let Some(capture) = &mut self.capture {
+            capture.mark(name, rect);
+        }
+    }
+
     fn error(&mut self, error: impl ToString) {
         let message = error.to_string();
         self.app.log(&message, "ERROR");
@@ -1594,7 +1631,7 @@ impl eframe::App for Desktop {
             self.pages.sync(&self.app, false);
             self.pages.poll(ctx);
         }
-        egui::TopBottomPanel::top("navigation")
+        let navigation = egui::TopBottomPanel::top("navigation")
             .frame(
                 egui::Frame::new()
                     .fill(self.palette.nav)
@@ -1605,6 +1642,7 @@ impl eframe::App for Desktop {
                     self.toolbar(ui)
                 });
             });
+        self.visual_mark("navigation", navigation.response.rect);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -1614,23 +1652,27 @@ impl eframe::App for Desktop {
             .show(ctx, |ui| {
                 ui.add_enabled_ui(self.dialog.is_none() && !self.library.active(), |ui| {
                     if self.settings {
-                        self.settings_ui(ui, ctx);
+                        let region = ui.scope(|ui| self.settings_ui(ui, ctx));
+                        self.visual_mark("settings", region.response.rect);
                         return;
                     }
                     if self.help {
-                        self.support(ui);
+                        let region = ui.scope(|ui| self.support(ui));
+                        self.visual_mark("help", region.response.rect);
                         return;
                     }
                     if !self.collapsed || self.app.queue.filter.page == Page::Merge {
-                        theme::card(self.palette).show(ui, |ui| {
+                        let region = theme::card(self.palette).show(ui, |ui| {
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));
                         });
+                        self.visual_mark("options", region.response.rect);
                         ui.add_space(8.0);
                     }
-                    self.queue_toolbar(ui);
+                    let toolbar = ui.scope(|ui| self.queue_toolbar(ui));
+                    self.visual_mark("queue_toolbar", toolbar.response.rect);
                     ui.add_space(8.0);
                     let height = (ui.available_height() - 84.0).max(120.0);
-                    theme::card(self.palette).show(ui, |ui| {
+                    let files = theme::card(self.palette).show(ui, |ui| {
                         ui.set_height(height);
                         if self.app.queue.filter.page == Page::Merge {
                             ui.columns(2, |columns| {
@@ -1669,8 +1711,10 @@ impl eframe::App for Desktop {
                             self.table(ui);
                         }
                     });
+                    self.visual_mark("files", files.response.rect);
                     ui.add_space(8.0);
-                    theme::card(self.palette).show(ui, |ui| self.footer(ui));
+                    let footer = theme::card(self.palette).show(ui, |ui| self.footer(ui));
+                    self.visual_mark("footer", footer.response.rect);
                 });
             });
         self.dialog(ctx);
@@ -1715,7 +1759,9 @@ impl eframe::App for Desktop {
                 }
             }
         }
-        if let Some(frames) = &mut self.smoke_frames {
+        if let Some(capture) = &mut self.capture {
+            capture.tick(ctx, !self.app.busy() && !self.engines.busy(), self.app.queue.rows().len());
+        } else if let Some(frames) = &mut self.smoke_frames {
             *frames += 1;
             if *frames >= 3 {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

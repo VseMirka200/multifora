@@ -187,7 +187,7 @@ fn icon_source(light: bool, name: &str) -> egui::ImageSource<'static> {
         "remove" => icon_source!(light, "remove"),
         "save" => icon_source!(light, "save"),
         "queue" => icon_source!(light, "queue"),
-        "windows" => icon_source!(light, "windows"),
+        "windows" => icon_source!(light, "choose-folder"),
         _ => icon_source!(light, "document"),
     }
 }
