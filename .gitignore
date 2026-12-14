@@ -17,14 +17,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
-# Prevent accidental recommit from an older local checkout.
-__pycache__/
-*.py[cod]
-.venv*/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
 # Secrets
 .env
 .env.*

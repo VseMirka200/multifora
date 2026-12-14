@@ -87,7 +87,7 @@ Windows 10/11 x64. Python, Qt и отдельный Visual C++ Redistributable �
 
 В интерфейсе доступны только совместимые пары исходного и целевого форматов. Для PDF → WebP/BMP также используется PhotoCraft. PNG из Word, PDF и презентаций может сохраняться по страницам или слайдам; JPG/JPEG из презентации — только первый слайд. При преобразовании GIF анимация может потеряться, а при XLSM → XLSX макросы не сохраняются.
 
-[Подробный список форматов](docs/user/usage.md#форматы-конвертации) · [Реестр маршрутов](app/domain/craft_routes.py)
+[Подробный список форматов](docs/user/usage.md#форматы-конвертации) · [Реестр форматов и маршрутов](crates/multifora-core/src/formats.rs)
 
 ## Локальные движки
 
@@ -137,7 +137,7 @@ cargo run --locked -p multifora-app --bin Multifora
 ### Проверки
 
 ```powershell
-cargo fmt --all
+cargo fmt --all -- --check
 cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
