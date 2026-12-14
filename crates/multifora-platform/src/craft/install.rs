@@ -191,7 +191,8 @@ fn extract_archive(
     for index in 0..archive.len() {
         cancel.checkpoint()?;
         let mut member = archive.by_index(index).map_err(io::Error::other)?;
-        let relative = archive_path(member.name())?;
+        let member_name = member.name().map_err(io::Error::other)?;
+        let relative = archive_path(member_name.as_ref())?;
         if member
             .unix_mode()
             .is_some_and(|mode| mode & 0o170000 == 0o120000)
