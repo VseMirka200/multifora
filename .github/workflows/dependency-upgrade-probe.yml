@@ -22,7 +22,7 @@ jobs:
           rustc --version
           cargo --version
       - name: Resolve patched dependencies
-        run: cargo update -p zip --precise 9.0.5
+        run: cargo update -p zip --precise 9.9.0
       - name: Dependency graph
         shell: bash
         run: |
