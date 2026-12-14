@@ -1,0 +1,60 @@
+name: Dependency upgrade probe
+on:
+  push:
+    branches: [rust-migration]
+    paths:
+      - 'crates/multifora-platform/Cargo.toml'
+      - 'Cargo.toml'
+      - '.github/workflows/dependency-upgrade-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup override set stable
+          rustc --version
+          cargo --version
+      - name: Resolve patched dependencies
+        run: cargo update -p zip --precise 9.0.5
+      - name: Dependency graph
+        shell: bash
+        run: |
+          cargo tree --locked -i zip > zip-tree.txt
+          cargo tree --locked -i quick-xml@0.30.0 > quick-xml-tree.txt || true
+          cargo tree --locked --duplicates > duplicates.txt
+          cargo metadata --format-version 1 --locked > metadata.json
+      - name: Find unused direct dependencies
+        run: |
+          cargo install cargo-machete --locked
+          cargo machete > machete.txt
+      - name: Format, check, lint, tests and release
+        run: |
+          cargo fmt --all -- --check
+          cargo check --workspace --all-targets --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --workspace --release --locked
+      - name: Security audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file Cargo.lock > audit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() }}
+        with:
+          name: dependency-upgrade-probe
+          path: |
+            Cargo.lock
+            zip-tree.txt
+            quick-xml-tree.txt
+            duplicates.txt
+            metadata.json
+            machete.txt
+            audit.txt
+          if-no-files-found: warn
