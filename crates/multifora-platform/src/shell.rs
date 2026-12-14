@@ -36,20 +36,47 @@ const OBSOLETE_ROOTS: [&str; 4] = [
 
 #[link(name = "advapi32")]
 extern "system" {
-    fn RegCreateKeyExW(root: Hkey, name: *const u16, reserved: u32, class: *mut u16,
-        options: u32, access: u32, attributes: *const c_void, result: *mut Hkey,
-        disposition: *mut u32) -> i32;
-    fn RegSetValueExW(key: Hkey, name: *const u16, reserved: u32, kind: u32,
-        value: *const u8, size: u32) -> i32;
-    fn RegGetValueW(root: Hkey, subkey: *const u16, value: *const u16, flags: u32,
-        kind: *mut u32, data: *mut c_void, size: *mut u32) -> i32;
+    fn RegCreateKeyExW(
+        root: Hkey,
+        name: *const u16,
+        reserved: u32,
+        class: *mut u16,
+        options: u32,
+        access: u32,
+        attributes: *const c_void,
+        result: *mut Hkey,
+        disposition: *mut u32,
+    ) -> i32;
+    fn RegSetValueExW(
+        key: Hkey,
+        name: *const u16,
+        reserved: u32,
+        kind: u32,
+        value: *const u8,
+        size: u32,
+    ) -> i32;
+    fn RegGetValueW(
+        root: Hkey,
+        subkey: *const u16,
+        value: *const u16,
+        flags: u32,
+        kind: *mut u32,
+        data: *mut c_void,
+        size: *mut u32,
+    ) -> i32;
     fn RegCloseKey(key: Hkey) -> i32;
     fn RegDeleteTreeW(root: Hkey, name: *const u16) -> i32;
 }
 #[link(name = "shell32")]
 extern "system" {
-    fn ShellExecuteW(owner: Handle, operation: *const u16, file: *const u16,
-        parameters: *const u16, directory: *const u16, show: i32) -> Handle;
+    fn ShellExecuteW(
+        owner: Handle,
+        operation: *const u16,
+        file: *const u16,
+        parameters: *const u16,
+        directory: *const u16,
+        show: i32,
+    ) -> Handle;
     fn SHChangeNotify(event: i32, flags: u32, first: *const c_void, second: *const c_void);
     fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32;
 }
@@ -83,29 +110,55 @@ fn wide_text(value: &str) -> io::Result<Vec<u16>> {
     wide(OsStr::new(value))
 }
 fn status(code: i32) -> io::Result<()> {
-    if code == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(code)) }
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code))
+    }
 }
 pub(super) fn hresult(code: i32) -> io::Result<()> {
-    if code >= 0 { Ok(()) } else { Err(io::Error::other(format!("HRESULT 0x{:08X}", code as u32))) }
+    if code >= 0 {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("HRESULT 0x{:08X}", code as u32)))
+    }
 }
 
 struct Key(Hkey);
 impl Drop for Key {
     fn drop(&mut self) {
         // SAFETY: this wrapper owns a successful RegCreateKeyExW result.
-        unsafe { RegCloseKey(self.0); }
+        unsafe {
+            RegCloseKey(self.0);
+        }
     }
 }
 fn set_value(root: &str, name: &str, value: &OsStr) -> io::Result<()> {
     let subkey = wide_text(root)?;
     let name = wide_text(name)?;
     let value = wide(value)?;
-    let size = u32::try_from(value.len().checked_mul(2).ok_or_else(|| invalid("Registry string too long"))?)
-        .map_err(|_| invalid("Registry string too long"))?;
+    let size = u32::try_from(
+        value
+            .len()
+            .checked_mul(2)
+            .ok_or_else(|| invalid("Registry string too long"))?,
+    )
+    .map_err(|_| invalid("Registry string too long"))?;
     let mut key = null_mut();
     // SAFETY: all string buffers are NUL-terminated; output points to a live HKEY slot.
-    status(unsafe { RegCreateKeyExW(HKCU, subkey.as_ptr(), 0, null_mut(), 0,
-        KEY_SET_VALUE | KEY_QUERY_VALUE, null(), &mut key, null_mut()) })?;
+    status(unsafe {
+        RegCreateKeyExW(
+            HKCU,
+            subkey.as_ptr(),
+            0,
+            null_mut(),
+            0,
+            KEY_SET_VALUE | KEY_QUERY_VALUE,
+            null(),
+            &mut key,
+            null_mut(),
+        )
+    })?;
     let key = Key(key);
     // SAFETY: the UTF-16 allocation remains live for its explicit byte count.
     status(unsafe { RegSetValueExW(key.0, name.as_ptr(), 0, REG_SZ, value.as_ptr().cast(), size) })
@@ -115,16 +168,38 @@ fn read_value(root: &str, name: &str) -> io::Result<Option<OsString>> {
     let name = wide_text(name)?;
     let mut size = 0u32;
     // SAFETY: query size only; no output data buffer.
-    let code = unsafe { RegGetValueW(HKCU, root.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ,
-        null_mut(), null_mut(), &mut size) };
-    if code == 2 || code == 3 { return Ok(None); }
+    let code = unsafe {
+        RegGetValueW(
+            HKCU,
+            root.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            null_mut(),
+            &mut size,
+        )
+    };
+    if code == 2 || code == 3 {
+        return Ok(None);
+    }
     status(code)?;
-    if size > 1024 * 1024 || size % 2 != 0 { return Err(invalid("Invalid registry string size")); }
+    if size > 1024 * 1024 || size % 2 != 0 {
+        return Err(invalid("Invalid registry string size"));
+    }
     let mut buffer = vec![0u16; size as usize / 2 + 1];
     size = u32::try_from(buffer.len() * 2).map_err(|_| invalid("Registry string too long"))?;
     // SAFETY: capacity corresponds to the advertised number of writable bytes.
-    status(unsafe { RegGetValueW(HKCU, root.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ,
-        null_mut(), buffer.as_mut_ptr().cast(), &mut size) })?;
+    status(unsafe {
+        RegGetValueW(
+            HKCU,
+            root.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    })?;
     let end = buffer.iter().position(|u| *u == 0).unwrap_or(buffer.len());
     Ok(Some(OsString::from_wide(&buffer[..end])))
 }
@@ -132,12 +207,20 @@ fn remove_tree(root: &str) -> io::Result<()> {
     let name = wide_text(root)?;
     // SAFETY: HKCU is the predefined per-user key, name is NUL-terminated.
     let code = unsafe { RegDeleteTreeW(HKCU, name.as_ptr()) };
-    if code == 2 || code == 3 { Ok(()) } else { status(code) }
+    if code == 2 || code == 3 {
+        Ok(())
+    } else {
+        status(code)
+    }
 }
 
 fn quoted(path: &Path) -> io::Result<OsString> {
     let path = crate::paths::absolute_path(path)?;
-    if path.as_os_str().encode_wide().any(|u| matches!(u, 0 | 34 | 10 | 13)) {
+    if path
+        .as_os_str()
+        .encode_wide()
+        .any(|u| matches!(u, 0 | 34 | 10 | 13))
+    {
         return Err(invalid("Некорректный путь приложения"));
     }
     let mut result = OsString::from("\"");
@@ -150,14 +233,20 @@ pub fn context_menu_command(executable: &Path) -> io::Result<OsString> {
     command.push(" \"%1\"");
     Ok(command)
 }
-fn registration_matches(roots: &[&str], executable: &Path, verify_multiselect: bool) -> io::Result<bool> {
+fn registration_matches(
+    roots: &[&str],
+    executable: &Path,
+    verify_multiselect: bool,
+) -> io::Result<bool> {
     let expected = context_menu_command(executable)?;
     for root in roots {
         if read_value(&format!("{root}\\command"), "")?.as_ref() != Some(&expected) {
             return Ok(false);
         }
-        if verify_multiselect && !read_value(root, "MultiSelectModel")?
-            .is_some_and(|model| model.eq_ignore_ascii_case("Player")) {
+        if verify_multiselect
+            && !read_value(root, "MultiSelectModel")?
+                .is_some_and(|model| model.eq_ignore_ascii_case("Player"))
+        {
             return Ok(false);
         }
     }
@@ -167,7 +256,10 @@ fn register_at(roots: &[&str], executable: &Path, icon: Option<&Path>) -> io::Re
     let command = context_menu_command(executable)?;
     let icon_path = icon.unwrap_or(executable);
     let mut icon_value = quoted(icon_path)?;
-    if icon_path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("dll")) {
+    if icon_path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("dll"))
+    {
         icon_value.push(",0");
     }
     for root in roots {
@@ -183,18 +275,24 @@ pub fn is_context_menu_registered(executable: &Path, verify_multiselect: bool) -
 }
 pub fn register_context_menu(executable: &Path, icon: Option<&Path>) -> io::Result<OsString> {
     let command = register_at(&CONTEXT_ROOTS, executable, icon)?;
-    for root in OBSOLETE_ROOTS { remove_tree(root)?; }
+    for root in OBSOLETE_ROOTS {
+        remove_tree(root)?;
+    }
     refresh_shell();
     Ok(command)
 }
 pub fn unregister_context_menu() -> io::Result<()> {
-    for root in CONTEXT_ROOTS.into_iter().chain(OBSOLETE_ROOTS) { remove_tree(root)?; }
+    for root in CONTEXT_ROOTS.into_iter().chain(OBSOLETE_ROOTS) {
+        remove_tree(root)?;
+    }
     refresh_shell();
     Ok(())
 }
 pub fn refresh_shell() {
     // SAFETY: SHCNE_ASSOCCHANGED with SHCNF_IDLIST requires no item pointers.
-    unsafe { SHChangeNotify(0x0800_0000, 0, null(), null()); }
+    unsafe {
+        SHChangeNotify(0x0800_0000, 0, null(), null());
+    }
 }
 pub fn set_app_user_model_id() -> io::Result<()> {
     let id = wide_text("Multifora.App")?;
@@ -207,8 +305,14 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     let path = wide(path.as_os_str())?;
     let verb = wide_text("open")?;
     // SAFETY: no callbacks or borrowed output pointers. Shell executes the registered verb.
-    let result = unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), null(), null(), 1) } as isize;
-    if result > 32 { Ok(()) } else { Err(io::Error::other(format!("ShellExecuteW: {result}"))) }
+    let result =
+        unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), null(), null(), 1) }
+            as isize;
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("ShellExecuteW: {result}")))
+    }
 }
 
 struct GlobalMemory(Handle);
@@ -216,7 +320,9 @@ impl Drop for GlobalMemory {
     fn drop(&mut self) {
         if !self.0.is_null() {
             // SAFETY: allocation is owned unless transferred to the clipboard.
-            unsafe { GlobalFree(self.0); }
+            unsafe {
+                GlobalFree(self.0);
+            }
         }
     }
 }
@@ -224,13 +330,17 @@ struct Clipboard;
 impl Drop for Clipboard {
     fn drop(&mut self) {
         // SAFETY: OpenClipboard succeeded on this thread.
-        unsafe { CloseClipboard(); }
+        unsafe {
+            CloseClipboard();
+        }
     }
 }
 
 /// DROPFILES followed by a double-NUL-terminated list of wide paths.
 fn file_drop_bytes(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
-    if paths.is_empty() { return Err(invalid("Нет файлов для копирования")); }
+    if paths.is_empty() {
+        return Err(invalid("Нет файлов для копирования"));
+    }
     let mut result = vec![0u8; 20];
     result[..4].copy_from_slice(&20u32.to_le_bytes());
     result[16..20].copy_from_slice(&1u32.to_le_bytes()); // fWide
@@ -247,24 +357,36 @@ fn file_drop_bytes(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
 /// Copy the existing files/folders as CF_HDROP, so Explorer can paste them.
 /// owner must be the live HWND of the calling GUI, not a null clipboard owner.
 pub fn copy_files_to_clipboard(owner: isize, paths: &[PathBuf]) -> io::Result<usize> {
-    if owner == 0 { return Err(invalid("Clipboard requires a window handle")); }
+    if owner == 0 {
+        return Err(invalid("Clipboard requires a window handle"));
+    }
     let existing: Vec<_> = paths.iter().filter(|path| path.exists()).cloned().collect();
     let data = file_drop_bytes(&existing)?;
     // SAFETY: allocation has exactly data.len() bytes and is movable.
     let mut memory = GlobalMemory(unsafe { GlobalAlloc(GMEM_MOVEABLE, data.len()) });
-    if memory.0.is_null() { return Err(io::Error::last_os_error()); }
+    if memory.0.is_null() {
+        return Err(io::Error::last_os_error());
+    }
     // SAFETY: live allocation; copy only after obtaining a non-null writable pointer.
     let destination = unsafe { GlobalLock(memory.0) };
-    if destination.is_null() { return Err(io::Error::last_os_error()); }
+    if destination.is_null() {
+        return Err(io::Error::last_os_error());
+    }
     unsafe {
         std::ptr::copy_nonoverlapping(data.as_ptr(), destination.cast(), data.len());
         GlobalUnlock(memory.0);
     }
     // SAFETY: caller provides the owning window. The guard closes on every exit.
-    if unsafe { OpenClipboard(owner as Handle) } == 0 { return Err(io::Error::last_os_error()); }
+    if unsafe { OpenClipboard(owner as Handle) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
     let _clipboard = Clipboard;
-    if unsafe { EmptyClipboard() } == 0 { return Err(io::Error::last_os_error()); }
-    if unsafe { SetClipboardData(CF_HDROP, memory.0) }.is_null() { return Err(io::Error::last_os_error()); }
+    if unsafe { EmptyClipboard() } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if unsafe { SetClipboardData(CF_HDROP, memory.0) }.is_null() {
+        return Err(io::Error::last_os_error());
+    }
     memory.0 = null_mut(); // ownership transferred to the OS
     Ok(existing.len())
 }
@@ -279,16 +401,26 @@ mod tests {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
         let executable = dir.path().join("Мультифора app.exe");
         fs::write(&executable, b"test").unwrap();
-        let root = format!("Software\\MultiforaMigrationTests\\{}-{}", std::process::id(),
-            dir.path().file_name().unwrap().to_string_lossy());
+        let root = format!(
+            "Software\\MultiforaMigrationTests\\{}-{}",
+            std::process::id(),
+            dir.path().file_name().unwrap().to_string_lossy()
+        );
         struct Cleanup(String);
-        impl Drop for Cleanup { fn drop(&mut self) { let _ = remove_tree(&self.0); } }
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = remove_tree(&self.0);
+            }
+        }
         let _cleanup = Cleanup(root.clone());
         assert!(!registration_matches(&[&root], &executable, true).unwrap());
         let command = register_at(&[&root], &executable, None).unwrap();
         assert_eq!(command, context_menu_command(&executable).unwrap());
         assert!(registration_matches(&[&root], &executable, true).unwrap());
-        assert_eq!(read_value(&root, "MUIVerb").unwrap().unwrap(), "Добавить в Мультифору");
+        assert_eq!(
+            read_value(&root, "MUIVerb").unwrap().unwrap(),
+            "Добавить в Мультифору"
+        );
         remove_tree(&root).unwrap();
         assert!(!registration_matches(&[&root], &executable, true).unwrap());
     }
@@ -299,9 +431,14 @@ mod tests {
         let bytes = file_drop_bytes(std::slice::from_ref(&path)).unwrap();
         assert_eq!(&bytes[..4], &20u32.to_le_bytes());
         assert_eq!(&bytes[16..20], &1u32.to_le_bytes());
-        let units: Vec<_> = bytes[20..].chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
-        assert_eq!(&units[units.len()-2..], &[0, 0]);
-        assert_eq!(OsString::from_wide(&units[..units.len()-2]), path.as_os_str());
+        let units: Vec<_> = bytes[20..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(&units[units.len() - 2..], &[0, 0]);
+        assert_eq!(
+            OsString::from_wide(&units[..units.len() - 2]),
+            path.as_os_str()
+        );
     }
 }
