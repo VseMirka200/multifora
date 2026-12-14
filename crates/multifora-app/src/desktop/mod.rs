@@ -30,6 +30,7 @@ enum Dialog {
     Folders(Vec<PathBuf>),
     Confirm(Option<PreparedOperation>, String),
     Remove(HashSet<QueueId>),
+    ManualRename(QueueId,String),
     Close,
 }
 
@@ -63,6 +64,8 @@ pub struct Desktop {
     closing: bool,
     smoke_frames: Option<u32>,
     #[cfg(windows)]
+    copy_requested: Option<Vec<PathBuf>>,
+    #[cfg(windows)]
     server: Option<multifora_platform::ipc::LocalFileServer>,
     #[cfg(windows)]
     next_queue_poll: std::time::Instant,
@@ -95,6 +98,7 @@ impl Desktop {
             compression_kind:CompressionKind::Image,quality:85,pdf_method:PdfMethod::Auto,
             image_mode,image_path,pdf_mode:ImageOutputMode::Alongside,pdf_path:String::new(),
             dialog:None,settings:false,help:false,logs:false,results:false,collapsed:false,dirty:true,closing:false,smoke_frames:smoke.then_some(0),
+            #[cfg(windows)]copy_requested:None,
             #[cfg(windows)]server,
             #[cfg(windows)]next_queue_poll:std::time::Instant::now(),
         };
@@ -387,6 +391,28 @@ impl Desktop {
             }
         });
     }
+    fn highlighted_paths(&self)->Vec<PathBuf>{
+        self.app.queue.visible_ids(true).into_iter()
+            .filter(|id|self.app.queue.highlighted.contains(id))
+            .filter_map(|id|self.app.queue.row(id))
+            .map(|row|row.item.path.clone()).collect()
+    }
+    fn open_highlighted(&mut self){
+        let mut opened=0;
+        for path in self.highlighted_paths(){
+            match open_file(&path){
+                Ok(())=>{opened+=1;self.app.log(&format!("Открыт файл: {}",path.display()),"INFO");}
+                Err(error)=>self.app.log(&format!("Ошибка открытия {}: {error}",path.display()),"ERROR"),
+            }
+        }
+        if opened>0{self.app.status=format!("Открыто: {opened}");}
+    }
+    fn begin_manual_rename(&mut self,id:QueueId){
+        if let Some(row)=self.app.queue.row(id){
+            if let Some(name)=row.item.name.to_str(){self.dialog=Some(Dialog::ManualRename(id,name.to_owned()));}
+            else{self.error("Имя файла не является корректной строкой Unicode.");}
+        }
+    }
     fn table(&mut self,ui:&mut egui::Ui){
         let ids=self.app.queue.visible_ids(true);
         if ids.is_empty(){
@@ -435,6 +461,9 @@ impl Desktop {
                 if response.double_clicked(){actions.push(RowAction::Open(id));}
                 response.context_menu(|ui|{
                     if ui.button("Открыть").clicked(){actions.push(RowAction::Open(id));ui.close_menu();}
+                    if ui.button("Переименовать (F2)").clicked(){actions.push(RowAction::Rename(id));ui.close_menu();}
+                    #[cfg(windows)]
+                    if ui.button("Копировать файлы").clicked(){actions.push(RowAction::Copy(id));ui.close_menu();}
                     if ui.button("Убрать из списка").clicked(){actions.push(RowAction::Remove(id));ui.close_menu();}
                     if ui.button("Выше").clicked(){actions.push(RowAction::Move(index,-1));ui.close_menu();}
                     if ui.button("Ниже").clicked(){actions.push(RowAction::Move(index,1));ui.close_menu();}
@@ -458,6 +487,12 @@ impl Desktop {
             match action{
                 RowAction::Check(id,value)=>{self.app.queue.set_checked(id,value);self.dirty=true;}
                 RowAction::Select(id,extend)=>{if !extend{self.app.queue.highlighted.clear();}if !self.app.queue.highlighted.insert(id)&&extend{self.app.queue.highlighted.remove(&id);}}
+                RowAction::Rename(id)=>self.begin_manual_rename(id),
+                #[cfg(windows)]
+                RowAction::Copy(id)=>{
+                    if self.app.queue.highlighted.contains(&id){self.copy_requested=Some(self.highlighted_paths());}
+                    else if let Some(row)=self.app.queue.row(id){self.copy_requested=Some(vec![row.item.path.clone()]);}
+                }
                 RowAction::Remove(id)=>self.dialog=Some(Dialog::Remove(HashSet::from([id]))),
                 RowAction::Open(id)=>{if let Some(row)=self.app.queue.row(id){let path=row.item.path.clone();if let Err(error)=open_file(&path){self.error(error);}}}
                 RowAction::Move(index,delta)=>{let target=index as isize+delta;if target>=0&&(target as usize)<ids.len(){let mut order=ids.clone();order.swap(index,target as usize);self.app.queue.reorder_visible(&order);self.dirty=true;}}
@@ -533,7 +568,7 @@ impl Desktop {
         let mut keep=true;
         let title=match &dialog{
             Dialog::Message(title,_)=>title.clone(),Dialog::Folders(_)=>"Добавление папки".into(),
-            Dialog::Confirm(_,_)=>"Подтверждение".into(),Dialog::Remove(_)=>"Удаление из списка".into(),Dialog::Close=>"Закрытие приложения".into(),
+            Dialog::Confirm(_,_)=>"Подтверждение".into(),Dialog::Remove(_)=>"Удаление из списка".into(),Dialog::ManualRename(_,_)=>"Переименование".into(),Dialog::Close=>"Закрытие приложения".into(),
         };
         egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,[0.0,0.0]).show(ctx,|ui|{
             ui.set_max_width(500.0);
@@ -557,6 +592,23 @@ impl Desktop {
                     ui.label(format!("Убрать элементы из списка ({})? Файлы останутся на диске.",ids.len()));
                     ui.horizontal(|ui|{
                         if ui.button("Убрать из списка").clicked(){self.app.queue.remove(ids);self.dirty=true;keep=false;}
+                        if ui.button("Отмена").clicked(){keep=false;}
+                    });
+                }
+                Dialog::ManualRename(id,name)=>{
+                    ui.label("Новое имя:");
+                    ui.text_edit_singleline(name);
+                    ui.horizontal(|ui|{
+                        if ui.button("Переименовать").clicked(){
+                            match multifora_app::file_commands::manual_rename(&mut self.app.queue,*id,name){
+                                Ok(warnings)=>{
+                                    for warning in warnings{self.app.log(&warning,"WARN");}
+                                    self.app.status="Переименовано".into();self.dirty=true;
+                                }
+                                Err(error)=>self.error(error),
+                            }
+                            keep=false;
+                        }
                         if ui.button("Отмена").clicked(){keep=false;}
                     });
                 }
@@ -607,7 +659,7 @@ impl Desktop {
     }
 }
 
-enum RowAction{Check(QueueId,bool),Select(QueueId,bool),Open(QueueId),Remove(QueueId),Move(usize,isize)}
+enum RowAction{Check(QueueId,bool),Select(QueueId,bool),Open(QueueId),Rename(QueueId),#[cfg(windows)]Copy(QueueId),Remove(QueueId),Move(usize,isize)}
 fn conversion_label(mode:ConversionOutputMode)->&'static str{match mode{ConversionOutputMode::Ask=>"Спрашивать",ConversionOutputMode::Alongside=>"Рядом с исходниками",ConversionOutputMode::SourceSubfolder=>"В подпапку",ConversionOutputMode::Custom=>"Выбрать папку"}}
 fn image_label(mode:ImageOutputMode)->&'static str{match mode{ImageOutputMode::Replace=>"Заменить",ImageOutputMode::Alongside=>"Рядом с исходниками",ImageOutputMode::Custom=>"Выбрать папку"}}
 fn folder_field(ui:&mut egui::Ui,path:&mut String)->bool{
@@ -656,6 +708,14 @@ impl eframe::App for Desktop {
             }
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::F)){ctx.memory_mut(|m|m.request_focus(egui::Id::new("queue_search")));}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::A)){self.app.queue.highlighted=self.app.queue.visible_ids(true).into_iter().collect();}
+            if ctx.input(|i|i.key_pressed(egui::Key::Enter))&&!self.app.busy(){self.open_highlighted();}
+            if ctx.input(|i|i.key_pressed(egui::Key::F2))&&!self.app.busy(){
+                let ids:Vec<_>=self.app.queue.visible_ids(true).into_iter().filter(|id|self.app.queue.highlighted.contains(id)).collect();
+                if let [id]=ids.as_slice(){self.begin_manual_rename(*id);}
+                else{self.error("Выберите один файл для переименования");}
+            }
+            #[cfg(windows)]
+            if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::C)){self.copy_requested=Some(self.highlighted_paths());}
             if ctx.input(|i|i.key_pressed(egui::Key::Delete))&&!self.app.busy()&&!self.app.queue.highlighted.is_empty(){self.dialog=Some(Dialog::Remove(self.app.queue.highlighted.clone()));}
         }
         if self.dirty{self.refresh();}
@@ -701,6 +761,21 @@ impl eframe::App for Desktop {
         self.dialog(ctx);
         self.supplemental_windows(ctx);
         if self.library.show(ctx,&mut self.app,&mut self.rename){self.dirty=true;self.save();}
+        #[cfg(windows)]
+        if let Some(paths)=self.copy_requested.take(){
+            use raw_window_handle::{HasWindowHandle,RawWindowHandle};
+            if !paths.is_empty(){
+                match _frame.window_handle().map(|handle|handle.as_raw()){
+                    Ok(RawWindowHandle::Win32(handle))=>{
+                        match multifora_platform::shell::copy_files_to_clipboard(handle.hwnd.get(),&paths){
+                            Ok(count)=>self.app.status=format!("Скопировано: {count}"),
+                            Err(error)=>self.error(error),
+                        }
+                    }
+                    _=>self.error("Не удалось получить HWND для системного буфера обмена."),
+                }
+            }
+        }
         if let Some(frames) = &mut self.smoke_frames {
             *frames += 1;
             if *frames >= 3 { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
