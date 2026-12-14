@@ -5,7 +5,6 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
     time::Duration,
 };
 
@@ -367,20 +366,23 @@ impl PreparedInstaller {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        Command::new(&self.path)
-            .args([
-                "/VERYSILENT",
-                "/SUPPRESSMSGBOXES",
-                "/NORESTART",
-                "/CLOSEAPPLICATIONS",
-            ])
-            .spawn()?;
+        launch_native_installer(&self.path)?;
         // Keep the staged installer alive for the process after Multifora exits.
         // On failed launch ScratchDir still removes the files.
         std::mem::forget(self.scratch);
         Ok(name)
     }
 }
+#[cfg(windows)]
+fn launch_native_installer(path: &Path) -> io::Result<()> {
+    crate::shell::launch_installer_elevated(path)
+}
+
+#[cfg(not(windows))]
+fn launch_native_installer(_path: &Path) -> io::Result<()> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "Windows only"))
+}
+
 pub fn prepare(
     expected: &UpdateCheck,
     executable: &Path,

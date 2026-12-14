@@ -318,14 +318,17 @@ impl Desktop {
         self.save();
     }
     fn save(&mut self) {
+        if let Err(error) = self.save_profile() {
+            self.app.status = error.to_string();
+        }
+    }
+    fn save_profile(&mut self) -> std::io::Result<()> {
         self.app.settings.template_session = Some(self.rename.session());
         self.app.settings.conversion_output_mode = self.conversion_mode.id().into();
         self.app.settings.conversion_output_path = self.conversion_path.clone();
         self.app.settings.image_compression_output_mode = self.image_mode.id().into();
         self.app.settings.image_compression_output_path = self.image_path.clone();
-        if let Err(error) = self.app.save_settings() {
-            self.app.status = error.to_string();
-        }
+        self.app.save_settings()
     }
     fn confirm(&mut self, prepared: PreparedOperation, message: String) {
         if !prepared.changes_sources() && self.app.settings.skip_copy_confirmations {
@@ -1745,7 +1748,12 @@ impl eframe::App for Desktop {
             if self.app.busy() {
                 self.error("Операция выполняется. Повторите обновление после завершения.");
             } else {
-                match std::env::current_exe().and_then(|exe| installer.launch(&exe)) {
+                let result = self
+                    .save_profile()
+                    .and_then(|()| multifora_platform::profile_backup::backup_before_update(&self.app.profile))
+                    .and_then(|_| std::env::current_exe())
+                    .and_then(|exe| installer.launch(&exe));
+                match result {
                     Ok(name) => {
                         self.app.status = format!("Установщик {name} запущен");
                         self.closing = true;

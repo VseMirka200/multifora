@@ -315,6 +315,23 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Launch the already verified installer through Windows UAC.
+pub(crate) fn launch_installer_elevated(path: &Path) -> io::Result<()> {
+    let path = crate::paths::absolute_path(path)?;
+    let path = wide(path.as_os_str())?;
+    let verb = wide_text("runas")?;
+    let args = wide_text("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")?;
+    // SAFETY: all strings are NUL-terminated and live for the duration of the call.
+    let result = unsafe {
+        ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), args.as_ptr(), null(), 1)
+    } as isize;
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("Не удалось запустить установщик: {result}")))
+    }
+}
+
 struct GlobalMemory(Handle);
 impl Drop for GlobalMemory {
     fn drop(&mut self) {

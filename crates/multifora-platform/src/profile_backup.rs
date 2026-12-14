@@ -3,7 +3,12 @@ use crate::{
     filesystem::{lexists, move_without_overwriting, ScratchDir},
     profile::{Profile, LOG_FILENAME},
 };
-use std::{fs::File, io};
+use std::{
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 const BACKUP: &str = "rust-initial-profile-backup";
 const COMPLETE: &str = "complete";
@@ -20,6 +25,28 @@ pub fn backup_initial_profile(profile: &Profile) -> io::Result<()> {
             Err(io::Error::other("Existing profile backup is incomplete"))
         };
     }
+    match snapshot_profile(profile, &destination) {
+        Err(_) if destination.join(COMPLETE).is_file() => Ok(()),
+        result => result,
+    }
+}
+
+/// Keep a separate snapshot for each update attempt, without replacing the
+/// initial migration backup or an earlier update snapshot.
+pub fn backup_before_update(profile: &Profile) -> io::Result<PathBuf> {
+    let parent = profile.directory().join("rust-update-backups");
+    fs::create_dir_all(&parent)?;
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos();
+    let destination = parent.join(format!("{time}-{}", std::process::id()));
+    snapshot_profile(profile, &destination)?;
+    Ok(destination)
+}
+
+fn snapshot_profile(profile: &Profile, destination: &Path) -> io::Result<()> {
+    let directory = profile.directory();
     let [legacy_python, legacy_roaming, legacy_documents] = profile.legacy_settings();
     let sources = [
         ("settings-current.json", profile.settings_path()),
@@ -49,20 +76,12 @@ pub fn backup_initial_profile(profile: &Profile) -> io::Result<()> {
     let marker = File::create_new(staging.path().join(COMPLETE))?;
     marker.sync_all()?;
     drop(marker);
-    match move_without_overwriting(staging.path(), &destination) {
-        Ok(()) => Ok(()),
-        Err(_) if destination.join(COMPLETE).is_file() => {
-            // Another startup already published its complete snapshot.
-            Ok(())
-        }
-        Err(error) => Err(error),
-    }
+    move_without_overwriting(staging.path(), destination)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn preserves_original_bytes_and_never_replaces_backup() {
@@ -100,6 +119,28 @@ mod tests {
         );
         assert_eq!(fs::read(profile.settings_path()).unwrap(), b"new settings");
         assert!(legacy.is_file());
+    }
+
+    #[test]
+    fn each_update_preserves_the_current_profile_separately() {
+        let root = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(root.path());
+        fs::create_dir_all(profile.directory()).unwrap();
+        fs::write(profile.settings_path(), b"initial").unwrap();
+        backup_initial_profile(&profile).unwrap();
+        fs::write(profile.settings_path(), b"first update").unwrap();
+        let first = backup_before_update(&profile).unwrap();
+        fs::write(profile.settings_path(), b"second update").unwrap();
+        let second = backup_before_update(&profile).unwrap();
+        assert_ne!(first, second);
+        assert!(first.join(COMPLETE).is_file());
+        assert!(second.join(COMPLETE).is_file());
+        assert_eq!(fs::read(first.join("settings-current.json")).unwrap(), b"first update");
+        assert_eq!(fs::read(second.join("settings-current.json")).unwrap(), b"second update");
+        assert_eq!(
+            fs::read(profile.directory().join(BACKUP).join("settings-current.json")).unwrap(),
+            b"initial"
+        );
     }
 
     #[test]
