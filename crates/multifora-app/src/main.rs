@@ -12,7 +12,7 @@ fn main() {
         eprintln!("{error}");
         if std::env::args_os()
             .nth(1)
-            .is_some_and(|arg| arg == "--migration-smoke-test" || arg == "--migration-visual-test")
+            .is_some_and(|arg| arg == "--migration-smoke-test")
         {
             std::process::exit(1);
         }
@@ -27,36 +27,11 @@ fn main() {
 
 fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let visual = args
+    let smoke = args
         .first()
-        .is_some_and(|arg| arg == "--migration-visual-test");
-    let smoke = visual
-        || args
-            .first()
-            .is_some_and(|arg| arg == "--migration-smoke-test");
-    let capture = if visual {
-        if args.len() < 5 {
-            return Err(io::Error::other(
-                "Visual test requires profile, output, scenario, theme and optional files",
-            )
-            .into());
-        }
-        let scenario = args[3]
-            .to_str()
-            .ok_or_else(|| io::Error::other("Invalid scenario"))?;
-        let theme = args[4]
-            .to_str()
-            .ok_or_else(|| io::Error::other("Invalid theme"))?;
-        Some(desktop::visual::CaptureSpec::new(
-            std::path::PathBuf::from(&args[2]),
-            scenario,
-            theme,
-        )?)
-    } else {
-        None
-    };
+        .is_some_and(|arg| arg == "--migration-smoke-test");
     let smoke_root = if smoke {
-        if !visual && args.len() != 2 {
+        if args.len() != 2 {
             return Err(io::Error::other("Smoke test needs a fresh profile directory").into());
         }
         let root = std::path::PathBuf::from(&args[1]);
@@ -70,9 +45,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         None => Profile::discover()?,
     };
     let executable = std::env::current_exe()?;
-    let startup = if visual {
-        args[5..].iter().map(std::path::PathBuf::from).collect()
-    } else if smoke {
+    let startup = if smoke {
         Vec::new()
     } else {
         collect_startup_files(&args, std::slice::from_ref(&executable))
@@ -107,15 +80,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(root) = &smoke_root {
         resources.engine_cache = root.join("engine-cache");
     }
-    let mut controller = Controller::open(profile, resources)?;
-    if let Some(spec) = &capture {
-        controller.settings.theme_mode = spec.theme.clone();
-        controller.settings.window_size = Some([1128, 804]);
-        controller.settings.window_pos = None;
-        controller.settings.window_maximized = false;
-        controller.settings.auto_update_engines = false;
-        controller.settings.auto_check_updates = false;
-    }
+    let controller = Controller::open(profile, resources)?;
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Мультифора")
         .with_min_inner_size([900.0, 550.0])
@@ -163,11 +128,9 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
                     eprintln!("OpenGL renderer: {renderer}; version: {version}");
                 }
             }
-            let mut app = desktop::Desktop::new(cc, controller, startup, smoke);
-            if let Some(spec) = capture {
-                app.configure_capture(spec);
-            }
-            Ok(Box::new(app))
+            Ok(Box::new(desktop::Desktop::new(
+                cc, controller, startup, smoke,
+            )))
         }),
     )
     .map_err(|error| io::Error::other(error.to_string()))?;

@@ -22,7 +22,7 @@ try {
 
     $zip = 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip'
     Compress-Archive -Path 'dist/rust-migration/Multifora' -DestinationPath $zip -Force
-    foreach ($path in $zip, "dist/rust-migration/installer/Multifora-Rust-Preview-Setup-$version.exe") {
+    foreach ($path in "dist/rust-migration/Multifora/Multifora.exe", $zip, "dist/rust-migration/installer/Multifora-Rust-Preview-Setup-$version.exe") {
         $file = Get-Item -LiteralPath $path
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($file.Name)" | Set-Content -Encoding ascii -LiteralPath ($file.FullName + '.sha256')

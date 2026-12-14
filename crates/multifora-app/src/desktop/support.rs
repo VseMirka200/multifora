@@ -228,7 +228,6 @@ impl Desktop {
         let mut licenses = false;
         let size = [510.0, 340.0];
         let palette = self.palette;
-        let rows = self.app.queue.rows().len();
         let close = theme::dialog(
             ctx,
             self.palette,
@@ -293,7 +292,6 @@ impl Desktop {
                 });
                 false
             },
-            |ctx| super::visual::capture_dialog(&mut self.capture, ctx, "about", rows),
         );
         self.support_state.about = !close;
         if licenses {

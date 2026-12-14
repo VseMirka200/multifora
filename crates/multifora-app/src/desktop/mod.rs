@@ -6,7 +6,6 @@ mod results;
 mod settings;
 mod support;
 mod theme;
-pub mod visual;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
@@ -83,7 +82,6 @@ pub struct Desktop {
     selection_anchor: Option<QueueId>,
     closing: bool,
     smoke_frames: Option<u32>,
-    capture: Option<visual::Capture>,
     #[cfg(windows)]
     copy_requested: Option<Vec<PathBuf>>,
     #[cfg(windows)]
@@ -171,7 +169,6 @@ impl Desktop {
             selection_anchor: None,
             closing: false,
             smoke_frames: smoke.then_some(0),
-            capture: None,
             #[cfg(windows)]
             copy_requested: None,
             #[cfg(windows)]
@@ -197,57 +194,6 @@ impl Desktop {
         result.receive_paths(startup);
         result
     }
-    pub fn configure_capture(&mut self, spec: visual::CaptureSpec) {
-        match spec.scenario.as_str() {
-            "rename" | "rename-filled" => {
-                self.app.queue.filter.page = Page::Rename;
-                self.rename = RenameEditor::restore(Some(
-                    &serde_json::json!({
-                        "selected_template": "Добавить текст",
-                        "template_data": {"position":"start","text":"префикс_"}
-                    })
-                    .as_object()
-                    .expect("fixed session")
-                    .clone(),
-                ));
-            }
-            "convert" => self.app.queue.filter.page = Page::Convert,
-            "compress" => self.app.queue.filter.page = Page::Compress,
-            "merge" => self.app.queue.filter.page = Page::Merge,
-            "settings-general" | "settings-queue" | "settings-windows" | "settings-engines" => {
-                self.settings = true;
-                self.settings_page = match spec.scenario.as_str() {
-                    "settings-queue" => 1,
-                    "settings-windows" => 2,
-                    "settings-engines" => 3,
-                    _ => 0,
-                };
-            }
-            "help" => self.help = true,
-            "about" => {
-                self.help = true;
-                self.support_state.about = true;
-            }
-            "operation-log" => {
-                self.help = true;
-                self.logs = true;
-            }
-            _ => {}
-        }
-        self.dirty = true;
-        self.capture = Some(visual::Capture::new(spec));
-    }
-
-    fn visual_mark(&mut self, name: &str, rect: egui::Rect) {
-        if let Some(capture) = self
-            .capture
-            .as_mut()
-            .filter(|capture| !capture.spec.dialog())
-        {
-            capture.mark(name, rect);
-        }
-    }
-
     fn error(&mut self, error: impl ToString) {
         let message = error.to_string();
         self.app.log(&message, "ERROR");
@@ -1584,7 +1530,6 @@ impl Desktop {
                 .log_snapshot
                 .get_or_insert_with(|| self.app.journal_text());
             let mut export = false;
-            let rows = self.app.queue.rows().len();
             let close = theme::dialog(
                 ctx,
                 self.palette,
@@ -1642,7 +1587,6 @@ impl Desktop {
                     })
                     .inner
                 },
-                |ctx| visual::capture_dialog(&mut self.capture, ctx, "operation-log", rows),
             );
             if close {
                 self.logs = false;
@@ -1852,7 +1796,7 @@ impl eframe::App for Desktop {
                 .collect::<Vec<_>>()
         });
         self.receive_paths(paths);
-        if self.capture.is_none() && self.smoke_frames.is_none() {
+        if self.smoke_frames.is_none() {
             let (inner, maximized, minimized) = ctx.input(|i| {
                 (
                     i.viewport().inner_rect,
@@ -1991,7 +1935,7 @@ impl eframe::App for Desktop {
             self.pages.sync(&self.app, false);
             self.pages.poll();
         }
-        let navigation = egui::TopBottomPanel::top("navigation")
+        egui::TopBottomPanel::top("navigation")
             .frame(
                 egui::Frame::new()
                     .fill(self.palette.nav)
@@ -2000,7 +1944,6 @@ impl eframe::App for Desktop {
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!dialog_open, |ui| self.toolbar(ui));
             });
-        self.visual_mark("navigation", navigation.response.rect);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2010,27 +1953,23 @@ impl eframe::App for Desktop {
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!dialog_open, |ui| {
                     if self.settings {
-                        let region = ui.scope(|ui| self.settings_ui(ui, ctx));
-                        self.visual_mark("settings", region.response.rect);
+                        ui.scope(|ui| self.settings_ui(ui, ctx));
                         return;
                     }
                     if self.help {
-                        let region = ui.scope(|ui| self.support(ui, ctx));
-                        self.visual_mark("help", region.response.rect);
+                        ui.scope(|ui| self.support(ui, ctx));
                         return;
                     }
                     if !self.collapsed
                         && !matches!(self.app.queue.filter.page, Page::Merge | Page::Home)
                     {
-                        let region = theme::card(self.palette).show(ui, |ui| {
+                        theme::card(self.palette).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));
                         });
-                        self.visual_mark("options", region.response.rect);
                         ui.add_space(4.0);
                     }
-                    let toolbar = ui.scope(|ui| self.queue_toolbar(ui));
-                    self.visual_mark("queue_toolbar", toolbar.response.rect);
+                    ui.scope(|ui| self.queue_toolbar(ui));
                     ui.add_space(4.0);
                     let footer_height = if self.app.last_result.is_some() {
                         91.0
@@ -2038,7 +1977,7 @@ impl eframe::App for Desktop {
                         67.0
                     };
                     let height = (ui.available_height() - footer_height - 34.0).max(120.0);
-                    let files = if self.app.queue.filter.page == Page::Merge {
+                    if self.app.queue.filter.page == Page::Merge {
                         let ids = self.app.queue.visible_ids(true);
                         ui.horizontal_top(|ui| {
                             theme::card(self.palette).show(ui, |ui| {
@@ -2101,10 +2040,8 @@ impl eframe::App for Desktop {
                             self.table(ui);
                         })
                     };
-                    self.visual_mark("files", files.response.rect);
                     ui.add_space(8.0);
-                    let footer = ui.scope(|ui| self.footer(ui));
-                    self.visual_mark("footer", footer.response.rect);
+                    ui.scope(|ui| self.footer(ui));
                 });
             });
         self.dialog(ctx);
@@ -2162,15 +2099,7 @@ impl eframe::App for Desktop {
                 }
             }
         }
-        if let Some(capture) = &mut self.capture {
-            if !capture.spec.dialog() {
-                capture.tick(
-                    ctx,
-                    !self.app.busy() && !self.engines.busy(),
-                    self.app.queue.rows().len(),
-                );
-            }
-        } else if let Some(frames) = &mut self.smoke_frames {
+        if let Some(frames) = &mut self.smoke_frames {
             *frames += 1;
             if *frames >= 3 {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

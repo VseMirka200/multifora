@@ -172,7 +172,6 @@ pub fn dialog(
     title: &str,
     size: [f32; 2],
     mut content: impl FnMut(&mut egui::Ui) -> bool,
-    mut after_draw: impl FnMut(&egui::Context),
 ) -> bool {
     let mut builder = egui::ViewportBuilder::default()
         .with_title(title)
@@ -206,7 +205,6 @@ pub fn dialog(
                     .inner
                     || ctx.input(|input| input.viewport().close_requested())
             };
-            after_draw(ctx);
             close || ctx.input(|input| input.key_pressed(egui::Key::Escape))
         },
     )
