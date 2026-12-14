@@ -425,7 +425,7 @@ mod tests {
             (egui::Theme::Light, "dark", egui::Theme::Dark),
             (egui::Theme::Dark, "light", egui::Theme::Light),
         ] {
-            let _ = ctx.run_pass(
+            let mut output = ctx.run_pass(
                 egui::RawInput {
                     system_theme: Some(host),
                     ..Default::default()
@@ -437,6 +437,7 @@ mod tests {
                     assert_eq!(ctx.global_style().spacing.interact_size.y, CONTROL);
                 },
             );
+            output.textures_delta.clear();
         }
     }
 }

@@ -399,11 +399,12 @@ mod tests {
             engine_cache: root.path().to_path_buf(),
         };
         let app = Controller::open(profile, resources).unwrap();
-        let _ = ctx.run_pass(input, |ctx| {
+        let mut output = ctx.run_pass(input, |ctx| {
             ctx.root_ui(|ui| {
                 egui::CentralPanel::default().show(ui, |ui| pages.show(ui, &app));
             });
         });
+        output.textures_delta.clear();
         assert_eq!(pages.thumbnails.len(), 250);
         assert!(
             (1..=12).contains(&pages.images.len()),
