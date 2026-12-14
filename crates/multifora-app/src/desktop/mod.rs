@@ -251,12 +251,12 @@ impl Desktop {
                     if selected{ui.visuals_mut().widgets.inactive.bg_fill=self.palette.selection;ui.visuals_mut().widgets.inactive.fg_stroke.color=self.palette.accent;}
                     theme::icon_button(ui,icon,label)
                 }).inner;
-                if response.double_clicked()&&page!=Page::Merge{self.collapsed=!self.collapsed;}
+                if response.double_clicked()&&page!=Page::Merge{self.collapsed= !self.collapsed;}
                 if response.clicked(){self.set_page(page);}
             }
             ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                if theme::icon_button(ui,"help","Справка").clicked(){self.help=!self.help;self.settings=false;}
-                if theme::icon_button(ui,"settings","Настройки").clicked(){self.settings=!self.settings;self.help=false;}
+                if theme::icon_button(ui,"help","Справка").clicked(){self.help= !self.help;self.settings=false;}
+                if theme::icon_button(ui,"settings","Настройки").clicked(){self.settings= !self.settings;self.help=false;}
             });
         });
     }
@@ -486,7 +486,8 @@ impl Desktop {
         for action in actions{
             match action{
                 RowAction::Check(id,value)=>{self.app.queue.set_checked(id,value);self.dirty=true;}
-                RowAction::Select(id,extend)=>{if !extend{self.app.queue.highlighted.clear();}if !self.app.queue.highlighted.insert(id)&&extend{self.app.queue.highlighted.remove(&id);}}
+                RowAction::Select(id,extend)=>{if !extend{self.app.queue.highlighted.clear();}
+                    if !self.app.queue.highlighted.insert(id)&&extend{self.app.queue.highlighted.remove(&id);}}
                 RowAction::Rename(id)=>self.begin_manual_rename(id),
                 #[cfg(windows)]
                 RowAction::Copy(id)=>{
@@ -544,7 +545,7 @@ impl Desktop {
                 let installed=shell::is_context_menu_registered(&exe,true).unwrap_or(false);
                 if ui.button(if installed{"Удалить пункт Проводника"}else{"Добавить пункт Проводника"}).clicked(){
                     let result=if installed{shell::unregister_context_menu()}else{shell::register_context_menu(&exe,None).map(|_|())};
-                    match result{Ok(())=>self.app.settings.windows_context_menu=!installed,Err(error)=>self.error(error)}
+                    match result{Ok(())=>self.app.settings.windows_context_menu= !installed,Err(error)=>self.error(error)}
                 }
                 for (location,label) in [(shell::ShortcutLocation::Desktop,"Создать ярлык на рабочем столе"),(shell::ShortcutLocation::StartMenu,"Создать ярлык в меню «Пуск»")]{
                     if ui.button(label).clicked(){match shell::shortcut_path(location).and_then(|path|shell::write_shortcut(&path,&exe,None)){Ok(())=>self.app.status="Ярлык создан".into(),Err(error)=>self.error(error)}}
@@ -642,7 +643,7 @@ impl Desktop {
             let mut retry=false;
             egui::Window::new("Результаты операции").open(&mut open).default_size([650.0,350.0]).show(ctx,|ui|{
                 if let Some(result)=&self.app.last_result{
-                    ui.heading(format!("Новых файлов: {} · Обновлено: {}",result.new_files.len(),result.updated_files.len()));
+                    ui.colored_label(if result.errors.is_empty() && result.warnings.is_empty() && !result.cancelled { self.palette.success } else { self.palette.text }, format!("Новых файлов: {} · Обновлено: {}",result.new_files.len(),result.updated_files.len()));
                     ui.label(format!("Ошибок: {} · Предупреждений: {}",result.errors.len(),result.warnings.len()));
                     egui::ScrollArea::vertical().max_height(230.0).show(ui,|ui|{
                         for issue in &result.errors{ui.colored_label(self.palette.error,format!("{}: {}",issue.name.as_deref().unwrap_or("Ошибка"),issue.message));if let Some(explanation)=&issue.explanation{ui.label(explanation);}}

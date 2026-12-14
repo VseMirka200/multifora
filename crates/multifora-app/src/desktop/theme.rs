@@ -55,19 +55,19 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     style.visuals.faint_bg_color = p.alternate;
     style.visuals.override_text_color = Some(p.text);
     style.visuals.selection.bg_fill = p.selection;
-    style.visuals.selection.stroke = Stroke::new(1.0, p.accent);
+    style.visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);
     style.visuals.widgets.noninteractive.bg_fill = p.surface;
-    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.muted);
+    style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.muted);
     style.visuals.widgets.inactive.bg_fill = p.raised;
     style.visuals.widgets.inactive.weak_bg_fill = p.raised;
-    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text);
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text);
     style.visuals.widgets.hovered.bg_fill = p.selection;
     style.visuals.widgets.hovered.weak_bg_fill = p.selection;
-    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.accent);
     style.visuals.widgets.active.bg_fill = p.selection;
     style.visuals.widgets.active.weak_bg_fill = p.selection;
-    style.visuals.widgets.active.fg_stroke = Stroke::new(1.0, p.accent);
+    style.visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.accent);
     for widget in [
         &mut style.visuals.widgets.noninteractive, &mut style.visuals.widgets.inactive,
         &mut style.visuals.widgets.hovered, &mut style.visuals.widgets.active,
@@ -112,7 +112,7 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 
 pub fn card(p: Palette) -> egui::Frame {
-    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.border))
+    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0_f32, p.border))
         .corner_radius(7).inner_margin(egui::Margin::same(10))
 }
 

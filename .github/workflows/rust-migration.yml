@@ -28,16 +28,6 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
-      # Temporary dependency-resolution step for the new desktop crate.
-      # Persist the generated lockfile after this run; keep all existing checks.
-      - name: Resolve desktop dependency lock
-        shell: pwsh
-        run: |
-          cargo generate-lockfile
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "LOCKFILE-BEGIN"
-          Get-Content Cargo.lock
-          Write-Host "LOCKFILE-END"
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check
