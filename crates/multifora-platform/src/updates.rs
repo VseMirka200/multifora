@@ -281,30 +281,33 @@ pub fn check(current: &str, channel: Channel, cancel: &Cancellation) -> io::Resu
         assets: None,
     })
 }
-fn download(
-    client: &Client,
+fn open_asset(client: &Client, asset: &Asset) -> io::Result<Response> {
+    let url = Url::parse(&asset.url).map_err(io::Error::other)?;
+    if !approved(&url, false) {
+        return Err(invalid("Недопустимый URL обновления"));
+    }
+    client
+        .get(url)
+        .send()
+        .and_then(Response::error_for_status)
+        .map_err(io::Error::other)
+}
+
+fn write_asset(
+    mut source: impl Read,
     asset: &Asset,
     target: &Path,
     cancel: &Cancellation,
     status: &mut dyn FnMut(String),
 ) -> io::Result<String> {
-    let url = Url::parse(&asset.url).map_err(io::Error::other)?;
-    if !approved(&url, false) {
-        return Err(invalid("Недопустимый URL обновления"));
-    }
-    let mut response = client
-        .get(url)
-        .send()
-        .and_then(Response::error_for_status)
-        .map_err(io::Error::other)?;
     let mut file = File::create_new(target)?;
-    let mut buffer = vec![0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; asset.size.min(128 * 1024) as usize];
     let mut hash = Sha256::new();
     let mut total = 0u64;
     let mut next_percent = 0;
     loop {
         cancel.checkpoint()?;
-        let count = response.read(&mut buffer)?;
+        let count = source.read(&mut buffer)?;
         if count == 0 {
             break;
         }
@@ -393,15 +396,29 @@ pub fn prepare(
     if actual.latest != expected.latest || actual.comparison != Some(Ordering::Less) {
         return Err(invalid("Версия изменилась. Проверьте обновления ещё раз."));
     }
-    let (installer, checksum) = actual
+    let client = client(false)?;
+    stage(actual, &std::env::temp_dir(), cancel, status, |asset| {
+        open_asset(&client, asset)
+    })
+}
+
+fn stage<R: Read>(
+    release: UpdateCheck,
+    temporary_parent: &Path,
+    cancel: &Cancellation,
+    status: &mut dyn FnMut(String),
+    mut open: impl FnMut(&Asset) -> io::Result<R>,
+) -> io::Result<PreparedInstaller> {
+    let (installer, checksum) = release
         .assets
         .ok_or_else(|| invalid("Нет установщика того же канала с контрольной суммой"))?;
-    let scratch = ScratchDir::new(&std::env::temp_dir())?;
+    cancel.checkpoint()?;
+    let scratch = ScratchDir::new(temporary_parent)?;
     let path = scratch.path().join(&installer.name);
     let checksum_path = scratch.path().join(&checksum.name);
-    let client = client(false)?;
-    download(&client, &checksum, &checksum_path, cancel, status)?;
-    let digest = download(&client, &installer, &path, cancel, status)?;
+    write_asset(open(&checksum)?, &checksum, &checksum_path, cancel, status)?;
+    cancel.checkpoint()?;
+    let digest = write_asset(open(&installer)?, &installer, &path, cancel, status)?;
     verify_checksum(
         &fs::read_to_string(checksum_path)?,
         &installer.name,
@@ -411,14 +428,81 @@ pub fn prepare(
     Ok(PreparedInstaller {
         scratch,
         path,
-        channel: expected.channel,
-        tag: actual.latest,
+        channel: release.channel,
+        tag: release.latest,
     })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn stages_only_complete_verified_preview_downloads_and_cleans_failed_attempts() {
+        let sandbox = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let payload = b"fixture";
+        let tag = "v2.0.3-preview";
+        let (installer, checksum) = Channel::Preview.names("2.0.3");
+        let checksum_data = format!("{:x}  {installer}\n", Sha256::digest(payload));
+        let release = json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":[
+            {"name":installer,"size":payload.len(),"browser_download_url":format!("{DOWNLOAD}/{tag}/{installer}")},
+            {"name":checksum,"size":checksum_data.len(),"browser_download_url":format!("{DOWNLOAD}/{tag}/{checksum}")}
+        ]});
+        let check = preview_check(&json!([release]), "2.0.2").unwrap();
+        for (bytes, result) in [
+            (payload.as_slice(), None),
+            (b"corrupt".as_slice(), Some(io::ErrorKind::InvalidData)),
+            (b"short".as_slice(), Some(io::ErrorKind::InvalidData)),
+            (b"too long".as_slice(), Some(io::ErrorKind::InvalidData)),
+        ] {
+            let attempt = stage(
+                check.clone(),
+                sandbox.path(),
+                &Cancellation::default(),
+                &mut |_| {},
+                |asset| {
+                    Ok(io::Cursor::new(if asset.name == installer {
+                        bytes
+                    } else {
+                        checksum_data.as_bytes()
+                    }))
+                },
+            );
+            match result {
+                None => {
+                    let prepared = attempt.ok().unwrap();
+                    assert_eq!(fs::read(&prepared.path).unwrap(), payload);
+                    drop(prepared);
+                }
+                Some(kind) => assert_eq!(attempt.err().unwrap().kind(), kind),
+            }
+            assert_eq!(fs::read_dir(sandbox.path()).unwrap().count(), 0);
+        }
+
+        let cancel = Cancellation::default();
+        let cancelled = stage(
+            check.clone(),
+            sandbox.path(),
+            &cancel,
+            &mut |_| cancel.cancel(),
+            |_| Ok(io::Cursor::new(checksum_data.as_bytes())),
+        );
+        assert_eq!(cancelled.err().unwrap().kind(), io::ErrorKind::Interrupted);
+        let offline = stage(
+            check,
+            sandbox.path(),
+            &Cancellation::default(),
+            &mut |_| {},
+            |asset| {
+                if asset.name == installer {
+                    return Err(io::Error::from(io::ErrorKind::NotConnected));
+                }
+                Ok(io::Cursor::new(checksum_data.as_bytes()))
+            },
+        );
+        assert_eq!(offline.err().unwrap().kind(), io::ErrorKind::NotConnected);
+        assert_eq!(fs::read_dir(sandbox.path()).unwrap().count(), 0);
+    }
     #[test]
     fn version_and_checksum_contract() {
         assert_eq!(compare_versions("2.0.2", "v2.0.10"), Some(Ordering::Less));
