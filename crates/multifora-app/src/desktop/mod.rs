@@ -178,7 +178,10 @@ impl Desktop {
             next_queue_poll: std::time::Instant::now(),
         };
         if !smoke && result.app.settings.auto_update_engines {
-            if let Err(error) = result.engines.start(result.app.resources.clone(), multifora_app::engine_settings::Action::AutoUpdate) {
+            if let Err(error) = result.engines.start(
+                result.app.resources.clone(),
+                multifora_app::engine_settings::Action::AutoUpdate,
+            ) {
                 result.engines.feedback = error.to_string();
             }
         }
@@ -194,10 +197,15 @@ impl Desktop {
         match spec.scenario.as_str() {
             "rename" | "rename-filled" => {
                 self.app.queue.filter.page = Page::Rename;
-                self.rename = RenameEditor::restore(Some(&serde_json::json!({
-                    "selected_template": "Добавить текст",
-                    "template_data": {"position":"start","text":"префикс_"}
-                }).as_object().expect("fixed session").clone()));
+                self.rename = RenameEditor::restore(Some(
+                    &serde_json::json!({
+                        "selected_template": "Добавить текст",
+                        "template_data": {"position":"start","text":"префикс_"}
+                    })
+                    .as_object()
+                    .expect("fixed session")
+                    .clone(),
+                ));
             }
             "convert" => self.app.queue.filter.page = Page::Convert,
             "compress" => self.app.queue.filter.page = Page::Compress,
@@ -864,7 +872,10 @@ impl Desktop {
         });
     }
     fn visible_highlighted(&self) -> HashSet<QueueId> {
-        self.app.queue.visible_ids(true).into_iter()
+        self.app
+            .queue
+            .visible_ids(true)
+            .into_iter()
             .filter(|id| self.app.queue.highlighted.contains(id))
             .collect()
     }
@@ -1166,7 +1177,9 @@ impl Desktop {
                         self.copy_requested = Some(vec![row.item.path.clone()]);
                     }
                 }
-                RowAction::Remove(id) => self.dialog = Some(Dialog::Remove(self.context_ids(id), false, false)),
+                RowAction::Remove(id) => {
+                    self.dialog = Some(Dialog::Remove(self.context_ids(id), false, false))
+                }
                 RowAction::Open(id) => {
                     if let Some(row) = self.app.queue.row(id) {
                         let path = row.item.path.clone();
@@ -1757,13 +1770,22 @@ impl eframe::App for Desktop {
             match _frame.window_handle().map(|handle| handle.as_raw()) {
                 Ok(RawWindowHandle::Win32(handle)) => {
                     let report = multifora_app::file_commands::remove_selected(
-                        &mut self.app.queue, &ids, files, folders,
+                        &mut self.app.queue,
+                        &ids,
+                        files,
+                        folders,
                         |path| multifora_platform::shell::recycle_path(handle.hwnd.get(), path),
                     );
-                    self.app.status = format!("Убрано из списка: {}; перемещено в корзину: {}.", report.removed, report.recycled);
+                    self.app.status = format!(
+                        "Убрано из списка: {}; перемещено в корзину: {}.",
+                        report.removed, report.recycled
+                    );
                     self.dirty = true;
                     if !report.errors.is_empty() {
-                        self.error(format!("Не удалось переместить в корзину. Элементы оставлены в списке:\n{}", report.errors.join("\n")));
+                        self.error(format!(
+                            "Не удалось переместить в корзину. Элементы оставлены в списке:\n{}",
+                            report.errors.join("\n")
+                        ));
                     }
                 }
                 _ => self.error("Не удалось получить HWND для операции с корзиной."),
@@ -1788,7 +1810,11 @@ impl eframe::App for Desktop {
             }
         }
         if let Some(capture) = &mut self.capture {
-            capture.tick(ctx, !self.app.busy() && !self.engines.busy(), self.app.queue.rows().len());
+            capture.tick(
+                ctx,
+                !self.app.busy() && !self.engines.busy(),
+                self.app.queue.rows().len(),
+            );
         } else if let Some(frames) = &mut self.smoke_frames {
             *frames += 1;
             if *frames >= 3 {

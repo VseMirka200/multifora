@@ -3,7 +3,12 @@ use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use multifora_app::engine_settings::Action;
 use multifora_platform::craft::ENGINES;
 
-fn section(ui: &mut egui::Ui, palette: theme::Palette, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+fn section(
+    ui: &mut egui::Ui,
+    palette: theme::Palette,
+    title: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     theme::card(palette).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(title).size(16.0).strong());
@@ -13,7 +18,13 @@ fn section(ui: &mut egui::Ui, palette: theme::Palette, title: &str, body: impl F
     ui.add_space(8.0);
 }
 
-fn switch_row(ui: &mut egui::Ui, palette: theme::Palette, value: &mut bool, title: &str, detail: &str) {
+fn switch_row(
+    ui: &mut egui::Ui,
+    palette: theme::Palette,
+    value: &mut bool,
+    title: &str,
+    detail: &str,
+) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - 54.0).max(100.0));
@@ -113,65 +124,151 @@ impl Desktop {
 
     fn engine_settings(&mut self, ui: &mut egui::Ui) {
         let p = self.palette;
-        section(ui,p,"Обновления движков",|ui|{
-            switch_row(ui,p,&mut self.app.settings.auto_update_engines,"Автоматически обновлять движки при запуске","Обновляются уже установленные движки.");
+        section(ui, p, "Обновления движков", |ui| {
+            switch_row(
+                ui,
+                p,
+                &mut self.app.settings.auto_update_engines,
+                "Автоматически обновлять движки при запуске",
+                "Обновляются уже установленные движки.",
+            );
         });
         if !self.engines_opened && !self.engines.busy() {
             self.engines_opened = true;
-            if let Err(error) = self.engines.start(self.app.resources.clone(), Action::Inspect) {
+            if let Err(error) = self
+                .engines
+                .start(self.app.resources.clone(), Action::Inspect)
+            {
                 self.engines.feedback = error.to_string();
             }
         }
         let mut action = None;
-        section(ui,p,"Установка и обновления",|ui|{
+        section(ui, p, "Установка и обновления", |ui| {
             let enabled = !self.engines.busy() && !self.app.busy();
-            ui.horizontal(|ui|{
-                if ui.add_enabled(enabled,egui::Button::new("Проверить обновления")).clicked(){
-                    action=Some(Action::CheckOnline);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(enabled, egui::Button::new("Проверить обновления"))
+                    .clicked()
+                {
+                    action = Some(Action::CheckOnline);
                 }
-                let updates=self.engines.updates();
-                if !updates.is_empty() && ui.add_enabled(enabled,egui::Button::new("Обновить всё")).clicked(){
-                    action=Some(Action::Install(updates));
+                let updates = self.engines.updates();
+                if !updates.is_empty()
+                    && ui
+                        .add_enabled(enabled, egui::Button::new("Обновить всё"))
+                        .clicked()
+                {
+                    action = Some(Action::Install(updates));
                 }
-                if self.engines.busy(){
+                if self.engines.busy() {
                     ui.spinner();
-                    if ui.button("Отмена").clicked(){self.engines.cancel();}
+                    if ui.button("Отмена").clicked() {
+                        self.engines.cancel();
+                    }
                 }
             });
             ui.separator();
-            egui::Grid::new("engine_table").num_columns(3).spacing([8.0,6.0]).show(ui,|ui|{
-                ui.label("Движок");
-                ui.label("Состояние");
-                ui.label("Действие");
-                ui.end_row();
-                for (engine,name) in ENGINES.into_iter().zip(["PdfCraft","WordCraft","DeckCraft","GridCraft","PhotoCraft","VectorCraft"]){
-                    ui.hyperlink_to(name,format!("https://github.com/storytold/{}",engine.id()));
-                    if let Some(state)=self.engines.states.get(&engine){
-                        let install=state.can_install(engine);
-                        let mut label=state.version.clone().unwrap_or_else(|| if state.path.is_some(){"Установлен · версия неизвестна".into()}else{"Не установлен".into()});
-                        if let Some(latest)=state.latest.as_ref().and_then(|release|release.version(engine)){
-                            if install{label.push_str(&format!(" · доступна {latest}"));}
-                            else if state.version.is_some()&&!state.rate_limited{label.push_str(" · актуальна");}
-                        }
-                        ui.colored_label(if install||state.path.is_none(){p.warning}else{p.success},label)
-                            .on_hover_text(state.path.as_ref().map(|path|path.display().to_string()).unwrap_or_default());
-                        if install {
-                            if ui.add_enabled(enabled,egui::Button::new(if state.path.is_some(){"Обновить"}else{"Установить"})).clicked(){
-                                if let Some(release)=state.latest.clone(){action=Some(Action::Install(vec![(engine,release)]));}
-                            }
-                        }else{ui.label("");}
-                    }else{ui.label("—");ui.label("");}
+            egui::Grid::new("engine_table")
+                .num_columns(3)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label("Движок");
+                    ui.label("Состояние");
+                    ui.label("Действие");
                     ui.end_row();
-                }
-            });
+                    for (engine, name) in ENGINES.into_iter().zip([
+                        "PdfCraft",
+                        "WordCraft",
+                        "DeckCraft",
+                        "GridCraft",
+                        "PhotoCraft",
+                        "VectorCraft",
+                    ]) {
+                        ui.hyperlink_to(
+                            name,
+                            format!("https://github.com/storytold/{}", engine.id()),
+                        );
+                        if let Some(state) = self.engines.states.get(&engine) {
+                            let install = state.can_install(engine);
+                            let mut label = state.version.clone().unwrap_or_else(|| {
+                                if state.path.is_some() {
+                                    "Установлен · версия неизвестна".into()
+                                } else {
+                                    "Не установлен".into()
+                                }
+                            });
+                            if let Some(latest) = state
+                                .latest
+                                .as_ref()
+                                .and_then(|release| release.version(engine))
+                            {
+                                if install {
+                                    label.push_str(&format!(" · доступна {latest}"));
+                                } else if state.version.is_some() && !state.rate_limited {
+                                    label.push_str(" · актуальна");
+                                }
+                            }
+                            ui.colored_label(
+                                if install || state.path.is_none() {
+                                    p.warning
+                                } else {
+                                    p.success
+                                },
+                                label,
+                            )
+                            .on_hover_text(
+                                state
+                                    .path
+                                    .as_ref()
+                                    .map(|path| path.display().to_string())
+                                    .unwrap_or_default(),
+                            );
+                            if install {
+                                if ui
+                                    .add_enabled(
+                                        enabled,
+                                        egui::Button::new(if state.path.is_some() {
+                                            "Обновить"
+                                        } else {
+                                            "Установить"
+                                        }),
+                                    )
+                                    .clicked()
+                                {
+                                    if let Some(release) = state.latest.clone() {
+                                        action = Some(Action::Install(vec![(engine, release)]));
+                                    }
+                                }
+                            } else {
+                                ui.label("");
+                            }
+                        } else {
+                            ui.label("—");
+                            ui.label("");
+                        }
+                        ui.end_row();
+                    }
+                });
             ui.separator();
-            if ui.button("Лицензии и авторство").clicked(){
-                if let Err(error)=super::open_file(&self.app.resources.root.join("licenses/Multifora-and-ArtCraft.txt")){self.error(error);}
+            if ui.button("Лицензии и авторство").clicked() {
+                if let Err(error) = super::open_file(
+                    &self
+                        .app
+                        .resources
+                        .root
+                        .join("licenses/Multifora-and-ArtCraft.txt"),
+                ) {
+                    self.error(error);
+                }
             }
-            if !self.engines.feedback.is_empty(){ui.label(&self.engines.feedback);}
+            if !self.engines.feedback.is_empty() {
+                ui.label(&self.engines.feedback);
+            }
         });
-        if let Some(action)=action{
-            if let Err(error)=self.engines.start(self.app.resources.clone(),action){self.engines.feedback=error.to_string();}
+        if let Some(action) = action {
+            if let Err(error) = self.engines.start(self.app.resources.clone(), action) {
+                self.engines.feedback = error.to_string();
+            }
         }
     }
 
@@ -181,23 +278,40 @@ impl Desktop {
         #[cfg(windows)]
         {
             use multifora_platform::shell;
-            let p=self.palette;
-            let Ok(exe)=std::env::current_exe() else { return; };
-            section(ui,p,"Ярлыки",|ui|{
-                for (location,label) in [(shell::ShortcutLocation::Desktop,"Ярлык на рабочем столе"),(shell::ShortcutLocation::StartMenu,"Ярлык в меню «Пуск»")]{
-                    ui.horizontal(|ui|{
+            let p = self.palette;
+            let Ok(exe) = std::env::current_exe() else {
+                return;
+            };
+            section(ui, p, "Ярлыки", |ui| {
+                for (location, label) in [
+                    (shell::ShortcutLocation::Desktop, "Ярлык на рабочем столе"),
+                    (shell::ShortcutLocation::StartMenu, "Ярлык в меню «Пуск»"),
+                ] {
+                    ui.horizontal(|ui| {
                         ui.label(label);
-                        ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                            if ui.add(egui::Button::new("Создать ярлык").min_size(Vec2::new(128.0,28.0))).clicked(){
-                                match shell::shortcut_path(location).and_then(|path|shell::write_shortcut(&path,&exe,None)){
-                                    Ok(())=>{
-                                        match location{
-                                            shell::ShortcutLocation::Desktop=>self.app.settings.desktop_shortcut=true,
-                                            shell::ShortcutLocation::StartMenu=>self.app.settings.start_menu_shortcut=true,
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new("Создать ярлык")
+                                        .min_size(Vec2::new(128.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                match shell::shortcut_path(location)
+                                    .and_then(|path| shell::write_shortcut(&path, &exe, None))
+                                {
+                                    Ok(()) => {
+                                        match location {
+                                            shell::ShortcutLocation::Desktop => {
+                                                self.app.settings.desktop_shortcut = true
+                                            }
+                                            shell::ShortcutLocation::StartMenu => {
+                                                self.app.settings.start_menu_shortcut = true
+                                            }
                                         }
-                                        self.app.status="Ярлык создан".into();
+                                        self.app.status = "Ярлык создан".into();
                                     }
-                                    Err(error)=>self.error(error),
+                                    Err(error) => self.error(error),
                                 }
                             }
                         });

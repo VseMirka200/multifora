@@ -67,7 +67,9 @@ pub fn remove_selected(
             match recycle(&row.item.path) {
                 Ok(()) => report.recycled += 1,
                 Err(error) => {
-                    report.errors.push(format!("{}: {error}", row.item.path.display()));
+                    report
+                        .errors
+                        .push(format!("{}: {error}", row.item.path.display()));
                     continue;
                 }
             }
@@ -95,19 +97,31 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let mut queue = Queue::default();
         let ids = [&file, &failed, &folder].map(|path| {
-            queue.append(read_file_item(path, true).unwrap()).unwrap().unwrap()
+            queue
+                .append(read_file_item(path, true).unwrap())
+                .unwrap()
+                .unwrap()
         });
         let mut called = Vec::new();
-        let result = remove_selected(&mut queue, &ids.into_iter().collect(), true, false, |path| {
-            called.push(path.to_owned());
-            if path == failed {
-                Err(io::Error::other("shell refused"))
-            } else {
-                Ok(())
-            }
-        });
+        let result = remove_selected(
+            &mut queue,
+            &ids.into_iter().collect(),
+            true,
+            false,
+            |path| {
+                called.push(path.to_owned());
+                if path == failed {
+                    Err(io::Error::other("shell refused"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
         assert_eq!(called, vec![file, failed]);
-        assert_eq!((result.removed, result.recycled, result.errors.len()), (2, 1, 1));
+        assert_eq!(
+            (result.removed, result.recycled, result.errors.len()),
+            (2, 1, 1)
+        );
         assert_eq!(queue.rows()[0].id, ids[1]);
         assert!(folder.exists());
     }

@@ -338,14 +338,14 @@ fn recyclable_path(path: &Path) -> io::Result<PathBuf> {
     let metadata = fs::symlink_metadata(&path)?;
     // Refuse reparse points rather than risk acting on another location.
     if metadata.file_attributes() & 0x400 != 0 {
-        return Err(invalid("Корзина для точек повторной обработки не поддерживается"));
+        return Err(invalid(
+            "Корзина для точек повторной обработки не поддерживается",
+        ));
     }
     let name = wide(path.as_os_str())?;
     let mut volume = vec![0u16; 32768];
     // SAFETY: name is terminated; volume is writable for the supplied capacity.
-    if unsafe { GetVolumePathNameW(name.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
-        == 0
-    {
+    if unsafe { GetVolumePathNameW(name.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) } == 0 {
         return Err(io::Error::last_os_error());
     }
     // Only local fixed volumes. Network and removable media cannot be assumed
@@ -393,7 +393,10 @@ pub fn recycle_path(owner: isize, path: &Path) -> io::Result<()> {
         }
         hresult((table.delete_item)(operation.raw(), item.raw(), null_mut()))?;
         hresult((table.perform_operations)(operation.raw()))?;
-        hresult((table.get_any_operations_aborted)(operation.raw(), &mut aborted))?;
+        hresult((table.get_any_operations_aborted)(
+            operation.raw(),
+            &mut aborted,
+        ))?;
     }
     if aborted != 0 {
         return Err(io::Error::new(

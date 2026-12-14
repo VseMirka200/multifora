@@ -27,15 +27,31 @@ fn main() {
 
 fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let visual = args.first().is_some_and(|arg| arg == "--migration-visual-test");
-    let smoke = visual || args.first().is_some_and(|arg| arg == "--migration-smoke-test");
+    let visual = args
+        .first()
+        .is_some_and(|arg| arg == "--migration-visual-test");
+    let smoke = visual
+        || args
+            .first()
+            .is_some_and(|arg| arg == "--migration-smoke-test");
     let capture = if visual {
         if args.len() < 5 {
-            return Err(io::Error::other("Visual test requires profile, output, scenario, theme and optional files").into());
+            return Err(io::Error::other(
+                "Visual test requires profile, output, scenario, theme and optional files",
+            )
+            .into());
         }
-        let scenario = args[3].to_str().ok_or_else(|| io::Error::other("Invalid scenario"))?;
-        let theme = args[4].to_str().ok_or_else(|| io::Error::other("Invalid theme"))?;
-        Some(desktop::visual::CaptureSpec::new(std::path::PathBuf::from(&args[2]), scenario, theme)?)
+        let scenario = args[3]
+            .to_str()
+            .ok_or_else(|| io::Error::other("Invalid scenario"))?;
+        let theme = args[4]
+            .to_str()
+            .ok_or_else(|| io::Error::other("Invalid theme"))?;
+        Some(desktop::visual::CaptureSpec::new(
+            std::path::PathBuf::from(&args[2]),
+            scenario,
+            theme,
+        )?)
     } else {
         None
     };
