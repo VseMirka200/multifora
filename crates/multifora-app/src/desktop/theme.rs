@@ -28,14 +28,32 @@ fn rgb(hex: u32) -> Color32 {
 impl Palette {
     pub fn new(light: bool) -> Self {
         let values = if light {
-            [0xf3f5f8,0xffffff,0xffffff,0xe6eaf0,0xf4f6f9,0x202832,0x596474,0x2862b8,0xffffff,0xc9d0dc,0xe5eefc,0x22794d,0x8a560e,0xa52b38]
+            [
+                0xf3f5f8, 0xffffff, 0xffffff, 0xe6eaf0, 0xf4f6f9, 0x202832, 0x596474, 0x2862b8,
+                0xffffff, 0xc9d0dc, 0xe5eefc, 0x22794d, 0x8a560e, 0xa52b38,
+            ]
         } else {
-            [0x191b20,0x14161a,0x22252c,0x2b3039,0x252932,0xf2f4f7,0xa7b0bf,0x95b9ff,0x14243e,0x383e48,0x293b57,0x84d5a5,0xf2c277,0xf2989b]
-        }.map(rgb);
+            [
+                0x191b20, 0x14161a, 0x22252c, 0x2b3039, 0x252932, 0xf2f4f7, 0xa7b0bf, 0x95b9ff,
+                0x14243e, 0x383e48, 0x293b57, 0x84d5a5, 0xf2c277, 0xf2989b,
+            ]
+        }
+        .map(rgb);
         Self {
-            window:values[0],nav:values[1],surface:values[2],raised:values[3],alternate:values[4],
-            text:values[5],muted:values[6],accent:values[7],on_accent:values[8],border:values[9],
-            selection:values[10],success:values[11],warning:values[12],error:values[13],
+            window: values[0],
+            nav: values[1],
+            surface: values[2],
+            raised: values[3],
+            alternate: values[4],
+            text: values[5],
+            muted: values[6],
+            accent: values[7],
+            on_accent: values[8],
+            border: values[9],
+            selection: values[10],
+            success: values[11],
+            warning: values[12],
+            error: values[13],
         }
     }
 }
@@ -48,7 +66,11 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     };
     let p = Palette::new(light);
     let mut style = (*ctx.style()).clone();
-    style.visuals = if light { egui::Visuals::light() } else { egui::Visuals::dark() };
+    style.visuals = if light {
+        egui::Visuals::light()
+    } else {
+        egui::Visuals::dark()
+    };
     style.visuals.panel_fill = p.window;
     style.visuals.window_fill = p.surface;
     style.visuals.extreme_bg_color = p.nav;
@@ -69,8 +91,10 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     style.visuals.widgets.active.weak_bg_fill = p.selection;
     style.visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.accent);
     for widget in [
-        &mut style.visuals.widgets.noninteractive, &mut style.visuals.widgets.inactive,
-        &mut style.visuals.widgets.hovered, &mut style.visuals.widgets.active,
+        &mut style.visuals.widgets.noninteractive,
+        &mut style.visuals.widgets.inactive,
+        &mut style.visuals.widgets.hovered,
+        &mut style.visuals.widgets.active,
         &mut style.visuals.widgets.open,
     ] {
         widget.corner_radius = CornerRadius::same(6);
@@ -80,11 +104,25 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     style.spacing.button_padding = Vec2::new(8.0, 4.0);
     style.spacing.window_margin = egui::Margin::same(12);
     style.spacing.menu_margin = egui::Margin::same(6);
-    style.text_styles.insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Button, FontId::new(14.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Small, FontId::new(13.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace));
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Button,
+        FontId::new(14.0, FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        TextStyle::Small,
+        FontId::new(13.0, FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        TextStyle::Heading,
+        FontId::new(22.0, FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        TextStyle::Monospace,
+        FontId::new(13.0, FontFamily::Monospace),
+    );
     ctx.set_style(style);
     p
 }
@@ -94,15 +132,22 @@ pub fn install_fonts(ctx: &egui::Context) {
     #[cfg(windows)]
     {
         let mut fonts = egui::FontDefinitions::default();
-        let root = std::env::var_os("WINDIR").map(std::path::PathBuf::from)
+        let root = std::env::var_os("WINDIR")
+            .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
         for (name, filename, family) in [
             ("Segoe UI", "segoeui.ttf", FontFamily::Proportional),
             ("Consolas", "consola.ttf", FontFamily::Monospace),
         ] {
             if let Ok(data) = std::fs::read(root.join("Fonts").join(filename)) {
-                fonts.font_data.insert(name.into(), egui::FontData::from_owned(data).into());
-                fonts.families.entry(family).or_default().insert(0, name.into());
+                fonts
+                    .font_data
+                    .insert(name.into(), egui::FontData::from_owned(data).into());
+                fonts
+                    .families
+                    .entry(family)
+                    .or_default()
+                    .insert(0, name.into());
             }
         }
         ctx.set_fonts(fonts);
@@ -112,16 +157,19 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 
 pub fn card(p: Palette) -> egui::Frame {
-    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0_f32, p.border))
-        .corner_radius(7).inner_margin(egui::Margin::same(10))
+    egui::Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0_f32, p.border))
+        .corner_radius(7)
+        .inner_margin(egui::Margin::same(10))
 }
 
 macro_rules! icon_source {
     ($light:expr,$name:literal) => {
         if $light {
-            egui::include_image!(concat!("../../../../assets/ui/icons/light/",$name,".svg"))
+            egui::include_image!(concat!("../../../../assets/ui/icons/light/", $name, ".svg"))
         } else {
-            egui::include_image!(concat!("../../../../assets/ui/icons/dark/",$name,".svg"))
+            egui::include_image!(concat!("../../../../assets/ui/icons/dark/", $name, ".svg"))
         }
     };
 }
@@ -129,18 +177,23 @@ macro_rules! icon_source {
 pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response {
     let light = !ui.visuals().dark_mode;
     let source = match name {
-        "rename" => icon_source!(light,"rename"),
-        "convert" => icon_source!(light,"convert"),
-        "compress" => icon_source!(light,"compress"),
-        "merge" => icon_source!(light,"merge"),
-        "settings" => icon_source!(light,"settings"),
-        "help" => icon_source!(light,"help"),
-        "add-file" => icon_source!(light,"add-file"),
-        "add-folder" => icon_source!(light,"add-folder"),
-        "remove" => icon_source!(light,"remove"),
-        "save" => icon_source!(light,"save"),
-        _ => icon_source!(light,"document"),
+        "rename" => icon_source!(light, "rename"),
+        "convert" => icon_source!(light, "convert"),
+        "compress" => icon_source!(light, "compress"),
+        "merge" => icon_source!(light, "merge"),
+        "settings" => icon_source!(light, "settings"),
+        "help" => icon_source!(light, "help"),
+        "add-file" => icon_source!(light, "add-file"),
+        "add-folder" => icon_source!(light, "add-folder"),
+        "remove" => icon_source!(light, "remove"),
+        "save" => icon_source!(light, "save"),
+        _ => icon_source!(light, "document"),
     };
-    ui.add(egui::Button::image_and_text(egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),text)
-        .min_size(Vec2::new(0.0, CONTROL)))
+    ui.add(
+        egui::Button::image_and_text(
+            egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
+            text,
+        )
+        .min_size(Vec2::new(0.0, CONTROL)),
+    )
 }
