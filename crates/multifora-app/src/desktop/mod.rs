@@ -825,8 +825,7 @@ impl Desktop {
                     .max_height(340.0)
                     .show(ui, |ui| {
                         for option in options {
-                            let mut checked =
-                                self.app.queue.filter.extensions.contains(&option);
+                            let mut checked = self.app.queue.filter.extensions.contains(&option);
                             let label = match option.as_str() {
                                 "__folder__" => "Папки".into(),
                                 "__otherext__" => "Другое".into(),
