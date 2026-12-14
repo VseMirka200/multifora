@@ -217,7 +217,7 @@ impl Desktop {
                         if ui.add(egui::Button::new(if installed{"Удалить пункт"}else{"Добавить пункт"}).min_size(Vec2::new(128.0,28.0))).clicked(){
                             let result=if installed{shell::unregister_context_menu()}else{shell::register_context_menu(&exe,None).map(|_|())};
                             match result{
-                                Ok(())=>self.app.settings.windows_context_menu=!installed,
+                                Ok(())=>self.app.settings.windows_context_menu= !installed,
                                 Err(error)=>self.error(error),
                             }
                         }

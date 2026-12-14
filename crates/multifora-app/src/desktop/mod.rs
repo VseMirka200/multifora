@@ -2,6 +2,8 @@ mod library;
 mod pages;
 mod rename;
 mod settings;
+mod progress;
+mod results;
 mod support;
 mod theme;
 pub mod visual;
@@ -72,6 +74,9 @@ pub struct Desktop {
     support_state: support::Support,
     logs: bool,
     results: bool,
+    result_paths: Option<Vec<PathBuf>>,
+    result_technical: bool,
+    progress_window: progress::ProgressWindow,
     collapsed: bool,
     dirty: bool,
     closing: bool,
@@ -155,6 +160,9 @@ impl Desktop {
             support_state: Default::default(),
             logs: false,
             results: false,
+            result_paths: None,
+            result_technical: false,
+            progress_window: progress::ProgressWindow::default(),
             collapsed: false,
             dirty: true,
             closing: false,
@@ -351,8 +359,7 @@ impl Desktop {
     }
     fn confirm(&mut self, prepared: PreparedOperation, message: String) {
         if !prepared.changes_sources()
-            && (self.app.settings.disable_warning_dialogs
-                || self.app.settings.skip_copy_confirmations)
+            && self.app.settings.skip_copy_confirmations
         {
             if let Err(error) = self.app.start(prepared) {
                 self.error(error);
@@ -1180,68 +1187,71 @@ impl Desktop {
             }
         }
     }
+    fn result_action(&mut self, action: results::Action) {
+        match action {
+            results::Action::Open(path) => {
+                if let Err(error) = open_file(&path) {
+                    self.error(error);
+                }
+            }
+            results::Action::All(paths) => self.result_paths = Some(paths),
+        }
+    }
+    fn result_shortcut(&mut self, folders: bool) {
+        let paths = self.app.last_result.as_ref().map(|result| results::paths(result, folders)).unwrap_or_default();
+        match paths.as_slice() {
+            [] => {}
+            [path] => self.result_action(results::Action::Open(path.clone())),
+            _ => self.result_paths = Some(paths),
+        }
+    }
+    fn launch_state(&self) -> (&'static str, bool) {
+        let counts = self.app.queue.counts();
+        let (label, ready) = match self.app.queue.filter.page {
+            Page::Rename => ("Переименовать", self.preview.can_start()),
+            Page::Convert => ("Конвертировать", self.target.is_some() && self.category.is_some() && counts.visible > 0),
+            Page::Compress => ("Сжать файлы", counts.visible > 0),
+            Page::Merge => ("Объединить", self.app.queue.selected_files(true, true).len() >= 2),
+            Page::Home => ("Обработка", false),
+        };
+        (label, ready && !self.app.busy())
+    }
     fn footer(&mut self, ui: &mut egui::Ui) {
         let counts = self.app.queue.counts();
-        ui.horizontal(|ui| {
-            ui.label(format!(
-                "Всего: {} · Видно: {} · Отмечено: {} · {}",
-                counts.total,
-                counts.visible,
-                counts.checked,
-                format_size(counts.total_bytes)
-            ));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Всего: {} · Видно: {} · Отмечено: {} · {}", counts.total, counts.visible, counts.checked, format_size(counts.total_bytes)));
             if counts.hidden_checked > 0 {
-                ui.colored_label(
-                    self.palette.warning,
-                    format!("Скрыто отмеченных: {}", counts.hidden_checked),
-                );
+                ui.colored_label(self.palette.warning, format!("Скрыто отмеченных: {}", counts.hidden_checked));
+            }
+        });
+        if let Some(result) = &self.app.last_result {
+            ui.label(results::summary(result));
+        }
+        ui.horizontal(|ui| {
+            let files = self.app.last_result.as_ref().map(|result| results::paths(result, false)).unwrap_or_default();
+            let folders = self.app.last_result.as_ref().map(|result| results::paths(result, true)).unwrap_or_default();
+            if let Some(action) = results::path_button(ui, "Открыть", &files) {
+                self.result_action(action);
+            }
+            if let Some(action) = results::path_button(ui, "Папка результата", &folders) {
+                self.result_action(action);
+            }
+            if ui.add_enabled(self.app.last_result.is_some(), egui::Button::new("Подробности")).clicked() {
+                self.results = true;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let (label, enabled) = match self.app.queue.filter.page {
-                    Page::Rename => ("Переименовать", self.preview.can_start()),
-                    Page::Convert => (
-                        "Конвертировать",
-                        self.target.is_some() && self.category.is_some() && counts.visible > 0,
-                    ),
-                    Page::Compress => ("Сжать файлы", counts.visible > 0),
-                    Page::Merge => (
-                        "Объединить",
-                        self.app.queue.selected_files(true, true).len() >= 2,
-                    ),
-                    Page::Home => ("Обработка", false),
-                };
+                let (label, enabled) = self.launch_state();
                 let button = egui::Button::new(RichText::new(label).color(self.palette.on_accent))
-                    .fill(self.palette.accent)
-                    .min_size(Vec2::new(145.0, ACTION));
-                if ui
-                    .add_enabled(enabled && !self.app.busy(), button)
-                    .clicked()
-                {
+                    .fill(self.palette.accent).min_size(Vec2::new(220.0, ACTION));
+                if ui.add_enabled(enabled, button).clicked() {
                     self.launch(false);
                 }
                 if self.app.queue.filter.page == Page::Convert
-                    && ui
-                        .add_enabled(
-                            enabled && !self.app.busy(),
-                            egui::Button::new("Пробный файл"),
-                        )
-                        .clicked()
-                {
+                    && ui.add_enabled(enabled, egui::Button::new("Пробный файл")).clicked() {
                     self.launch(true);
-                }
-                if self.app.last_result.is_some() && ui.button("Результаты").clicked() {
-                    self.results = true;
                 }
             });
         });
-        if let Some(progress) = self.app.progress {
-            ui.horizontal(|ui| {
-                ui.add(egui::ProgressBar::new(f32::from(progress) / 100.0).show_percentage());
-                if ui.button("Отмена").clicked() {
-                    self.app.cancel();
-                }
-            });
-        }
         ui.colored_label(self.palette.muted, &self.app.status);
     }
     fn dialog(&mut self, ctx: &egui::Context) {
@@ -1325,8 +1335,9 @@ impl Desktop {
                     });
                 }
                 Dialog::Close=>{
-                    ui.label("Выполняется операция. Отменить её и закрыть Мультифору после завершения?");
+                    ui.label("Выполняется операция. Выберите действие перед закрытием.");
                     ui.horizontal(|ui|{
+                        if ui.button("Дождаться завершения").clicked(){self.closing=true;keep=false;}
                         if ui.button("Отменить операцию и закрыть").clicked(){self.app.request_close();self.closing=true;keep=false;}
                         if ui.button("Продолжить работу").clicked(){keep=false;}
                     });
@@ -1382,69 +1393,20 @@ impl Desktop {
             let mut retry = false;
             egui::Window::new("Результаты операции")
                 .open(&mut open)
-                .default_size([650.0, 350.0])
+                .default_size([820.0, 540.0])
                 .show(ctx, |ui| {
                     if let Some(result) = &self.app.last_result {
-                        ui.colored_label(
-                            if result.errors.is_empty()
-                                && result.warnings.is_empty()
-                                && !result.cancelled
-                            {
-                                self.palette.success
-                            } else {
-                                self.palette.text
-                            },
-                            format!(
-                                "Новых файлов: {} · Обновлено: {}",
-                                result.new_files.len(),
-                                result.updated_files.len()
-                            ),
-                        );
-                        ui.label(format!(
-                            "Ошибок: {} · Предупреждений: {}",
-                            result.errors.len(),
-                            result.warnings.len()
-                        ));
-                        egui::ScrollArea::vertical()
-                            .max_height(230.0)
-                            .show(ui, |ui| {
-                                for issue in &result.errors {
-                                    ui.colored_label(
-                                        self.palette.error,
-                                        format!(
-                                            "{}: {}",
-                                            issue.name.as_deref().unwrap_or("Ошибка"),
-                                            issue.message
-                                        ),
-                                    );
-                                    if let Some(explanation) = &issue.explanation {
-                                        ui.label(explanation);
-                                    }
-                                }
-                                for issue in &result.warnings {
-                                    ui.colored_label(self.palette.warning, &issue.message);
-                                }
-                                for item in &result.new_files {
-                                    ui.label(item.path.display().to_string());
-                                }
-                                for size in &result.compression_sizes {
-                                    ui.label(format!(
-                                        "{}: {} → {}",
-                                        size.path.display(),
-                                        format_size(size.before),
-                                        format_size(size.after)
-                                    ));
-                                }
-                            });
-                        if ui
-                            .add_enabled(
-                                !result.errors.is_empty() && !self.app.busy(),
-                                egui::Button::new("Повторить"),
-                            )
-                            .clicked()
-                        {
-                            retry = true;
-                        }
+                        results::details(ui, self.palette, result, self.result_technical);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.result_technical, "Технические подробности");
+                            if ui.button("Копировать").clicked() {
+                                ctx.copy_text(format!("{result:#?}"));
+                            }
+                            if ui.add_enabled(self.app.retry().is_ok() && !self.app.busy(), egui::Button::new("Повторить")).clicked() {
+                                retry = true;
+                            }
+                        });
                     }
                 });
             self.results = open;
@@ -1457,6 +1419,29 @@ impl Desktop {
                     }
                     Err(error) => self.error(error),
                 }
+            }
+        }
+        if let Some(paths) = self.result_paths.take() {
+            let mut open = true;
+            let mut selected = None;
+            egui::Window::new("Результаты")
+                .id(egui::Id::new("result_paths"))
+                .open(&mut open)
+                .default_width(650.0)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
+                        for path in &paths {
+                            if ui.link(path.display().to_string()).clicked() {
+                                selected = Some(path.clone());
+                            }
+                        }
+                    });
+                });
+            if open {
+                self.result_paths = Some(paths);
+            }
+            if let Some(path) = selected {
+                self.result_action(results::Action::Open(path));
             }
         }
     }
@@ -1523,6 +1508,7 @@ fn open_file(path: &std::path::Path) -> std::io::Result<()> {
 impl eframe::App for Desktop {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let was_busy = self.app.busy();
+        let was_operating = self.app.operating();
         let count = self.app.queue.rows().len();
         self.app.poll();
         self.engines.poll();
@@ -1545,8 +1531,9 @@ impl eframe::App for Desktop {
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }
-        if was_busy && !self.app.busy() && self.app.last_result.is_some() {
-            self.results = true;
+        self.progress_window.update(self.app.operating() || was_operating, self.app.progress, &self.app.status);
+        if was_operating && !self.app.operating() {
+            self.progress_window.update(false, None, &self.app.status);
         }
         #[cfg(windows)]
         if self.smoke_frames.is_none() {
@@ -1576,6 +1563,16 @@ impl eframe::App for Desktop {
                 .collect::<Vec<_>>()
         });
         self.receive_paths(paths);
+        if self.capture.is_none() && self.smoke_frames.is_none() {
+            let (inner, maximized, minimized) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().maximized, i.viewport().minimized));
+            if let Some(maximized) = maximized { self.app.settings.window_maximized = maximized; }
+            if !self.app.settings.window_maximized && minimized != Some(true) {
+                if let Some(rect) = inner.filter(|r| r.is_finite() && r.width() > 200.0 && r.height() > 200.0) {
+                    self.app.settings.window_pos = Some([rect.min.x.round() as i32, rect.min.y.round() as i32]);
+                    self.app.settings.window_size = Some([rect.width().round() as i32, rect.height().round() as i32]);
+                }
+            }
+        }
         if self.closing && !self.app.busy() {
             self.save();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1604,8 +1601,27 @@ impl eframe::App for Desktop {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
                 self.app.queue.highlighted = self.app.queue.visible_ids(true).into_iter().collect();
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.app.busy() {
-                self.open_highlighted();
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.app.busy() && !self.settings && !self.help && !self.results && !self.logs {
+                if self.visible_highlighted().is_empty() {
+                    if self.launch_state().1 { self.launch(false); }
+                } else {
+                    self.open_highlighted();
+                }
+            }
+            if !self.settings && !self.help && !self.results && !self.logs {
+                let key = match self.app.queue.filter.page {
+                    Page::Rename => Some(egui::Key::F5),
+                    Page::Convert => Some(egui::Key::F6),
+                    Page::Compress => Some(egui::Key::F7),
+                    Page::Merge => Some(egui::Key::F8),
+                    Page::Home => None,
+                };
+                if key.is_some_and(|key| ctx.input(|i| i.key_pressed(key))) && self.launch_state().1 {
+                    self.launch(false);
+                }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num1)) { self.result_shortcut(false); }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num2)) { self.result_shortcut(true); }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num3)) && self.app.last_result.is_some() { self.results = true; }
             }
             if ctx.input(|i| i.key_pressed(egui::Key::F2)) && !self.app.busy() {
                 let ids: Vec<_> = self
@@ -1679,7 +1695,7 @@ impl eframe::App for Desktop {
                     let toolbar = ui.scope(|ui| self.queue_toolbar(ui));
                     self.visual_mark("queue_toolbar", toolbar.response.rect);
                     ui.add_space(8.0);
-                    let height = (ui.available_height() - 84.0).max(120.0);
+                    let height = (ui.available_height() - 126.0).max(120.0);
                     let files = theme::card(self.palette).show(ui, |ui| {
                         ui.set_height(height);
                         if self.app.queue.filter.page == Page::Merge {
@@ -1727,6 +1743,9 @@ impl eframe::App for Desktop {
             });
         self.dialog(ctx);
         self.supplemental_windows(ctx);
+        if self.progress_window.show(ctx, self.palette) {
+            self.app.cancel();
+        }
         self.about_window(ctx);
         if self.library.show(ctx, &mut self.app, &mut self.rename) {
             self.dirty = true;
