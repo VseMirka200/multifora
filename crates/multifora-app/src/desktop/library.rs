@@ -1,6 +1,6 @@
 //! Saved rename templates, compatible with the original profile and JSON files.
 use super::rename::RenameEditor;
-use chrono::Local;
+use jiff::Zoned;
 use eframe::egui;
 use multifora_app::controller::Controller;
 use multifora_core::{
@@ -66,7 +66,7 @@ impl Library {
             .and_then(|v| v.get("created"))
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .unwrap_or_else(|| Local::now().format("%Y-%m-%dT%H:%M:%S").to_string());
+            .unwrap_or_else(|| Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string());
         next.insert(
             name.clone(),
             json!({"type":editor.rule,"data":editor.data,"created":created}),

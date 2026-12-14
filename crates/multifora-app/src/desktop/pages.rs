@@ -399,8 +399,10 @@ mod tests {
             engine_cache: root.path().to_path_buf(),
         };
         let app = Controller::open(profile, resources).unwrap();
-        let _ = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| pages.show(ui, &app));
+        let _ = ctx.run_pass(input, |ctx| {
+            ctx.root_ui(|ui| {
+                egui::CentralPanel::default().show(ui, |ui| pages.show(ui, &app));
+            });
         });
         assert_eq!(pages.thumbnails.len(), 250);
         assert!(

@@ -63,17 +63,17 @@ impl RenameEditor {
                                 .selectable_value(&mut self.rule, rule.to_owned(), rule)
                                 .clicked()
                             {
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                         ui.separator();
                         if ui.button("Сохранить как шаблон").clicked() {
                             action = Some(TemplateAction::Save);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Пользовательские шаблоны").clicked() {
                             action = Some(TemplateAction::Manage);
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 if old != self.rule {
@@ -154,7 +154,7 @@ impl RenameEditor {
                                     self.data["template"].as_str().unwrap_or("").to_owned();
                                 mask.push_str(field);
                                 self.data.insert("template".into(), json!(mask));
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });

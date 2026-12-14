@@ -67,7 +67,7 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     let active = ctx.theme();
     let light = active == egui::Theme::Light;
     let p = Palette::new(light);
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.style_of(active)).clone();
     style.visuals = if light {
         egui::Visuals::light()
     } else {
@@ -187,7 +187,7 @@ pub fn dialog(
         egui::ViewportId::from_hash_of(title),
         builder,
         |ctx, class| {
-            let close = if class == egui::ViewportClass::Embedded {
+            let close = if class == egui::ViewportClass::EmbeddedWindow {
                 let mut open = true;
                 let clicked = egui::Window::new(title)
                     .open(&mut open)
@@ -199,10 +199,12 @@ pub fn dialog(
                     .unwrap_or(false);
                 clicked || !open
             } else {
-                egui::CentralPanel::default()
-                    .frame(egui::Frame::new().fill(palette.window).inner_margin(12))
-                    .show(ctx, &mut content)
-                    .inner
+                ctx.root_ui(|ui| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::new().fill(palette.window).inner_margin(12))
+                        .show(ui, &mut content)
+                        .inner
+                })
                     || ctx.input(|input| input.viewport().close_requested())
             };
             close || ctx.input(|input| input.key_pressed(egui::Key::Escape))
@@ -424,7 +426,7 @@ mod tests {
             (egui::Theme::Light, "dark", egui::Theme::Dark),
             (egui::Theme::Dark, "light", egui::Theme::Light),
         ] {
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     system_theme: Some(host),
                     ..Default::default()
@@ -432,8 +434,8 @@ mod tests {
                 |ctx| {
                     let palette = apply(ctx, requested);
                     assert_eq!(ctx.theme(), expected);
-                    assert_eq!(ctx.style().visuals.extreme_bg_color, palette.nav);
-                    assert_eq!(ctx.style().spacing.interact_size.y, CONTROL);
+                    assert_eq!(ctx.global_style().visuals.extreme_bg_color, palette.nav);
+                    assert_eq!(ctx.global_style().spacing.interact_size.y, CONTROL);
                 },
             );
         }

@@ -795,7 +795,7 @@ impl Desktop {
             let search = ui.add_sized(
                 [search_width, theme::CONTROL],
                 egui::TextEdit::singleline(&mut self.app.queue.filter.query)
-                    .id(egui::Id::new("queue_search"))
+                    .id(egui::Id::unique("queue_search"))
                     .hint_text("Поиск по имени"),
             );
             if search.changed() {
@@ -807,11 +807,11 @@ impl Desktop {
             } else {
                 format!("Расширения: {selected_extensions}")
             };
-            egui::menu::menu_custom_button(
-                ui,
+            egui::menu::MenuButton::from_button(
                 egui::Button::new(format!("{extension_label}  ⌄"))
                     .min_size(Vec2::new(144.0, theme::CONTROL)),
-                |ui| {
+            )
+            .ui(ui, |ui| {
                     let options = extension_options();
                     if ui.button("Снять все отметки").clicked() {
                         self.app.queue.filter.extensions.clear();
@@ -842,19 +842,18 @@ impl Desktop {
                                 }
                             }
                         });
-                },
-            );
+            });
             let selected_types = self.app.queue.filter.types.len();
             let types_label = if selected_types == FILE_TYPES.len() {
                 "Все типы".to_owned()
             } else {
                 format!("Типы: {selected_types}")
             };
-            egui::menu::menu_custom_button(
-                ui,
+            egui::menu::MenuButton::from_button(
                 egui::Button::new(format!("{types_label}  ⌄"))
                     .min_size(Vec2::new(123.0, theme::CONTROL)),
-                |ui| {
+            )
+            .ui(ui, |ui| {
                     if ui
                         .add_enabled(selected_types > 0, egui::Button::new("Снять все отметки"))
                         .clicked()
@@ -892,8 +891,7 @@ impl Desktop {
                             self.dirty = true;
                         }
                     }
-                },
-            );
+            });
             if ui
                 .add_enabled(
                     !self.app.queue.rows().is_empty() && !self.app.busy(),
@@ -1168,28 +1166,28 @@ impl Desktop {
                         response.context_menu(|ui| {
                             if ui.button("Открыть").clicked() {
                                 actions.push(RowAction::Open(id));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Переименовать (F2)").clicked() {
                                 actions.push(RowAction::Rename(id));
-                                ui.close_menu();
+                                ui.close();
                             }
                             #[cfg(windows)]
                             if ui.button("Копировать файлы").clicked() {
                                 actions.push(RowAction::Copy(id));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Убрать из списка").clicked() {
                                 actions.push(RowAction::Remove(id));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Выше").clicked() {
                                 actions.push(RowAction::Move(index, -1));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Ниже").clicked() {
                                 actions.push(RowAction::Move(index, 1));
-                                ui.close_menu();
+                                ui.close();
                             }
                         });
                     });
@@ -1394,7 +1392,7 @@ impl Desktop {
             if ui
                 .add_enabled(
                     self.app.last_result.is_some(),
-                    egui::Button::new("Подробности (Ctrl+3)").frame(false),
+                    egui::Button::new("Подробности (Ctrl+3)").frame(egui::Frame::NONE),
                 )
                 .clicked()
             {
@@ -1568,7 +1566,7 @@ impl Desktop {
                                         [width, height],
                                         egui::TextEdit::multiline(&mut view)
                                             .font(egui::TextStyle::Monospace)
-                                            .frame(false)
+                                            .frame(egui::Frame::NONE)
                                             .margin(0)
                                             .hint_text("Журнал пока пуст."),
                                     );
@@ -1652,7 +1650,7 @@ impl Desktop {
             let mut open = true;
             let mut selected = None;
             egui::Window::new("Результаты")
-                .id(egui::Id::new("result_paths"))
+                .id(egui::Id::unique("result_paths"))
                 .open(&mut open)
                 .default_width(650.0)
                 .show(ctx, |ui| {
@@ -1737,7 +1735,7 @@ fn open_file(path: &std::path::Path) -> std::io::Result<()> {
 impl eframe::App for Desktop {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx();
-        if ctx.style().visuals.panel_fill != self.palette.window {
+        if ctx.global_style().visuals.panel_fill != self.palette.window {
             self.palette = theme::apply(ctx, &self.app.settings.theme_mode);
         }
         let was_busy = self.app.busy();
@@ -1803,7 +1801,7 @@ impl eframe::App for Desktop {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|file| file.path.clone())
+                .filter_map(|file| file.path().map(|path| path.to_path_buf()))
                 .collect::<Vec<_>>()
         });
         self.receive_paths(paths);
@@ -1845,7 +1843,7 @@ impl eframe::App for Desktop {
         }
         let dialog_open =
             self.dialog.is_some() || self.library.active() || self.logs || self.support_state.about;
-        if !dialog_open && !ctx.wants_keyboard_input() {
+        if !dialog_open && !ctx.egui_wants_keyboard_input() {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
                 if ctx.input(|i| i.modifiers.shift) {
                     self.add_folder();
@@ -1854,7 +1852,7 @@ impl eframe::App for Desktop {
                 }
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
-                ctx.memory_mut(|m| m.request_focus(egui::Id::new("queue_search")));
+                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("queue_search")));
             }
             if ctx.input(|i| i.key_pressed(egui::Key::Space))
                 && !self.app.busy()
@@ -1946,13 +1944,13 @@ impl eframe::App for Desktop {
             self.pages.sync(&self.app, false);
             self.pages.poll();
         }
-        egui::TopBottomPanel::top("navigation")
+        egui::Panel::top("navigation")
             .frame(
                 egui::Frame::new()
                     .fill(self.palette.nav)
                     .inner_margin(egui::Margin::symmetric(16, 4)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.add_enabled_ui(!dialog_open, |ui| self.toolbar(ui));
             });
         egui::CentralPanel::default()
@@ -1961,7 +1959,7 @@ impl eframe::App for Desktop {
                     .fill(self.palette.window)
                     .inner_margin(egui::Margin::symmetric(16, 8)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.add_enabled_ui(!dialog_open, |ui| {
                     if self.settings {
                         ui.scope(|ui| self.settings_ui(ui, ctx));

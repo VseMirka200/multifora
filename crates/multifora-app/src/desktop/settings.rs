@@ -72,7 +72,7 @@ impl Desktop {
                                     let size = Vec2::new(column.available_width(), 76.0);
                                     let (rect, response) = column.allocate_exact_size(size, egui::Sense::click());
                                     let selected = self.app.settings.theme_mode == id;
-                                    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
+                                    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
                                     let fill = if response.hovered() { p.raised } else { p.window };
                                     column.painter().rect(rect, 6, fill, egui::Stroke::new(1.0_f32, if selected { p.accent } else { p.border }), egui::StrokeKind::Inside);
                                     egui::Image::new(preview).paint_at(column, egui::Rect::from_center_size(rect.center_top() + Vec2::new(0.0, 26.0), Vec2::new(144.0, 44.0)));

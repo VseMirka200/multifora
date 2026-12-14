@@ -54,7 +54,7 @@ impl ProgressWindow {
             return false;
         }
         let mut cancel = false;
-        let light = !ctx.style().visuals.dark_mode;
+        let light = !ctx.global_style().visuals.dark_mode;
         let bg = if light {
             Color32::from_rgb(237, 246, 233)
         } else {
@@ -66,7 +66,7 @@ impl ProgressWindow {
             Color32::from_rgb(179, 236, 153)
         };
         egui::Window::new("Ход выполнения")
-            .id(egui::Id::new("operation_progress"))
+            .id(egui::Id::unique("operation_progress"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)

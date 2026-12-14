@@ -53,12 +53,12 @@ pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<
                         .clicked()
                     {
                         action = Some(Action::Open(path.clone()));
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 if paths.len() > 12 && ui.button("Показать все").clicked() {
                     action = Some(Action::All(paths.to_vec()));
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             action
