@@ -812,36 +812,36 @@ impl Desktop {
                     .min_size(Vec2::new(144.0, theme::CONTROL)),
             )
             .ui(ui, |ui| {
-                    let options = extension_options();
-                    if ui.button("Снять все отметки").clicked() {
-                        self.app.queue.filter.extensions.clear();
-                        self.dirty = true;
-                    }
-                    if ui.button("Вернуть все отметки").clicked() {
-                        self.app.queue.filter.extensions = options.iter().cloned().collect();
-                        self.dirty = true;
-                    }
-                    egui::ScrollArea::vertical()
-                        .max_height(340.0)
-                        .show(ui, |ui| {
-                            for option in options {
-                                let mut checked =
-                                    self.app.queue.filter.extensions.contains(&option);
-                                let label = match option.as_str() {
-                                    "__folder__" => "Папки".into(),
-                                    "__otherext__" => "Другое".into(),
-                                    _ => option.trim_start_matches('.').to_uppercase(),
-                                };
-                                if ui.checkbox(&mut checked, label).changed() {
-                                    if checked {
-                                        self.app.queue.filter.extensions.insert(option);
-                                    } else {
-                                        self.app.queue.filter.extensions.remove(&option);
-                                    }
-                                    self.dirty = true;
+                let options = extension_options();
+                if ui.button("Снять все отметки").clicked() {
+                    self.app.queue.filter.extensions.clear();
+                    self.dirty = true;
+                }
+                if ui.button("Вернуть все отметки").clicked() {
+                    self.app.queue.filter.extensions = options.iter().cloned().collect();
+                    self.dirty = true;
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(340.0)
+                    .show(ui, |ui| {
+                        for option in options {
+                            let mut checked =
+                                self.app.queue.filter.extensions.contains(&option);
+                            let label = match option.as_str() {
+                                "__folder__" => "Папки".into(),
+                                "__otherext__" => "Другое".into(),
+                                _ => option.trim_start_matches('.').to_uppercase(),
+                            };
+                            if ui.checkbox(&mut checked, label).changed() {
+                                if checked {
+                                    self.app.queue.filter.extensions.insert(option);
+                                } else {
+                                    self.app.queue.filter.extensions.remove(&option);
                                 }
+                                self.dirty = true;
                             }
-                        });
+                        }
+                    });
             });
             let selected_types = self.app.queue.filter.types.len();
             let types_label = if selected_types == FILE_TYPES.len() {
@@ -854,43 +854,43 @@ impl Desktop {
                     .min_size(Vec2::new(123.0, theme::CONTROL)),
             )
             .ui(ui, |ui| {
-                    if ui
-                        .add_enabled(selected_types > 0, egui::Button::new("Снять все отметки"))
-                        .clicked()
-                    {
-                        self.app.queue.filter.types.clear();
-                        self.dirty = true;
-                    }
-                    if ui
-                        .add_enabled(
-                            selected_types < FILE_TYPES.len(),
-                            egui::Button::new("Вернуть все отметки"),
-                        )
-                        .clicked()
-                    {
-                        self.app.queue.filter.types = FILE_TYPES.into_iter().collect();
-                        self.dirty = true;
-                    }
-                    ui.separator();
-                    for (kind, label) in FILE_TYPES.into_iter().zip([
-                        "Документы",
-                        "Презентации",
-                        "Таблицы",
-                        "Изображения",
-                        "Архивы",
-                        "Папки",
-                        "Другое",
-                    ]) {
-                        let mut checked = self.app.queue.filter.types.contains(&kind);
-                        if ui.checkbox(&mut checked, label).changed() {
-                            if checked {
-                                self.app.queue.filter.types.insert(kind);
-                            } else {
-                                self.app.queue.filter.types.remove(&kind);
-                            }
-                            self.dirty = true;
+                if ui
+                    .add_enabled(selected_types > 0, egui::Button::new("Снять все отметки"))
+                    .clicked()
+                {
+                    self.app.queue.filter.types.clear();
+                    self.dirty = true;
+                }
+                if ui
+                    .add_enabled(
+                        selected_types < FILE_TYPES.len(),
+                        egui::Button::new("Вернуть все отметки"),
+                    )
+                    .clicked()
+                {
+                    self.app.queue.filter.types = FILE_TYPES.into_iter().collect();
+                    self.dirty = true;
+                }
+                ui.separator();
+                for (kind, label) in FILE_TYPES.into_iter().zip([
+                    "Документы",
+                    "Презентации",
+                    "Таблицы",
+                    "Изображения",
+                    "Архивы",
+                    "Папки",
+                    "Другое",
+                ]) {
+                    let mut checked = self.app.queue.filter.types.contains(&kind);
+                    if ui.checkbox(&mut checked, label).changed() {
+                        if checked {
+                            self.app.queue.filter.types.insert(kind);
+                        } else {
+                            self.app.queue.filter.types.remove(&kind);
                         }
+                        self.dirty = true;
                     }
+                }
             });
             if ui
                 .add_enabled(

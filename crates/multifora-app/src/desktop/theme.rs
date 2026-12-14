@@ -204,8 +204,7 @@ pub fn dialog(
                         .frame(egui::Frame::new().fill(palette.window).inner_margin(12))
                         .show(ui, &mut content)
                         .inner
-                })
-                    || ctx.input(|input| input.viewport().close_requested())
+                }) || ctx.input(|input| input.viewport().close_requested())
             };
             close || ctx.input(|input| input.key_pressed(egui::Key::Escape))
         },

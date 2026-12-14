@@ -1,7 +1,7 @@
 //! Saved rename templates, compatible with the original profile and JSON files.
 use super::rename::RenameEditor;
-use jiff::Zoned;
 use eframe::egui;
+use jiff::Zoned;
 use multifora_app::controller::Controller;
 use multifora_core::{
     template_library::{
