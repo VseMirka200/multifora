@@ -15,6 +15,7 @@ use std::{
 pub struct Pages {
     signature: Vec<Source>,
     order: PageOrder,
+    thumbnails: HashMap<PageIndex, Vec<u8>>,
     images: HashMap<PageIndex, egui::TextureHandle>,
     job: Option<PreviewJob>,
     ready: bool,
@@ -22,7 +23,6 @@ pub struct Pages {
     source_error: bool,
     changed: bool,
     next_check: Instant,
-    generation: u64,
     anchor: Option<PageIndex>,
     dragging: Option<PageIndex>,
 }
@@ -31,6 +31,7 @@ impl Default for Pages {
         Self {
             signature: Vec::new(),
             order: PageOrder::default(),
+            thumbnails: HashMap::new(),
             images: HashMap::new(),
             job: None,
             ready: false,
@@ -38,7 +39,6 @@ impl Default for Pages {
             source_error: false,
             changed: false,
             next_check: Instant::now(),
-            generation: 0,
             anchor: None,
             dragging: None,
         }
@@ -49,6 +49,7 @@ impl Pages {
         self.job = None;
         self.signature.clear();
         self.order = PageOrder::default();
+        self.thumbnails.clear();
         self.images.clear();
         self.ready = false;
         self.error = None;
@@ -92,7 +93,6 @@ impl Pages {
         self.clear();
         self.changed = changed;
         self.signature = signature;
-        self.generation = self.generation.wrapping_add(1);
         if self.signature.is_empty() {
             return;
         }
@@ -105,33 +105,17 @@ impl Pages {
         self.job.is_some()
     }
 
-    pub fn poll(&mut self, ctx: &egui::Context) {
+    pub fn poll(&mut self) {
         let Some(job) = self.job.as_ref() else {
             return;
         };
         let mut finished = None;
         for _ in 0..12 {
             match job.events.try_recv() {
-                Ok(PreviewEvent::Page(page)) => match image::load_from_memory(&page.png) {
-                    Ok(image) => {
-                        let image = image.to_rgba8();
-                        let pixels = egui::ColorImage::from_rgba_unmultiplied(
-                            [image.width() as usize, image.height() as usize],
-                            image.as_raw(),
-                        );
-                        let texture = ctx.load_texture(
-                            format!("merge-{}-{:?}", self.generation, page.index),
-                            pixels,
-                            egui::TextureOptions::LINEAR,
-                        );
-                        self.images.insert(page.index, texture);
-                        self.order.pages.push(page.index);
-                    }
-                    Err(error) => {
-                        finished = Some(Err(error.to_string()));
-                        break;
-                    }
-                },
+                Ok(PreviewEvent::Page(page)) => {
+                    self.thumbnails.insert(page.index, page.png);
+                    self.order.pages.push(page.index);
+                }
                 Ok(PreviewEvent::Finished(result)) => {
                     finished = Some(result.map_err(|error| error.to_string()));
                     break;
@@ -147,9 +131,31 @@ impl Pages {
             self.job = None;
             self.ready = result.is_ok() && !self.order.pages.is_empty();
             if let Err(error) = result {
+                self.thumbnails.clear();
                 self.images.clear();
                 self.order = PageOrder::default();
                 self.error = Some(error);
+            }
+        }
+    }
+
+    fn image(&mut self, ctx: &egui::Context, page: PageIndex) -> Option<&egui::TextureHandle> {
+        match self.images.entry(page) {
+            std::collections::hash_map::Entry::Occupied(entry) => Some(entry.into_mut()),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let bytes = self.thumbnails.get(&page)?;
+                let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+                    .ok()?
+                    .into_rgba8();
+                let pixels = egui::ColorImage::from_rgba_unmultiplied(
+                    [image.width() as usize, image.height() as usize],
+                    image.as_raw(),
+                );
+                Some(entry.insert(ctx.load_texture(
+                    format!("merge-{page:?}"),
+                    pixels,
+                    egui::TextureOptions::LINEAR,
+                )))
             }
         }
     }
@@ -214,13 +220,25 @@ impl Pages {
             let columns = (ui.available_width() / 260.0).floor().clamp(1.0, 3.0) as usize;
             let width = (ui.available_width() / columns as f32 - 8.0).max(190.0);
             let released = ui.input(|i| i.pointer.any_released());
+            let count = self.order.pages.len();
             egui::ScrollArea::vertical()
                 .id_salt("merge_pages_scroll")
-                .show(ui, |ui| {
-                    for (line, chunk) in self.order.pages.chunks(columns).enumerate() {
+                .show_rows(ui, 88.0, count.div_ceil(columns), |ui, range| {
+                    let start = range.start * columns;
+                    let end = (range.end * columns).min(count);
+                    let visible = &self.order.pages[start..end];
+                    let visible_pages = visible
+                        .iter()
+                        .copied()
+                        .collect::<std::collections::HashSet<_>>();
+                    self.images.retain(|page, _| visible_pages.contains(page));
+                    for line in range {
                         ui.horizontal(|ui| {
-                            for (column, page) in chunk.iter().copied().enumerate() {
+                            for column in 0..columns {
                                 let position = line * columns + column;
+                                let Some(&page) = self.order.pages.get(position) else {
+                                    break;
+                                };
                                 ui.push_id(page, |ui| {
                                     let selected = self.order.selected.contains(&page);
                                     let fill = if selected {
@@ -236,9 +254,10 @@ impl Pages {
                                     let response = frame
                                         .show(ui, |ui| {
                                             ui.set_width(width - 12.0);
+                                            ui.set_min_height(74.0);
                                             ui.horizontal(|ui| {
                                                 ui.label((position + 1).to_string());
-                                                if let Some(image) = self.images.get(&page) {
+                                                if let Some(image) = self.image(ui.ctx(), page) {
                                                     ui.add(
                                                         egui::Image::new(image)
                                                             .fit_to_exact_size(egui::vec2(
@@ -278,8 +297,7 @@ impl Pages {
                                                         }
                                                         if ui
                                                             .add_enabled(
-                                                                position + 1
-                                                                    < self.order.pages.len(),
+                                                                position + 1 < count,
                                                                 egui::Button::new("→"),
                                                             )
                                                             .clicked()
@@ -350,5 +368,48 @@ impl Pages {
                 self.order.move_page(from, to);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocates_textures_for_visible_rows_and_releases_them_on_close() {
+        let ctx = egui::Context::default();
+        let mut pages = Pages::default();
+        let bytes = include_bytes!("../../../multifora-platform/tests/fixtures/other.png");
+        for index in 0..250 {
+            let page = (0, index);
+            pages.order.pages.push(page);
+            pages.thumbnails.insert(page, bytes.to_vec());
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(740.0, 360.0),
+            )),
+            ..Default::default()
+        };
+        let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = multifora_platform::profile::Profile::from_home(root.path());
+        let resources = multifora_app::controller::Resources {
+            root: root.path().to_path_buf(),
+            engine_cache: root.path().to_path_buf(),
+        };
+        let app = Controller::open(profile, resources).unwrap();
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| pages.show(ui, &app));
+        });
+        assert_eq!(pages.thumbnails.len(), 250);
+        assert!(
+            (1..=12).contains(&pages.images.len()),
+            "{}",
+            pages.images.len()
+        );
+        pages.clear();
+        assert!(pages.images.is_empty());
+        assert!(pages.thumbnails.is_empty());
     }
 }

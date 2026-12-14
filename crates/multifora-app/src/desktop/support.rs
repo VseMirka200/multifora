@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align, Layout, RichText, Vec2};
+use eframe::egui::{self, RichText, Vec2};
 use multifora_platform::{
     updates::{self, Channel, PreparedInstaller, UpdateCheck},
     worker::Cancellation,
@@ -225,31 +225,87 @@ impl Desktop {
         if !self.support_state.about {
             return;
         }
-        let mut open = self.support_state.about;
-        egui::Window::new("О программе").open(&mut open).collapsible(false).resizable(false).default_width(510.0).anchor(egui::Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{
-            ui.vertical_centered(|ui|{
-                ui.add(egui::Image::new(egui::include_image!("../../../../assets/icon.ico")).fit_to_exact_size(Vec2::splat(56.0)));
-                ui.label(RichText::new("Мультифора").size(22.0).strong());
-                ui.label(format!("Версия: {}",env!("CARGO_PKG_VERSION")));
-            });
-            ui.separator();
-            ui.label("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF");
-            ui.label("Мультифора · VseMirka200. Движки ArtCraft · storytold.");
-            ui.horizontal(|ui|{
-                ui.hyperlink_to("GitHub","https://github.com/VseMirka200/multifora");
-                ui.hyperlink_to("Документация","https://vsemirka200.github.io/multifora/");
-                if ui.button("Скопировать версию").clicked(){ctx.copy_text(env!("CARGO_PKG_VERSION").into());}
-            });
-            if ui.button("Лицензии и авторство").clicked(){
-                if let Err(error)=super::open_file(&self.app.resources.root.join("licenses/Multifora-and-ArtCraft.txt")){self.error(error);}
+        let mut licenses = false;
+        let size = [510.0, 340.0];
+        let palette = self.palette;
+        let rows = self.app.queue.rows().len();
+        let close = theme::dialog(
+            ctx,
+            self.palette,
+            "О программе",
+            size,
+            |ui| {
+                ui.add_space(12.0);
+                ui.allocate_ui_with_layout([ui.available_width(), 264.0].into(), egui::Layout::top_down(egui::Align::Center), |ui| {
+                    ui.add(egui::Image::new(egui::include_image!("../../../../assets/icon.ico")).fit_to_exact_size(Vec2::splat(52.0)));
+                    ui.label(RichText::new("Мультифора").size(22.0).strong().color(palette.text));
+                    egui::Frame::new().fill(palette.surface).corner_radius(10)
+                        .stroke(egui::Stroke::new(1.0_f32, palette.border))
+                        .inner_margin(egui::Margin::symmetric(10, 4))
+                        .show(ui, |ui| ui.add(egui::Label::new(RichText::new(concat!("Версия: ", env!("CARGO_PKG_VERSION"))).size(13.0).color(palette.muted)).wrap_mode(egui::TextWrapMode::Extend)));
+                    ui.add_space(8.0);
+                    ui.label("Мультифора — приложение с открытым исходным кодом для пакетной обработки документов и изображений в Windows.");
+                    ui.separator();
+                    ui.label("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF");
+                    ui.add_space(4.0);
+                    ui.label("Конвертация, объединение и сжатие используют CLI, разработанные");
+                    ui.allocate_ui_with_layout(
+                        [274.0, 0.0].into(),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.label("командой ArtCraft.");
+                            licenses = ui.link("Лицензии и авторство").clicked();
+                        },
+                    );
+                });
+                ui.horizontal(|ui| {
+                    let keys = [egui::Key::G, egui::Key::D, egui::Key::C];
+                    let copy_width = 172.0;
+                    let other_width =
+                        (ui.available_width() - copy_width - 2.0 * ui.spacing().item_spacing.x)
+                            / 2.0;
+                    for (index, label) in
+                        ["GitHub (G)", "Документация (D)", "Скопировать версию (C)"]
+                            .into_iter()
+                            .enumerate()
+                    {
+                        let button = ui.add_sized(
+                            [
+                                if index == 2 { copy_width } else { other_width },
+                                theme::CONTROL,
+                            ],
+                            egui::Button::new(RichText::new(label).size(13.0)),
+                        );
+                        if button.clicked() || ui.input(|input| input.key_pressed(keys[index])) {
+                            match index {
+                                0 => ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                    "https://github.com/VseMirka200/multifora",
+                                )),
+                                1 => ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                    "https://vsemirka200.github.io/multifora/",
+                                )),
+                                _ => ui.ctx().copy_text(
+                                    concat!("Мультифора ", env!("CARGO_PKG_VERSION")).into(),
+                                ),
+                            }
+                        }
+                    }
+                });
+                false
+            },
+            |ctx| super::visual::capture_dialog(&mut self.capture, ctx, "about", rows),
+        );
+        self.support_state.about = !close;
+        if licenses {
+            if let Err(error) = super::open_file(
+                &self
+                    .app
+                    .resources
+                    .root
+                    .join("licenses/Multifora-and-ArtCraft.txt"),
+            ) {
+                self.error(error);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                if ui.button("Закрыть").clicked(){self.support_state.about=false;}
-            });
-        });
-        self.support_state.about &= open;
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.support_state.about = false;
         }
     }
 }

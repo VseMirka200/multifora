@@ -1,7 +1,9 @@
 # Run side-by-side captures on the same Windows machine and DPI.
 param(
     [string]$Python = 'python',
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [string]$Executable = 'dist/rust-migration/Multifora/Multifora.exe',
+    [string[]]$Cases = @('rename','rename-filled','convert','compress','merge','settings-general','settings-queue','settings-windows','settings-engines','help','about','operation-log')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,8 +17,7 @@ New-Item -ItemType Directory -Path $fixtures | Out-Null
 Set-Content -LiteralPath (Join-Path $fixtures 'file2.txt') -Value 'Multifora visual fixture' -Encoding utf8
 Set-Content -LiteralPath (Join-Path $fixtures 'file10.txt') -Value 'Multifora second visual fixture' -Encoding utf8
 $fixtureFiles = @(Get-ChildItem -LiteralPath $fixtures -File | Sort-Object Name | ForEach-Object FullName)
-$exe = (Resolve-Path 'dist/rust-migration/Multifora/Multifora.exe').Path
-$cases = @('rename','rename-filled','convert','compress','merge','settings-general','settings-queue','settings-windows','settings-engines','help')
+$exe = (Resolve-Path -LiteralPath $Executable).Path
 foreach ($theme in @('dark','light')) {
     foreach ($case in $cases) {
         $folder = Join-Path $root "$theme-$case"

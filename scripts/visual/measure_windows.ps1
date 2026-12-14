@@ -1,6 +1,7 @@
 # Измеряет обычный запуск и простой двух приложений с отдельными профилями.
 param(
     [string]$Python = '.venv/Scripts/python.exe',
+    [string]$QtExecutable,
     [string]$RustExecutable = 'dist/rust-migration/Multifora/Multifora.exe',
     [ValidateRange(1, 20)][int]$Samples = 3,
     [ValidateRange(1, 60)][int]$IdleSeconds = 5
@@ -9,16 +10,20 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '../..')
 try {
-    $venv = (Resolve-Path -LiteralPath $Python).Path
-    $pythonPaths = @'
+    if ($QtExecutable) {
+        $qt = (Resolve-Path -LiteralPath $QtExecutable).Path
+    } else {
+        $venv = (Resolve-Path -LiteralPath $Python).Path
+        $pythonPaths = @'
 import sys
 import sysconfig
 
 print(sys._base_executable)
 print(sysconfig.get_path("purelib"))
 '@ | & $venv -
-    if ($LASTEXITCODE -ne 0 -or $pythonPaths.Count -ne 2) { throw 'Could not read Python environment paths.' }
-    $qt = Join-Path (Split-Path $pythonPaths[0]) 'pythonw.exe'
+        if ($LASTEXITCODE -ne 0 -or $pythonPaths.Count -ne 2) { throw 'Could not read Python environment paths.' }
+        $qt = Join-Path (Split-Path $pythonPaths[0]) 'pythonw.exe'
+    }
     $rust = (Resolve-Path -LiteralPath $RustExecutable).Path
     $script = (Resolve-Path multifora_start.py).Path
     if (Get-Process Multifora,pythonw -ErrorAction SilentlyContinue) {
@@ -36,7 +41,7 @@ print(sysconfig.get_path("purelib"))
             $start.UseShellExecute = $false
             $start.WorkingDirectory = (Get-Location).Path
             $start.FileName = if ($app -eq 'Qt') { $qt } else { $rust }
-            if ($app -eq 'Qt') {
+            if ($app -eq 'Qt' -and -not $QtExecutable) {
                 $start.Arguments = '"' + $script + '"'
                 $start.EnvironmentVariables['PYTHONPATH'] = $pythonPaths[1]
                 $start.EnvironmentVariables['PYTHONNOUSERSITE'] = '1'

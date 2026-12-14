@@ -73,6 +73,7 @@ pub struct Desktop {
     help: bool,
     support_state: support::Support,
     logs: bool,
+    log_snapshot: Option<String>,
     results: bool,
     result_paths: Option<Vec<PathBuf>>,
     result_technical: bool,
@@ -160,6 +161,7 @@ impl Desktop {
             help: false,
             support_state: Default::default(),
             logs: false,
+            log_snapshot: None,
             results: false,
             result_paths: None,
             result_technical: false,
@@ -222,6 +224,14 @@ impl Desktop {
                 };
             }
             "help" => self.help = true,
+            "about" => {
+                self.help = true;
+                self.support_state.about = true;
+            }
+            "operation-log" => {
+                self.help = true;
+                self.logs = true;
+            }
             _ => {}
         }
         self.dirty = true;
@@ -229,7 +239,11 @@ impl Desktop {
     }
 
     fn visual_mark(&mut self, name: &str, rect: egui::Rect) {
-        if let Some(capture) = &mut self.capture {
+        if let Some(capture) = self
+            .capture
+            .as_mut()
+            .filter(|capture| !capture.spec.dialog())
+        {
             capture.mark(name, rect);
         }
     }
@@ -1566,40 +1580,85 @@ impl Desktop {
     }
     fn supplemental_windows(&mut self, ctx: &egui::Context) {
         if self.logs {
-            let mut open = self.logs;
-            egui::Window::new("Журнал операций")
-                .open(&mut open)
-                .default_size([700.0, 430.0])
-                .show(ctx, |ui| {
-                    let mut text = self.app.journal_text();
-                    egui::ScrollArea::vertical()
-                        .max_height(350.0)
+            let text = self
+                .log_snapshot
+                .get_or_insert_with(|| self.app.journal_text());
+            let mut export = false;
+            let rows = self.app.queue.rows().len();
+            let close = theme::dialog(
+                ctx,
+                self.palette,
+                "Журнал операций",
+                [760.0, 480.0],
+                |ui| {
+                    ui.label(
+                        RichText::new("Журнал операций")
+                            .size(22.0)
+                            .strong()
+                            .color(self.palette.text),
+                    );
+                    ui.label(
+                        RichText::new("Ход операций и сообщения об ошибках")
+                            .size(13.0)
+                            .color(self.palette.muted),
+                    );
+                    ui.add_space(9.0);
+                    egui::Frame::new()
+                        .fill(self.palette.surface)
+                        .stroke(egui::Stroke::new(1.0_f32, self.palette.border))
+                        .corner_radius(4)
+                        .inner_margin(4)
                         .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut text)
-                                    .font(egui::TextStyle::Monospace)
-                                    .interactive(false)
-                                    .desired_width(f32::INFINITY),
-                            );
+                            let height = (ui.available_height() - 45.0).max(100.0);
+                            let width = ui.available_width();
+                            egui::ScrollArea::vertical()
+                                .max_height(height)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    let mut view = text.as_str();
+                                    ui.add_sized(
+                                        [width, height],
+                                        egui::TextEdit::multiline(&mut view)
+                                            .font(egui::TextStyle::Monospace)
+                                            .frame(false)
+                                            .margin(0)
+                                            .hint_text("Журнал пока пуст."),
+                                    );
+                                });
                         });
-                    ui.horizontal(|ui| {
-                        if ui.button("Копировать").clicked() {
-                            ctx.copy_text(text);
-                        }
-                        if ui.button("Сохранить").clicked() {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("Текст", &["txt"])
-                                .set_file_name("multifora_logs.txt")
-                                .save_file()
-                            {
-                                if let Err(error) = self.app.export_journal(&path) {
-                                    self.error(error);
-                                }
-                            }
-                        }
-                    });
-                });
-            self.logs = open;
+                    ui.separator();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        export = theme::primary_icon_button(
+                            ui,
+                            self.palette,
+                            "save",
+                            "Сохранить журнал (S)",
+                        )
+                        .clicked()
+                            || ui.input(|input| {
+                                !input.modifiers.command && input.key_pressed(egui::Key::S)
+                            });
+                        ui.button("Закрыть (Esc)").clicked()
+                    })
+                    .inner
+                },
+                |ctx| visual::capture_dialog(&mut self.capture, ctx, "operation-log", rows),
+            );
+            if close {
+                self.logs = false;
+                self.log_snapshot = None;
+            }
+            if export {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Текст", &["txt"])
+                    .set_file_name("multifora_logs.txt")
+                    .save_file()
+                {
+                    if let Err(error) = self.app.export_journal(&path) {
+                        self.error(error);
+                    }
+                }
+            }
         }
         if self.results {
             let mut open = self.results;
@@ -1829,7 +1888,9 @@ impl eframe::App for Desktop {
                 self.save();
             }
         }
-        if self.dialog.is_none() && !self.library.active() && !ctx.wants_keyboard_input() {
+        let dialog_open =
+            self.dialog.is_some() || self.library.active() || self.logs || self.support_state.about;
+        if !dialog_open && !ctx.wants_keyboard_input() {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
                 if ctx.input(|i| i.modifiers.shift) {
                     self.add_folder();
@@ -1928,7 +1989,7 @@ impl eframe::App for Desktop {
         }
         if self.app.queue.filter.page == Page::Merge && !self.app.busy() {
             self.pages.sync(&self.app, false);
-            self.pages.poll(ctx);
+            self.pages.poll();
         }
         let navigation = egui::TopBottomPanel::top("navigation")
             .frame(
@@ -1937,9 +1998,7 @@ impl eframe::App for Desktop {
                     .inner_margin(egui::Margin::symmetric(16, 4)),
             )
             .show(ctx, |ui| {
-                ui.add_enabled_ui(self.dialog.is_none() && !self.library.active(), |ui| {
-                    self.toolbar(ui)
-                });
+                ui.add_enabled_ui(!dialog_open, |ui| self.toolbar(ui));
             });
         self.visual_mark("navigation", navigation.response.rect);
         egui::CentralPanel::default()
@@ -1949,7 +2008,7 @@ impl eframe::App for Desktop {
                     .inner_margin(egui::Margin::symmetric(16, 8)),
             )
             .show(ctx, |ui| {
-                ui.add_enabled_ui(self.dialog.is_none() && !self.library.active(), |ui| {
+                ui.add_enabled_ui(!dialog_open, |ui| {
                     if self.settings {
                         let region = ui.scope(|ui| self.settings_ui(ui, ctx));
                         self.visual_mark("settings", region.response.rect);
@@ -2104,11 +2163,13 @@ impl eframe::App for Desktop {
             }
         }
         if let Some(capture) = &mut self.capture {
-            capture.tick(
-                ctx,
-                !self.app.busy() && !self.engines.busy(),
-                self.app.queue.rows().len(),
-            );
+            if !capture.spec.dialog() {
+                capture.tick(
+                    ctx,
+                    !self.app.busy() && !self.engines.busy(),
+                    self.app.queue.rows().len(),
+                );
+            }
         } else if let Some(frames) = &mut self.smoke_frames {
             *frames += 1;
             if *frames >= 3 {

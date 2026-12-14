@@ -28,7 +28,7 @@ def main():
         "window_maximized": False, "operations_tab_id": "rename"
     }), encoding="utf-8")
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from PySide6.QtCore import QPoint
+    from PySide6.QtCore import QPoint, QTimer
     from app.main import MultiforaApplication, _configure_application_font
     from app.ui.window.main import MultiforaMainWindow
     # Test isolation only: never register shell verbs or open the production pipe.
@@ -47,7 +47,7 @@ def main():
         index = {"settings-general": 0, "settings-queue": 1, "settings-windows": 2, "settings-engines": 3}[args.scenario]
         window.settings_pages.setCurrentIndex(index)
         window.settings_nav.setCurrentIndex(index)
-    elif args.scenario == "help":
+    elif args.scenario in {"help", "about", "operation-log"}:
         window.operations_tab_bar.setCurrentIndex(window._help_tab_index)
     else:
         page = "rename" if args.scenario == "rename-filled" else args.scenario
@@ -74,9 +74,40 @@ def main():
         time.sleep(0.02)
     if args.scenario == "rename-filled" and len(window.files) != len(args.files):
         raise RuntimeError(f"Incorrect fixture rows: {len(window.files)}")
-    screenshot = window.grab()
+    if args.scenario in {"about", "operation-log"}:
+        screenshot = capture_dialog(app, window, args.scenario, QTimer)
+        regions = {}
+    else:
+        screenshot = window.grab()
+        regions = window_regions(window, QPoint)
     if screenshot.isNull() or not screenshot.save(str(args.output / "window.png")):
         raise RuntimeError("Qt window capture failed")
+    (args.output / "geometry.json").write_text(json.dumps({
+        "scenario":args.scenario, "theme":args.theme, "pixels":[screenshot.width(), screenshot.height()],
+        "pixels_per_point":screenshot.devicePixelRatio(), "rows":len(window.files), "regions":regions
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    window.close()
+    app.processEvents()
+
+def capture_dialog(app, window, scenario, timer):
+    screenshot = None
+
+    def grab():
+        nonlocal screenshot
+        dialog = app.activeModalWidget()
+        if dialog is not None:
+            screenshot = dialog.grab()
+            dialog.reject()
+        else:
+            app.closeAllWindows()
+
+    timer.singleShot(500, grab)
+    window.support_page.commands["help" if scenario == "about" else "save"].click()
+    if screenshot is None:
+        raise RuntimeError(f"Qt modal did not open: {scenario}")
+    return screenshot
+
+def window_regions(window, point):
     regions = {}
     for key, attr in {
         "navigation":"operations_header_widget", "options":"ribbon_panel",
@@ -85,18 +116,13 @@ def main():
     }.items():
         widget = getattr(window, attr, None)
         if widget is not None and widget.isVisible():
-            pos = widget.mapTo(window, QPoint(0, 0))
+            pos = widget.mapTo(window, point(0, 0))
             regions[key] = [pos.x(), pos.y(), widget.width(), widget.height()]
     if window.input_search.isVisible():
         toolbar = window._list_header_layout.geometry()
         pos = window.input_search.parentWidget().mapTo(window, toolbar.topLeft())
         regions["queue_toolbar"] = [pos.x(), pos.y(), toolbar.width(), toolbar.height()]
-    (args.output / "geometry.json").write_text(json.dumps({
-        "scenario":args.scenario, "theme":args.theme, "pixels":[screenshot.width(), screenshot.height()],
-        "pixels_per_point":screenshot.devicePixelRatio(), "rows":len(window.files), "regions":regions
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
-    window.close()
-    app.processEvents()
+    return regions
 
 if __name__ == "__main__":
     main()

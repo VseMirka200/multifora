@@ -166,6 +166,52 @@ pub fn card(p: Palette) -> egui::Frame {
         .inner_margin(egui::Margin::same(10))
 }
 
+pub fn dialog(
+    ctx: &egui::Context,
+    palette: Palette,
+    title: &str,
+    size: [f32; 2],
+    mut content: impl FnMut(&mut egui::Ui) -> bool,
+    mut after_draw: impl FnMut(&egui::Context),
+) -> bool {
+    let mut builder = egui::ViewportBuilder::default()
+        .with_title(title)
+        .with_inner_size(size)
+        .with_resizable(false)
+        .with_minimize_button(false)
+        .with_maximize_button(false);
+    if let Some(parent) = ctx.input(|input| input.viewport().inner_rect) {
+        builder = builder.with_position(parent.center() - Vec2::from(size) / 2.0);
+    }
+
+    ctx.show_viewport_immediate(
+        egui::ViewportId::from_hash_of(title),
+        builder,
+        |ctx, class| {
+            let close = if class == egui::ViewportClass::Embedded {
+                let mut open = true;
+                let clicked = egui::Window::new(title)
+                    .open(&mut open)
+                    .collapsible(false)
+                    .resizable(false)
+                    .default_width(size[0] - 24.0)
+                    .show(ctx, &mut content)
+                    .and_then(|response| response.inner)
+                    .unwrap_or(false);
+                clicked || !open
+            } else {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(palette.window).inner_margin(12))
+                    .show(ctx, &mut content)
+                    .inner
+                    || ctx.input(|input| input.viewport().close_requested())
+            };
+            after_draw(ctx);
+            close || ctx.input(|input| input.key_pressed(egui::Key::Escape))
+        },
+    )
+}
+
 macro_rules! icon_source {
     ($light:expr,$name:literal) => {
         if $light {
@@ -204,6 +250,23 @@ pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response 
             egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
             text,
         )
+        .min_size(Vec2::new(0.0, CONTROL)),
+    )
+}
+
+pub fn primary_icon_button(
+    ui: &mut egui::Ui,
+    p: Palette,
+    name: &str,
+    text: &str,
+) -> egui::Response {
+    let source = icon_source(ui.visuals().dark_mode, name);
+    ui.add(
+        egui::Button::image_and_text(
+            egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
+            egui::RichText::new(text).color(p.on_accent),
+        )
+        .fill(p.accent)
         .min_size(Vec2::new(0.0, CONTROL)),
     )
 }

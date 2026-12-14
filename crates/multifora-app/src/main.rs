@@ -150,6 +150,19 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         "Мультифора",
         options,
         Box::new(move |cc| {
+            if smoke {
+                if let Some(gl) = &cc.gl {
+                    use eframe::glow::HasContext;
+                    // При создании приложения eframe уже сделал контекст текущим.
+                    let (renderer, version) = unsafe {
+                        (
+                            gl.get_parameter_string(eframe::glow::RENDERER),
+                            gl.get_parameter_string(eframe::glow::VERSION),
+                        )
+                    };
+                    eprintln!("OpenGL renderer: {renderer}; version: {version}");
+                }
+            }
             let mut app = desktop::Desktop::new(cc, controller, startup, smoke);
             if let Some(spec) = capture {
                 app.configure_capture(spec);
