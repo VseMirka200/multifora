@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/multifora-core", "crates/multifora-platform"]
+members = ["crates/multifora-core", "crates/multifora-platform", "crates/multifora-app"]
 resolver = "2"
 
 [workspace.package]

@@ -658,6 +658,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "multifora-app"
+version = "2.0.2"
+dependencies = [
+ "chrono",
+ "multifora-core",
+ "multifora-platform",
+ "serde_json",
+]
+
+[[package]]
 name = "multifora-core"
 version = "2.0.2"
 dependencies = [
