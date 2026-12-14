@@ -166,41 +166,53 @@ fn merge_keeps_order_and_stamps() {
     assert!(plan_merge(&[PathBuf::from("a.txt"), paths[0].clone()], &[], &[]).is_none());
 }
 
-fn row(id: u64, checked: bool, is_file: bool) -> QueueEntry {
+fn row(id: u64, checked: bool, is_file: bool, visible: bool) -> QueueEntry {
     QueueEntry {
         id: QueueId(id),
         is_file,
         checked,
+        visible,
     }
 }
 
 #[test]
 fn hidden_checkmarks_do_not_fall_back_to_all_visible() {
     let rows = [
-        row(1, true, true),
-        row(2, false, true),
-        row(3, false, false),
+        row(2, false, true, true),
+        row(1, true, true, false),
+        row(3, false, false, true),
     ];
-    let selection = resolve_selection(&rows, Some(&[QueueId(2), QueueId(3)]));
-    assert!(selection.items.is_empty());
-    assert_eq!(selection.hidden_checked, 1);
+    assert_eq!(resolve_selection(rows, false), (vec![], 1));
+    assert_eq!(resolve_selection(rows, true), (vec![], 1));
 }
 
 #[test]
 fn visible_order_and_folder_filter_are_independent() {
     let rows = [
-        row(1, false, true),
-        row(2, false, false),
-        row(3, false, true),
+        row(3, false, true, true),
+        row(2, false, false, true),
+        row(1, false, true, true),
     ];
-    let selection = resolve_selection(&rows, Some(&[QueueId(3), QueueId(2), QueueId(1)]));
-    assert_eq!(selection.items, vec![&rows[2], &rows[1], &rows[0]]);
-    assert_eq!(selection.files_only(), vec![&rows[2], &rows[0]]);
-    let checked = [row(1, true, true), row(2, true, false), row(3, false, true)];
-    let selection = resolve_selection(&checked, None);
-    assert_eq!(selection.items, vec![&checked[0], &checked[1]]);
-    assert_eq!(selection.files_only(), vec![&checked[0]]);
-    assert_eq!(selection.hidden_checked, 0);
+    assert_eq!(
+        resolve_selection(rows, false),
+        (vec![QueueId(3), QueueId(2), QueueId(1)], 0)
+    );
+    assert_eq!(
+        resolve_selection(rows, true),
+        (vec![QueueId(3), QueueId(1)], 0)
+    );
+    let checked = [
+        row(3, false, true, true),
+        row(1, true, true, true),
+        row(2, true, false, true),
+    ];
+    assert_eq!(
+        resolve_selection(checked, false),
+        (vec![QueueId(1), QueueId(2)], 0)
+    );
+    assert_eq!(resolve_selection(checked, true), (vec![QueueId(1)], 0));
+    let folder_only = [row(1, false, true, true), row(2, true, false, true)];
+    assert_eq!(resolve_selection(folder_only, true), (vec![], 0));
 }
 
 #[test]

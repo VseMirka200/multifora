@@ -45,7 +45,7 @@ fn templates_match_archived_contract() {
             Ok(value) => json!({"value":value}),
             Err(_) => json!({"error":true}),
         };
-        for byte in result.to_string().bytes().chain([b'\n']) {
+        for byte in result.to_string().bytes().chain(*b"\n") {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
         }
         count += 1;

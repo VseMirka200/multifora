@@ -40,7 +40,7 @@ fn assigned_scalars_match_archived_casefold() {
                 }
                 write!(&mut line, "{:x}", u32::from(ch)).unwrap();
             }
-            for byte in line.bytes().chain([b'\n']) {
+            for byte in line.bytes().chain(*b"\n") {
                 hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
             }
             count += 1;

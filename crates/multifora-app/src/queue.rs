@@ -291,25 +291,14 @@ impl Queue {
     }
 
     pub fn selected_ids(&self, apply_operation: bool, files_only: bool) -> (Vec<QueueId>, usize) {
-        let visible = self.visible_ids(apply_operation);
-        let entries = self
-            .rows
-            .iter()
-            .map(|row| QueueEntry {
+        resolve_selection(
+            self.rows.iter().map(|row| QueueEntry {
                 id: row.id,
                 is_file: row.item.is_file,
                 checked: row.checked,
-            })
-            .collect::<Vec<_>>();
-        let selection = resolve_selection(&entries, Some(&visible));
-        let items = if files_only {
-            selection.files_only()
-        } else {
-            selection.items.clone()
-        };
-        (
-            items.into_iter().map(|row| row.id).collect(),
-            selection.hidden_checked,
+                visible: self.filter.matches(&row.item, apply_operation),
+            }),
+            files_only,
         )
     }
 
@@ -385,30 +374,29 @@ impl Queue {
         let page = self.filter.page;
         // Cached keys avoid repeating Unicode folding for every comparison.
         self.rows.sort_by_cached_key(|row| {
-            let name = row.item.name.to_string_lossy();
-            let original = natural_sort_key(&name);
-            let path = casefold(&row.item.path.to_string_lossy());
+            let original = || natural_sort_key(&row.item.name.to_string_lossy());
+            let path = || casefold(&row.item.path.to_string_lossy());
             let (size, first, second, tie) = match sort.column {
-                SortColumn::Name => (0, original, Vec::new(), path),
+                SortColumn::Name => (0, original(), Vec::new(), path()),
                 SortColumn::NewName => (
                     0,
                     natural_sort_key(&row.preview.name.to_string_lossy()),
                     Vec::new(),
-                    path,
+                    path(),
                 ),
                 SortColumn::Type if page == Page::Compress => {
-                    (row.item.size, original, Vec::new(), String::new())
+                    (row.item.size, original(), Vec::new(), String::new())
                 }
                 SortColumn::Type => (
                     0,
                     natural_sort_key(&row.item.type_label()),
-                    original,
+                    original(),
                     String::new(),
                 ),
                 SortColumn::Folder => (
                     0,
                     natural_sort_key(&row.preview.folder.to_string_lossy()),
-                    original,
+                    original(),
                     String::new(),
                 ),
             };
@@ -425,29 +413,30 @@ impl Queue {
     /// Reorder only the visible subset, leaving hidden rows at their original
     /// positions. Reject stale or incomplete permutations before changing state.
     pub fn reorder_visible(&mut self, order: &[QueueId]) -> bool {
-        let visible = self.visible_ids(true);
-        let visible_set: HashSet<_> = visible.iter().copied().collect();
-        if visible.len() != order.len()
-            || order.iter().copied().collect::<HashSet<_>>() != visible_set
+        let positions: Vec<_> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| self.filter.matches(&row.item, true))
+            .map(|(index, _)| index)
+            .collect();
+        let unique: HashSet<_> = order.iter().copied().collect();
+        if positions.len() != order.len()
+            || unique.len() != order.len()
+            || !positions.iter().all(|&i| unique.contains(&self.rows[i].id))
         {
             return false;
         }
-        let mut replacement: HashMap<_, _> = self
-            .rows
-            .iter()
-            .filter(|row| visible_set.contains(&row.id))
-            .map(|row| (row.id, row.clone()))
-            .collect();
-        let mut order = order.iter();
-        for row in &mut self.rows {
-            if visible_set.contains(&row.id) {
-                *row = replacement
-                    .remove(order.next().expect("validated permutation"))
-                    .expect("validated queue ID");
+        for (target, &desired) in positions.into_iter().zip(order) {
+            let current = self.row_indices[&desired];
+            if target != current {
+                let displaced = self.rows[target].id;
+                self.rows.swap(target, current);
+                self.row_indices.insert(desired, target);
+                self.row_indices.insert(displaced, current);
             }
         }
         self.sort = None;
-        self.rebuild_indices();
         true
     }
 

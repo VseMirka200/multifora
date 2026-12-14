@@ -1,66 +1,39 @@
 //! Checked rows are independent of highlighted rows and filter visibility.
 
-use std::collections::{HashMap, HashSet};
-
 /// An identity assigned once when an item enters the queue, not its row index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QueueId(pub u64);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueueEntry {
     pub id: QueueId,
     pub is_file: bool,
     pub checked: bool,
+    pub visible: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct QueueSelection<'a> {
-    pub items: Vec<&'a QueueEntry>,
-    pub hidden_checked: usize,
-}
-
-impl<'a> QueueSelection<'a> {
-    pub fn files_only(&self) -> Vec<&'a QueueEntry> {
-        self.items
-            .iter()
-            .copied()
-            .filter(|item| item.is_file)
-            .collect()
-    }
-}
-
-/// IDs in the queue must be unique. Visible IDs are in display order; stale
-/// IDs are ignored. If any row is checked, even if hidden, only visible checked
-/// rows are selected. Otherwise every visible row is selected.
-pub fn resolve_selection<'a>(
-    queue: &'a [QueueEntry],
-    visible_ids: Option<&[QueueId]>,
-) -> QueueSelection<'a> {
-    let checked: HashSet<_> = queue
-        .iter()
-        .filter(|row| row.checked)
-        .map(|row| row.id)
-        .collect();
-    let visible: Vec<_> = match visible_ids {
-        Some(ids) => {
-            let by_id: HashMap<_, _> = queue.iter().map(|row| (row.id, row)).collect();
-            ids.iter().filter_map(|id| by_id.get(id).copied()).collect()
+/// Rows have unique IDs and arrive in display order. Hidden checks disable
+/// fallback to all visible rows. Only the returned ID vector is allocated.
+pub fn resolve_selection(
+    rows: impl IntoIterator<Item = QueueEntry>,
+    files_only: bool,
+) -> (Vec<QueueId>, usize) {
+    let mut selected = Vec::new();
+    let mut any_checked = false;
+    let mut hidden_checked = 0;
+    for row in rows {
+        if row.checked {
+            if !any_checked {
+                selected.clear();
+                any_checked = true;
+            }
+            if !row.visible {
+                hidden_checked += 1;
+            }
         }
-        None => queue.iter().collect(),
-    };
-    if checked.is_empty() {
-        return QueueSelection {
-            items: visible,
-            hidden_checked: 0,
-        };
+        if row.visible && (!any_checked || row.checked) && (!files_only || row.is_file) {
+            selected.push(row.id);
+        }
     }
-    let items: Vec<_> = visible
-        .into_iter()
-        .filter(|row| checked.contains(&row.id))
-        .collect();
-    let visible_checked: HashSet<_> = items.iter().map(|row| row.id).collect();
-    QueueSelection {
-        items,
-        hidden_checked: checked.difference(&visible_checked).count(),
-    }
+    (selected, hidden_checked)
 }
