@@ -5,7 +5,10 @@ on:
     branches: [rust-migration]
     paths:
       - '.github/workflows/rust-artcraft-smoke.yml'
-      - 'crates/multifora-platform/examples/artcraft_smoke.rs'
+      - 'crates/multifora-platform/**'
+      - 'crates/multifora-core/**'
+      - 'engines/releases.json'
+      - 'Cargo.lock'
 permissions:
   contents: read
 jobs:

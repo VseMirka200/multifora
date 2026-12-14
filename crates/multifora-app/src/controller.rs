@@ -26,6 +26,7 @@ use multifora_platform::{
     metadata::{file_stamp, read_file_item},
     paths::{absolute_path, normalized_path_key},
     profile::Profile,
+    profile_backup::backup_initial_profile,
     settings_store::{initialize_settings_path, read_settings, write_settings},
     worker::{
         issue, run_rename, start_operation, start_scan, OperationEvent, ScanEvent, ScanReport,
@@ -53,11 +54,7 @@ impl Resources {
             .parent()
             .ok_or_else(|| invalid("Нет каталога приложения"))?;
         let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let root = [
-            installed.to_owned(),
-            installed.join("_internal"),
-            development,
-        ]
+        let root = [installed.to_owned(), development]
         .into_iter()
         .find(|path| path.join("engines/releases.json").is_file())
         .ok_or_else(|| {
@@ -167,6 +164,7 @@ pub struct Controller {
 
 impl Controller {
     pub fn open(profile: Profile, resources: Resources) -> io::Result<Self> {
+        backup_initial_profile(&profile)?;
         let mut startup_warnings = Vec::new();
         let settings_path = initialize_settings_path(&profile, |path, error| {
             startup_warnings.push(format!("{}: {error}", path.display()));

@@ -8,6 +8,7 @@ pub mod journal;
 pub mod metadata;
 pub mod paths;
 pub mod profile;
+pub mod profile_backup;
 pub mod rename;
 pub mod settings_store;
 #[cfg(windows)]
