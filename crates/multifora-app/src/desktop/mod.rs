@@ -1735,7 +1735,8 @@ fn open_file(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl eframe::App for Desktop {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx();
         if ctx.style().visuals.panel_fill != self.palette.window {
             self.palette = theme::apply(ctx, &self.app.settings.theme_mode);
         }
@@ -2067,7 +2068,7 @@ impl eframe::App for Desktop {
         #[cfg(windows)]
         if let Some((ids, files, folders)) = self.recycle_requested.take() {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            match _frame.window_handle().map(|handle| handle.as_raw()) {
+            match frame.window_handle().map(|handle| handle.as_raw()) {
                 Ok(RawWindowHandle::Win32(handle)) => {
                     let report = multifora_app::file_commands::remove_selected(
                         &mut self.app.queue,
@@ -2095,7 +2096,7 @@ impl eframe::App for Desktop {
         if let Some(paths) = self.copy_requested.take() {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
             if !paths.is_empty() {
-                match _frame.window_handle().map(|handle| handle.as_raw()) {
+                match frame.window_handle().map(|handle| handle.as_raw()) {
                     Ok(RawWindowHandle::Win32(handle)) => {
                         match multifora_platform::shell::copy_files_to_clipboard(
                             handle.hwnd.get(),

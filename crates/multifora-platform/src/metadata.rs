@@ -8,7 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use jiff::{civil::{Date, DateTime}, tz::TimeZone, Timestamp};
+use jiff::{civil::DateTime, tz::TimeZone, Timestamp};
 use exif::{Context, In, Reader, Tag, Value};
 use multifora_core::{
     files::FileItem,
