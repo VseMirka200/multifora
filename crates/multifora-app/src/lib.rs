@@ -2,3 +2,4 @@
 pub mod controller;
 pub mod queue;
 pub mod rename_preview;
+pub mod merge_preview;

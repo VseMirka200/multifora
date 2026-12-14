@@ -1,5 +1,6 @@
 mod rename;
 mod library;
+mod pages;
 mod theme;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
@@ -21,6 +22,7 @@ use multifora_platform::metadata::RenameMetadataCache;
 
 use rename::RenameEditor;
 use library::Library;
+use pages::Pages;
 use theme::{Palette, ACTION, ROW};
 
 enum Dialog {
@@ -36,6 +38,7 @@ pub struct Desktop {
     palette: Palette,
     rename: RenameEditor,
     library: Library,
+    pages: Pages,
     preview: RenamePreview,
     cache: RenameMetadataCache,
     category: Option<Category>,
@@ -87,7 +90,7 @@ impl Desktop {
             Err(error)=>{app.log(&format!("IPC: {error}"),"ERROR");None}
         }};
         let mut result=Self {
-            app,palette,rename,library:Library::default(),preview:RenamePreview::default(),cache:RenameMetadataCache::default(),
+            app,palette,rename,library:Library::default(),pages:Pages::default(),preview:RenamePreview::default(),cache:RenameMetadataCache::default(),
             category:None,source:None,target:None,conversion_mode,conversion_path,
             compression_kind:CompressionKind::Image,quality:85,pdf_method:PdfMethod::Auto,
             image_mode,image_path,pdf_mode:ImageOutputMode::Alongside,pdf_path:String::new(),
@@ -157,6 +160,7 @@ impl Desktop {
         self.dirty=false;
     }
     fn set_page(&mut self,page:Page){
+        if page!=Page::Merge {self.pages.clear();}
         self.app.queue.filter.page=page;
         self.settings=false;self.help=false;self.dirty=true;
         self.save();
@@ -209,8 +213,11 @@ impl Desktop {
                 Err(error)=>self.error(error),
             },
             Page::Merge=>{
-                match self.app.merge_plan(&[]){
+                self.pages.sync(&self.app,true);
+                let order=match self.pages.order_for(&self.app){Ok(order)=>order,Err(error)=>{self.error(error);return;}};
+                match self.app.merge_plan(&order){
                     Ok((plan,files,hidden_checked))=>{
+                        if !self.pages.matches_plan(&plan){self.error("Исходные файлы изменились. Обновите предпросмотр.");return;}
                         let mut dialog=rfd::FileDialog::new().set_title("Куда сохранить объединенный документ");
                         if let Some(first)=files.first(){dialog=dialog.set_directory(&first.folder);}
                         let ext=plan.output_formats[0].id();
@@ -652,6 +659,7 @@ impl eframe::App for Desktop {
             if ctx.input(|i|i.key_pressed(egui::Key::Delete))&&!self.app.busy()&&!self.app.queue.highlighted.is_empty(){self.dialog=Some(Dialog::Remove(self.app.queue.highlighted.clone()));}
         }
         if self.dirty{self.refresh();}
+        if self.app.queue.filter.page==Page::Merge&&!self.app.busy(){self.pages.sync(&self.app,false);self.pages.poll(ctx);}
         egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(self.palette.nav).inner_margin(egui::Margin::symmetric(16,6))).show(ctx,|ui|{
             ui.add_enabled_ui(self.dialog.is_none()&&!self.library.active(),|ui|self.toolbar(ui));
         });
@@ -666,7 +674,26 @@ impl eframe::App for Desktop {
                 self.queue_toolbar(ui);
                 ui.add_space(8.0);
                 let height=(ui.available_height()-84.0).max(120.0);
-                theme::card(self.palette).show(ui,|ui|{ui.set_height(height);self.table(ui);});
+                theme::card(self.palette).show(ui,|ui|{
+                    ui.set_height(height);
+                    if self.app.queue.filter.page==Page::Merge {
+                        ui.columns(2,|columns|{
+                            columns[0].heading("Исходные документы");
+                            let ids=self.app.queue.visible_ids(true);
+                            egui::ScrollArea::vertical().id_salt("merge_sources").show(&mut columns[0],|ui|{
+                                let mut changes=Vec::new();
+                                for id in ids {
+                                    if let Some(row)=self.app.queue.row(id){
+                                        let mut checked=row.checked;
+                                        if ui.add_enabled(!self.app.busy(),egui::Checkbox::new(&mut checked,row.item.name.to_string_lossy())).changed(){changes.push((id,checked));}
+                                    }
+                                }
+                                for (id,checked) in changes{self.app.queue.set_checked(id,checked);self.dirty=true;}
+                            });
+                            self.pages.show(&mut columns[1],&self.app);
+                        });
+                    }else{self.table(ui);}
+                });
                 ui.add_space(8.0);
                 theme::card(self.palette).show(ui,|ui|self.footer(ui));
             });
