@@ -28,7 +28,9 @@ pub struct RenamePreview {
 
 impl RenamePreview {
     pub fn can_start(&self) -> bool {
-        self.request.is_some() && self.error.is_none() && !self.issues.iter().any(RenameIssue::blocking)
+        self.request.is_some()
+            && self.error.is_none()
+            && !self.issues.iter().any(RenameIssue::blocking)
     }
 }
 
@@ -40,7 +42,10 @@ pub fn refresh_rename(
 ) -> io::Result<RenamePreview> {
     queue.reset_previews();
     let (selected, hidden_checked) = queue.selected_ids(true, false);
-    let mut result = RenamePreview { hidden_checked, ..RenamePreview::default() };
+    let mut result = RenamePreview {
+        hidden_checked,
+        ..RenamePreview::default()
+    };
     let mut inputs = Vec::new();
     let mut ids = Vec::new();
     for (offset, id) in selected.into_iter().enumerate() {
@@ -50,12 +55,18 @@ pub fn refresh_rename(
             return Ok(result);
         };
         let metadata = match rule {
-            RenameRule::Custom(template) => cache.read(&row.item.path, &template.metadata_fields, row.item.is_file),
+            RenameRule::Custom(template) => {
+                cache.read(&row.item.path, &template.metadata_fields, row.item.is_file)
+            }
             RenameRule::Standard(_) => Metadata::new(),
         };
         match rule.render(name, row.item.is_file, offset, date, &metadata) {
             Ok(requested_name) if requested_name != name => {
-                inputs.push(RenameInput { source: row.item.path.clone(), folder: row.item.folder.clone(), requested_name });
+                inputs.push(RenameInput {
+                    source: row.item.path.clone(),
+                    folder: row.item.folder.clone(),
+                    requested_name,
+                });
                 ids.push(id);
                 result.files.push(OperationFile::from(&row.item));
             }
@@ -68,7 +79,11 @@ pub fn refresh_rename(
     }
     result.issues = inspect_plan(&inputs)?;
     let blocking = result.issues.iter().any(RenameIssue::blocking);
-    let issues: HashMap<_, _> = result.issues.iter().map(|issue| (issue.source.clone(), issue)).collect();
+    let issues: HashMap<_, _> = result
+        .issues
+        .iter()
+        .map(|issue| (issue.source.clone(), issue))
+        .collect();
     let mut resolved = None;
     if !inputs.is_empty() && !blocking {
         match resolve_plan(&inputs) {
@@ -84,8 +99,13 @@ pub fn refresh_rename(
             row.preview.rename_status = "Без изменений".into();
             continue;
         };
-        row.preview.name = resolved.as_ref().and_then(|targets| targets[index].file_name())
-            .map_or_else(|| inputs[index].requested_name.clone().into(), |name| name.to_owned());
+        row.preview.name = resolved
+            .as_ref()
+            .and_then(|targets| targets[index].file_name())
+            .map_or_else(
+                || inputs[index].requested_name.clone().into(),
+                |name| name.to_owned(),
+            );
         if let Some(issue) = issues.get(&row.item.path) {
             if issue.blocking() {
                 row.preview.rename_status = issue.message();
@@ -99,10 +119,17 @@ pub fn refresh_rename(
         }
     }
     if let Some(targets) = resolved {
-        let pairs = inputs.into_iter().zip(targets).map(|(input, target)| {
-            let name = target.file_name().and_then(|name| name.to_str()).ok_or_else(|| io::Error::other("Invalid resolved name"))?;
-            Ok((input.source, name.to_owned()))
-        }).collect::<io::Result<Vec<_>>>()?;
+        let pairs = inputs
+            .into_iter()
+            .zip(targets)
+            .map(|(input, target)| {
+                let name = target
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or_else(|| io::Error::other("Invalid resolved name"))?;
+                Ok((input.source, name.to_owned()))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
         result.request = Some(RenameRequest { pairs });
     }
     Ok(result)

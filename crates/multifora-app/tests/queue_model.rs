@@ -11,16 +11,26 @@ use multifora_core::{
     operations::OperationResult,
     templates::RenameRule,
 };
-use multifora_platform::{filesystem::ScratchDir, metadata::{read_file_item, RenameMetadataCache}};
+use multifora_platform::{
+    filesystem::ScratchDir,
+    metadata::{read_file_item, RenameMetadataCache},
+};
 use serde_json::json;
 
 fn add(queue: &mut Queue, root: &std::path::Path, name: &str) -> multifora_core::queue::QueueId {
     let path = root.join(name);
     fs::write(&path, name).unwrap();
-    queue.append(read_file_item(&path, true).unwrap()).unwrap().unwrap()
+    queue
+        .append(read_file_item(&path, true).unwrap())
+        .unwrap()
+        .unwrap()
 }
 fn names(queue: &Queue) -> Vec<String> {
-    queue.rows().iter().map(|row| row.item.name.to_string_lossy().into_owned()).collect()
+    queue
+        .rows()
+        .iter()
+        .map(|row| row.item.name.to_string_lossy().into_owned())
+        .collect()
 }
 
 #[test]
@@ -78,7 +88,10 @@ fn swap_updates_are_simultaneous_and_preserve_ids_and_checks() {
     let source_a = OperationFile::from(&queue.row(a).unwrap().item);
     let source_b = OperationFile::from(&queue.row(b).unwrap().item);
     let result = OperationResult {
-        updated_files: vec![(source_a.clone(), source_b.path.clone()), (source_b, source_a.path)],
+        updated_files: vec![
+            (source_a.clone(), source_b.path.clone()),
+            (source_b, source_a.path),
+        ],
         ..OperationResult::default()
     };
     assert!(queue.apply_result(&result, true).is_empty());
@@ -98,13 +111,25 @@ fn preview_resolves_real_conflicts_without_touching_files() {
     queue.filter.page = Page::Rename;
     let data = json!({"template":"same"});
     let rule = RenameRule::from_data("Пользовательский шаблон", data.as_object().unwrap()).unwrap();
-    let preview = refresh_rename(&mut queue, &rule, NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(), &mut RenameMetadataCache::default()).unwrap();
+    let preview = refresh_rename(
+        &mut queue,
+        &rule,
+        NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+        &mut RenameMetadataCache::default(),
+    )
+    .unwrap();
     assert!(preview.can_start());
     assert_eq!(preview.issues.len(), 2);
     let request = preview.request.unwrap();
     assert_ne!(request.pairs[0].1, request.pairs[1].1);
-    assert_eq!(queue.row(a).unwrap().preview.name, request.pairs[0].1.as_str());
-    assert_eq!(queue.row(b).unwrap().preview.name, request.pairs[1].1.as_str());
+    assert_eq!(
+        queue.row(a).unwrap().preview.name,
+        request.pairs[0].1.as_str()
+    );
+    assert_eq!(
+        queue.row(b).unwrap().preview.name,
+        request.pairs[1].1.as_str()
+    );
     assert!(dir.path().join("a.pdf").exists());
     assert!(dir.path().join("b.pdf").exists());
 }

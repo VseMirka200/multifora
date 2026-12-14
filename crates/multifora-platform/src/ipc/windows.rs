@@ -191,7 +191,10 @@ impl LocalFileServer {
                         let ok = unsafe { ConnectNamedPipe(handle, null_mut()) };
                         let error = io::Error::last_os_error();
                         if ok != 0
-                            || matches!(error.raw_os_error(), Some(ERROR_PIPE_CONNECTED | ERROR_NO_DATA))
+                            || matches!(
+                                error.raw_os_error(),
+                                Some(ERROR_PIPE_CONNECTED | ERROR_NO_DATA)
+                            )
                         {
                             connection = Some(Instant::now());
                             handled = false;
@@ -230,20 +233,34 @@ impl LocalFileServer {
                                 } else if !handled && buffer.ends_with(END_FRAME) {
                                     let body = &buffer[..buffer.len() - END_FRAME.len()];
                                     match load_token(&profile)
-                                        .and_then(|token| token.ok_or_else(|| invalid("IPC-токен недоступен")))
+                                        .and_then(|token| {
+                                            token.ok_or_else(|| invalid("IPC-токен недоступен"))
+                                        })
                                         .and_then(|token| decode_payload(&token, body))
                                     {
                                         Ok(paths) if !paths.is_empty() => {
                                             pending.extend(paths);
-                                            flush_at = Some(Instant::now() + Duration::from_millis(350));
+                                            flush_at =
+                                                Some(Instant::now() + Duration::from_millis(350));
                                             let mut written = 0;
                                             // SAFETY: valid pipe, constant ACK buffer, live count pointer.
                                             unsafe {
-                                                WriteFile(handle, ACK.as_ptr().cast(), ACK.len() as u32, &mut written, null_mut());
+                                                WriteFile(
+                                                    handle,
+                                                    ACK.as_ptr().cast(),
+                                                    ACK.len() as u32,
+                                                    &mut written,
+                                                    null_mut(),
+                                                );
                                             }
                                         }
-                                        Ok(_) => { let _ = report.send("IPC: нет допустимых файлов".into()); }
-                                        Err(error) => { let _ = report.send(error.to_string()); }
+                                        Ok(_) => {
+                                            let _ =
+                                                report.send("IPC: нет допустимых файлов".into());
+                                        }
+                                        Err(error) => {
+                                            let _ = report.send(error.to_string());
+                                        }
                                     }
                                     handled = true;
                                     buffer.clear();
@@ -256,25 +273,26 @@ impl LocalFileServer {
                                 ) {
                                     // Legacy Qt clients delimit by disconnect, unlike the new ACK protocol.
                                     if !handled {
-                                    match load_token(&profile)
-                                        .and_then(|token| {
-                                            token.ok_or_else(|| invalid("IPC-токен недоступен"))
-                                        })
-                                        .and_then(|token| decode_payload(&token, &buffer))
-                                    {
-                                        Ok(paths) if !paths.is_empty() => {
-                                            pending.extend(paths);
-                                            flush_at =
-                                                Some(Instant::now() + Duration::from_millis(350));
+                                        match load_token(&profile)
+                                            .and_then(|token| {
+                                                token.ok_or_else(|| invalid("IPC-токен недоступен"))
+                                            })
+                                            .and_then(|token| decode_payload(&token, &buffer))
+                                        {
+                                            Ok(paths) if !paths.is_empty() => {
+                                                pending.extend(paths);
+                                                flush_at = Some(
+                                                    Instant::now() + Duration::from_millis(350),
+                                                );
+                                            }
+                                            Ok(_) => {
+                                                let _ = report
+                                                    .send("IPC: нет допустимых файлов".into());
+                                            }
+                                            Err(error) => {
+                                                let _ = report.send(error.to_string());
+                                            }
                                         }
-                                        Ok(_) => {
-                                            let _ =
-                                                report.send("IPC: нет допустимых файлов".into());
-                                        }
-                                        Err(error) => {
-                                            let _ = report.send(error.to_string());
-                                        }
-                                    }
                                     }
                                     disconnect(handle);
                                     connection = None;
@@ -375,11 +393,21 @@ pub fn send_files_to_running_instance(
                         if answer.ends_with(ACK) {
                             return Ok(true);
                         }
-                        if answer.len() >= 16 { return Ok(false); }
+                        if answer.len() >= 16 {
+                            return Ok(false);
+                        }
                     }
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock
-                        || error.raw_os_error() == Some(ERROR_NO_DATA) => {}
-                    Err(error) if matches!(error.raw_os_error(), Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED)) => return Ok(false),
+                    Err(error)
+                        if error.kind() == io::ErrorKind::WouldBlock
+                            || error.raw_os_error() == Some(ERROR_NO_DATA) => {}
+                    Err(error)
+                        if matches!(
+                            error.raw_os_error(),
+                            Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED)
+                        ) =>
+                    {
+                        return Ok(false)
+                    }
                     Err(error) => return Err(error),
                 }
                 thread::sleep(Duration::from_millis(10));

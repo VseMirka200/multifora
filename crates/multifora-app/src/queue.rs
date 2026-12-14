@@ -111,10 +111,18 @@ impl QueueFilter {
                 Page::Merge if !item.is_file || !supports_merge(&item.path) => return false,
                 Page::Convert => {
                     if let Some(category) = self.category {
-                        if !item.is_file || !category.sources().iter().any(|format| format.matches_path(&item.path)) {
+                        if !item.is_file
+                            || !category
+                                .sources()
+                                .iter()
+                                .any(|format| format.matches_path(&item.path))
+                        {
                             return false;
                         }
-                        if self.source.is_some_and(|format| !format.matches_path(&item.path)) {
+                        if self
+                            .source
+                            .is_some_and(|format| !format.matches_path(&item.path))
+                        {
                             return false;
                         }
                     }
@@ -136,7 +144,11 @@ impl QueueFilter {
             "__folder__".to_owned()
         } else {
             let suffix = extension(&item.path).unwrap_or("").to_ascii_lowercase();
-            if self.known_extensions.contains(&suffix) { suffix } else { "__otherext__".into() }
+            if self.known_extensions.contains(&suffix) {
+                suffix
+            } else {
+                "__otherext__".into()
+            }
         };
         self.extensions.contains(&suffix)
     }
@@ -178,13 +190,29 @@ pub struct Row {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SortColumn { Name, NewName, Type, Folder }
+pub enum SortColumn {
+    Name,
+    NewName,
+    Type,
+    Folder,
+}
 impl SortColumn {
     pub fn from_index(index: i32) -> Option<Self> {
-        match index { 0 => Some(Self::Name), 1 => Some(Self::NewName), 2 => Some(Self::Type), 3 => Some(Self::Folder), _ => None }
+        match index {
+            0 => Some(Self::Name),
+            1 => Some(Self::NewName),
+            2 => Some(Self::Type),
+            3 => Some(Self::Folder),
+            _ => None,
+        }
     }
     pub const fn index(self) -> i32 {
-        match self { Self::Name => 0, Self::NewName => 1, Self::Type => 2, Self::Folder => 3 }
+        match self {
+            Self::Name => 0,
+            Self::NewName => 1,
+            Self::Type => 2,
+            Self::Folder => 3,
+        }
     }
 }
 
@@ -215,57 +243,101 @@ pub struct Queue {
 }
 
 impl Queue {
-    pub fn rows(&self) -> &[Row] { &self.rows }
-    pub fn row(&self, id: QueueId) -> Option<&Row> { self.rows.iter().find(|row| row.id == id) }
-    pub fn row_mut(&mut self, id: QueueId) -> Option<&mut Row> { self.rows.iter_mut().find(|row| row.id == id) }
-    pub fn keys(&self) -> &HashSet<PathKey> { &self.keys }
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+    pub fn row(&self, id: QueueId) -> Option<&Row> {
+        self.rows.iter().find(|row| row.id == id)
+    }
+    pub fn row_mut(&mut self, id: QueueId) -> Option<&mut Row> {
+        self.rows.iter_mut().find(|row| row.id == id)
+    }
+    pub fn keys(&self) -> &HashSet<PathKey> {
+        &self.keys
+    }
 
     pub fn append(&mut self, item: FileItem) -> io::Result<Option<QueueId>> {
         let key = normalized_path_key(&item.path)?;
-        if self.keys.contains(&key) { return Ok(None); }
+        if self.keys.contains(&key) {
+            return Ok(None);
+        }
         let id = QueueId(self.next_id);
-        self.next_id = self.next_id.checked_add(1).ok_or_else(|| io::Error::other("Queue ID exhausted"))?;
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("Queue ID exhausted"))?;
         self.keys.insert(key);
         let preview = Preview::original(&item);
-        self.rows.push(Row { id, item, checked: false, preview });
+        self.rows.push(Row {
+            id,
+            item,
+            checked: false,
+            preview,
+        });
         Ok(Some(id))
     }
 
     pub fn visible_ids(&self, apply_operation: bool) -> Vec<QueueId> {
-        self.rows.iter().filter(|row| self.filter.matches(&row.item, apply_operation))
-            .map(|row| row.id).collect()
+        self.rows
+            .iter()
+            .filter(|row| self.filter.matches(&row.item, apply_operation))
+            .map(|row| row.id)
+            .collect()
     }
 
     pub fn selected_ids(&self, apply_operation: bool, files_only: bool) -> (Vec<QueueId>, usize) {
         let visible = self.visible_ids(apply_operation);
-        let entries = self.rows.iter().map(|row| QueueEntry {
-            id: row.id, is_file: row.item.is_file, checked: row.checked,
-        }).collect::<Vec<_>>();
+        let entries = self
+            .rows
+            .iter()
+            .map(|row| QueueEntry {
+                id: row.id,
+                is_file: row.item.is_file,
+                checked: row.checked,
+            })
+            .collect::<Vec<_>>();
         let selection = resolve_selection(&entries, Some(&visible));
-        let items = if files_only { selection.files_only() } else { selection.items.clone() };
-        (items.into_iter().map(|row| row.id).collect(), selection.hidden_checked)
+        let items = if files_only {
+            selection.files_only()
+        } else {
+            selection.items.clone()
+        };
+        (
+            items.into_iter().map(|row| row.id).collect(),
+            selection.hidden_checked,
+        )
     }
 
     pub fn selected_files(&self, apply_operation: bool, files_only: bool) -> Vec<OperationFile> {
         let (ids, _) = self.selected_ids(apply_operation, files_only);
         let rows: HashMap<_, _> = self.rows.iter().map(|row| (row.id, &row.item)).collect();
-        ids.into_iter().filter_map(|id| rows.get(&id).map(|item| OperationFile::from(*item))).collect()
+        ids.into_iter()
+            .filter_map(|id| rows.get(&id).map(|item| OperationFile::from(*item)))
+            .collect()
     }
 
     pub fn set_checked(&mut self, id: QueueId, value: bool) {
-        if let Some(row) = self.row_mut(id) { row.checked = value; }
+        if let Some(row) = self.row_mut(id) {
+            row.checked = value;
+        }
     }
 
     pub fn check_visible(&mut self, value: bool) {
         let visible: HashSet<_> = self.visible_ids(true).into_iter().collect();
         for row in &mut self.rows {
-            if visible.contains(&row.id) { row.checked = value; }
+            if visible.contains(&row.id) {
+                row.checked = value;
+            }
         }
     }
 
     pub fn counts(&self) -> Counts {
         let visible: HashSet<_> = self.visible_ids(true).into_iter().collect();
-        let mut counts = Counts { total: self.rows.len(), visible: visible.len(), ..Counts::default() };
+        let mut counts = Counts {
+            total: self.rows.len(),
+            visible: visible.len(),
+            ..Counts::default()
+        };
         for row in &self.rows {
             counts.total_bytes = counts.total_bytes.saturating_add(row.item.size);
             if row.checked {
@@ -281,7 +353,9 @@ impl Queue {
     }
 
     pub fn reset_previews(&mut self) {
-        for row in &mut self.rows { row.preview = Preview::original(&row.item); }
+        for row in &mut self.rows {
+            row.preview = Preview::original(&row.item);
+        }
     }
 
     /// The three-click cycle is ascending, descending, then manual order.
@@ -289,14 +363,22 @@ impl Queue {
     pub fn toggle_sort(&mut self, column: SortColumn) {
         self.sort = match self.sort {
             Some(sort) if sort.column == column && sort.descending => None,
-            Some(sort) if sort.column == column => Some(Sort { column, descending: true }),
-            _ => Some(Sort { column, descending: false }),
+            Some(sort) if sort.column == column => Some(Sort {
+                column,
+                descending: true,
+            }),
+            _ => Some(Sort {
+                column,
+                descending: false,
+            }),
         };
         self.apply_sort();
     }
 
     pub fn apply_sort(&mut self) {
-        let Some(sort) = self.sort else { return; };
+        let Some(sort) = self.sort else {
+            return;
+        };
         let page = self.filter.page;
         // Cached keys avoid repeating Unicode folding for every comparison.
         self.rows.sort_by_cached_key(|row| {
@@ -305,14 +387,34 @@ impl Queue {
             let path = casefold(&row.item.path.to_string_lossy());
             let (size, first, second, tie) = match sort.column {
                 SortColumn::Name => (0, original, Vec::new(), path),
-                SortColumn::NewName => (0, natural_sort_key(&row.preview.name.to_string_lossy()), Vec::new(), path),
-                SortColumn::Type if page == Page::Compress => (row.item.size, original, Vec::new(), String::new()),
-                SortColumn::Type => (0, natural_sort_key(&row.item.type_label()), original, String::new()),
-                SortColumn::Folder => (0, natural_sort_key(&row.preview.folder.to_string_lossy()), original, String::new()),
+                SortColumn::NewName => (
+                    0,
+                    natural_sort_key(&row.preview.name.to_string_lossy()),
+                    Vec::new(),
+                    path,
+                ),
+                SortColumn::Type if page == Page::Compress => {
+                    (row.item.size, original, Vec::new(), String::new())
+                }
+                SortColumn::Type => (
+                    0,
+                    natural_sort_key(&row.item.type_label()),
+                    original,
+                    String::new(),
+                ),
+                SortColumn::Folder => (
+                    0,
+                    natural_sort_key(&row.preview.folder.to_string_lossy()),
+                    original,
+                    String::new(),
+                ),
             };
             // Reverse the key, not the array: ties retain their original order.
             let key = (size, first, second, tie);
-            SortKey { key, descending: sort.descending }
+            SortKey {
+                key,
+                descending: sort.descending,
+            }
         });
     }
 
@@ -321,15 +423,23 @@ impl Queue {
     pub fn reorder_visible(&mut self, order: &[QueueId]) -> bool {
         let visible = self.visible_ids(true);
         let visible_set: HashSet<_> = visible.iter().copied().collect();
-        if visible.len() != order.len() || order.iter().copied().collect::<HashSet<_>>() != visible_set {
+        if visible.len() != order.len()
+            || order.iter().copied().collect::<HashSet<_>>() != visible_set
+        {
             return false;
         }
-        let mut replacement: HashMap<_, _> = self.rows.iter()
-            .filter(|row| visible_set.contains(&row.id)).map(|row| (row.id, row.clone())).collect();
+        let mut replacement: HashMap<_, _> = self
+            .rows
+            .iter()
+            .filter(|row| visible_set.contains(&row.id))
+            .map(|row| (row.id, row.clone()))
+            .collect();
         let mut order = order.iter();
         for row in &mut self.rows {
             if visible_set.contains(&row.id) {
-                *row = replacement.remove(order.next().expect("validated permutation")).expect("validated queue ID");
+                *row = replacement
+                    .remove(order.next().expect("validated permutation"))
+                    .expect("validated queue ID");
             }
         }
         self.sort = None;
@@ -349,24 +459,41 @@ impl Queue {
     }
 
     fn rebuild_keys(&mut self) {
-        self.keys = self.rows.iter().filter_map(|row| normalized_path_key(&row.item.path).ok()).collect();
+        self.keys = self
+            .rows
+            .iter()
+            .filter_map(|row| normalized_path_key(&row.item.path).ok())
+            .collect();
     }
 
     /// Use a snapshot of source identities before updating any rows. This
     /// handles rename cycles, including a two-file swap, without losing checks.
     pub fn apply_result(&mut self, result: &OperationResult, add_outputs: bool) -> Vec<String> {
         let mut problems = Vec::new();
-        let rows: HashMap<_, _> = self.rows.iter().enumerate()
-            .filter_map(|(index, row)| normalized_path_key(&row.item.path).ok().map(|key| (key, index))).collect();
+        let rows: HashMap<_, _> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                normalized_path_key(&row.item.path)
+                    .ok()
+                    .map(|key| (key, index))
+            })
+            .collect();
         for (source, target) in &result.updated_files {
-            let Ok(key) = normalized_path_key(&source.path) else { continue; };
-            let Some(index) = rows.get(&key) else { continue; };
+            let Ok(key) = normalized_path_key(&source.path) else {
+                continue;
+            };
+            let Some(index) = rows.get(&key) else {
+                continue;
+            };
             let row = &mut self.rows[*index];
             match read_file_item(target, true) {
                 Ok(item) => row.item = item,
                 Err(error) => {
                     // Preserve the actual new path even if a metadata probe failed.
-                    row.item = FileItem::from_parts(target.clone(), row.item.is_file, row.item.size);
+                    row.item =
+                        FileItem::from_parts(target.clone(), row.item.is_file, row.item.size);
                     problems.push(format!("{}: {error}", target.display()));
                 }
             }
@@ -385,9 +512,15 @@ impl Queue {
     }
 
     pub fn remove_missing_files(&mut self) -> usize {
-        if self.filter.page == Page::Merge { return 0; }
-        let missing: HashSet<_> = self.rows.iter().filter(|row| row.item.is_file && !row.item.path.is_file())
-            .map(|row| row.id).collect();
+        if self.filter.page == Page::Merge {
+            return 0;
+        }
+        let missing: HashSet<_> = self
+            .rows
+            .iter()
+            .filter(|row| row.item.is_file && !row.item.path.is_file())
+            .map(|row| row.id)
+            .collect();
         self.remove(&missing);
         missing.len()
     }
@@ -395,17 +528,28 @@ impl Queue {
 
 #[derive(PartialEq, Eq)]
 struct SortKey {
-    key: (u64, Vec<multifora_core::files::NaturalPart>, Vec<multifora_core::files::NaturalPart>, String),
+    key: (
+        u64,
+        Vec<multifora_core::files::NaturalPart>,
+        Vec<multifora_core::files::NaturalPart>,
+        String,
+    ),
     descending: bool,
 }
 impl Ord for SortKey {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.descending.cmp(&other.descending).then_with(|| {
             let order = self.key.cmp(&other.key);
-            if self.descending { order.reverse() } else { order }
+            if self.descending {
+                order.reverse()
+            } else {
+                order
+            }
         })
     }
 }
 impl PartialOrd for SortKey {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(other)) }
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
