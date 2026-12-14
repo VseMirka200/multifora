@@ -9,9 +9,15 @@ use std::{
 
 use multifora_core::{
     files::OperationFile,
-    formats::{extension, known_extensions, route_for_path, supports_merge, Category, CompressionKind, Format},
+    formats::{
+        extension, known_extensions, route_for_path, supports_merge, Category, CompressionKind,
+        Format,
+    },
     merge::{plan_merge, MergePlan, PageIndex},
-    operations::{CompressionRequest, ConversionOutputMode, ConversionRequest, ImageOutputMode, OperationRequest, OperationResult, Outcome},
+    operations::{
+        CompressionRequest, ConversionOutputMode, ConversionRequest, ImageOutputMode,
+        OperationRequest, OperationResult, Outcome,
+    },
     settings::{normalize_settings, SavedSettings},
 };
 use multifora_platform::{
@@ -21,7 +27,10 @@ use multifora_platform::{
     paths::{absolute_path, normalized_path_key},
     profile::Profile,
     settings_store::{initialize_settings_path, read_settings, write_settings},
-    worker::{issue, run_rename, start_operation, start_scan, OperationEvent, ScanEvent, ScanReport, ScanRequest, Worker},
+    worker::{
+        issue, run_rename, start_operation, start_scan, OperationEvent, ScanEvent, ScanReport,
+        ScanRequest, Worker,
+    },
 };
 use serde_json::{Map, Value};
 
@@ -40,15 +49,31 @@ pub struct Resources {
 impl Resources {
     pub fn discover(profile: &Profile) -> io::Result<Self> {
         let executable = std::env::current_exe()?;
-        let installed = executable.parent().ok_or_else(|| invalid("Нет каталога приложения"))?;
+        let installed = executable
+            .parent()
+            .ok_or_else(|| invalid("Нет каталога приложения"))?;
         let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let root = [installed.to_owned(), installed.join("_internal"), development]
-            .into_iter().find(|path| path.join("engines/releases.json").is_file())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Не найдены ресурсы Multifora (engines/releases.json)"))?;
+        let root = [
+            installed.to_owned(),
+            installed.join("_internal"),
+            development,
+        ]
+        .into_iter()
+        .find(|path| path.join("engines/releases.json").is_file())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "Не найдены ресурсы Multifora (engines/releases.json)",
+            )
+        })?;
         let local = std::env::var_os("LOCALAPPDATA")
-            .filter(|value| !value.is_empty()).map(PathBuf::from)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
             .unwrap_or_else(|| profile.home().join("AppData/Local"));
-        Ok(Self { root: absolute_path(&root)?, engine_cache: local.join("Multifora/engines") })
+        Ok(Self {
+            root: absolute_path(&root)?,
+            engine_cache: local.join("Multifora/engines"),
+        })
     }
 
     pub fn installer(&self) -> io::Result<EngineInstaller> {
@@ -60,7 +85,11 @@ impl Resources {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderMode { Folder, Contents, SkipFolders }
+pub enum FolderMode {
+    Folder,
+    Contents,
+    SkipFolders,
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ImportSummary {
@@ -72,9 +101,18 @@ pub struct ImportSummary {
 }
 impl ImportSummary {
     pub fn text(self) -> String {
-        format!("Добавлено {} · Уже в очереди {} · Неподдерживаемых {} · Недоступных {}{}",
-            self.added, self.duplicates, self.unsupported, self.unavailable,
-            if self.cancelled { " · Отменено" } else { "" })
+        format!(
+            "Добавлено {} · Уже в очереди {} · Неподдерживаемых {} · Недоступных {}{}",
+            self.added,
+            self.duplicates,
+            self.unsupported,
+            self.unavailable,
+            if self.cancelled {
+                " · Отменено"
+            } else {
+                ""
+            }
+        )
     }
 }
 
@@ -140,31 +178,62 @@ impl Controller {
         let settings = normalize_settings(&original_settings);
         let mut queue = Queue::default();
         queue.filter.page = Page::from_saved(&settings.operations_tab_label);
-        queue.sort = settings.sort_column.and_then(SortColumn::from_index)
-            .map(|column| Sort { column, descending: settings.sort_descending });
-        let journal = Journal::open(&profile, 2000).map_err(|error| {
-            startup_warnings.push(format!("Журнал недоступен: {error}"));
-            error
-        }).ok();
-        let status = profile_error.clone().or_else(|| startup_warnings.last().cloned()).unwrap_or_default();
+        queue.sort = settings
+            .sort_column
+            .and_then(SortColumn::from_index)
+            .map(|column| Sort {
+                column,
+                descending: settings.sort_descending,
+            });
+        let journal = Journal::open(&profile, 2000)
+            .map_err(|error| {
+                startup_warnings.push(format!("Журнал недоступен: {error}"));
+                error
+            })
+            .ok();
+        let status = profile_error
+            .clone()
+            .or_else(|| startup_warnings.last().cloned())
+            .unwrap_or_default();
         let this = Self {
-            queue, settings, profile, resources, status, progress: None, last_result: None,
-            last_request: None, last_import: None, profile_error, journal, original_settings,
-            settings_path, scan: None, pending_imports: VecDeque::new(), operation: None,
+            queue,
+            settings,
+            profile,
+            resources,
+            status,
+            progress: None,
+            last_result: None,
+            last_request: None,
+            last_import: None,
+            profile_error,
+            journal,
+            original_settings,
+            settings_path,
+            scan: None,
+            pending_imports: VecDeque::new(),
+            operation: None,
         };
         this.log("Запуск Мультифоры", "INFO");
-        for warning in startup_warnings { this.log(&warning, "WARNING"); }
-        if let Some(error) = &this.profile_error { this.log(error, "ERROR"); }
+        for warning in startup_warnings {
+            this.log(&warning, "WARNING");
+        }
+        if let Some(error) = &this.profile_error {
+            this.log(error, "ERROR");
+        }
         Ok(this)
     }
 
     pub fn log(&self, message: &str, level: &str) {
-        if let Some(journal) = &self.journal { let _ = journal.log(message, level); }
+        if let Some(journal) = &self.journal {
+            let _ = journal.log(message, level);
+        }
     }
 
     pub fn save_settings(&mut self) -> io::Result<()> {
         if self.profile_error.is_some() {
-            return Err(invalid("Исходный профиль повреждён; сохранение заблокировано во избежание потери данных"));
+            return Err(invalid(
+                "Исходный профиль повреждён; сохранение заблокировано во избежание потери данных",
+            ));
         }
         self.settings.operations_tab_label = self.queue.filter.page.id().into();
         self.settings.operations_tab_index = None;
@@ -176,35 +245,55 @@ impl Controller {
         Ok(())
     }
 
-    pub fn busy(&self) -> bool { self.scan.is_some() || self.operation.is_some() }
-    pub fn scanning(&self) -> bool { self.scan.is_some() }
-    pub fn operating(&self) -> bool { self.operation.is_some() }
+    pub fn busy(&self) -> bool {
+        self.scan.is_some() || self.operation.is_some()
+    }
+    pub fn scanning(&self) -> bool {
+        self.scan.is_some()
+    }
+    pub fn operating(&self) -> bool {
+        self.operation.is_some()
+    }
     pub fn block_reason(&self) -> Option<&'static str> {
-        if self.scanning() { Some("Дождитесь завершения чтения метаданных файлов") }
-        else if self.operating() { Some("Дождитесь завершения текущей операции") }
-        else { None }
+        if self.scanning() {
+            Some("Дождитесь завершения чтения метаданных файлов")
+        } else if self.operating() {
+            Some("Дождитесь завершения текущей операции")
+        } else {
+            None
+        }
     }
 
     pub fn import(&mut self, paths: Vec<PathBuf>, mode: FolderMode) -> io::Result<()> {
-        if paths.is_empty() { return Ok(()); }
+        if paths.is_empty() {
+            return Ok(());
+        }
         if self.busy() {
             self.pending_imports.push_back((paths, mode));
             self.status = "Новый набор файлов поставлен в очередь добавления.".into();
             return Ok(());
         }
         let mut summary = ImportSummary::default();
-        let classified = paths.into_iter().map(|path| {
-            let directory = path.is_dir();
-            (path, directory)
-        }).collect::<Vec<_>>();
+        let classified = paths
+            .into_iter()
+            .map(|path| {
+                let directory = path.is_dir();
+                (path, directory)
+            })
+            .collect::<Vec<_>>();
         let mut existing = self.queue.keys().clone();
         let request = if mode == FolderMode::Contents {
-            ScanRequest::Contents { entries: classified, existing }
+            ScanRequest::Contents {
+                entries: classified,
+                existing,
+            }
         } else {
             let extensions = known_extensions();
             let mut candidates = Vec::new();
             for (path, directory) in classified {
-                if directory && mode != FolderMode::Folder { continue; }
+                if directory && mode != FolderMode::Folder {
+                    continue;
+                }
                 let key = match normalized_path_key(&path) {
                     Ok(key) => key,
                     Err(error) => {
@@ -213,8 +302,14 @@ impl Controller {
                         continue;
                     }
                 };
-                if existing.contains(&key) { summary.duplicates += 1; continue; }
-                if !directory && !extension(&path).is_some_and(|ext| extensions.contains(ext.to_ascii_lowercase().as_str())) {
+                if existing.contains(&key) {
+                    summary.duplicates += 1;
+                    continue;
+                }
+                if !directory
+                    && !extension(&path)
+                        .is_some_and(|ext| extensions.contains(ext.to_ascii_lowercase().as_str()))
+                {
                     summary.unsupported += 1;
                     continue;
                 }
@@ -235,13 +330,20 @@ impl Controller {
     }
 
     fn finish_import(&mut self, report: Option<ScanReport>) {
-        let Some(mut job) = self.scan.take() else { return; };
+        let Some(mut job) = self.scan.take() else {
+            return;
+        };
         if let Some(report) = report {
             job.summary.duplicates += report.duplicates;
             job.summary.unsupported += report.unsupported_paths.len();
             job.summary.unavailable += report.errors.len();
             job.summary.cancelled = report.cancelled;
-            for (path, error) in report.errors { self.log(&format!("Не удалось добавить {}: {error}", path.display()), "WARNING"); }
+            for (path, error) in report.errors {
+                self.log(
+                    &format!("Не удалось добавить {}: {error}", path.display()),
+                    "WARNING",
+                );
+            }
         } else {
             job.summary.cancelled = job.worker.cancellation.is_cancelled();
             if !job.summary.cancelled {
@@ -249,7 +351,9 @@ impl Controller {
                 self.log("Поток чтения метаданных завершился без отчёта", "ERROR");
             }
         }
-        if job.worker.join().is_err() { self.log("Ошибка фонового потока чтения", "ERROR"); }
+        if job.worker.join().is_err() {
+            self.log("Ошибка фонового потока чтения", "ERROR");
+        }
         self.queue.apply_sort();
         self.status = job.summary.text();
         self.log(&self.status, "INFO");
@@ -259,7 +363,9 @@ impl Controller {
     fn poll_import(&mut self) {
         // Limit each GUI tick; large batches must not starve the event loop.
         for _ in 0..8 {
-            let Some(job) = self.scan.as_mut() else { break; };
+            let Some(job) = self.scan.as_mut() else {
+                break;
+            };
             match job.worker.events.try_recv() {
                 Ok(ScanEvent::Batch(items)) => {
                     for item in items {
@@ -271,8 +377,14 @@ impl Controller {
                     }
                     self.status = format!("Прочитаны метаданные: {} файлов", job.summary.added);
                 }
-                Ok(ScanEvent::Finished(report)) => { self.finish_import(Some(report)); break; }
-                Err(TryRecvError::Disconnected) => { self.finish_import(None); break; }
+                Ok(ScanEvent::Finished(report)) => {
+                    self.finish_import(Some(report));
+                    break;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.finish_import(None);
+                    break;
+                }
                 Err(TryRecvError::Empty) => break,
             }
         }
@@ -282,55 +394,108 @@ impl Controller {
         if req.output_mode == ConversionOutputMode::Ask {
             return Err(invalid("Выберите способ сохранения результатов"));
         }
-        if req.output_mode == ConversionOutputMode::Custom && req.output_dir.as_os_str().is_empty() {
+        if req.output_mode == ConversionOutputMode::Custom && req.output_dir.as_os_str().is_empty()
+        {
             return Err(invalid("Выберите папку сохранения"));
         }
         let (ids, hidden_checked) = self.queue.selected_ids(true, true);
-        let files = ids.into_iter().filter_map(|id| self.queue.row(id))
-            .filter(|row| req.source_format.is_none_or(|format| format.matches_path(&row.item.path))
-                && route_for_path(&row.item.path, req.target_format, Some(req.conversion_type)).is_some())
-            .map(|row| OperationFile::from(&row.item)).collect::<Vec<_>>();
-        if files.is_empty() { return Err(invalid("Нет подходящих файлов для конвертации")); }
-        Ok(PreparedOperation { request: OperationRequest::Convert(req), files, hidden_checked })
+        let files = ids
+            .into_iter()
+            .filter_map(|id| self.queue.row(id))
+            .filter(|row| {
+                req.source_format
+                    .is_none_or(|format| format.matches_path(&row.item.path))
+                    && route_for_path(&row.item.path, req.target_format, Some(req.conversion_type))
+                        .is_some()
+            })
+            .map(|row| OperationFile::from(&row.item))
+            .collect::<Vec<_>>();
+        if files.is_empty() {
+            return Err(invalid("Нет подходящих файлов для конвертации"));
+        }
+        Ok(PreparedOperation {
+            request: OperationRequest::Convert(req),
+            files,
+            hidden_checked,
+        })
     }
 
     pub fn prepare_compression(&self, req: CompressionRequest) -> io::Result<PreparedOperation> {
         if req.compression_type == CompressionKind::Image
-            && req.image_output_mode == ImageOutputMode::Custom && req.image_output_dir.as_os_str().is_empty() {
+            && req.image_output_mode == ImageOutputMode::Custom
+            && req.image_output_dir.as_os_str().is_empty()
+        {
             return Err(invalid("Выберите папку сохранения"));
         }
         let (ids, hidden_checked) = self.queue.selected_ids(true, true);
-        let files = ids.into_iter().filter_map(|id| self.queue.row(id))
+        let files = ids
+            .into_iter()
+            .filter_map(|id| self.queue.row(id))
             .filter(|row| req.compression_type.supports(&row.item.path))
-            .map(|row| OperationFile::from(&row.item)).collect::<Vec<_>>();
-        if files.is_empty() { return Err(invalid("Нет подходящих файлов для сжатия")); }
-        Ok(PreparedOperation { request: OperationRequest::Compress(req), files, hidden_checked })
+            .map(|row| OperationFile::from(&row.item))
+            .collect::<Vec<_>>();
+        if files.is_empty() {
+            return Err(invalid("Нет подходящих файлов для сжатия"));
+        }
+        Ok(PreparedOperation {
+            request: OperationRequest::Compress(req),
+            files,
+            hidden_checked,
+        })
     }
 
-    pub fn merge_plan(&self, order: &[PageIndex]) -> io::Result<(MergePlan, Vec<OperationFile>, usize)> {
+    pub fn merge_plan(
+        &self,
+        order: &[PageIndex],
+    ) -> io::Result<(MergePlan, Vec<OperationFile>, usize)> {
         let (ids, hidden_checked) = self.queue.selected_ids(true, true);
-        let files = ids.into_iter().filter_map(|id| self.queue.row(id))
+        let files = ids
+            .into_iter()
+            .filter_map(|id| self.queue.row(id))
             .filter(|row| supports_merge(&row.item.path))
-            .map(|row| OperationFile::from(&row.item)).collect::<Vec<_>>();
-        let paths = files.iter().map(|file| file.path.clone()).collect::<Vec<_>>();
-        let stamps = paths.iter().map(|path| file_stamp(path)).collect::<io::Result<Vec<_>>>()?;
-        let plan = plan_merge(&paths, order, &stamps).ok_or_else(|| invalid("Выберите не менее двух документов PDF или DOCX"))?;
+            .map(|row| OperationFile::from(&row.item))
+            .collect::<Vec<_>>();
+        let paths = files
+            .iter()
+            .map(|file| file.path.clone())
+            .collect::<Vec<_>>();
+        let stamps = paths
+            .iter()
+            .map(|path| file_stamp(path))
+            .collect::<io::Result<Vec<_>>>()?;
+        let plan = plan_merge(&paths, order, &stamps)
+            .ok_or_else(|| invalid("Выберите не менее двух документов PDF или DOCX"))?;
         Ok((plan, files, hidden_checked))
     }
 
     pub fn compatible_targets(&self, category: Category, source: Option<Format>) -> Vec<Format> {
-        if let Some(source) = source { return category.compatible_targets(source); }
+        if let Some(source) = source {
+            return category.compatible_targets(source);
+        }
         let files = self.queue.selected_files(false, true);
-        category.targets().iter().copied().filter(|target| {
-            if files.is_empty() { return true; }
-            files.iter().any(|file| route_for_path(&file.path, *target, Some(category)).is_some())
-        }).collect()
+        category
+            .targets()
+            .iter()
+            .copied()
+            .filter(|target| {
+                if files.is_empty() {
+                    return true;
+                }
+                files
+                    .iter()
+                    .any(|file| route_for_path(&file.path, *target, Some(category)).is_some())
+            })
+            .collect()
     }
 
     /// The UI must have confirmed the immutable request before invoking start.
     pub fn start(&mut self, prepared: PreparedOperation) -> io::Result<()> {
-        if let Some(reason) = self.block_reason() { return Err(invalid(reason)); }
-        if prepared.files.is_empty() { return Err(invalid("Нет файлов для обработки")); }
+        if let Some(reason) = self.block_reason() {
+            return Err(invalid(reason));
+        }
+        if prepared.files.is_empty() {
+            return Err(invalid("Нет файлов для обработки"));
+        }
         let PreparedOperation { request, files, .. } = prepared;
         let worker_request = request.clone();
         let resources = self.resources.clone();
@@ -348,35 +513,69 @@ impl Controller {
                     };
                 }
             };
-            let runner = InstallingRunner::new(installer, move |status| { let _ = send.send(status); });
-            run_craft(&mut CraftBridge::new(runner), &worker_request, &files, cancel, emit)
+            let runner = InstallingRunner::new(installer, move |status| {
+                let _ = send.send(status);
+            });
+            run_craft(
+                &mut CraftBridge::new(runner),
+                &worker_request,
+                &files,
+                cancel,
+                emit,
+            )
         })?;
         self.status = "Подготовка операции".into();
         self.progress = Some(0);
         self.last_request = Some(request.clone());
         self.last_result = None;
-        self.operation = Some(ActiveOperation { worker, preparation_status, request, errors: Vec::new() });
+        self.operation = Some(ActiveOperation {
+            worker,
+            preparation_status,
+            request,
+            errors: Vec::new(),
+        });
         Ok(())
     }
 
     pub fn cancel(&mut self) {
-        if let Some(job) = &self.scan { job.worker.cancellation.cancel(); }
-        if let Some(job) = &self.operation { job.worker.cancellation.cancel(); }
-        if self.busy() { self.status = "Отмена операции".into(); }
+        if let Some(job) = &self.scan {
+            job.worker.cancellation.cancel();
+        }
+        if let Some(job) = &self.operation {
+            job.worker.cancellation.cancel();
+        }
+        if self.busy() {
+            self.status = "Отмена операции".into();
+        }
     }
 
     pub fn request_close(&mut self) -> bool {
         self.pending_imports.clear();
-        if self.busy() { self.cancel(); false } else { true }
+        if self.busy() {
+            self.cancel();
+            false
+        } else {
+            true
+        }
     }
 
     fn finish_operation(&mut self, mut result: OperationResult) {
-        let Some(job) = self.operation.take() else { return; };
+        let Some(job) = self.operation.take() else {
+            return;
+        };
         if job.worker.join().is_err() {
-            result.errors.push(issue(None, "Фоновый поток завершился аварийно".into(), None));
+            result.errors.push(issue(
+                None,
+                "Фоновый поток завершился аварийно".into(),
+                None,
+            ));
         }
         if result.errors.is_empty() {
-            result.errors.extend(job.errors.iter().map(|message| issue(None, message.clone(), None)));
+            result.errors.extend(
+                job.errors
+                    .iter()
+                    .map(|message| issue(None, message.clone(), None)),
+            );
         }
         let (status, level) = match result.outcome() {
             Outcome::Success => ("успешно завершена", "INFO"),
@@ -386,8 +585,10 @@ impl Controller {
             Outcome::Cancelled => ("отменена", "INFO"),
         };
         let name = match job.request.kind() {
-            "rename" => "Переименование", "convert" => "Конвертация",
-            "compress" => "Сжатие", _ => "Объединение",
+            "rename" => "Переименование",
+            "convert" => "Конвертация",
+            "compress" => "Сжатие",
+            _ => "Объединение",
         };
         let summary = format!("Операция «{name}»: {status}. Новых файлов: {}, обновлено: {}, ошибок: {}, предупреждений: {}.",
             result.new_files.len(), result.updated_files.len(), result.errors.len(), result.warnings.len());
@@ -395,20 +596,37 @@ impl Controller {
         for (issues, level) in [(&result.errors, "ERROR"), (&result.warnings, "WARNING")] {
             for error in issues {
                 let name = error.name.as_deref().unwrap_or("");
-                if level == "ERROR" && name.is_empty() && job.errors.contains(&error.message) { continue; }
-                self.log(&if name.is_empty() { error.message.clone() } else { format!("{name}: {}", error.message) }, level);
+                if level == "ERROR" && name.is_empty() && job.errors.contains(&error.message) {
+                    continue;
+                }
+                self.log(
+                    &if name.is_empty() {
+                        error.message.clone()
+                    } else {
+                        format!("{name}: {}", error.message)
+                    },
+                    level,
+                );
             }
         }
         let merge = matches!(&job.request, OperationRequest::Merge(_));
         let sample = matches!(&job.request, OperationRequest::Convert(req) if req.sample);
-        let clear = result.outcome() == Outcome::Success && !merge && !sample
+        let clear = result.outcome() == Outcome::Success
+            && !merge
+            && !sample
             && self.settings.auto_clear_enabled
-            && self.settings.auto_clear_by_operation.get(job.request.kind()) == Some(&Value::Bool(true));
+            && self
+                .settings
+                .auto_clear_by_operation
+                .get(job.request.kind())
+                == Some(&Value::Bool(true));
         if clear {
             self.queue.clear();
             self.status = "Операция завершена. Список очищен, файлы на диске сохранены.".into();
         } else {
-            for message in self.queue.apply_result(&result, !merge) { self.log(&message, "WARNING"); }
+            for message in self.queue.apply_result(&result, !merge) {
+                self.log(&message, "WARNING");
+            }
             self.status = summary;
         }
         self.progress = None;
@@ -418,8 +636,12 @@ impl Controller {
 
     fn poll_operation(&mut self) {
         for _ in 0..128 {
-            let Some(job) = self.operation.as_mut() else { break; };
-            while let Ok(status) = job.preparation_status.try_recv() { self.status = status; }
+            let Some(job) = self.operation.as_mut() else {
+                break;
+            };
+            while let Ok(status) = job.preparation_status.try_recv() {
+                self.status = status;
+            }
             match job.worker.events.try_recv() {
                 Ok(OperationEvent::Progress(value)) => self.progress = Some(value),
                 Ok(OperationEvent::Status(value)) => self.status = value,
@@ -427,7 +649,10 @@ impl Controller {
                     job.errors.push(message.clone());
                     self.log(&format!("Критическая ошибка операции: {message}"), "ERROR");
                 }
-                Ok(OperationEvent::Finished(result)) => { self.finish_operation(result); break; }
+                Ok(OperationEvent::Finished(result)) => {
+                    self.finish_operation(result);
+                    break;
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.finish_operation(OperationResult {
@@ -454,18 +679,32 @@ impl Controller {
     }
 
     pub fn retry(&self) -> io::Result<PreparedOperation> {
-        let mut request = self.last_request.clone().ok_or_else(|| invalid("Нет предыдущей операции"))?;
-        let result = self.last_result.as_ref().ok_or_else(|| invalid("Нет результатов операции"))?;
-        if matches!(&request, OperationRequest::Merge(_)) { return Err(invalid("Повтор объединения недоступен")); }
+        let mut request = self
+            .last_request
+            .clone()
+            .ok_or_else(|| invalid("Нет предыдущей операции"))?;
+        let result = self
+            .last_result
+            .as_ref()
+            .ok_or_else(|| invalid("Нет результатов операции"))?;
+        if matches!(&request, OperationRequest::Merge(_)) {
+            return Err(invalid("Повтор объединения недоступен"));
+        }
         let mut paths = Vec::new();
         let mut seen = HashSet::new();
         let mut exports = Vec::new();
         for error in &result.errors {
-            if error.retryable == Some(false) { continue; }
-            if let Some(path) = &error.path {
-                if seen.insert(normalized_path_key(path)?) { paths.push(path.clone()); }
+            if error.retryable == Some(false) {
+                continue;
             }
-            if let Some(progress) = &error.page_export { exports.push(progress.clone()); }
+            if let Some(path) = &error.path {
+                if seen.insert(normalized_path_key(path)?) {
+                    paths.push(path.clone());
+                }
+            }
+            if let Some(progress) = &error.page_export {
+                exports.push(progress.clone());
+            }
         }
         match &mut request {
             OperationRequest::Rename(req) => {
@@ -475,18 +714,36 @@ impl Controller {
             OperationRequest::Convert(req) => req.page_exports = exports,
             _ => {}
         }
-        let files = paths.iter().map(|path| read_file_item(path, true).map(|item| OperationFile::from(&item))).collect::<io::Result<Vec<_>>>()?;
-        if files.is_empty() { return Err(invalid("Нет файлов для повтора")); }
-        Ok(PreparedOperation { request, files, hidden_checked: 0 })
+        let files = paths
+            .iter()
+            .map(|path| read_file_item(path, true).map(|item| OperationFile::from(&item)))
+            .collect::<io::Result<Vec<_>>>()?;
+        if files.is_empty() {
+            return Err(invalid("Нет файлов для повтора"));
+        }
+        Ok(PreparedOperation {
+            request,
+            files,
+            hidden_checked: 0,
+        })
     }
 
     pub fn refresh_missing(&mut self) -> usize {
-        if self.busy() { 0 } else { self.queue.remove_missing_files() }
+        if self.busy() {
+            0
+        } else {
+            self.queue.remove_missing_files()
+        }
     }
 
-    pub fn journal_text(&self) -> String { self.journal.as_ref().map(Journal::read).unwrap_or_default() }
+    pub fn journal_text(&self) -> String {
+        self.journal.as_ref().map(Journal::read).unwrap_or_default()
+    }
     pub fn export_journal(&self, destination: &Path) -> io::Result<PathBuf> {
-        self.journal.as_ref().ok_or_else(|| invalid("Журнал недоступен"))?.export(destination)
+        self.journal
+            .as_ref()
+            .ok_or_else(|| invalid("Журнал недоступен"))?
+            .export(destination)
     }
 }
 
@@ -496,12 +753,20 @@ pub fn refresh_conversion_preview(queue: &mut Queue, req: &ConversionRequest) {
     queue.reset_previews();
     let (ids, _) = queue.selected_ids(true, true);
     for id in ids {
-        let row = queue.row_mut(id).expect("selection references a current row");
+        let row = queue
+            .row_mut(id)
+            .expect("selection references a current row");
         if route_for_path(&row.item.path, req.target_format, Some(req.conversion_type)).is_some()
-            && req.source_format.is_none_or(|format| format.matches_path(&row.item.path)) {
+            && req
+                .source_format
+                .is_none_or(|format| format.matches_path(&row.item.path))
+        {
             row.preview.conversion_target = Some(req.target_format);
-            row.preview.folder = if req.output_mode == ConversionOutputMode::Ask { row.item.folder.clone() }
-                else { req.output_mode.directory(&row.item.folder, &req.output_dir) };
+            row.preview.folder = if req.output_mode == ConversionOutputMode::Ask {
+                row.item.folder.clone()
+            } else {
+                req.output_mode.directory(&row.item.folder, &req.output_dir)
+            };
         }
     }
 }
@@ -510,11 +775,24 @@ pub fn refresh_compression_preview(queue: &mut Queue, req: &CompressionRequest) 
     queue.reset_previews();
     let (ids, _) = queue.selected_ids(true, true);
     for id in ids {
-        let row = queue.row_mut(id).expect("selection references a current row");
-        if !req.compression_type.supports(&row.item.path) { continue; }
+        let row = queue
+            .row_mut(id)
+            .expect("selection references a current row");
+        if !req.compression_type.supports(&row.item.path) {
+            continue;
+        }
         row.preview.folder = match req.compression_type {
-            CompressionKind::Image if req.image_output_mode == ImageOutputMode::Custom && !req.image_output_dir.as_os_str().is_empty() => req.image_output_dir.clone(),
-            CompressionKind::Pdf if !req.replace_pdf && !req.pdf_output_dir.as_os_str().is_empty() => req.pdf_output_dir.clone(),
+            CompressionKind::Image
+                if req.image_output_mode == ImageOutputMode::Custom
+                    && !req.image_output_dir.as_os_str().is_empty() =>
+            {
+                req.image_output_dir.clone()
+            }
+            CompressionKind::Pdf
+                if !req.replace_pdf && !req.pdf_output_dir.as_os_str().is_empty() =>
+            {
+                req.pdf_output_dir.clone()
+            }
             _ => row.item.folder.clone(),
         };
     }
@@ -523,16 +801,27 @@ pub fn refresh_compression_preview(queue: &mut Queue, req: &CompressionRequest) 
 /// Distinct actual formats in the selected queue, in the registry's order.
 pub fn source_formats(queue: &Queue, category: Category) -> Vec<Format> {
     let files = queue.selected_files(false, true);
-    category.sources().iter().copied().filter(|format| files.iter().any(|file| format.matches_path(&file.path))).collect()
+    category
+        .sources()
+        .iter()
+        .copied()
+        .filter(|format| files.iter().any(|file| format.matches_path(&file.path)))
+        .collect()
 }
 
 pub fn format_size(bytes: u64) -> String {
     let mut value = bytes as f64;
     let mut unit = "Б";
     for next in ["КБ", "МБ", "ГБ", "ТБ"] {
-        if value < 1024.0 { break; }
+        if value < 1024.0 {
+            break;
+        }
         value /= 1024.0;
         unit = next;
     }
-    if unit == "Б" { format!("{bytes} {unit}") } else { format!("{value:.2} {unit}") }
+    if unit == "Б" {
+        format!("{bytes} {unit}")
+    } else {
+        format!("{value:.2} {unit}")
+    }
 }
