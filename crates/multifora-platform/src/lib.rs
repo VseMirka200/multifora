@@ -10,6 +10,8 @@ pub mod paths;
 pub mod profile;
 pub mod rename;
 pub mod settings_store;
+#[cfg(windows)]
+pub mod shell;
 pub mod worker;
 
 mod native_move;
