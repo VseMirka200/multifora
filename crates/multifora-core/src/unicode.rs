@@ -1,6 +1,6 @@
 //! Locale-independent full case folding for comparison, never for display.
-//! Full-fold exceptions to scalar lowercase were extracted from Python's
-//! Unicode 15.1 casefold data; Cherokee and Greek ranges are expressed directly.
+//! Full-fold exceptions use Unicode 15.1 casefold data. Cherokee and Greek ranges
+//! are expressed directly.
 //! Rust supplies scalar lowercase for the remaining characters.
 
 pub fn push_casefold(ch: char, output: &mut String) {

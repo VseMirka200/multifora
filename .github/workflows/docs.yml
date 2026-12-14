@@ -2,12 +2,16 @@ name: Документация
 
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+    branches: [main, rust-migration]
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
+      - 'book.toml'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [main, rust-migration]
+    paths:
+      - 'docs/**'
+      - 'book.toml'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -30,8 +34,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Собрать сайт отдельным контейнером
-        run: docker run --rm -v "${{ github.workspace }}:/docs" squidfunk/mkdocs-material:9.7.7 build --strict
+      - name: Установить mdBook
+        run: cargo install mdbook --version 0.5.4 --locked
+
+      - name: Собрать сайт
+        run: mdbook build
       - name: Проверить сохранность GIF
         shell: bash
         run: |

@@ -23,7 +23,7 @@ cargo test --workspace --locked
 cargo build --workspace --release --locked
 ```
 
-ArtCraft smoke и Windows-пакетирование см. в [инструкции](rust-preview.md). Для документации достаточно Markdown, генерация сайта отдельно.
+ArtCraft smoke и Windows-пакетирование описаны в [инструкции](rust-preview.md). Чтобы проверить изменения сайта, установите mdBook командой `cargo install mdbook --version 0.5.4 --locked` и запустите `mdbook build` из корня репозитория.
 
 ## Подготовка Pull Request
 

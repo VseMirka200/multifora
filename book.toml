@@ -1,0 +1,40 @@
+[book]
+title = "Мультифора"
+description = "Руководство по пакетной обработке файлов"
+language = "ru"
+src = "docs"
+
+[build]
+build-dir = "site"
+create-missing = false
+
+[output.html]
+site-url = "/multifora/"
+no-section-label = true
+git-repository-url = "https://github.com/VseMirka200/multifora"
+edit-url-template = "https://github.com/VseMirka200/multifora/edit/main/docs/{path}"
+
+[output.html.print]
+enable = false
+
+[output.html.redirect]
+"/README.html" = "index.html"
+"/architecture/index.html" = "../architecture.html"
+"/guide/README.html" = "index.html"
+"/guide/install/index.html" = "../install.html"
+"/guide/quick-start/index.html" = "../quick-start.html"
+"/guide/rename/index.html" = "../rename.html"
+"/guide/conversion/index.html" = "../conversion.html"
+"/guide/optimize/index.html" = "../optimize.html"
+"/user/usage/index.html" = "../usage.html"
+"/user/troubleshooting/index.html" = "../troubleshooting.html"
+"/user/feedback/index.html" = "../feedback.html"
+"/reference/settings/index.html" = "../settings.html"
+"/development/contributing/index.html" = "../contributing.html"
+"/development/coding-standard/index.html" = "../coding-standard.html"
+"/development/rust-preview/index.html" = "../rust-preview.html"
+"/development/cleanup-status/index.html" = "../cleanup-status.html"
+"/project/changelog/index.html" = "../changelog.html"
+"/project/code-of-conduct/index.html" = "../code-of-conduct.html"
+"/project/security/index.html" = "../security.html"
+"/project/license/index.html" = "../license.html"

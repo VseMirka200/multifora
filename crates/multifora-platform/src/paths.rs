@@ -84,7 +84,7 @@ fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
     }
 }
 
-/// Python ntpath.normcase uses invariant Windows lowercase before full fold.
+/// Apply invariant Windows lowercase before full case folding.
 #[cfg(windows)]
 fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
     #[link(name = "kernel32")]

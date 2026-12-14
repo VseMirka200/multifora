@@ -1,5 +1,4 @@
 //! Narrow COM adapter for the Windows shell link and known-folder interfaces.
-//! No PowerShell or Python is involved in creating a .lnk file.
 use super::{hresult, invalid, wide, Handle};
 use std::{
     ffi::{c_void, OsString},

@@ -87,7 +87,7 @@ impl MergePlan {
     }
 }
 
-/// As in the Python plan, detailed stamp/page validation belongs to the executor.
+/// The executor validates individual stamps and pages.
 pub fn plan_merge(
     paths: &[PathBuf],
     page_order: &[PageIndex],

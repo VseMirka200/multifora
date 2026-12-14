@@ -544,14 +544,18 @@ impl Desktop {
     fn parameters(&mut self, ui: &mut egui::Ui) {
         match self.app.queue.filter.page {
             Page::Rename => {
+                let previous_rule = self.rename.rule.clone();
                 let (changed, action) = self.rename.show(ui);
                 if changed {
+                    if self.rename.rule != previous_rule {
+                        self.library.rule_changed();
+                    }
                     self.dirty = true;
                     self.save();
                 }
                 match action {
                     Some(TemplateAction::Save) => self.library.begin_save(&self.rename, &self.app),
-                    Some(TemplateAction::Manage) => self.library.open = true,
+                    Some(TemplateAction::Manage) => self.library.begin_manage(),
                     None => {}
                 }
                 if let Some(error) = &self.preview.error {

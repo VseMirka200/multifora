@@ -44,7 +44,6 @@ Windows · пакетная обработка файлов
 - [Кодекс поведения](project/code-of-conduct.md)
 - [Безопасность](project/security.md)
 - [Лицензия MIT и авторство](project/license.md)
-- [Выпуск версии](development/contributing.md#выпуск-версии)
 - [Журнал изменений](project/changelog.md)
 
 ## Поддержать проект

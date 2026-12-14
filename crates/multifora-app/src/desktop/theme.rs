@@ -1,4 +1,4 @@
-//! Colors, dimensions and icons from the original Qt theme.
+//! Colors, dimensions and icons for the desktop theme.
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Vec2};
 
 pub const CONTROL: f32 = 28.0;

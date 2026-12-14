@@ -183,7 +183,7 @@ fn read_value(root: &str, name: &str) -> io::Result<Option<OsString>> {
         return Ok(None);
     }
     status(code)?;
-    if size > 1024 * 1024 || size % 2 != 0 {
+    if size > 1024 * 1024 || !size.is_multiple_of(2) {
         return Err(invalid("Invalid registry string size"));
     }
     let mut buffer = vec![0u16; size as usize / 2 + 1];
@@ -457,10 +457,9 @@ mod tests {
         let bytes = file_drop_bytes(std::slice::from_ref(&path)).unwrap();
         assert_eq!(&bytes[..4], &20u32.to_le_bytes());
         assert_eq!(&bytes[16..20], &1u32.to_le_bytes());
-        let units: Vec<_> = bytes[20..]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
+        let (pairs, remainder) = bytes[20..].as_chunks::<2>();
+        assert!(remainder.is_empty());
+        let units: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
         assert_eq!(&units[units.len() - 2..], &[0, 0]);
         assert_eq!(
             OsString::from_wide(&units[..units.len() - 2]),

@@ -47,10 +47,10 @@ pub fn backup_before_update(profile: &Profile) -> io::Result<PathBuf> {
 
 fn snapshot_profile(profile: &Profile, destination: &Path) -> io::Result<()> {
     let directory = profile.directory();
-    let [legacy_python, legacy_roaming, legacy_documents] = profile.legacy_settings();
+    let [legacy_local, legacy_roaming, legacy_documents] = profile.legacy_settings();
     let sources = [
         ("settings-current.json", profile.settings_path()),
-        ("settings-legacy-python.json", legacy_python),
+        ("settings-legacy-python.json", legacy_local),
         ("settings-legacy-roaming.json", legacy_roaming),
         ("settings-legacy-documents.json", legacy_documents),
         ("journal-current.txt", profile.journal_path()),

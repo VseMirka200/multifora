@@ -174,7 +174,7 @@ impl Format {
     }
 }
 
-/// A suffix including the dot, following Python splitext's leading-dot rule.
+/// The suffix including its separating dot. Leading dots are part of the name.
 /// Inspect only ASCII delimiters in the platform's encoded path; never lossy-convert
 /// the whole path. This also avoids treating a trailing directory separator as a file.
 pub fn extension(path: &Path) -> Option<&str> {

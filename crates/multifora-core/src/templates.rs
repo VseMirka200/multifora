@@ -463,7 +463,7 @@ fn parse_ascii_integer(value: &str, max_digits: usize, max: u64) -> Option<u64> 
 
 fn number_width(value: &str) -> Option<usize> {
     let width = value.strip_suffix('d')?;
-    // The Python regex permits an optional zero followed by 1–2 ASCII digits.
+    // The counter format permits an optional zero followed by 1–2 ASCII digits.
     let width = if width.len() == 3 {
         width.strip_prefix('0')?
     } else {

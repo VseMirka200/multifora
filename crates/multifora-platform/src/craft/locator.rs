@@ -1,4 +1,4 @@
-//! Locate the same bundled, updated, development and cached engines as Python.
+//! Locate bundled, updated, development and cached engines.
 use std::{
     collections::HashMap,
     fs, io,

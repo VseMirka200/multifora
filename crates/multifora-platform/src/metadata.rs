@@ -240,7 +240,7 @@ fn image_metadata(path: &Path) -> Metadata {
     let Ok(size) = imagesize::size(path) else {
         return values;
     };
-    // Match Pillow's default decompression-bomb error threshold.
+    // Use the same pixel limit as earlier versions of Multifora.
     if size.width == 0 || size.height == 0 || size.width.saturating_mul(size.height) > 178_956_970 {
         return values;
     }

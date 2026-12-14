@@ -1,5 +1,5 @@
 //! Saved rename templates, compatible with the original profile and JSON files.
-use super::rename::RenameEditor;
+use super::{rename::RenameEditor, theme};
 use eframe::egui;
 use jiff::Zoned;
 use multifora_app::controller::Controller;
@@ -32,6 +32,16 @@ enum Prompt {
 impl Library {
     pub fn active(&self) -> bool {
         self.open || self.prompt.is_some()
+    }
+
+    pub fn rule_changed(&mut self) {
+        self.loaded = None;
+    }
+
+    pub fn begin_manage(&mut self) {
+        self.selected = self.loaded.clone();
+        self.error = None;
+        self.open = true;
     }
 
     pub fn begin_save(&mut self, editor: &RenameEditor, app: &Controller) {
@@ -162,24 +172,38 @@ impl Library {
                             .and_then(|v| v.get("type"))
                             .and_then(Value::as_str)
                             .is_some_and(|rule| RENAME_RULES.contains(&rule));
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(can_apply, egui::Button::new("Применить"))
+                        ui.columns_const(|[apply_ui, rename_ui, delete_ui]| {
+                            let palette = theme::Palette::new(!apply_ui.visuals().dark_mode);
+                            if apply_ui
+                                .add_enabled(
+                                    can_apply,
+                                    egui::Button::new(
+                                        egui::RichText::new("Применить").color(palette.on_accent),
+                                    )
+                                    .fill(palette.accent)
+                                    .min_size(egui::vec2(0.0, theme::CONTROL)),
+                                )
                                 .clicked()
                             {
                                 apply = true;
                             }
+                            let rename = template_button(
+                                rename_ui,
+                                "Переименовать",
+                                self.selected.is_some(),
+                            );
+                            let delete =
+                                template_button(delete_ui, "Удалить", self.selected.is_some());
                             if let Some(name) = self.selected.clone() {
-                                if ui.button("Переименовать").clicked() {
-                                    self.prompt = Some(Prompt::Rename(name.clone(), name.clone()));
-                                }
-                                if ui.button("Удалить").clicked() {
+                                if rename.clicked() {
+                                    self.prompt = Some(Prompt::Rename(name.clone(), name));
+                                } else if delete.clicked() {
                                     self.prompt = Some(Prompt::Delete(name));
                                 }
                             }
                         });
-                        ui.horizontal(|ui| {
-                            if ui.button("Импорт JSON").clicked() {
+                        ui.columns_const(|[import, export, close]| {
+                            if template_button(import, "Импорт JSON", true).clicked() {
                                 if let Some(path) = rfd::FileDialog::new()
                                     .set_title("Импорт шаблонов")
                                     .add_filter("JSON", &["json"])
@@ -203,12 +227,12 @@ impl Library {
                                     }
                                 }
                             }
-                            if ui
-                                .add_enabled(
-                                    !app.settings.custom_templates.is_empty(),
-                                    egui::Button::new("Экспорт JSON"),
-                                )
-                                .clicked()
+                            if template_button(
+                                export,
+                                "Экспорт JSON",
+                                !app.settings.custom_templates.is_empty(),
+                            )
+                            .clicked()
                             {
                                 if let Some(path) = rfd::FileDialog::new()
                                     .set_title("Экспорт шаблонов")
@@ -223,7 +247,11 @@ impl Library {
                                     }
                                 }
                             }
-                            if ui.button("Закрыть").clicked() {
+                            if template_button(close, "Закрыть", true).clicked()
+                                || close.input_mut(|input| {
+                                    input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                                })
+                            {
                                 self.open = false;
                             }
                         });
@@ -233,6 +261,9 @@ impl Library {
                     }
                 });
             self.open &= open;
+            if !self.open {
+                self.error = None;
+            }
             if apply {
                 if let Some(name) = self.selected.clone() {
                     applied = self.apply(app, editor, &name);
@@ -317,4 +348,11 @@ impl Library {
         }
         applied
     }
+}
+
+fn template_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(text).min_size(egui::vec2(0.0, theme::CONTROL)),
+    )
 }

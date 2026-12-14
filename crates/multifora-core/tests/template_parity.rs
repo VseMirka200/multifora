@@ -96,7 +96,7 @@ fn standard_rules_and_numbering() {
 }
 
 #[test]
-fn python_case_modes() {
+fn unicode_case_modes() {
     for (mode, expected) in [
         (CaseMode::Lower, "my file"),
         (CaseMode::Upper, "MY FILE"),

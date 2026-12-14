@@ -1,4 +1,4 @@
-//! Windows filename validation from services/rename_validation.py.
+//! Windows filename validation.
 //! This is the pure name rule; path collisions require the filesystem adapter.
 
 use std::{error::Error, fmt};

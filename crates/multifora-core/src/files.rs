@@ -106,8 +106,8 @@ pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     (value < 10).then(|| char::from(b'0' + value as u8))
 }
 
-/// Mirrors Python re.split(r"(\d+)") and int(part), including empty text
-/// segments and decimal digits outside ASCII.
+/// Splits the name into text segments and numeric runs, retaining empty text
+/// segments and recognizing decimal digits outside ASCII.
 pub fn natural_sort_key(value: &str) -> Vec<NaturalPart> {
     let mut parts = Vec::new();
     let mut text = String::new();

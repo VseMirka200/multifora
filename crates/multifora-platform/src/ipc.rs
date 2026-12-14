@@ -1,4 +1,4 @@
-//! Single-instance launch protocol, compatible with the original Qt client.
+//! Single-instance launch protocol, including support for disconnect-delimited clients.
 use crate::{
     filesystem::{move_without_overwriting, ScratchDir},
     paths::absolute_path,

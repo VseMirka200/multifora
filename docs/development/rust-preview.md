@@ -1,6 +1,6 @@
 # Windows сборка, профиль и обновления
 
-Multifora — нативное Rust-приложение для Windows x64. Для сборки нужны Rust stable 1.95 или новее, MSVC Build Tools, PowerShell 7 и Inno Setup 6. Python и Qt не используются ни приложением, ни обычным циклом сборки и тестирования.
+Multifora — нативное Rust-приложение для Windows x64. Для сборки нужны Rust stable 1.95 или новее, MSVC Build Tools, PowerShell 7 и Inno Setup 6.
 
 ## Проверка и сборка
 

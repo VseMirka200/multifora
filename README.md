@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/VseMirka200/multifora/releases"><img alt="Скачать" src="https://img.shields.io/badge/Скачать-GitHub%20Releases-2563EB?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
-  <a href="https://vsemirka200.github.io/multifora/"><img alt="Документация" src="https://img.shields.io/badge/Документация-MkDocs-334155?style=for-the-badge"></a>
+  <a href="https://vsemirka200.github.io/multifora/"><img alt="Документация" src="https://img.shields.io/badge/Документация-mdBook-334155?style=for-the-badge"></a>
   <a href="https://dalink.to/vsemirka200"><img alt="Поддержать проект" src="https://img.shields.io/badge/Поддержать-DonationAlerts-F57C00?style=for-the-badge"></a>
 </p>
 
@@ -29,7 +29,7 @@
 
 Мультифора помогает обрабатывать большие наборы файлов в одном окне. Операции выполняются локально на компьютере: ваши документы и изображения не отправляются на внешние серверы. Для конвертации, объединения и сжатия используются CLI-движки ArtCraft; переименование не требует дополнительных движков.
 
-> **Rust Preview:** сборки этой ветки доступны в [GitHub Actions](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml), не являются стабильным выпуском. Прежняя реализация находится в [архивной ветке](https://github.com/VseMirka200/multifora/tree/archive/python-qt-before-rust-cleanup).
+> **Rust Preview.** Предварительные сборки этой ветки доступны в [GitHub Actions](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml).
 
 ## Возможности
 
@@ -56,7 +56,7 @@
 
 ## Установка
 
-Windows 10/11 x64. Python, Qt и отдельный Visual C++ Redistributable для приложения не требуются. Скачайте артефакты успешного Rust CI: Multifora-Rust-Preview-Setup-<версия>.exe или Multifora-Rust-Preview-Win64.zip. Распакуйте весь ZIP; EXE должен находиться рядом с engines/ и licenses/. Сверьте Get-FileHash -Algorithm SHA256 с соответствующим .sha256.
+Для запуска нужна Windows 10/11 x64. Скачайте установщик `Multifora-Rust-Preview-Setup-<версия>.exe` или архив `Multifora-Rust-Preview-Win64.zip` из артефактов успешного Rust CI. Распакуйте ZIP целиком. EXE должен находиться рядом с `engines/` и `licenses/`. Сверьте результат `Get-FileHash -Algorithm SHA256` с соответствующим файлом `.sha256`.
 
 ### Обновление
 
@@ -108,7 +108,7 @@ Windows 10/11 x64. Python, Qt и отдельный Visual C++ Redistributable �
 
 **[Открыть сайт документации →](https://vsemirka200.github.io/multifora/)**
 
-Сайт автоматически генерируется MkDocs Material из тех же Markdown-файлов, которые доступны в репозитории. В нём есть русскоязычный поиск, навигация, светлая и тёмная темы и восемь оригинальных GIF-инструкций.
+Сайт собирается mdBook из Markdown-файлов в репозитории. В нём есть поиск, навигация, светлая и тёмная темы и восемь GIF-инструкций.
 
 | Раздел | Содержание |
 | --- | --- |
@@ -158,7 +158,7 @@ cargo build --workspace --release --locked
 
 ### Локальный просмотр документации
 
-Markdown доступен без генератора. Отдельная сборка сайта: `docker run --rm -v "${PWD}:/docs" squidfunk/mkdocs-material:9.7.7 build --strict`. Генератор сайта не является зависимостью приложения.
+Для локальной сборки сайта установите генератор командой `cargo install mdbook --version 0.5.4 --locked` и выполните `mdbook build` из корня репозитория. Готовый сайт находится в `site/`.
 
 ### Сборка на GitHub
 

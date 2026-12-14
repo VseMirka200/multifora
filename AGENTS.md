@@ -6,4 +6,4 @@
 
 cargo fmt --all; cargo check --workspace --all-targets --locked; cargo clippy --workspace --all-targets --locked -- -D warnings; cargo test --workspace --locked; cargo build --workspace --release --locked.
 
-См. docs/architecture.md, docs/development/rust-preview.md и docs/development/cleanup-status.md. Архив: archive/python-qt-before-rust-cleanup. RC только после полного проверочного цикла.
+См. docs/architecture.md, docs/development/rust-preview.md и docs/development/cleanup-status.md. RC только после полного проверочного цикла.

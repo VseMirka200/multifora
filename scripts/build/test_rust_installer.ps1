@@ -34,19 +34,12 @@ function Smoke-Installed([string]$Name) {
     $exe = Join-Path $destination 'Multifora.exe'
     $testProfile = Join-Path $root $Name
     $oldPath = $env:PATH
-    $oldPythonHome = $env:PYTHONHOME
-    $oldPythonPath = $env:PYTHONPATH
     try {
-        # The installed GUI must run without access to runner Python via PATH.
+        # Check the installed GUI with only Windows system directories on PATH.
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-        $env:PYTHONHOME = ''
-        $env:PYTHONPATH = ''
-        if (Get-Command python.exe -ErrorAction SilentlyContinue) { throw 'Python remains on the restricted PATH' }
         Invoke-RustGuiTest $exe $testProfile
     } finally {
         $env:PATH = $oldPath
-        $env:PYTHONHOME = $oldPythonHome
-        $env:PYTHONPATH = $oldPythonPath
     }
 }
 function Uninstall-Preview {
@@ -62,7 +55,7 @@ try {
     Uninstall-Preview
     Install-Preview
     Smoke-Installed 'second-launch'
-    # Same-version reinstall over the existing preview, not over the Python release.
+    # Exercise a same-version reinstall over the existing preview.
     Install-Preview
     Smoke-Installed 'after-reinstall'
 } finally {

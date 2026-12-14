@@ -1,4 +1,4 @@
-//! Native ArtCraft CLI discovery and typed commands. No Python runtime.
+//! Native ArtCraft CLI discovery and typed commands.
 mod bridge;
 mod frames;
 mod locator;

@@ -271,7 +271,7 @@ impl LocalFileServer {
                                     error.raw_os_error(),
                                     Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED)
                                 ) {
-                                    // Legacy Qt clients delimit by disconnect, unlike the new ACK protocol.
+                                    // Earlier clients signal the end of a frame by disconnecting.
                                     if !handled {
                                         match load_token(&profile)
                                             .and_then(|token| {
@@ -380,7 +380,7 @@ pub fn send_files_to_running_instance(
                 ));
             }
             // Keep the handle open until the native server acknowledges the frame.
-            // Legacy Qt ignores END: and consumes on disconnect. If there is no
+            // Earlier servers ignore END: and consume on disconnect. If there is no
             // ACK, return false so the caller can persist the same paths in the
             // fallback queue (queue identity removes duplicate arrivals).
             let deadline = Instant::now() + Duration::from_millis(500);
