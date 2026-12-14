@@ -1391,7 +1391,7 @@ impl Desktop {
             if ui
                 .add_enabled(
                     self.app.last_result.is_some(),
-                    egui::Button::new("Подробности (Ctrl+3)").frame(egui::Frame::NONE),
+                    egui::Button::new("Подробности (Ctrl+3)").frame(false),
                 )
                 .clicked()
             {
@@ -1800,7 +1800,7 @@ impl eframe::App for Desktop {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|file| file.path().map(|path| path.to_path_buf()))
+                .map(|file| file.path().to_path_buf())
                 .collect::<Vec<_>>()
         });
         self.receive_paths(paths);
