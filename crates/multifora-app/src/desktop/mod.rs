@@ -9,9 +9,9 @@ mod theme;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
-use jiff::Zoned;
 use eframe::egui::{self, Align, ComboBox, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
+use jiff::Zoned;
 use multifora_app::{
     controller::{
         format_size, refresh_compression_preview, refresh_conversion_preview, source_formats,

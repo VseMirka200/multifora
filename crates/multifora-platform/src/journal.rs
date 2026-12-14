@@ -11,7 +11,10 @@ use std::{
 };
 
 pub fn format_log_line_at(message: &str, level: &str, time: Zoned) -> String {
-    format!("[{}] [{level}] {message}", time.strftime("%Y-%m-%d %H:%M:%S"))
+    format!(
+        "[{}] [{level}] {message}",
+        time.strftime("%Y-%m-%d %H:%M:%S")
+    )
 }
 
 pub fn normalize_log_value(value: &str) -> String {

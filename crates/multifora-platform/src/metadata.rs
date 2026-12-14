@@ -8,8 +8,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use jiff::{civil::DateTime, tz::TimeZone, Timestamp};
 use exif::{Context, In, Reader, Tag, Value};
+use jiff::{civil::DateTime, tz::TimeZone, Timestamp};
 use multifora_core::{
     files::FileItem,
     formats::FileType,
@@ -215,13 +215,20 @@ fn exif_date(path: &Path) -> Option<String> {
     if bytes.len() != 19
         || ![4, 7, 13, 16].into_iter().all(|i| bytes[i] == b':')
         || bytes[10] != b' '
-        || bytes.iter().enumerate().any(|(i, byte)| {
-            !matches!(i, 4 | 7 | 10 | 13 | 16) && !byte.is_ascii_digit()
-        })
+        || bytes
+            .iter()
+            .enumerate()
+            .any(|(i, byte)| !matches!(i, 4 | 7 | 10 | 13 | 16) && !byte.is_ascii_digit())
     {
         return None;
     }
-    let iso = format!("{}-{}-{}T{}", &date[..4], &date[5..7], &date[8..10], &date[11..]);
+    let iso = format!(
+        "{}-{}-{}T{}",
+        &date[..4],
+        &date[5..7],
+        &date[8..10],
+        &date[11..]
+    );
     iso.parse::<DateTime>()
         .ok()
         .map(|value| value.date().to_string())

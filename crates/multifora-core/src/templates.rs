@@ -243,12 +243,7 @@ pub enum StandardRule {
 }
 
 impl StandardRule {
-    pub fn render(
-        &self,
-        name: &str,
-        offset: usize,
-        today: Date,
-    ) -> Result<String, TemplateError> {
+    pub fn render(&self, name: &str, offset: usize, today: Date) -> Result<String, TemplateError> {
         let (stem, suffix) = split_name(name);
         let result = match self {
             Self::Add {
@@ -369,7 +364,8 @@ impl DateFormat {
         if self == Self::Iso || date.is_empty() {
             return Ok(date.to_owned());
         }
-        let date = date.parse::<Date>()
+        let date = date
+            .parse::<Date>()
             .map_err(|_| error(format!("Недопустимая дата «{date}».")))?;
         Ok(date
             .strftime(match self {
