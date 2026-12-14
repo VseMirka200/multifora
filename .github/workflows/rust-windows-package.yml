@@ -2,6 +2,7 @@ name: Rust Windows migration package
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,7 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
       - name: Build locked standalone EXE and stage resources
         run: ./scripts/build/build_rust_app.ps1
       - name: Launch bundled GUI using a fresh profile

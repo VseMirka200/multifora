@@ -249,3 +249,11 @@ jobs:
           $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $oracle | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  package:
+    # No preview artifact until the complete Windows/Linux migration matrix succeeds.
+    needs: rust
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rust-migration'
+    uses: ./.github/workflows/rust-windows-package.yml
+    permissions:
+      contents: read
