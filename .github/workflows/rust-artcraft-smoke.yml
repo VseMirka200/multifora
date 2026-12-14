@@ -23,5 +23,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal
+      - name: Verify patched dependency graph
+        run: |
+          cargo tree --locked -i zip@9.9.0
+          cargo tree --locked -i quick-xml@0.41.0
       - name: Download verified official engine and exercise its CLI
         run: cargo +stable run --release --locked -p multifora-platform --example artcraft_smoke -- ${{ matrix.engine }}
