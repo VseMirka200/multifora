@@ -228,14 +228,9 @@ impl Desktop {
         let mut licenses = false;
         let size = [510.0, 340.0];
         let palette = self.palette;
-        let close = theme::dialog(
-            ctx,
-            self.palette,
-            "О программе",
-            size,
-            |ui| {
-                ui.add_space(12.0);
-                ui.allocate_ui_with_layout([ui.available_width(), 264.0].into(), egui::Layout::top_down(egui::Align::Center), |ui| {
+        let close = theme::dialog(ctx, self.palette, "О программе", size, |ui| {
+            ui.add_space(12.0);
+            ui.allocate_ui_with_layout([ui.available_width(), 264.0].into(), egui::Layout::top_down(egui::Align::Center), |ui| {
                     ui.add(egui::Image::new(egui::include_image!("../../../../assets/icon.ico")).fit_to_exact_size(Vec2::splat(52.0)));
                     ui.label(RichText::new("Мультифора").size(22.0).strong().color(palette.text));
                     egui::Frame::new().fill(palette.surface).corner_radius(10)
@@ -257,42 +252,39 @@ impl Desktop {
                         },
                     );
                 });
-                ui.horizontal(|ui| {
-                    let keys = [egui::Key::G, egui::Key::D, egui::Key::C];
-                    let copy_width = 172.0;
-                    let other_width =
-                        (ui.available_width() - copy_width - 2.0 * ui.spacing().item_spacing.x)
-                            / 2.0;
-                    for (index, label) in
-                        ["GitHub (G)", "Документация (D)", "Скопировать версию (C)"]
-                            .into_iter()
-                            .enumerate()
-                    {
-                        let button = ui.add_sized(
-                            [
-                                if index == 2 { copy_width } else { other_width },
-                                theme::CONTROL,
-                            ],
-                            egui::Button::new(RichText::new(label).size(13.0)),
-                        );
-                        if button.clicked() || ui.input(|input| input.key_pressed(keys[index])) {
-                            match index {
-                                0 => ui.ctx().open_url(egui::OpenUrl::new_tab(
-                                    "https://github.com/VseMirka200/multifora",
-                                )),
-                                1 => ui.ctx().open_url(egui::OpenUrl::new_tab(
-                                    "https://vsemirka200.github.io/multifora/",
-                                )),
-                                _ => ui.ctx().copy_text(
-                                    concat!("Мультифора ", env!("CARGO_PKG_VERSION")).into(),
-                                ),
-                            }
+            ui.horizontal(|ui| {
+                let keys = [egui::Key::G, egui::Key::D, egui::Key::C];
+                let copy_width = 172.0;
+                let other_width =
+                    (ui.available_width() - copy_width - 2.0 * ui.spacing().item_spacing.x) / 2.0;
+                for (index, label) in ["GitHub (G)", "Документация (D)", "Скопировать версию (C)"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let button = ui.add_sized(
+                        [
+                            if index == 2 { copy_width } else { other_width },
+                            theme::CONTROL,
+                        ],
+                        egui::Button::new(RichText::new(label).size(13.0)),
+                    );
+                    if button.clicked() || ui.input(|input| input.key_pressed(keys[index])) {
+                        match index {
+                            0 => ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                "https://github.com/VseMirka200/multifora",
+                            )),
+                            1 => ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                "https://vsemirka200.github.io/multifora/",
+                            )),
+                            _ => ui.ctx().copy_text(
+                                concat!("Мультифора ", env!("CARGO_PKG_VERSION")).into(),
+                            ),
                         }
                     }
-                });
-                false
-            },
-        );
+                }
+            });
+            false
+        });
         self.support_state.about = !close;
         if licenses {
             if let Err(error) = super::open_file(
