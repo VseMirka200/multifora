@@ -11,8 +11,23 @@ function Invoke-RustGuiTest {
     if ($visual) { $arguments += $CaptureArguments }
     $quoted = @($arguments | ForEach-Object { '"' + $_ + '"' })
     $stderr = $Profile + '-stderr.txt'
-    $process = Start-Process -FilePath $Executable -ArgumentList $quoted -PassThru -RedirectStandardError $stderr
+    $rendererFiles = @()
+    $process = $null
+    $oldDriver = $env:GALLIUM_DRIVER
     try {
+        if ($env:MULTIFORA_TEST_OPENGL_DIR) {
+            # Mesa is only present beside the executable for the smoke/capture run.
+            foreach ($name in 'opengl32.dll','libgallium_wgl.dll','libglapi.dll') {
+                $source = Join-Path $env:MULTIFORA_TEST_OPENGL_DIR $name
+                if ($name -eq 'libglapi.dll' -and -not (Test-Path -LiteralPath $source)) { continue }
+                $target = Join-Path (Split-Path -Parent $Executable) $name
+                if (Test-Path -LiteralPath $target) { throw "Renderer file already exists: $target" }
+                Copy-Item -LiteralPath $source -Destination $target -ErrorAction Stop
+                $rendererFiles += $target
+            }
+            $env:GALLIUM_DRIVER = 'llvmpipe'
+        }
+        $process = Start-Process -FilePath $Executable -ArgumentList $quoted -PassThru -RedirectStandardError $stderr
         # Keep the native handle open so ExitCode remains available after the window closes.
         $null = $process.Handle
         if (-not $process.WaitForExit(60000)) {
@@ -26,6 +41,8 @@ function Invoke-RustGuiTest {
             throw "GUI failed ($mode, exit $($process.ExitCode), marker $marker). $details"
         }
     } finally {
-        $process.Dispose()
+        if ($process) { $process.Dispose() }
+        foreach ($file in $rendererFiles) { Remove-Item -LiteralPath $file }
+        $env:GALLIUM_DRIVER = $oldDriver
     }
 }

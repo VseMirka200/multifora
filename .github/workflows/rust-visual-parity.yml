@@ -9,6 +9,7 @@ on:
       - '.cargo/config.toml'
       - 'scripts/visual/**'
       - 'scripts/build/test_rust_gui.ps1'
+      - 'scripts/build/prepare_test_opengl.ps1'
       - 'crates/multifora-app/**'
 
 permissions:
@@ -35,7 +36,9 @@ jobs:
       - name: Install original application dependencies (comparison only)
         run: python -m pip install -r requirements/runtime.txt
       - name: Capture and compare both themes and identical states
-        run: ./scripts/visual/run_windows.ps1
+        run: |
+          $env:MULTIFORA_TEST_OPENGL_DIR = ./scripts/build/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-test-opengl')
+          ./scripts/visual/run_windows.ps1
       - name: Upload actual screenshots, geometry and difference metrics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

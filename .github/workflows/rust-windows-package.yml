@@ -20,6 +20,11 @@ jobs:
           rustup override set stable
       - name: Build locked standalone EXE and stage resources
         run: ./scripts/build/build_rust_app.ps1
+      - name: Prepare software OpenGL for smoke tests
+        shell: pwsh
+        run: |
+          $renderer = ./scripts/build/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-test-opengl')
+          "MULTIFORA_TEST_OPENGL_DIR=$renderer" | Add-Content -LiteralPath $env:GITHUB_ENV
       - name: Launch bundled GUI using a fresh profile
         shell: pwsh
         run: |
