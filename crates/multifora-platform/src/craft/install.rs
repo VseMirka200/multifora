@@ -191,6 +191,7 @@ fn extract_archive(
     for index in 0..archive.len() {
         cancel.checkpoint()?;
         let mut member = archive.by_index(index).map_err(io::Error::other)?;
+        // Reject invalid UTF-8 names before applying platform-safe path validation.
         let member_name = member.name().map_err(io::Error::other)?;
         let relative = archive_path(member_name.as_ref())?;
         if member
