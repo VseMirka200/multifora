@@ -8,7 +8,7 @@ use eframe::egui::{self, RichText};
 use multifora_app::controller::format_size;
 use multifora_core::operations::OperationResult;
 
-use super::theme::Palette;
+use super::theme::{self, Palette};
 
 pub fn paths(result: &OperationResult, folders: bool) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
@@ -29,19 +29,22 @@ pub enum Action {
 }
 
 pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<Action> {
+    let button = theme::icon_text_button(ui, theme::Icon::Folder, label)
+        .min_size(egui::vec2(0.0, theme::ACTION))
+        .frame(false);
     match paths {
         [] => {
-            ui.add_enabled(false, egui::Button::new(label));
+            ui.add_enabled(false, button);
             None
         }
         [path] => ui
-            .button(label)
+            .add(button)
             .on_hover_text(path.display().to_string())
             .clicked()
             .then(|| Action::Open(path.clone())),
         _ => {
             let mut action = None;
-            ui.menu_button(label, |ui| {
+            egui::menu::MenuButton::from_button(button).ui(ui, |ui| {
                 for path in paths.iter().take(12) {
                     if ui
                         .button(

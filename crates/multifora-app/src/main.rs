@@ -6,6 +6,26 @@ use eframe::egui;
 use multifora_app::controller::{Controller, Resources};
 use multifora_platform::{ipc::collect_startup_files, profile::Profile};
 use std::io;
+use std::sync::{Arc, OnceLock};
+
+fn app_icon() -> Option<Arc<egui::IconData>> {
+    static ICON: OnceLock<Option<Arc<egui::IconData>>> = OnceLock::new();
+    ICON.get_or_init(|| {
+        let icon = image::load_from_memory_with_format(
+            include_bytes!("../../../assets/icon.ico"),
+            image::ImageFormat::Ico,
+        )
+        .ok()?
+        .to_rgba8();
+        let (width, height) = icon.dimensions();
+        Some(Arc::new(egui::IconData {
+            rgba: icon.into_raw(),
+            width,
+            height,
+        }))
+    })
+    .clone()
+}
 
 fn main() {
     if let Err(error) = launch() {
@@ -95,17 +115,8 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(pos) = controller.settings.window_pos {
         viewport = viewport.with_position([pos[0] as f32, pos[1] as f32]);
     }
-    if let Ok(icon) = image::load_from_memory_with_format(
-        include_bytes!("../../../assets/icon.ico"),
-        image::ImageFormat::Ico,
-    ) {
-        let icon = icon.to_rgba8();
-        let (width, height) = icon.dimensions();
-        viewport = viewport.with_icon(egui::IconData {
-            rgba: icon.into_raw(),
-            width,
-            height,
-        });
+    if let Some(icon) = app_icon() {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions {
         viewport,

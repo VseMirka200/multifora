@@ -172,15 +172,15 @@ impl Desktop {
         let p = self.palette;
         let mut action = None;
         egui::ScrollArea::vertical().id_salt("support_page").show(ui,|ui|{
-            for (key,title,description) in [
-                ("guide","Руководство","Настройка операций и обработка файлов."),
-                ("updates","Проверить обновления","Посмотреть, доступна ли новая версия."),
-                ("save","Журнал операций","Посмотреть ход операций и сообщения об ошибках."),
-                ("feedback","Обратная связь","Сообщить об ошибке, задать вопрос или предложить улучшение."),
-                ("help","О программе","Версия и сведения о проекте."),
+            for (key,icon,title,description) in [
+                ("guide",theme::Icon::Guide,"Руководство","Настройка операций и обработка файлов."),
+                ("updates",theme::Icon::Updates,"Проверить обновления","Посмотреть, доступна ли новая версия."),
+                ("document",theme::Icon::Document,"Журнал операций","Посмотреть ход операций и сообщения об ошибках."),
+                ("feedback",theme::Icon::Queue,"Обратная связь","Сообщить об ошибке, задать вопрос или предложить улучшение."),
+                ("help",theme::Icon::Help,"О программе","Версия и сведения о проекте."),
             ]{
                 let enabled=key!="updates"||!self.support_state.busy();
-                let response=ui.add_enabled_ui(enabled,|ui|theme::support_card(ui,p,key,title,description)).inner;
+                let response=ui.add_enabled_ui(enabled,|ui|theme::support_card(ui,p,icon,title,description)).inner;
                 if response.clicked(){action=Some(key);}
                 if key=="updates"&&!self.support_state.feedback.is_empty(){
                     theme::card(p).show(ui,|ui|{
@@ -201,7 +201,7 @@ impl Desktop {
                         }
                     });
                 }
-                ui.add_space(8.0);
+                ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
             }
         });
         match action {
@@ -213,7 +213,7 @@ impl Desktop {
                     self.error(error);
                 }
             }
-            Some("save") => self.logs = true,
+            Some("document") => self.logs = true,
             Some("feedback") => ctx.open_url(egui::OpenUrl::new_tab(
                 "https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/",
             )),
@@ -231,7 +231,9 @@ impl Desktop {
         let close = theme::dialog(ctx, self.palette, "О программе", size, |ui| {
             ui.add_space(12.0);
             ui.allocate_ui_with_layout([ui.available_width(), 264.0].into(), egui::Layout::top_down(egui::Align::Center), |ui| {
-                    ui.add(egui::Image::new(egui::include_image!("../../../../assets/icon.ico")).fit_to_exact_size(Vec2::splat(52.0)));
+                    if let Some(texture) = theme::app_icon_texture(ui.ctx()) {
+                        ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(Vec2::splat(52.0)));
+                    }
                     ui.label(RichText::new("Мультифора").size(22.0).strong().color(palette.text));
                     egui::Frame::new().fill(palette.surface).corner_radius(10)
                         .stroke(egui::Stroke::new(1.0_f32, palette.border))

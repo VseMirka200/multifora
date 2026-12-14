@@ -12,10 +12,10 @@ fn section(
     theme::card(palette).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(title).size(16.0).strong());
-        ui.add_space(4.0);
+        ui.add_space(theme::FIELD_GAP);
         body(ui);
     });
-    ui.add_space(8.0);
+    ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
 }
 
 fn switch_row(
@@ -27,14 +27,16 @@ fn switch_row(
 ) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 54.0).max(100.0));
+            ui.set_width((ui.available_width() - 44.0 - ui.spacing().item_spacing.x).max(0.0));
             ui.label(RichText::new(title).strong());
             if !detail.is_empty() {
                 ui.label(RichText::new(detail).size(13.0).color(palette.muted));
             }
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::switch(ui, palette, value).on_hover_text(title);
+            theme::switch(ui, palette, value)
+                .accessible_name(title)
+                .on_hover_text(title);
         });
     });
 }
@@ -45,17 +47,24 @@ impl Desktop {
         let p = self.palette;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(184.0, 0.0), Layout::top_down(Align::Min), |ui| {
-                for (index, label, icon) in [
-                    (0, "Основные", "settings"),
-                    (1, "Очередь файлов", "queue"),
-                    (2, "Windows", "windows"),
-                    (3, "Движки", "convert"),
-                ] {
-                    if theme::navigation_button(ui, p, icon, label, self.settings_page == index, 184.0, 34.0).clicked() {
+                ui.add_space(theme::SECTION_GAP);
+                theme::navigation(ui, p, "settings_indicator", false, |ui| {
+                    let buttons = [
+                        (0, "Основные", theme::Icon::Settings),
+                        (1, "Очередь файлов", theme::Icon::Queue),
+                        (2, "Windows", theme::Icon::Folder),
+                        (3, "Движки", theme::Icon::Convert),
+                    ].map(|(index, label, icon)| {
+                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, 184.0, 34.0)
+                    });
+                    let keyboard = theme::arrow_selection(ui, &buttons, egui::Key::ArrowUp, egui::Key::ArrowDown);
+                    if let Some(index) = keyboard.or_else(|| buttons.iter().position(egui::Response::clicked)) {
                         self.settings_page = index;
                     }
-                }
+                    Some(buttons[self.settings_page].rect)
+                });
             });
+            ui.add_space(theme::SECTION_GAP);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical().id_salt(("settings", self.settings_page)).auto_shrink([false, false]).show(ui, |ui| {
@@ -85,7 +94,7 @@ impl Desktop {
                         });
                         section(ui,p,"Уведомления",|ui|{
                             switch_row(ui,p,&mut self.app.settings.disable_warning_dialogs,"Предупреждения в строке состояния","Показывать предупреждения внизу окна без всплывающих диалогов.");
-                            ui.separator();
+                            ui.add_space(theme::FIELD_GAP);
                             switch_row(ui,p,&mut self.app.settings.skip_copy_confirmations,"Пропускать подтверждение при сохранении копий","Действует для конвертации, объединения и сжатия с сохранением исходников.");
                         });
                         section(ui,p,"Обновления",|ui|{
@@ -294,8 +303,12 @@ impl Desktop {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui
                                 .add(
-                                    egui::Button::new("Создать ярлык")
-                                        .min_size(Vec2::new(128.0, 28.0)),
+                                    theme::icon_text_button(
+                                        ui,
+                                        theme::Icon::AddFile,
+                                        "Создать ярлык",
+                                    )
+                                    .min_size(Vec2::new(128.0, theme::CONTROL)),
                                 )
                                 .clicked()
                             {
@@ -339,12 +352,20 @@ impl Desktop {
                             shell::is_context_menu_registered(&exe, true).unwrap_or(false);
                         if ui
                             .add(
-                                egui::Button::new(if installed {
-                                    "Удалить пункт"
-                                } else {
-                                    "Добавить пункт"
-                                })
-                                .min_size(Vec2::new(128.0, 28.0)),
+                                theme::icon_text_button(
+                                    ui,
+                                    if installed {
+                                        theme::Icon::Remove
+                                    } else {
+                                        theme::Icon::AddFile
+                                    },
+                                    if installed {
+                                        "Удалить пункт"
+                                    } else {
+                                        "Добавить пункт"
+                                    },
+                                )
+                                .min_size(Vec2::new(128.0, theme::CONTROL)),
                             )
                             .clicked()
                         {

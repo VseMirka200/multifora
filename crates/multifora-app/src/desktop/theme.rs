@@ -1,7 +1,16 @@
 //! Colors, dimensions and icons for the desktop theme.
+use super::motion;
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Vec2};
 
 pub const CONTROL: f32 = 28.0;
+pub const FIELD_GAP: f32 = 4.0;
+pub const GAP: f32 = 6.0;
+pub const SECTION_GAP: f32 = 8.0;
+pub const APP_INSET: i8 = 16;
+pub const CARD_INSET: i8 = 10;
+pub const DIALOG_INSET: i8 = 12;
+const ICON_SIZE: f32 = 18.0;
+const NAV_ICON_SIZE: f32 = 16.0;
 pub const ACTION: f32 = 34.0;
 pub const ROW: f32 = 32.0;
 
@@ -101,10 +110,10 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
     ] {
         widget.corner_radius = CornerRadius::same(6);
     }
-    style.spacing.item_spacing = Vec2::new(8.0, 4.0);
+    style.spacing.item_spacing = Vec2::new(GAP, FIELD_GAP);
     style.spacing.interact_size = Vec2::new(40.0, CONTROL);
-    style.spacing.button_padding = Vec2::new(8.0, 4.0);
-    style.spacing.window_margin = egui::Margin::same(12);
+    style.spacing.button_padding = Vec2::new(8.0, FIELD_GAP);
+    style.spacing.window_margin = egui::Margin::same(DIALOG_INSET);
     style.spacing.menu_margin = egui::Margin::same(6);
     style
         .text_styles
@@ -163,7 +172,7 @@ pub fn card(p: Palette) -> egui::Frame {
         .fill(p.surface)
         .stroke(Stroke::new(1.0_f32, p.border))
         .corner_radius(7)
-        .inner_margin(egui::Margin::same(10))
+        .inner_margin(egui::Margin::same(CARD_INSET))
 }
 
 pub fn dialog(
@@ -179,6 +188,9 @@ pub fn dialog(
         .with_resizable(false)
         .with_minimize_button(false)
         .with_maximize_button(false);
+    if let Some(icon) = crate::app_icon() {
+        builder = builder.with_icon(icon);
+    }
     if let Some(parent) = ctx.input(|input| input.viewport().inner_rect) {
         builder = builder.with_position(parent.center() - Vec2::from(size) / 2.0);
     }
@@ -201,7 +213,11 @@ pub fn dialog(
             } else {
                 ctx.root_ui(|ui| {
                     egui::CentralPanel::default()
-                        .frame(egui::Frame::new().fill(palette.window).inner_margin(12))
+                        .frame(
+                            egui::Frame::new()
+                                .fill(palette.window)
+                                .inner_margin(DIALOG_INSET),
+                        )
                         .show(ui, &mut content)
                         .inner
                 }) || ctx.input(|input| input.viewport().close_requested())
@@ -211,63 +227,262 @@ pub fn dialog(
     )
 }
 
-macro_rules! icon_source {
-    ($light:expr,$name:literal) => {
-        if $light {
-            egui::include_image!(concat!("../../../../assets/ui/icons/light/", $name, ".svg"))
-        } else {
-            egui::include_image!(concat!("../../../../assets/ui/icons/dark/", $name, ".svg"))
-        }
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Rename,
+    Convert,
+    Compress,
+    Merge,
+    Settings,
+    Help,
+    AddFile,
+    AddFolder,
+    Remove,
+    Save,
+    Queue,
+    Folder,
+    Guide,
+    Updates,
+    Document,
+    Calendar,
+    Camera,
+    Number,
+    Width,
+    Height,
+    Search,
+    Chevron,
+    Next,
+    ClearSelection,
+    SelectAll,
+}
+
+#[derive(Clone, Copy)]
+enum IconTone {
+    Normal,
+    Accent,
+    Primary,
+}
+
+macro_rules! svg {
+    ($variant:expr, $name:literal) => {
+        egui::include_image!(concat!(
+            "../../../../assets/ui/icons/",
+            $variant,
+            "/",
+            $name,
+            ".svg"
+        ))
     };
 }
 
-fn icon_source(light: bool, name: &str) -> egui::ImageSource<'static> {
-    match name {
-        "rename" => icon_source!(light, "rename"),
-        "convert" => icon_source!(light, "convert"),
-        "compress" => icon_source!(light, "compress"),
-        "merge" => icon_source!(light, "merge"),
-        "settings" => icon_source!(light, "settings"),
-        "help" => icon_source!(light, "help"),
-        "add-file" => icon_source!(light, "add-file"),
-        "add-folder" => icon_source!(light, "add-folder"),
-        "remove" => icon_source!(light, "remove"),
-        "save" => icon_source!(light, "save"),
-        "queue" => icon_source!(light, "queue"),
-        "windows" => icon_source!(light, "choose-folder"),
-        "guide" => icon_source!(light, "guide"),
-        "updates" => icon_source!(light, "updates"),
-        "feedback" => icon_source!(light, "document"),
-        _ => icon_source!(light, "document"),
+macro_rules! themed_icon {
+    ($light:expr, $tone:expr, $name:literal $(, $role:ident)*) => {{
+        match ($light, $tone) {
+            $(themed_icon!(@light $role) => svg!(themed_icon!(@light_dir $role), $name),
+              themed_icon!(@dark $role) => svg!(themed_icon!(@dark_dir $role), $name),)*
+            (true, _) => svg!("light", $name),
+            (false, _) => svg!("dark", $name),
+        }
+    }};
+    (@light accent) => { (true, IconTone::Accent) };
+    (@dark accent) => { (false, IconTone::Accent) };
+    (@light_dir accent) => { "light-accent" };
+    (@dark_dir accent) => { "dark-accent" };
+    (@light primary) => { (true, IconTone::Primary) };
+    (@dark primary) => { (false, IconTone::Primary) };
+    (@light_dir primary) => { "on-color" };
+    (@dark_dir primary) => { "ink" };
+}
+
+impl Icon {
+    fn source(self, light: bool, tone: IconTone) -> egui::ImageSource<'static> {
+        match self {
+            Self::Rename => themed_icon!(light, tone, "rename", accent, primary),
+            Self::Convert => themed_icon!(light, tone, "convert", accent, primary),
+            Self::Compress => themed_icon!(light, tone, "compress", accent, primary),
+            Self::Merge => themed_icon!(light, tone, "merge", accent, primary),
+            Self::Settings => themed_icon!(light, tone, "settings", accent),
+            Self::Help => themed_icon!(light, tone, "help", accent),
+            Self::AddFile => themed_icon!(light, tone, "add-file", primary),
+            Self::AddFolder => themed_icon!(light, tone, "add-folder"),
+            Self::Remove => themed_icon!(light, tone, "remove"),
+            Self::Save => themed_icon!(light, tone, "save", primary),
+            Self::Queue => themed_icon!(light, tone, "queue", accent),
+            Self::Folder => themed_icon!(light, tone, "choose-folder", accent),
+            Self::Guide => themed_icon!(light, tone, "guide", accent),
+            Self::Updates => themed_icon!(light, tone, "updates", accent, primary),
+            Self::Document => themed_icon!(light, tone, "document", accent),
+            Self::Calendar => themed_icon!(light, tone, "calendar"),
+            Self::Camera => themed_icon!(light, tone, "camera"),
+            Self::Number => themed_icon!(light, tone, "number"),
+            Self::Width => themed_icon!(light, tone, "width"),
+            Self::Height => themed_icon!(light, tone, "height"),
+            Self::Search => themed_icon!(light, tone, "search"),
+            Self::Chevron => themed_icon!(light, tone, "chevron"),
+            Self::Next => themed_icon!(light, tone, "next"),
+            Self::ClearSelection => themed_icon!(light, tone, "clear-selection"),
+            Self::SelectAll => themed_icon!(light, tone, "select-all"),
+        }
+    }
+
+    fn image(self, ui: &egui::Ui, tone: IconTone, size: f32) -> egui::Image<'static> {
+        egui::Image::new(self.source(!ui.visuals().dark_mode, tone))
+            .fit_to_exact_size(Vec2::splat(size))
     }
 }
 
-pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response {
-    let source = icon_source(!ui.visuals().dark_mode, name);
-    ui.add(
-        egui::Button::image_and_text(
-            egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
-            text,
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
+    ui.add(icon_text_button(ui, icon, text))
+}
+
+pub fn icon_text_button<'a>(
+    ui: &egui::Ui,
+    icon: Icon,
+    text: impl Into<egui::WidgetText> + 'a,
+) -> egui::Button<'a> {
+    egui::Button::image_and_text(icon.image(ui, IconTone::Normal, ICON_SIZE), text.into())
+        .gap(GAP)
+        .min_size(Vec2::new(0.0, CONTROL))
+}
+
+pub fn icon_button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let width = ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
+            .size()
+            .x
+    });
+    (width + ICON_SIZE + GAP + 2.0 * ui.spacing().button_padding.x).ceil()
+}
+pub fn field_label(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let palette = Palette::new(!ui.visuals().dark_mode);
+    ui.label(egui::RichText::new(text).size(13.0).color(palette.muted))
+}
+
+pub fn combo_box(id: &str, width: f32) -> egui::ComboBox<'_> {
+    egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .wrap_mode(egui::TextWrapMode::Truncate)
+        .icon(|ui, rect, _, open| chevron(ui, rect.center(), open, ui.is_enabled()))
+}
+
+pub fn chevron(ui: &egui::Ui, center: egui::Pos2, open: bool, enabled: bool) {
+    let size = Vec2::splat(NAV_ICON_SIZE);
+    Icon::Chevron
+        .image(ui, IconTone::Normal, NAV_ICON_SIZE)
+        .tint(if enabled {
+            Color32::WHITE
+        } else {
+            Color32::WHITE.gamma_multiply(0.55)
+        })
+        .rotate(
+            if open { std::f32::consts::PI } else { 0.0 },
+            Vec2::splat(0.5),
         )
-        .min_size(Vec2::new(0.0, CONTROL)),
-    )
+        .paint_at(ui, egui::Rect::from_center_size(center, size));
+}
+
+pub fn popup_arrow(ui: &egui::Ui, button: &egui::Response) {
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(button));
+    chevron(
+        ui,
+        button.rect.right_center() - egui::vec2(12.0, 0.0),
+        open,
+        button.enabled(),
+    );
+}
+
+pub fn segmented(ui: &mut egui::Ui, options: &[&str], selected: usize) -> Option<usize> {
+    let palette = Palette::new(!ui.visuals().dark_mode);
+    let border = Stroke::new(1.0, palette.border);
+    let outline = ui.painter().add(egui::Shape::Noop);
+    let separators = ui.painter().add(egui::Shape::Noop);
+    let indicator = ui.painter().add(egui::Shape::Noop);
+    let mut target = None;
+    let mut lines = Vec::with_capacity(options.len().saturating_sub(1));
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let width = ui.available_width() / options.len() as f32;
+        let mut clicked = None;
+        for (index, &label) in options.iter().enumerate() {
+            let active = index == selected;
+            let text = egui::RichText::new(label).color(if active {
+                palette.accent
+            } else {
+                palette.text
+            });
+            let hover = ui.painter().add(egui::Shape::Noop);
+            let button = egui::Button::new(text)
+                .selected(active)
+                .truncate()
+                .frame(false);
+            let response = ui.add_sized([width, CONTROL], button);
+            if active {
+                target = Some(response.rect.shrink(2.0));
+            }
+            paint_hover(
+                ui,
+                hover,
+                response.rect.shrink(2.0),
+                &response,
+                palette,
+                active,
+            );
+            if index > 0 {
+                let inner = response.rect.shrink2(egui::vec2(0.0, 5.0));
+                lines.push(egui::Shape::line_segment(
+                    [inner.left_top(), inner.left_bottom()],
+                    border,
+                ));
+            }
+            if response.clicked() {
+                clicked = Some(index);
+            }
+        }
+        clicked
+    });
+    ui.painter().set(
+        outline,
+        egui::Shape::rect_stroke(row.response.rect, 6, border, egui::StrokeKind::Inside),
+    );
+    ui.painter().set(separators, egui::Shape::Vec(lines));
+    if let Some(target) = target {
+        let id = ui.scope_id().with(("segments", options[0]));
+        let rect = indicator_rect(ui, id, target, 0.170);
+        ui.painter()
+            .set(indicator, selection_shape(rect, palette, false));
+    }
+    row.inner
 }
 
 pub fn primary_icon_button(
     ui: &mut egui::Ui,
     p: Palette,
-    name: &str,
+    icon: Icon,
     text: &str,
 ) -> egui::Response {
-    let source = icon_source(ui.visuals().dark_mode, name);
-    ui.add(
-        egui::Button::image_and_text(
-            egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
-            egui::RichText::new(text).color(p.on_accent),
-        )
-        .fill(p.accent)
-        .min_size(Vec2::new(0.0, CONTROL)),
+    ui.add(primary_button(ui, p, icon, text, ui.is_enabled()).fill(p.accent))
+}
+
+pub fn primary_button(
+    ui: &egui::Ui,
+    p: Palette,
+    icon: Icon,
+    text: impl Into<String>,
+    enabled: bool,
+) -> egui::Button<'static> {
+    let (tone, color) = if enabled {
+        (IconTone::Primary, p.on_accent)
+    } else {
+        (IconTone::Normal, p.muted)
+    };
+    egui::Button::image_and_text(
+        icon.image(ui, tone, ICON_SIZE),
+        egui::RichText::new(text).color(color),
     )
+    .gap(GAP)
+    .min_size(Vec2::new(0.0, CONTROL))
 }
 
 fn mix(first: Color32, second: Color32, weight: f32) -> Color32 {
@@ -288,11 +503,11 @@ pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response
     }
     let track = egui::Rect::from_center_size(rect.center(), Vec2::new(38.0, 18.0));
     let t = ui.ctx().animate_bool(response.id, *value);
-    let color = if *value && ui.is_enabled() {
-        p.accent
-    } else {
-        mix(p.surface, p.text, 0.5)
-    };
+    let color = mix(
+        mix(p.surface, p.text, 0.5),
+        p.accent,
+        if ui.is_enabled() { t } else { 0.0 },
+    );
     ui.painter().rect_filled(track, 9, color);
     let thumb = egui::pos2(
         egui::lerp(track.left() + 9.0..=track.right() - 9.0, t),
@@ -307,80 +522,217 @@ pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response
             egui::StrokeKind::Outside,
         );
     }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Switch, ui.is_enabled(), *value, "")
+    });
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+pub fn navigation(
+    ui: &mut egui::Ui,
+    palette: Palette,
+    id: &str,
+    underline: bool,
+    buttons: impl FnOnce(&mut egui::Ui) -> Option<egui::Rect>,
+) {
+    let indicator = ui.painter().add(egui::Shape::Noop);
+    let id = ui.make_persistent_id(id);
+    if let Some(target) = buttons(ui) {
+        let rect = indicator_rect(ui, id, target, 0.180);
+        ui.painter()
+            .set(indicator, selection_shape(rect, palette, underline));
+    } else {
+        ui.data_mut(|data| data.remove::<motion::Motion<egui::Rect>>(id));
+    }
+}
+
+pub fn arrow_selection(
+    ui: &egui::Ui,
+    buttons: &[egui::Response],
+    backward: egui::Key,
+    forward: egui::Key,
+) -> Option<usize> {
+    if !ui.is_enabled() {
+        return None;
+    }
+    let current = buttons.iter().position(egui::Response::has_focus)?;
+    let next = ui.input_mut(|input| {
+        if input.consume_key(egui::Modifiers::NONE, backward) {
+            Some((current + buttons.len() - 1) % buttons.len())
+        } else if input.consume_key(egui::Modifiers::NONE, forward) {
+            Some((current + 1) % buttons.len())
+        } else {
+            None
+        }
+    })?;
+    buttons[next].request_focus();
+    Some(next)
+}
+
+pub fn drop_outline(ui: &egui::Ui, rect: egui::Rect, accent: Color32) {
+    let dragging = ui.input(|input| {
+        !input.raw.hovered_files.is_empty()
+            && input
+                .pointer
+                .hover_pos()
+                .is_none_or(|position| rect.contains(position))
+    });
+    if dragging {
+        let rect = rect.shrink(2.0);
+        ui.painter().extend(egui::Shape::dashed_line(
+            &[
+                rect.left_top(),
+                rect.right_top(),
+                rect.right_bottom(),
+                rect.left_bottom(),
+                rect.left_top(),
+            ],
+            Stroke::new(2.0, accent),
+            5.0,
+            3.0,
+        ));
+    }
+}
+
+fn indicator_rect(ui: &egui::Ui, id: egui::Id, target: egui::Rect, duration: f32) -> egui::Rect {
+    motion::target(
+        ui.ctx(),
+        id,
+        target,
+        duration,
+        motion::ease_out,
+        |from, to, t| {
+            egui::Rect::from_min_size(
+                from.min + (to.min - from.min) * t,
+                egui::lerp(from.size()..=to.size(), t),
+            )
+        },
+    )
+}
+
+fn selection_shape(rect: egui::Rect, p: Palette, underline: bool) -> egui::Shape {
+    let background = egui::Shape::rect_filled(rect, 6, p.selection);
+    let outline = egui::Shape::rect_stroke(
+        rect,
+        6,
+        Stroke::new(1.0, p.accent),
+        egui::StrokeKind::Inside,
+    );
+    let mut shapes = vec![background, outline];
+    if underline {
+        shapes.push(egui::Shape::line_segment(
+            [
+                rect.left_bottom() + egui::vec2(6.0, -0.5),
+                rect.right_bottom() - egui::vec2(6.0, 0.5),
+            ],
+            Stroke::new(2.0, p.accent),
+        ));
+    }
+    egui::Shape::Vec(shapes)
+}
+
+fn paint_hover(
+    ui: &egui::Ui,
+    shape: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    response: &egui::Response,
+    p: Palette,
+    selected: bool,
+) {
+    let active = response.hovered() || response.has_focus();
+    let alpha = ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        active && !selected && ui.is_enabled(),
+        0.120,
+    );
+    if alpha > 0.0 {
+        let fill = p.selection.gamma_multiply(
+            alpha
+                * if response.is_pointer_button_down_on() {
+                    1.0
+                } else {
+                    0.65
+                },
+        );
+        ui.painter()
+            .set(shape, egui::Shape::rect_filled(rect, 6, fill));
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            6,
+            Stroke::new(1.0, p.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 pub fn navigation_button(
     ui: &mut egui::Ui,
     p: Palette,
-    name: &str,
+    icon: Icon,
     text: &str,
     selected: bool,
     width: f32,
     height: f32,
 ) -> egui::Response {
-    let source = icon_source(!ui.visuals().dark_mode, name);
-    ui.scope(|ui| {
-        let widgets = &mut ui.visuals_mut().widgets;
-        widgets.inactive.bg_fill = if selected {
-            p.selection
-        } else {
-            Color32::TRANSPARENT
-        };
-        widgets.inactive.weak_bg_fill = widgets.inactive.bg_fill;
-        widgets.inactive.bg_stroke = if selected {
-            Stroke::new(1.0_f32, p.accent)
-        } else {
-            Stroke::NONE
-        };
-        widgets.inactive.fg_stroke.color = if selected { p.accent } else { p.muted };
-        widgets.hovered.bg_fill = p.selection;
-        widgets.hovered.weak_bg_fill = p.selection;
-        widgets.hovered.fg_stroke.color = p.accent;
-        let button = egui::Button::image_and_text(
-            egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
-            text,
-        )
-        .min_size(Vec2::new(width, height));
-        ui.add(button)
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-    })
-    .inner
+    let tone = if selected {
+        IconTone::Accent
+    } else {
+        IconTone::Normal
+    };
+    let hover = ui.painter().add(egui::Shape::Noop);
+    let button = egui::Button::image_and_text(
+        icon.image(ui, tone, NAV_ICON_SIZE),
+        egui::RichText::new(text).color(if selected { p.accent } else { p.muted }),
+    )
+    .min_size(Vec2::new(width, height))
+    .gap(GAP)
+    .selected(selected)
+    .fill(Color32::TRANSPARENT)
+    .stroke(Stroke::NONE);
+    let response = ui.add(button);
+    paint_hover(ui, hover, response.rect, &response, p, selected);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn support_card(
     ui: &mut egui::Ui,
     p: Palette,
-    name: &str,
+    icon: Icon,
     title: &str,
     detail: &str,
 ) -> egui::Response {
-    let source = icon_source(!ui.visuals().dark_mode, name);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), egui::Sense::click());
-    let fill = if response.hovered() {
-        mix(p.surface, p.accent, 0.18)
-    } else {
-        p.surface
-    };
+    let hover = ui.ctx().animate_bool_with_time(
+        response.id.with("hover"),
+        response.hovered() || response.has_focus(),
+        0.120,
+    );
+    let fill = mix(
+        p.surface,
+        p.accent,
+        hover
+            * if response.is_pointer_button_down_on() {
+                0.25
+            } else {
+                0.18
+            },
+    );
     ui.painter().rect_filled(rect, 7, fill);
     ui.painter().rect_stroke(
         rect,
         7,
-        Stroke::new(1.0_f32, p.border),
+        Stroke::new(1.0_f32, mix(p.border, p.accent, hover * 0.6)),
         egui::StrokeKind::Inside,
     );
-    let icon = egui::Rect::from_center_size(
+    let icon_rect = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 28.0, rect.center().y),
-        Vec2::splat(36.0),
+        Vec2::splat(22.0),
     );
-    ui.painter().rect_filled(icon, 6, p.raised);
-    egui::Image::new(source)
-        .fit_to_exact_size(Vec2::splat(20.0))
-        .paint_at(
-            ui,
-            egui::Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
-        );
+    icon.image(ui, IconTone::Accent, 22.0)
+        .paint_at(ui, icon_rect);
     ui.painter().text(
         egui::pos2(rect.left() + 54.0, rect.top() + 17.0),
         egui::Align2::LEFT_CENTER,
@@ -395,28 +747,125 @@ pub fn support_card(
         FontId::proportional(13.0),
         p.muted,
     );
-    ui.painter().text(
-        egui::pos2(rect.right() - 16.0, rect.center().y),
-        egui::Align2::RIGHT_CENTER,
-        "›",
-        FontId::proportional(22.0),
-        p.muted,
+    paint_icon(
+        ui,
+        Icon::Next,
+        rect.right_center() - Vec2::new(18.0, 0.0),
+        NAV_ICON_SIZE,
     );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn empty_queue_icon(ui: &mut egui::Ui) {
-    let source = if ui.visuals().dark_mode {
-        egui::include_image!("../../../../assets/ui/icons/dark-accent/document.svg")
-    } else {
-        egui::include_image!("../../../../assets/ui/icons/light-accent/document.svg")
-    };
-    ui.add(egui::Image::new(source).fit_to_exact_size(Vec2::splat(28.0)));
+    let palette = Palette::new(!ui.visuals().dark_mode);
+    let (badge, _) = ui.allocate_exact_size(egui::vec2(52.0, 42.0), egui::Sense::hover());
+    ui.painter().rect_filled(badge, 8, palette.raised);
+    Icon::Queue.image(ui, IconTone::Accent, 26.0).paint_at(
+        ui,
+        egui::Rect::from_center_size(badge.center(), Vec2::splat(26.0)),
+    );
+}
+
+pub fn paint_icon(ui: &egui::Ui, icon: Icon, center: egui::Pos2, size: f32) {
+    icon.image(ui, IconTone::Normal, size)
+        .paint_at(ui, egui::Rect::from_center_size(center, Vec2::splat(size)));
+}
+
+pub fn app_icon_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("multifora_icon_texture");
+    if let Some(texture) = ctx.data(|data| data.get_temp(id)) {
+        return Some(texture);
+    }
+    let icon = crate::app_icon()?;
+    let image = egui::ColorImage::from_rgba_unmultiplied(
+        [icon.width as usize, icon.height as usize],
+        &icon.rgba,
+    );
+    let texture = ctx.load_texture("multifora-icon", image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    Some(texture)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_icons_load_at_control_and_high_dpi_sizes() {
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        assert!(Icon::Rename
+            .source(false, IconTone::Accent)
+            .uri()
+            .unwrap()
+            .ends_with("/dark-accent/rename.svg"));
+        assert!(Icon::AddFile
+            .source(false, IconTone::Primary)
+            .uri()
+            .unwrap()
+            .ends_with("/ink/add-file.svg"));
+        assert!(Icon::AddFile
+            .source(true, IconTone::Primary)
+            .uri()
+            .unwrap()
+            .ends_with("/on-color/add-file.svg"));
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            for icon in [
+                Icon::Rename,
+                Icon::Convert,
+                Icon::Compress,
+                Icon::Merge,
+                Icon::Settings,
+                Icon::Help,
+                Icon::AddFile,
+                Icon::AddFolder,
+                Icon::Remove,
+                Icon::Save,
+                Icon::Queue,
+                Icon::Folder,
+                Icon::Guide,
+                Icon::Updates,
+                Icon::Document,
+                Icon::Calendar,
+                Icon::Camera,
+                Icon::Number,
+                Icon::Width,
+                Icon::Height,
+                Icon::Search,
+                Icon::Chevron,
+                Icon::Next,
+                Icon::ClearSelection,
+                Icon::SelectAll,
+            ] {
+                for light in [false, true] {
+                    for tone in [IconTone::Normal, IconTone::Accent, IconTone::Primary] {
+                        for size in [ICON_SIZE, 2.0 * ICON_SIZE] {
+                            let source = icon.source(light, tone);
+                            let name = source.uri().unwrap().to_owned();
+                            let image =
+                                egui::Image::new(source).fit_to_exact_size(Vec2::splat(size));
+                            let loaded = image
+                                .load_for_size(ctx, Vec2::splat(size))
+                                .unwrap_or_else(|error| panic!("{name}: {error}"));
+                            assert!(
+                                matches!(loaded, egui::load::TexturePoll::Ready { .. }),
+                                "{name}: waiting for icon texture"
+                            );
+                        }
+                    }
+                }
+            }
+            let about_icon = app_icon_texture(ctx).expect("application icon");
+            let icon = crate::app_icon().unwrap();
+            assert_eq!(
+                about_icon.size(),
+                [icon.width as usize, icon.height as usize]
+            );
+            assert_eq!(app_icon_texture(ctx).unwrap().id(), about_icon.id());
+        });
+        output.textures_delta.clear();
+    }
 
     #[test]
     fn explicit_multifora_theme_overrides_the_host_theme() {

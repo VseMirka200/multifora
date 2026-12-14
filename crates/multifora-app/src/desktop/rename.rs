@@ -1,5 +1,5 @@
 use super::theme;
-use eframe::egui::{self, ComboBox, TextBuffer};
+use eframe::egui::{self, TextBuffer};
 use multifora_core::{
     template_library::migrate_rename_rule,
     templates::{RenameRule, CUSTOM_RENAME_RULE, NUMBERING_MODES, RENAME_RULES},
@@ -53,13 +53,17 @@ impl RenameEditor {
         let before_rule = self.rule.clone();
         let before_data = self.data.clone();
         let mut action = None;
-        let rule_width = (ui.available_width() * 0.30).clamp(255.0, 310.0);
+        let share = if self.rule == "Нумерация" {
+            0.33
+        } else {
+            0.275
+        };
+        let rule_width = (ui.available_width() * share).max(250.0);
         let row = ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(rule_width);
-                let label = ui.label("Правило");
-                ComboBox::from_id_salt("rename_rule")
-                    .width(rule_width)
+                let label = theme::field_label(ui, "Правило");
+                theme::combo_box("rename_rule", rule_width)
                     .selected_text(&self.rule)
                     .show_ui(ui, |ui| {
                         for rule in RENAME_RULES {
@@ -189,7 +193,7 @@ impl RenameEditor {
 
     fn numbering_mode(&mut self, ui: &mut egui::Ui) {
         let current = self.numbering_index();
-        let Some(mode) = buttons(ui, ["Простая", "С префиксом", "С датой"], current)
+        let Some(mode) = theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
         else {
             return;
         };
@@ -240,7 +244,7 @@ impl RenameEditor {
 
     fn custom_fields(&mut self, ui: &mut egui::Ui) -> Option<TemplateAction> {
         let mut mask = self.data["template"].as_str().unwrap_or("").to_owned();
-        let label = ui.label("Маска имени");
+        let label = theme::field_label(ui, "Маска имени");
         let mut edit = egui::TextEdit::singleline(&mut mask)
             .id_salt("rename_template_mask")
             .min_size(egui::vec2(ui.available_width(), theme::CONTROL))
@@ -249,17 +253,19 @@ impl RenameEditor {
         let response = edit.response.response.labelled_by(label.id);
         let mut action = None;
         let token = ui.columns_const(|[save, manage, insert]| {
-            if theme::icon_button(save, "save", "Сохранить")
+            if theme::icon_button(save, theme::Icon::Save, "Сохранить")
                 .on_hover_text("Сохранить текущее правило как шаблон")
                 .clicked()
             {
                 action = Some(TemplateAction::Save);
             }
-            if theme::icon_button(manage, "queue", "Шаблоны").clicked() {
+            if theme::icon_button(manage, theme::Icon::Queue, "Шаблоны").clicked() {
                 action = Some(TemplateAction::Manage);
             }
-            let menu_button = theme::icon_button(insert, "add-file", "Вставить поле ▾");
-            field_menu(&menu_button)
+            let menu_button = theme::icon_button(insert, theme::Icon::AddFile, "Вставить поле");
+            let field = field_menu(&menu_button);
+            theme::popup_arrow(insert, &menu_button);
+            field
         });
         if let Some(token) = token {
             let cursor = edit.state.cursor.char_range().unwrap_or_else(|| {
@@ -288,46 +294,70 @@ impl RenameEditor {
 fn field_menu(button: &egui::Response) -> Option<&'static str> {
     let mut selected = None;
     egui::Popup::menu(button).show(|ui| {
-        for (index, fields) in TEMPLATE_FIELDS.iter().enumerate() {
-            if index > 0 {
-                ui.separator();
-            }
-            for (label, token) in *fields {
-                if ui.button(format!("{label} · {token}")).clicked() {
-                    selected = Some(*token);
-                    ui.close();
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let height = ui.ctx().content_rect().height() - 24.0;
+        egui::ScrollArea::vertical()
+            .max_height(height)
+            .show(ui, |ui| {
+                for (index, fields) in TEMPLATE_FIELDS.iter().enumerate() {
+                    if index > 0 {
+                        ui.separator();
+                    }
+                    for (label, token, icon) in *fields {
+                        if ui
+                            .add(
+                                theme::icon_text_button(ui, *icon, format!("{label} · {token}"))
+                                    .frame(false),
+                            )
+                            .clicked()
+                        {
+                            selected = Some(*token);
+                            ui.close();
+                        }
+                    }
                 }
-            }
-        }
+            });
     });
     selected
 }
 
-const TEMPLATE_FIELDS: &[&[(&str, &str)]] = &[
+const TEMPLATE_FIELDS: &[&[(&str, &str, theme::Icon)]] = &[
     &[
-        ("Исходное имя", "{name}"),
-        ("Имя строчными", "{name:lower}"),
-        ("Имя прописными", "{name:upper}"),
-        ("Имя с заглавных букв", "{name:title}"),
-        ("Расширение без точки", "{ext}"),
-        ("Имя родительской папки", "{parent}"),
-        ("Размер файла в байтах", "{size}"),
+        ("Исходное имя", "{name}", theme::Icon::Rename),
+        ("Имя строчными", "{name:lower}", theme::Icon::Rename),
+        ("Имя прописными", "{name:upper}", theme::Icon::Rename),
+        ("Имя с заглавных букв", "{name:title}", theme::Icon::Rename),
+        ("Расширение без точки", "{ext}", theme::Icon::Document),
+        ("Имя родительской папки", "{parent}", theme::Icon::Folder),
+        ("Размер файла в байтах", "{size}", theme::Icon::Help),
     ],
     &[
-        ("Порядковый номер", "{num:03d,start=1,step=1}"),
-        ("Номер без ведущих нулей", "{num:1d}"),
+        (
+            "Порядковый номер",
+            "{num:03d,start=1,step=1}",
+            theme::Icon::Number,
+        ),
+        ("Номер без ведущих нулей", "{num:1d}", theme::Icon::Number),
     ],
     &[
-        ("Текущая дата", "{date}"),
-        ("Текущая дата ГГГГММДД", "{date:compact}"),
-        ("Текущая дата ДД-ММ-ГГГГ", "{date:dmy}"),
-        ("Дата создания", "{created}"),
-        ("Дата изменения", "{modified}"),
+        ("Текущая дата", "{date}", theme::Icon::Calendar),
+        (
+            "Текущая дата ГГГГММДД",
+            "{date:compact}",
+            theme::Icon::Calendar,
+        ),
+        (
+            "Текущая дата ДД-ММ-ГГГГ",
+            "{date:dmy}",
+            theme::Icon::Calendar,
+        ),
+        ("Дата создания", "{created}", theme::Icon::Calendar),
+        ("Дата изменения", "{modified}", theme::Icon::Calendar),
     ],
     &[
-        ("Дата съёмки (EXIF)", "{exif_date}"),
-        ("Ширина изображения", "{width}"),
-        ("Высота изображения", "{height}"),
+        ("Дата съёмки (EXIF)", "{exif_date}", theme::Icon::Camera),
+        ("Ширина изображения", "{width}", theme::Icon::Width),
+        ("Высота изображения", "{height}", theme::Icon::Height),
     ],
 ];
 fn defaults(rule: &str) -> Map<String, Value> {
@@ -359,7 +389,7 @@ fn text(
         .unwrap_or("")
         .to_owned();
     ui.vertical(|ui| {
-        let label = ui.label(label);
+        let label = theme::field_label(ui, label);
         if ui
             .add_sized(
                 [ui.available_width(), theme::CONTROL],
@@ -386,10 +416,11 @@ fn number(
     let mut value = data[key].as_i64().unwrap_or(*range.start());
     let previous = value;
     ui.vertical(|ui| {
-        let field_label = ui.label(label);
+        let field_label = theme::field_label(ui, label);
         ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             let arrow_width = 20.0;
-            let width = ui.available_width() - ui.spacing().item_spacing.x - arrow_width;
+            let width = ui.available_width() - arrow_width;
             ui.add_sized(
                 [width, theme::CONTROL],
                 egui::DragValue::new(&mut value).range(range.clone()),
@@ -400,16 +431,14 @@ fn number(
                 ui.spacing_mut().button_padding = egui::Vec2::ZERO;
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let size = [arrow_width, theme::CONTROL / 2.0];
-                for (glyph, step, action) in [("▴", 1, "Увеличить"), ("▾", -1, "Уменьшить")]
-                {
+                for (step, action) in [(1, "Увеличить"), (-1, "Уменьшить")] {
                     let next = value.saturating_add(step);
-                    let button = egui::Button::new(egui::RichText::new(glyph).size(11.0))
-                        .min_size(size.into());
-                    if ui
+                    let button = egui::Button::new("").min_size(size.into());
+                    let response = ui
                         .add_enabled(range.contains(&next), button)
-                        .accessible_name(format!("{action} «{label}»"))
-                        .clicked()
-                    {
+                        .accessible_name(format!("{action} «{label}»"));
+                    theme::chevron(ui, response.rect.center(), step > 0, response.enabled());
+                    if response.clicked() {
                         value = next;
                     }
                 }
@@ -419,28 +448,6 @@ fn number(
     if value != previous {
         data.insert(key.into(), json!(value));
     }
-}
-
-fn buttons<const N: usize>(
-    ui: &mut egui::Ui,
-    options: [&str; N],
-    selected: usize,
-) -> Option<usize> {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        let width = ui.available_width() / N as f32;
-        let mut clicked = None;
-        for (index, text) in options.into_iter().enumerate() {
-            let button = egui::Button::new(text)
-                .selected(index == selected)
-                .truncate();
-            if ui.add_sized([width, theme::CONTROL], button).clicked() {
-                clicked = Some(index);
-            }
-        }
-        clicked
-    })
-    .inner
 }
 
 fn choice_buttons<const N: usize>(
@@ -454,16 +461,16 @@ fn choice_buttons<const N: usize>(
         .iter()
         .position(|(value, _)| data[key].as_str() == Some(value))
         .unwrap_or(0);
-    ui.label(label);
-    if let Some(index) = buttons(ui, options.map(|(_, text)| text), selected) {
+    theme::field_label(ui, label);
+    if let Some(index) = theme::segmented(ui, &options.map(|(_, text)| text), selected) {
         data.insert(key.into(), json!(options[index].0));
     }
 }
 
 fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str, options: [&str; 2]) {
     let selected = usize::from(data["date_format"].as_i64() == Some(1));
-    ui.label(label);
-    if let Some(index) = buttons(ui, options, selected) {
+    theme::field_label(ui, label);
+    if let Some(index) = theme::segmented(ui, &options, selected) {
         data.insert("date_format".into(), json!(index));
     }
 }
@@ -562,7 +569,7 @@ mod tests {
         let field_bounds = field.1.bounds().unwrap();
         let save = control(&nodes, "Сохранить");
         let manage = control(&nodes, "Шаблоны");
-        let insert = control(&nodes, "Вставить поле ▾");
+        let insert = control(&nodes, "Вставить поле");
         let [save_bounds, manage_bounds, insert_bounds] =
             [save, manage, insert].map(|(_, node)| node.bounds().unwrap());
         assert!(field_bounds.y1 <= save_bounds.y0);

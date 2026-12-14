@@ -122,13 +122,14 @@ impl Library {
     ) -> bool {
         let mut applied = false;
         if self.open {
-            let mut open = self.open;
             let mut apply = false;
-            egui::Window::new("Пользовательские шаблоны")
-                .open(&mut open)
-                .default_size([560.0, 330.0])
-                .collapsible(false)
-                .show(ctx, |ui| {
+            let palette = theme::Palette::new(ctx.theme() == egui::Theme::Light);
+            let close = theme::dialog(
+                ctx,
+                palette,
+                "Пользовательские шаблоны - Мультифора",
+                [560.0, 330.0],
+                |ui| {
                     ui.add_enabled_ui(self.prompt.is_none(), |ui| {
                         if self
                             .selected
@@ -137,34 +138,48 @@ impl Library {
                         {
                             self.selected = app.settings.custom_templates.keys().next().cloned();
                         }
-                        egui::ScrollArea::vertical()
-                            .min_scrolled_height(190.0)
-                            .max_height(280.0)
+                        let list_height = (ui.available_height()
+                            - 2.0 * theme::CONTROL
+                            - 2.0 * theme::SECTION_GAP
+                            - 2.0 * theme::FIELD_GAP
+                            - ui.text_style_height(&egui::TextStyle::Small))
+                        .max(170.0);
+                        theme::card(palette)
+                            .inner_margin(4)
+                            .corner_radius(0)
                             .show(ui, |ui| {
-                                for (name, value) in &app.settings.custom_templates {
-                                    let rule =
-                                        value.get("type").and_then(Value::as_str).unwrap_or("");
-                                    let supported = RENAME_RULES.contains(&rule);
-                                    let label = if supported {
-                                        name.clone()
-                                    } else {
-                                        format!("{name} · устаревшее правило")
-                                    };
-                                    let row = ui
-                                        .selectable_label(
-                                            self.selected.as_ref() == Some(name),
-                                            label,
-                                        )
-                                        .on_hover_text(rule);
-                                    if row.clicked() {
-                                        self.selected = Some(name.clone());
-                                    }
-                                    if row.double_clicked() && supported {
-                                        self.selected = Some(name.clone());
-                                        apply = true;
-                                    }
-                                }
+                                egui::ScrollArea::vertical()
+                                    .auto_shrink([false, false])
+                                    .max_height(list_height)
+                                    .show(ui, |ui| {
+                                        for (name, value) in &app.settings.custom_templates {
+                                            let rule = value
+                                                .get("type")
+                                                .and_then(Value::as_str)
+                                                .unwrap_or("");
+                                            let supported = RENAME_RULES.contains(&rule);
+                                            let label = if supported {
+                                                name.clone()
+                                            } else {
+                                                format!("{name} · устаревшее правило")
+                                            };
+                                            let row = ui
+                                                .selectable_label(
+                                                    self.selected.as_ref() == Some(name),
+                                                    label,
+                                                )
+                                                .on_hover_text(rule);
+                                            if row.clicked() {
+                                                self.selected = Some(name.clone());
+                                            }
+                                            if row.double_clicked() && supported {
+                                                self.selected = Some(name.clone());
+                                                apply = true;
+                                            }
+                                        }
+                                    });
                             });
+                        ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
                         let can_apply = self
                             .selected
                             .as_ref()
@@ -178,32 +193,40 @@ impl Library {
                                 .add_enabled(
                                     can_apply,
                                     egui::Button::new(
-                                        egui::RichText::new("Применить").color(palette.on_accent),
+                                        egui::RichText::new("Применить (Enter)")
+                                            .color(palette.on_accent),
                                     )
                                     .fill(palette.accent)
                                     .min_size(egui::vec2(0.0, theme::CONTROL)),
                                 )
                                 .clicked()
+                                || (can_apply && shortcut(apply_ui, egui::Key::Enter))
                             {
                                 apply = true;
                             }
                             let rename = template_button(
                                 rename_ui,
-                                "Переименовать",
+                                "Переименовать (R)",
                                 self.selected.is_some(),
                             );
-                            let delete =
-                                template_button(delete_ui, "Удалить", self.selected.is_some());
+                            let delete = template_button(
+                                delete_ui,
+                                "Удалить (Del)",
+                                self.selected.is_some(),
+                            );
                             if let Some(name) = self.selected.clone() {
-                                if rename.clicked() {
+                                if rename.clicked() || shortcut(rename_ui, egui::Key::R) {
                                     self.prompt = Some(Prompt::Rename(name.clone(), name));
-                                } else if delete.clicked() {
+                                } else if delete.clicked() || shortcut(delete_ui, egui::Key::Delete)
+                                {
                                     self.prompt = Some(Prompt::Delete(name));
                                 }
                             }
                         });
                         ui.columns_const(|[import, export, close]| {
-                            if template_button(import, "Импорт JSON", true).clicked() {
+                            if template_button(import, "Импорт JSON (I)", true).clicked()
+                                || shortcut(import, egui::Key::I)
+                            {
                                 if let Some(path) = rfd::FileDialog::new()
                                     .set_title("Импорт шаблонов")
                                     .add_filter("JSON", &["json"])
@@ -229,10 +252,12 @@ impl Library {
                             }
                             if template_button(
                                 export,
-                                "Экспорт JSON",
+                                "Экспорт JSON (E)",
                                 !app.settings.custom_templates.is_empty(),
                             )
                             .clicked()
+                                || (!app.settings.custom_templates.is_empty()
+                                    && shortcut(export, egui::Key::E))
                             {
                                 if let Some(path) = rfd::FileDialog::new()
                                     .set_title("Экспорт шаблонов")
@@ -247,11 +272,7 @@ impl Library {
                                     }
                                 }
                             }
-                            if template_button(close, "Закрыть", true).clicked()
-                                || close.input_mut(|input| {
-                                    input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                                })
-                            {
+                            if template_button(close, "Закрыть (Esc)", true).clicked() {
                                 self.open = false;
                             }
                         });
@@ -259,8 +280,10 @@ impl Library {
                     if let Some(error) = &self.error {
                         ui.colored_label(ui.visuals().error_fg_color, error);
                     }
-                });
-            self.open &= open;
+                    !self.open
+                },
+            );
+            self.open &= !close;
             if !self.open {
                 self.error = None;
             }
@@ -278,28 +301,31 @@ impl Library {
                 Prompt::Rename(_, _) => "Переименовать шаблон",
                 Prompt::Delete(_) => "Удалить шаблон",
             };
-            egui::Window::new(title)
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
-                .show(ctx, |ui| {
-                    match &mut prompt {
-                        Prompt::Save(name) | Prompt::Rename(_, name) => {
-                            ui.label("Имя шаблона");
-                            ui.text_edit_singleline(name);
-                        }
-                        Prompt::Overwrite(name) => {
-                            ui.label(format!("Обновить шаблон «{name}»?"));
-                        }
-                        Prompt::Delete(name) => {
-                            ui.label(format!("Удалить шаблон «{name}»?"));
-                        }
+            let palette = theme::Palette::new(ctx.theme() == egui::Theme::Light);
+            let closed = theme::dialog(ctx, palette, title, [420.0, 125.0], |ui| {
+                match &mut prompt {
+                    Prompt::Save(name) | Prompt::Rename(_, name) => {
+                        let label = theme::field_label(ui, "Имя шаблона");
+                        ui.add_sized(
+                            [ui.available_width(), theme::CONTROL],
+                            egui::TextEdit::singleline(name),
+                        )
+                        .labelled_by(label.id);
                     }
-                    ui.horizontal(|ui| {
-                        accepted = ui.button("Подтвердить").clicked();
-                        cancelled = ui.button("Отмена").clicked();
-                    });
+                    Prompt::Overwrite(name) => {
+                        ui.label(format!("Обновить шаблон «{name}»?"));
+                    }
+                    Prompt::Delete(name) => {
+                        ui.label(format!("Удалить шаблон «{name}»?"));
+                    }
+                }
+                ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
+                ui.columns_const(|[confirm, cancel]| {
+                    accepted = template_button(confirm, "Подтвердить", true).clicked();
+                    cancelled = template_button(cancel, "Отмена", true).clicked();
                 });
+                accepted || cancelled
+            });
             if accepted {
                 match prompt {
                     Prompt::Save(name) => {
@@ -339,7 +365,7 @@ impl Library {
                         }
                     }
                 }
-            } else if !cancelled && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            } else if !closed {
                 self.prompt = Some(prompt);
             }
         }
@@ -355,4 +381,8 @@ fn template_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Respon
         enabled,
         egui::Button::new(text).min_size(egui::vec2(0.0, theme::CONTROL)),
     )
+}
+
+fn shortcut(ui: &egui::Ui, key: egui::Key) -> bool {
+    ui.is_enabled() && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key))
 }

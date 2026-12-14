@@ -1,4 +1,5 @@
 //! Page grid: document signature, asynchronous loading and stable page identity.
+use super::motion;
 use eframe::egui;
 use multifora_app::{
     controller::Controller,
@@ -25,6 +26,27 @@ pub struct Pages {
     next_check: Instant,
     anchor: Option<PageIndex>,
     dragging: Option<PageIndex>,
+    moving: Option<PageMove>,
+}
+
+struct PageMove {
+    from: usize,
+    to: usize,
+    progress: motion::Motion<f32>,
+}
+
+impl PageMove {
+    fn previous_index(&self, index: usize) -> usize {
+        if index == self.to {
+            self.from
+        } else if (self.from..self.to).contains(&index) {
+            index + 1
+        } else if (self.to + 1..=self.from).contains(&index) {
+            index - 1
+        } else {
+            index
+        }
+    }
 }
 impl Default for Pages {
     fn default() -> Self {
@@ -41,6 +63,7 @@ impl Default for Pages {
             next_check: Instant::now(),
             anchor: None,
             dragging: None,
+            moving: None,
         }
     }
 }
@@ -57,6 +80,7 @@ impl Pages {
         self.changed = false;
         self.anchor = None;
         self.dragging = None;
+        self.moving = None;
         self.next_check = Instant::now();
     }
     fn paths(app: &Controller) -> Vec<PathBuf> {
@@ -221,6 +245,27 @@ impl Pages {
             let width = (ui.available_width() / columns as f32 - 8.0).max(190.0);
             let released = ui.input(|i| i.pointer.any_released());
             let count = self.order.pages.len();
+            let now = ui.input(|i| i.time);
+            let gap = ui.spacing().item_spacing;
+            let remaining = self.moving.as_ref().map_or(0.0, |moving| {
+                moving
+                    .progress
+                    .sample(now, 0.220, motion::ease_out, |from, to, t| {
+                        egui::lerp(from..=to, t)
+                    })
+                    .0
+            });
+            if remaining > 0.0 {
+                ui.ctx().request_repaint();
+            } else {
+                self.moving = None;
+            }
+            let slot = |index: usize| {
+                egui::vec2(
+                    (index % columns) as f32 * (width + gap.x),
+                    (index / columns) as f32 * (88.0 + gap.y),
+                )
+            };
             egui::ScrollArea::vertical()
                 .id_salt("merge_pages_scroll")
                 .show_rows(ui, 88.0, count.div_ceil(columns), |ui, range| {
@@ -240,6 +285,21 @@ impl Pages {
                                     break;
                                 };
                                 ui.push_id(page, |ui| {
+                                    let (cell, _) = ui.allocate_exact_size(
+                                        egui::vec2(width, 88.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    let offset =
+                                        self.moving.as_ref().map_or(egui::Vec2::ZERO, |moving| {
+                                            (slot(moving.previous_index(position)) - slot(position))
+                                                * remaining
+                                        });
+                                    let mut card = ui.new_child(
+                                        egui::UiBuilder::new()
+                                            .id_salt("card")
+                                            .max_rect(cell.translate(offset))
+                                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                                    );
                                     let selected = self.order.selected.contains(&page);
                                     let fill = if selected {
                                         ui.visuals().selection.bg_fill
@@ -252,8 +312,8 @@ impl Pages {
                                         .corner_radius(6)
                                         .inner_margin(6);
                                     let response = frame
-                                        .show(ui, |ui| {
-                                            ui.set_width(width - 12.0);
+                                        .show(&mut card, |ui| {
+                                            ui.set_width(width - 14.0);
                                             ui.set_min_height(74.0);
                                             ui.horizontal(|ui| {
                                                 ui.label((position + 1).to_string());
@@ -365,7 +425,15 @@ impl Pages {
                 }
             }
             if let Some((from, to)) = move_to {
-                self.order.move_page(from, to);
+                if from != to {
+                    self.order.move_page(from, to);
+                    self.moving = Some(PageMove {
+                        from,
+                        to,
+                        progress: motion::Motion::new(1.0, 0.0, now),
+                    });
+                    ui.ctx().request_repaint();
+                }
             }
         });
     }
