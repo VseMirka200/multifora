@@ -1,59 +1,31 @@
-# Журналы
+# Build and local outputs
+/target/
+/dist/
+/build/
+/site/
+.native-build/
+/engines/*/
 logs/
 *.log
 *.log.*
-
-# Кэш Python
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Временные файлы и файлы редакторов
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 *.tmp
 *.bak
 *.swp
 *.swo
 *~
-
-# Системные файлы
-.DS_Store
-Thumbs.db
-
-# Виртуальные окружения
-.venv/
-.venv-build/
-.venv-multifora/
-.venv-check/
-.venv-docs/
+# Prevent accidental recommit from an older local checkout.
+__pycache__/
+*.py[cod]
+.venv*/
 venv/
-
-# Кэши тестов, проверки типов и линтера
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-
-# Покрытие кода тестами
-.coverage
-htmlcov/
-
-# Артефакты сборки
-/build/
-dist/
-site/
-*.egg-info/
-
-# Конфигурации PyInstaller
-*.spec
-!/scripts/build/Multifora.spec
-
-# Настройки IDE и редакторов
-.idea/
-.vscode/
-
-# Локальные и временные ресурсы интерфейса
-app/ui/assets/
-
-# Локальные настройки и учётные данные
+# Secrets
 .env
 .env.*
 !.env.example
@@ -62,10 +34,3 @@ app/ui/assets/
 *.p12
 *.pfx
 secrets.*
-
-
-.native-build/
-engines/*/
-
-# Cargo build outputs
-/target/

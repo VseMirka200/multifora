@@ -27,7 +27,9 @@ fn main() {
 
 fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let smoke = args.first().is_some_and(|arg| arg == "--migration-smoke-test");
+    let smoke = args
+        .first()
+        .is_some_and(|arg| arg == "--migration-smoke-test");
     let smoke_root = if smoke {
         if args.len() != 2 {
             return Err(io::Error::other("Smoke test needs a fresh profile directory").into());

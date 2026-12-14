@@ -1,14 +1,11 @@
 function Invoke-RustGuiTest {
     param(
         [Parameter(Mandatory)][string]$Executable,
-        [Parameter(Mandatory)][string]$Profile,
-        [string[]]$CaptureArguments
+        [Parameter(Mandatory)][string]$Profile
     )
 
-    $visual = $CaptureArguments.Count -gt 0
-    $mode = if ($visual) { '--migration-visual-test' } else { '--migration-smoke-test' }
+    $mode = '--migration-smoke-test'
     $arguments = @($mode, $Profile)
-    if ($visual) { $arguments += $CaptureArguments }
     $quoted = @($arguments | ForEach-Object { '"' + $_ + '"' })
     $stderr = $Profile + '-stderr.txt'
     $rendererFiles = @()
@@ -16,7 +13,7 @@ function Invoke-RustGuiTest {
     $oldDriver = $env:GALLIUM_DRIVER
     try {
         if ($env:MULTIFORA_TEST_OPENGL_DIR) {
-            # Mesa is only present beside the executable for the smoke/capture run.
+            # Mesa is only present beside the executable for the smoke run.
             foreach ($name in 'opengl32.dll','libgallium_wgl.dll','libglapi.dll') {
                 $source = Join-Path $env:MULTIFORA_TEST_OPENGL_DIR $name
                 if ($name -eq 'libglapi.dll' -and -not (Test-Path -LiteralPath $source)) { continue }

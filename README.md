@@ -16,20 +16,20 @@
 
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4">
-  <img alt="Python 3.15" src="https://img.shields.io/badge/Python-3.15-3776AB">
-  <img alt="PySide6" src="https://img.shields.io/badge/GUI-PySide6-41CD52">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-000000">
+  <img alt="egui" src="https://img.shields.io/badge/GUI-egui-2563EB">
   <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/License-MIT-blue"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/ci.yml"><img alt="Проверка качества" src="https://github.com/VseMirka200/multifora/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/security.yml"><img alt="Проверка безопасности" src="https://github.com/VseMirka200/multifora/actions/workflows/security.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml"><img alt="Сборка документации" src="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml"><img alt="Проверка качества" src="https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml/badge.svg?branch=rust-migration"></a>
+  <a href="https://github.com/VseMirka200/multifora/actions/workflows/security.yml"><img alt="Проверка безопасности" src="https://github.com/VseMirka200/multifora/actions/workflows/security.yml/badge.svg?branch=rust-migration"></a>
+  <a href="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml"><img alt="Сборка документации" src="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml/badge.svg?branch=rust-migration"></a>
 </p>
 
 Мультифора помогает обрабатывать большие наборы файлов в одном окне. Операции выполняются локально на компьютере: ваши документы и изображения не отправляются на внешние серверы. Для конвертации, объединения и сжатия используются CLI-движки ArtCraft; переименование не требует дополнительных движков.
 
-> **Стабильные версии:** готовые установщики и переносимые сборки доступны на странице [последнего выпуска](https://github.com/VseMirka200/multifora/releases/latest). Все версии и контрольные суммы — в [архиве выпусков](https://github.com/VseMirka200/multifora/releases). Также доступен запуск из исходников.
+> **Rust Preview:** сборки этой ветки доступны в [GitHub Actions](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml), не являются стабильным выпуском. Прежняя реализация находится в [архивной ветке](https://github.com/VseMirka200/multifora/tree/archive/python-qt-before-rust-cleanup).
 
 ## Возможности
 
@@ -56,30 +56,11 @@
 
 ## Установка
 
-**Системные требования:** Windows 10 или 11, x64. Для готовой Windows-сборки отдельная установка Python не нужна.
-
-Откройте [страницу выпусков](https://github.com/VseMirka200/multifora/releases) и выберите нужный файл. Если готовой сборки пока нет, воспользуйтесь [инструкцией по запуску из исходников](#локальный-запуск-исходников).
-
-| Файл выпуска | Как использовать |
-| --- | --- |
-| `Multifora-Setup-<версия>.exe` | Обычная установка. Запустите установщик, подтвердите запрос прав администратора и следуйте инструкциям. |
-| `Multifora-v<версия>-windows-x64.zip` | Переносимая версия. Распакуйте весь архив в постоянную папку, запустите `Multifora.exe` рядом с каталогом `_internal`. |
-| `Multifora-Silent-Install-<версия>.bat` | Тихая установка. Поместите батник рядом с установщиком той же версии и запустите; Windows может запросить права администратора. |
-| `.sha256` | Контрольная сумма соответствующего файла выпуска. |
-
-Не запускайте переносимую версию прямо из архива. Для проверки загруженного установщика выполните в PowerShell команду, подставив фактическое имя файла:
-
-```powershell
-Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
-```
-
-Сравните полученный хеш с файлом `.sha256` того же выпуска. Имя файла зависит от выбранной версии.
+Windows 10/11 x64. Python, Qt и отдельный Visual C++ Redistributable для приложения не требуются. Скачайте артефакты успешного Rust CI: Multifora-Rust-Preview-Setup-<версия>.exe или Multifora-Rust-Preview-Win64.zip. Распакуйте весь ZIP; EXE должен находиться рядом с engines/ и licenses/. Сверьте Get-FileHash -Algorithm SHA256 с соответствующим .sha256.
 
 ### Обновление
 
-На вкладке **«Справка»** нажмите **«Проверить обновления»**. Готовая Windows-сборка при согласии на обновление скачивает установщик, проверяет SHA-256 и запускает установку. Также можно установить новую версию вручную поверх существующей или распаковать новый переносимый архив в отдельную папку. Перед обновлением завершите все операции.
-
-[Подробная инструкция по установке](docs/guide/install.md) · [Запуск из исходников](#локальный-запуск-исходников)
+У Preview отдельная идентичность установщика и канал обновления. Проверка версии и SHA-256 реализована, но сквозной переход со старого установленного приложения и полный автоматический откат пока не подтверждены. Не устанавливайте Preview поверх старой версии вручную. См. [сборку и защиту профиля](docs/development/rust-preview.md).
 
 ## Быстрый старт
 
@@ -119,15 +100,7 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 | [PhotoCraft](https://github.com/storytold/photocraft) | Конвертация и сжатие изображений. |
 | [VectorCraft](https://github.com/storytold/vectorcraft) | Конвертация SVG и экспорт PDF в SVG. |
 
-Установщик включает все движки. Переносимая версия и запуск из исходников загружают недостающие CLI из официальных релизов. После установки движков файловые операции доступны без интернета.
-
-В разделе **«Настройки → Движки»** можно проверить установленные версии, установить или обновить движок, включить автоматическое обновление. Для ручной установки из исходников выполните:
-
-```powershell
-.\scripts\engines\install.bat
-# Или только выбранные движки:
-.\scripts\engines\install.bat pdfcraft wordcraft
-```
+Недостающие официальные CLI скачиваются приложением по закреплённому манифесту. Настройки движков доступны в разделе «Настройки → Движки». После установки CLI обработка работает без интернета.
 
 [Манифест движков](engines/releases.json) фиксирует версии, размеры и SHA-256 архивов. Загруженные CLI и их лицензионные файлы сохраняются в пользовательском кеше `%LOCALAPPDATA%\Multifora\engines`.
 
@@ -148,76 +121,61 @@ Get-FileHash -Algorithm SHA256 ".\Multifora-Setup-2.0.0.exe"
 
 ## Разработка
 
-Мультифора написана на Python и PySide6. Код приложения и CLI-движки отделены от интерфейса; документация и автоматические проверки хранятся в этом же репозитории.
+Cargo Workspace: multifora-core (правила и контракты), multifora-platform (файловые операции, Windows, движки, профиль, обновления), multifora-app (контроллер и eframe/egui).
 
 ### Локальный запуск исходников
 
-Понадобятся **Windows x64, Python 3.15 x64 и Git**. Выполните в PowerShell:
+Windows x64, Rust stable, MSVC Build Tools, Git и PowerShell 7.
 
 ```powershell
-git clone https://github.com/VseMirka200/multifora.git
+git clone --branch rust-migration https://github.com/VseMirka200/multifora.git
 cd multifora
-.\start_multifora.bat
+rustup component add rustfmt clippy
+cargo run --locked -p multifora-app --bin Multifora
 ```
 
-Стартовый скрипт создаёт `.venv` и при необходимости устанавливает зависимости запуска. Для полноценной разработки и тестов:
+### Проверки
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m ruff check .
-$env:QT_QPA_PLATFORM = "offscreen"
-.\.venv\Scripts\python.exe -m pytest -q
+cargo fmt --all
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --release --locked
 ```
 
 ### Локальная сборка
 
-Для упаковки приложения используется PyInstaller, для установщика — Inno Setup 6.
+Для установщика — Inno Setup 6, для проверки DLL-импортов — MSVC dumpbin.
 
-| Команда | Результат |
-| --- | --- |
-| `.\scripts\build\build_app.bat` | Переносимая сборка в `dist/Multifora/`. |
-| `.\scripts\build\build_installer.bat` | Установщик и батник тихой установки в `dist/installer/`. |
-| `.\scripts\build\build_installer.bat --build-app` | Сборка приложения и установщика за один запуск. |
+```powershell
+./scripts/build/build_rust_app.ps1
+./scripts/build/verify_rust_imports.ps1
+./scripts/build/package_rust_preview.ps1
+```
+
+Артефакты находятся в dist/rust-migration/. GUI, установка и ArtCraft проверяются отдельными Windows-процессами CI. Не публикуйте стабильный выпуск без разрешения.
 
 ### Локальный просмотр документации
 
-Используйте отдельное окружение с Python 3.12:
-
-```powershell
-py -3.12 -m venv .venv-docs
-.\.venv-docs\Scripts\python.exe -m pip install -r requirements/docs.txt
-.\.venv-docs\Scripts\python.exe -m mkdocs serve
-```
-
-Откройте [http://127.0.0.1:8000](http://127.0.0.1:8000). Для строгой проверки сборки выполните `python -m mkdocs build --strict` в окружении документации. Сгенерированный каталог `site/` не коммитится.
+Markdown доступен без генератора. Отдельная сборка сайта: `docker run --rm -v "${PWD}:/docs" squidfunk/mkdocs-material:9.7.7 build --strict`. Генератор сайта не является зависимостью приложения.
 
 ### Сборка на GitHub
 
-| Процесс | Назначение |
-| --- | --- |
-| [Проверка качества](.github/workflows/ci.yml) | Установка зависимостей, Ruff и тесты в Windows. |
-| [Проверка безопасности](.github/workflows/security.yml) | Аудит зависимостей и CodeQL. |
-| [Проверка зависимостей](.github/workflows/dependency-review.yml) | Проверка изменений зависимостей в PR. |
-| [Сборка портативной версии для Windows](.github/workflows/windows-build.yml) | Сборка и проверка ZIP с контрольной суммой. Запускается вручную и для запросов на слияние с изменениями вне документации. |
-| [Выпуск](.github/workflows/release.yml) | После отправки изменений в `main` собирает и проверяет установщик, публикует новую версию с описанием и контрольными суммами. |
-| [Документация](.github/workflows/docs.yml) | Строгая сборка MkDocs и проверка всех GIF на PR; публикация GitHub Pages из `main`. |
+[Rust CI](.github/workflows/rust-migration.yml) · [ArtCraft](.github/workflows/rust-artcraft-smoke.yml) · [Windows package](.github/workflows/rust-windows-package.yml) · [Cargo audit](.github/workflows/security.yml).
 
 ### Структура репозитория
 
-| Каталог | Назначение |
+| Путь | Назначение |
 | --- | --- |
-| [app/](app/) | Интерфейс, бизнес-логика, рабочие потоки, настройки и интеграции. |
-| [assets/](assets/) | Ресурсы интерфейса и значки для программы. |
-| [design/](design/) | Макеты интерфейса. |
-| [docs/](docs/) | Исходники Markdown-документации и изображения. |
-| [engines/](engines/) | Манифест закреплённых выпусков ArtCraft. |
-| [requirements/](requirements/) | Зависимости приложения, разработки, сборки и документации. |
-| [scripts/](scripts/) | Сборочные сценарии в `build/`, установка и подготовка движков в `engines/`. |
-| [tests/](tests/) | Проверки интерфейса, файловых операций, интеграций и выпуска. |
-| [.github/](.github/) | Workflow и шаблон Pull Request. |
+| crates/ | Три Rust-crate, интеграционные и модульные тесты |
+| assets/, design/ | Исходные ресурсы и принятый дизайн |
+| docs/, licenses/ | Документация, лицензии |
+| engines/ | Манифест официальных CLI |
+| scripts/build/ | Сборка, упаковка, Windows smoke |
+| .github/ | CI и правила участия |
 
-[Архитектура](docs/architecture.md) · [Участие в разработке](docs/development/contributing.md) · [Стандарт кодирования](docs/development/coding-standard.md) · [Конфигурация MkDocs](mkdocs.yml)
+[Архитектура](docs/architecture.md) · [Участие](docs/development/contributing.md) · [Стандарт кодирования](docs/development/coding-standard.md) · [Статус](docs/development/cleanup-status.md)
 
 ## Документы проекта
 

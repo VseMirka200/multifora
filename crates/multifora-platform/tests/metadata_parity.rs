@@ -100,3 +100,43 @@ fn missing_and_folder_metadata_remain_best_effort() {
         ""
     );
 }
+
+#[test]
+fn image_fixtures_preserve_dimensions_and_capture_dates() {
+    let dir = TestDir::new();
+    let mut cache = RenameMetadataCache::default();
+    let fields = BTreeSet::from([Width, Height, ExifDate]);
+    for (name, bytes, has_exif) in [
+        (
+            "metadata.gif",
+            include_bytes!("fixtures/metadata.gif").as_slice(),
+            false,
+        ),
+        (
+            "metadata.webp",
+            include_bytes!("fixtures/metadata.webp").as_slice(),
+            true,
+        ),
+        (
+            "metadata.bmp",
+            include_bytes!("fixtures/metadata.bmp").as_slice(),
+            false,
+        ),
+        (
+            "metadata.png",
+            include_bytes!("fixtures/metadata.png").as_slice(),
+            true,
+        ),
+    ] {
+        let path = dir.0.join(name);
+        fs::write(&path, bytes).unwrap();
+        let metadata = cache.read(&path, &fields, true);
+        assert_eq!(metadata[&Width], "16", "{name}");
+        assert_eq!(metadata[&Height], "9", "{name}");
+        assert_eq!(
+            metadata.get(&ExifDate).map(String::as_str),
+            has_exif.then_some("2024-02-03"),
+            "{name}"
+        );
+    }
+}

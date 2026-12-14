@@ -55,14 +55,14 @@ impl Resources {
             .ok_or_else(|| invalid("Нет каталога приложения"))?;
         let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let root = [installed.to_owned(), development]
-        .into_iter()
-        .find(|path| path.join("engines/releases.json").is_file())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "Не найдены ресурсы Multifora (engines/releases.json)",
-            )
-        })?;
+            .into_iter()
+            .find(|path| path.join("engines/releases.json").is_file())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "Не найдены ресурсы Multifora (engines/releases.json)",
+                )
+            })?;
         let local = std::env::var_os("LOCALAPPDATA")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
