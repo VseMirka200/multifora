@@ -147,3 +147,27 @@ fn missing_files_are_retained_in_merge_and_removed_elsewhere() {
     assert_eq!(queue.remove_missing_files(), 1);
     assert!(queue.rows().is_empty());
 }
+
+#[test]
+fn row_index_stays_consistent_after_mutations() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut queue = Queue::default();
+    let a = add(&mut queue, dir.path(), "z.pdf");
+    let b = add(&mut queue, dir.path(), "a.pdf");
+    let c = add(&mut queue, dir.path(), "b.pdf");
+    queue.toggle_sort(SortColumn::Name);
+    assert_eq!(queue.row(a).unwrap().item.name, "z.pdf");
+    assert_eq!(queue.rows()[0].id, b);
+    assert!(queue.reorder_visible(&[c, a, b]));
+    queue.set_checked(a, true);
+    assert!(queue.row(a).unwrap().checked);
+    queue.remove(&HashSet::from([c]));
+    assert!(queue.row(c).is_none());
+    assert_eq!(queue.row(b).unwrap().item.name, "a.pdf");
+    assert_eq!(queue.selected_files(true, false)[0].path, queue.row(a).unwrap().item.path);
+    queue.clear();
+    assert!(queue.row(a).is_none());
+    let d = add(&mut queue, dir.path(), "new.pdf");
+    assert_ne!(d, a);
+    assert_eq!(queue.row(d).unwrap().id, d);
+}

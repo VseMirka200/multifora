@@ -79,6 +79,7 @@ pub struct Desktop {
     progress_window: progress::ProgressWindow,
     collapsed: bool,
     dirty: bool,
+    selection_anchor: Option<QueueId>,
     closing: bool,
     smoke_frames: Option<u32>,
     capture: Option<visual::Capture>,
@@ -165,6 +166,7 @@ impl Desktop {
             progress_window: progress::ProgressWindow::default(),
             collapsed: false,
             dirty: true,
+            selection_anchor: None,
             closing: false,
             smoke_frames: smoke.then_some(0),
             capture: None,
@@ -527,15 +529,14 @@ impl Desktop {
                 (Page::Merge, "merge", "Объединение"),
             ] {
                 let selected = self.app.queue.filter.page == page && !self.settings && !self.help;
-                let response = ui
-                    .scope(|ui| {
-                        if selected {
-                            ui.visuals_mut().widgets.inactive.bg_fill = self.palette.selection;
-                            ui.visuals_mut().widgets.inactive.fg_stroke.color = self.palette.accent;
-                        }
-                        theme::icon_button(ui, icon, label)
-                    })
-                    .inner;
+                let response = theme::navigation_button(ui, self.palette, icon, label, selected, 0.0, 30.0);
+                if selected {
+                    let rect = response.rect;
+                    ui.painter().line_segment(
+                        [egui::pos2(rect.left() + 6.0, rect.bottom()), egui::pos2(rect.right() - 6.0, rect.bottom())],
+                        egui::Stroke::new(2.0, self.palette.accent),
+                    );
+                }
                 if response.double_clicked() && page != Page::Merge {
                     self.collapsed = !self.collapsed;
                 }
@@ -544,11 +545,11 @@ impl Desktop {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(ui, "help", "Справка").clicked() {
+                if theme::navigation_button(ui, self.palette, "help", "Справка", self.help, 0.0, 30.0).clicked() {
                     self.help = !self.help;
                     self.settings = false;
                 }
-                if theme::icon_button(ui, "settings", "Настройки").clicked() {
+                if theme::navigation_button(ui, self.palette, "settings", "Настройки", self.settings, 0.0, 30.0).clicked() {
                     self.settings = !self.settings;
                     self.help = false;
                 }
@@ -927,29 +928,45 @@ impl Desktop {
     fn table(&mut self, ui: &mut egui::Ui) {
         let ids = self.app.queue.visible_ids(true);
         if ids.is_empty() {
+            let empty = self.app.queue.rows().is_empty();
+            let unsupported = !empty && !self.app.queue.visible_ids(false).is_empty();
+            let height = ui.available_height().clamp(80.0, 168.0);
+            let width = ui.available_width().min(440.0);
+            ui.add_space(((ui.available_height() - height) / 2.0).max(0.0));
             ui.vertical_centered(|ui| {
-                ui.add_space((ui.available_height() * 0.35).max(16.0));
-                ui.heading(if self.app.queue.rows().is_empty() {
-                    "Добавьте файлы"
-                } else {
-                    "Нет подходящих файлов"
+                ui.allocate_ui_with_layout(Vec2::new(width, height), Layout::top_down(Align::Center), |ui| {
+                    egui::Frame::new().fill(self.palette.window).stroke(egui::Stroke::new(1.0, self.palette.border)).corner_radius(12).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                        ui.set_width((width - 24.0).max(1.0));
+                        ui.vertical_centered(|ui| {
+                            if empty && height >= 122.0 {
+                                theme::empty_queue_icon(ui);
+                            }
+                            ui.label(RichText::new(if empty { "Перетащите файлы или папки сюда" } else if unsupported { "Нет файлов, подходящих для этой операции" } else { "Нет файлов, соответствующих фильтрам" }).strong());
+                            if empty && height >= 148.0 {
+                                ui.label(RichText::new("Можно также выбрать файлы или папку.").color(self.palette.muted));
+                            }
+                            ui.add_space(6.0);
+                            if empty {
+                                ui.horizontal(|ui| {
+                                    ui.add_space((ui.available_width() - 310.0).max(0.0) / 2.0);
+                                    if ui.add(egui::Button::new(RichText::new("Добавить файлы").color(self.palette.on_accent)).fill(self.palette.accent)).clicked() {
+                                        self.add_files();
+                                    }
+                                    if theme::icon_button(ui, "add-folder", "Добавить папку").clicked() {
+                                        self.add_folder();
+                                    }
+                                });
+                            } else if unsupported {
+                                if theme::icon_button(ui, "queue", "Показать общую очередь").clicked() {
+                                    self.set_page(Page::Home);
+                                }
+                            } else if ui.button("Сбросить фильтры").clicked() {
+                                self.app.queue.filter.reset();
+                                self.dirty = true;
+                            }
+                        });
+                    });
                 });
-                ui.label(if self.app.queue.rows().is_empty() {
-                    "Перетащите файлы или папки сюда"
-                } else {
-                    "Измените параметры фильтра"
-                });
-                if self.app.queue.rows().is_empty() {
-                    if ui.button("Добавить файлы").clicked() {
-                        self.add_files();
-                    }
-                    if ui.button("Добавить папку").clicked() {
-                        self.add_folder();
-                    }
-                } else if ui.button("Сбросить фильтры").clicked() {
-                    self.app.queue.filter.reset();
-                    self.dirty = true;
-                }
             });
             return;
         }
@@ -958,13 +975,7 @@ impl Desktop {
         let merge = self.app.queue.filter.page == Page::Merge;
         let mut actions = Vec::new();
         let mut sort = None;
-        let mut all = self
-            .app
-            .queue
-            .rows()
-            .iter()
-            .filter(|row| ids.contains(&row.id))
-            .all(|row| row.checked);
+        let mut all = ids.iter().all(|id| self.app.queue.row(*id).is_some_and(|row| row.checked));
         let mut check_all = None;
         let mut builder = TableBuilder::new(ui)
             .striped(true)
@@ -1067,7 +1078,8 @@ impl Desktop {
                             entry.item.name.to_string_lossy(),
                         );
                         if response.clicked() {
-                            actions.push(RowAction::Select(id, ui.input(|i| i.modifiers.command)));
+                            let modifiers = ui.input(|i| i.modifiers);
+                            actions.push(RowAction::Select(id, modifiers.command, modifiers.shift));
                         }
                         if response.double_clicked() {
                             actions.push(RowAction::Open(id));
@@ -1160,13 +1172,20 @@ impl Desktop {
                     self.app.queue.set_checked(id, value);
                     self.dirty = true;
                 }
-                RowAction::Select(id, extend) => {
-                    if !extend {
-                        self.app.queue.highlighted.clear();
+                RowAction::Select(id, extend, range) => {
+                    let anchor = self.selection_anchor.and_then(|id| ids.iter().position(|candidate| *candidate == id));
+                    if range {
+                        if let (Some(from), Some(to)) = (anchor, ids.iter().position(|candidate| *candidate == id)) {
+                            if !extend { self.app.queue.highlighted.clear(); }
+                            self.app.queue.highlighted.extend(ids[from.min(to)..=from.max(to)].iter().copied());
+                            continue;
+                        }
                     }
+                    if !extend { self.app.queue.highlighted.clear(); }
                     if !self.app.queue.highlighted.insert(id) && extend {
                         self.app.queue.highlighted.remove(&id);
                     }
+                    self.selection_anchor = Some(id);
                 }
                 RowAction::Rename(id) => self.begin_manual_rename(id),
                 #[cfg(windows)]
@@ -1416,7 +1435,7 @@ impl Desktop {
                             if ui.button("Копировать").clicked() {
                                 ctx.copy_text(format!("{result:#?}"));
                             }
-                            if ui.add_enabled(self.app.retry().is_ok() && !self.app.busy(), egui::Button::new("Повторить")).clicked() {
+                            if ui.add_enabled(result.errors.iter().any(|error| error.path.is_some() && error.retryable != Some(false)) && !self.app.busy(), egui::Button::new("Повторить")).clicked() {
                                 retry = true;
                             }
                         });
@@ -1462,7 +1481,7 @@ impl Desktop {
 
 enum RowAction {
     Check(QueueId, bool),
-    Select(QueueId, bool),
+    Select(QueueId, bool, bool),
     Open(QueueId),
     Rename(QueueId),
     #[cfg(windows)]
@@ -1610,6 +1629,12 @@ impl eframe::App for Desktop {
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::new("queue_search")));
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::Space)) && !self.app.busy() && !self.settings && !self.help && !self.logs && !self.results {
+                let selected = self.visible_highlighted();
+                let value = selected.iter().any(|id| self.app.queue.row(*id).is_some_and(|row| !row.checked));
+                for id in selected { self.app.queue.set_checked(id, value); }
+                self.dirty = true;
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
                 self.app.queue.highlighted = self.app.queue.visible_ids(true).into_iter().collect();

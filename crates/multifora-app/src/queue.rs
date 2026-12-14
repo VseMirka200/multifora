@@ -235,6 +235,7 @@ pub struct Counts {
 #[derive(Debug, Default)]
 pub struct Queue {
     rows: Vec<Row>,
+    row_indices: HashMap<QueueId, usize>,
     keys: HashSet<PathKey>,
     next_id: u64,
     pub highlighted: HashSet<QueueId>,
@@ -247,10 +248,11 @@ impl Queue {
         &self.rows
     }
     pub fn row(&self, id: QueueId) -> Option<&Row> {
-        self.rows.iter().find(|row| row.id == id)
+        self.row_indices.get(&id).and_then(|index| self.rows.get(*index))
     }
     pub fn row_mut(&mut self, id: QueueId) -> Option<&mut Row> {
-        self.rows.iter_mut().find(|row| row.id == id)
+        let index = *self.row_indices.get(&id)?;
+        self.rows.get_mut(index)
     }
     pub fn keys(&self) -> &HashSet<PathKey> {
         &self.keys
@@ -268,6 +270,7 @@ impl Queue {
             .ok_or_else(|| io::Error::other("Queue ID exhausted"))?;
         self.keys.insert(key);
         let preview = Preview::original(&item);
+        self.row_indices.insert(id, self.rows.len());
         self.rows.push(Row {
             id,
             item,
@@ -310,9 +313,8 @@ impl Queue {
 
     pub fn selected_files(&self, apply_operation: bool, files_only: bool) -> Vec<OperationFile> {
         let (ids, _) = self.selected_ids(apply_operation, files_only);
-        let rows: HashMap<_, _> = self.rows.iter().map(|row| (row.id, &row.item)).collect();
         ids.into_iter()
-            .filter_map(|id| rows.get(&id).map(|item| OperationFile::from(*item)))
+            .filter_map(|id| self.row(id).map(|row| OperationFile::from(&row.item)))
             .collect()
     }
 
@@ -416,6 +418,7 @@ impl Queue {
                 descending: sort.descending,
             }
         });
+        self.rebuild_indices();
     }
 
     /// Reorder only the visible subset, leaving hidden rows at their original
@@ -443,19 +446,26 @@ impl Queue {
             }
         }
         self.sort = None;
+        self.rebuild_indices();
         true
     }
 
     pub fn remove(&mut self, ids: &HashSet<QueueId>) {
         self.rows.retain(|row| !ids.contains(&row.id));
         self.highlighted.retain(|id| !ids.contains(id));
+        self.rebuild_indices();
         self.rebuild_keys();
     }
 
     pub fn clear(&mut self) {
         self.rows.clear();
+        self.row_indices.clear();
         self.keys.clear();
         self.highlighted.clear();
+    }
+
+    fn rebuild_indices(&mut self) {
+        self.row_indices = self.rows.iter().enumerate().map(|(index, row)| (row.id, index)).collect();
     }
 
     fn rebuild_keys(&mut self) {

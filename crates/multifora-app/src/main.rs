@@ -103,7 +103,10 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         let _ = multifora_platform::shell::set_app_user_model_id();
         Some(instance)
     };
-    let resources = Resources::discover(&profile)?;
+    let mut resources = Resources::discover(&profile)?;
+    if let Some(root) = &smoke_root {
+        resources.engine_cache = root.join("engine-cache");
+    }
     let mut controller = Controller::open(profile, resources)?;
     if let Some(spec) = &capture {
         controller.settings.theme_mode = spec.theme.clone();

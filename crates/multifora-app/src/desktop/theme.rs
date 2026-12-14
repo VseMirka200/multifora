@@ -299,3 +299,12 @@ pub fn support_card(ui: &mut egui::Ui, p: Palette, name: &str, title: &str, deta
     ui.painter().text(egui::pos2(rect.right()-16.0,rect.center().y),egui::Align2::RIGHT_CENTER,"›",FontId::proportional(22.0),p.muted);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
+
+pub fn empty_queue_icon(ui: &mut egui::Ui) {
+    let source = if ui.visuals().dark_mode {
+        egui::include_image!("../../../../assets/ui/icons/dark-accent/document.svg")
+    } else {
+        egui::include_image!("../../../../assets/ui/icons/light-accent/document.svg")
+    };
+    ui.add(egui::Image::new(source).fit_to_exact_size(Vec2::splat(28.0)));
+}
