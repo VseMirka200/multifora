@@ -174,9 +174,8 @@ macro_rules! icon_source {
     };
 }
 
-pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response {
-    let light = !ui.visuals().dark_mode;
-    let source = match name {
+fn icon_source(light: bool, name: &str) -> egui::ImageSource<'static> {
+    match name {
         "rename" => icon_source!(light, "rename"),
         "convert" => icon_source!(light, "convert"),
         "compress" => icon_source!(light, "compress"),
@@ -187,8 +186,14 @@ pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response 
         "add-folder" => icon_source!(light, "add-folder"),
         "remove" => icon_source!(light, "remove"),
         "save" => icon_source!(light, "save"),
+        "queue" => icon_source!(light, "queue"),
+        "windows" => icon_source!(light, "windows"),
         _ => icon_source!(light, "document"),
-    };
+    }
+}
+
+pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response {
+    let source = icon_source(!ui.visuals().dark_mode, name);
     ui.add(
         egui::Button::image_and_text(
             egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),
@@ -196,4 +201,44 @@ pub fn icon_button(ui: &mut egui::Ui, name: &str, text: &str) -> egui::Response 
         )
         .min_size(Vec2::new(0.0, CONTROL)),
     )
+}
+
+fn mix(first: Color32, second: Color32, weight: f32) -> Color32 {
+    let channel = |a: u8, b: u8| (f32::from(a) * (1.0-weight) + f32::from(b) * weight).round() as u8;
+    Color32::from_rgb(channel(first.r(),second.r()),channel(first.g(),second.g()),channel(first.b(),second.b()))
+}
+
+pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response {
+    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(44.0,24.0),egui::Sense::click());
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    let track = egui::Rect::from_center_size(rect.center(),Vec2::new(38.0,18.0));
+    let t = ui.ctx().animate_bool(response.id,*value);
+    let color = if *value && ui.is_enabled() {p.accent} else {mix(p.surface,p.text,0.5)};
+    ui.painter().rect_filled(track,9,color);
+    let thumb = egui::pos2(egui::lerp(track.left()+9.0..=track.right()-9.0,t),track.center().y);
+    ui.painter().circle_filled(thumb,7.0,p.on_accent);
+    if response.has_focus() {
+        ui.painter().rect_stroke(track.expand(1.5),11,Stroke::new(1.0_f32,p.accent),egui::StrokeKind::Outside);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+pub fn navigation_button(ui: &mut egui::Ui,p:Palette,name:&str,text:&str,selected:bool,width:f32,height:f32)->egui::Response{
+    let source = icon_source(!ui.visuals().dark_mode,name);
+    ui.scope(|ui|{
+        let widgets=&mut ui.visuals_mut().widgets;
+        widgets.inactive.bg_fill=if selected{p.selection}else{Color32::TRANSPARENT};
+        widgets.inactive.weak_bg_fill=widgets.inactive.bg_fill;
+        widgets.inactive.bg_stroke=if selected{Stroke::new(1.0_f32,p.accent)}else{Stroke::NONE};
+        widgets.inactive.fg_stroke.color=if selected{p.accent}else{p.muted};
+        widgets.hovered.bg_fill=p.selection;
+        widgets.hovered.weak_bg_fill=p.selection;
+        widgets.hovered.fg_stroke.color=p.accent;
+        let button=egui::Button::image_and_text(egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0)),text)
+            .min_size(Vec2::new(width,height));
+        ui.add(button).on_hover_cursor(egui::CursorIcon::PointingHand)
+    }).inner
 }

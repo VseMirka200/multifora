@@ -1,6 +1,7 @@
 mod library;
 mod pages;
 mod rename;
+mod settings;
 mod theme;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
@@ -62,6 +63,9 @@ pub struct Desktop {
     pdf_path: String,
     dialog: Option<Dialog>,
     settings: bool,
+    settings_page: usize,
+    engines: multifora_app::engine_settings::EngineSettings,
+    engines_opened: bool,
     help: bool,
     logs: bool,
     results: bool,
@@ -140,6 +144,9 @@ impl Desktop {
             pdf_path: String::new(),
             dialog: None,
             settings: false,
+            settings_page: 0,
+            engines: Default::default(),
+            engines_opened: false,
             help: false,
             logs: false,
             results: false,
@@ -156,6 +163,11 @@ impl Desktop {
             #[cfg(windows)]
             next_queue_poll: std::time::Instant::now(),
         };
+        if !smoke && result.app.settings.auto_update_engines {
+            if let Err(error) = result.engines.start(result.app.resources.clone(), multifora_app::engine_settings::Action::AutoUpdate) {
+                result.engines.feedback = error.to_string();
+            }
+        }
         result.receive_paths(startup);
         result
     }
@@ -793,6 +805,8 @@ impl Desktop {
             {
                 self.dialog = Some(Dialog::Remove(
                     self.app.queue.rows().iter().map(|row| row.id).collect(),
+                    false,
+                    false,
                 ));
             }
         });
@@ -1185,106 +1199,6 @@ impl Desktop {
         }
         ui.colored_label(self.palette.muted, &self.app.status);
     }
-    fn settings_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("Основные настройки");
-        let before = self.app.settings.clone();
-        ui.horizontal(|ui| {
-            ui.label("Тема");
-            for (id, label) in [
-                ("system", "Системная"),
-                ("dark", "Тёмная"),
-                ("light", "Светлая"),
-            ] {
-                ui.selectable_value(&mut self.app.settings.theme_mode, id.into(), label);
-            }
-        });
-        ui.checkbox(
-            &mut self.app.settings.disable_warning_dialogs,
-            "Отключить предупреждения",
-        );
-        ui.checkbox(
-            &mut self.app.settings.skip_copy_confirmations,
-            "Не спрашивать подтверждение создания копий",
-        );
-        ui.separator();
-        ui.heading("Очередь файлов");
-        ui.checkbox(
-            &mut self.app.settings.auto_clear_enabled,
-            "Автоматически очищать очередь",
-        );
-        for (id, label) in [
-            ("rename", "Переименование"),
-            ("convert", "Конвертация"),
-            ("compress", "Сжатие"),
-            ("merge", "Объединение"),
-        ] {
-            let mut value = self
-                .app
-                .settings
-                .auto_clear_by_operation
-                .get(id)
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
-            if ui.checkbox(&mut value, label).changed() {
-                self.app
-                    .settings
-                    .auto_clear_by_operation
-                    .insert(id.into(), value.into());
-            }
-        }
-        #[cfg(windows)]
-        {
-            use multifora_platform::shell;
-            ui.separator();
-            ui.heading("Интеграция Windows");
-            if let Ok(exe) = std::env::current_exe() {
-                let installed = shell::is_context_menu_registered(&exe, true).unwrap_or(false);
-                if ui
-                    .button(if installed {
-                        "Удалить пункт Проводника"
-                    } else {
-                        "Добавить пункт Проводника"
-                    })
-                    .clicked()
-                {
-                    let result = if installed {
-                        shell::unregister_context_menu()
-                    } else {
-                        shell::register_context_menu(&exe, None).map(|_| ())
-                    };
-                    match result {
-                        Ok(()) => self.app.settings.windows_context_menu = !installed,
-                        Err(error) => self.error(error),
-                    }
-                }
-                for (location, label) in [
-                    (
-                        shell::ShortcutLocation::Desktop,
-                        "Создать ярлык на рабочем столе",
-                    ),
-                    (
-                        shell::ShortcutLocation::StartMenu,
-                        "Создать ярлык в меню «Пуск»",
-                    ),
-                ] {
-                    if ui.button(label).clicked() {
-                        match shell::shortcut_path(location)
-                            .and_then(|path| shell::write_shortcut(&path, &exe, None))
-                        {
-                            Ok(()) => self.app.status = "Ярлык создан".into(),
-                            Err(error) => self.error(error),
-                        }
-                    }
-                }
-            }
-        }
-        if before.theme_mode != self.app.settings.theme_mode {
-            self.palette = theme::apply(ctx, &self.app.settings.theme_mode);
-        }
-        if before != self.app.settings {
-            self.save();
-        }
-    }
     fn support(&mut self, ui: &mut egui::Ui) {
         ui.heading("Мультифора");
         ui.label(format!("Версия: {}", env!("CARGO_PKG_VERSION")));
@@ -1583,6 +1497,7 @@ impl eframe::App for Desktop {
         let was_busy = self.app.busy();
         let count = self.app.queue.rows().len();
         self.app.poll();
+        self.engines.poll();
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }
@@ -1626,6 +1541,7 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.dialog = Some(Dialog::Close);
             } else {
+                self.engines.cancel();
                 self.save();
             }
         }
