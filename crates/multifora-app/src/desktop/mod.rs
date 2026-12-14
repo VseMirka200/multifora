@@ -1,9 +1,9 @@
 mod library;
 mod pages;
-mod rename;
-mod settings;
 mod progress;
+mod rename;
 mod results;
+mod settings;
 mod support;
 mod theme;
 pub mod visual;
@@ -33,7 +33,7 @@ use multifora_platform::metadata::RenameMetadataCache;
 
 use library::Library;
 use pages::Pages;
-use rename::RenameEditor;
+use rename::{RenameEditor, TemplateAction};
 use theme::{Palette, ACTION, ROW};
 
 enum Dialog {
@@ -368,9 +368,7 @@ impl Desktop {
         }
     }
     fn confirm(&mut self, prepared: PreparedOperation, message: String) {
-        if !prepared.changes_sources()
-            && self.app.settings.skip_copy_confirmations
-        {
+        if !prepared.changes_sources() && self.app.settings.skip_copy_confirmations {
             if let Err(error) = self.app.start(prepared) {
                 self.error(error);
             }
@@ -529,12 +527,16 @@ impl Desktop {
                 (Page::Merge, "merge", "Объединение"),
             ] {
                 let selected = self.app.queue.filter.page == page && !self.settings && !self.help;
-                let response = theme::navigation_button(ui, self.palette, icon, label, selected, 0.0, 30.0);
+                let response =
+                    theme::navigation_button(ui, self.palette, icon, label, selected, 0.0, 30.0);
                 if selected {
                     let rect = response.rect;
                     ui.painter().line_segment(
-                        [egui::pos2(rect.left() + 6.0, rect.bottom()), egui::pos2(rect.right() - 6.0, rect.bottom())],
-                        egui::Stroke::new(2.0, self.palette.accent),
+                        [
+                            egui::pos2(rect.left() + 6.0, rect.bottom()),
+                            egui::pos2(rect.right() - 6.0, rect.bottom()),
+                        ],
+                        egui::Stroke::new(2.0_f32, self.palette.accent),
                     );
                 }
                 if response.double_clicked() && page != Page::Merge {
@@ -545,11 +547,31 @@ impl Desktop {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::navigation_button(ui, self.palette, "help", "Справка", self.help, 0.0, 30.0).clicked() {
+                if theme::navigation_button(
+                    ui,
+                    self.palette,
+                    "help",
+                    "Справка",
+                    self.help,
+                    0.0,
+                    30.0,
+                )
+                .clicked()
+                {
                     self.help = !self.help;
                     self.settings = false;
                 }
-                if theme::navigation_button(ui, self.palette, "settings", "Настройки", self.settings, 0.0, 30.0).clicked() {
+                if theme::navigation_button(
+                    ui,
+                    self.palette,
+                    "settings",
+                    "Настройки",
+                    self.settings,
+                    0.0,
+                    30.0,
+                )
+                .clicked()
+                {
                     self.settings = !self.settings;
                     self.help = false;
                 }
@@ -559,33 +581,30 @@ impl Desktop {
     fn parameters(&mut self, ui: &mut egui::Ui) {
         match self.app.queue.filter.page {
             Page::Rename => {
-                if self.rename.show(ui) {
+                let (changed, action) = self.rename.show(ui);
+                if changed {
                     self.dirty = true;
                     self.save();
                 }
-                ui.horizontal(|ui| {
-                    if ui.button("Сохранить").clicked() {
-                        self.library.begin_save(&self.rename, &self.app);
-                    }
-                    if ui.button("Шаблоны").clicked() {
-                        self.library.open = true;
-                    }
-                });
+                match action {
+                    Some(TemplateAction::Save) => self.library.begin_save(&self.rename, &self.app),
+                    Some(TemplateAction::Manage) => self.library.open = true,
+                    None => {}
+                }
                 if let Some(error) = &self.preview.error {
                     ui.colored_label(self.palette.error, error);
-                } else {
-                    ui.colored_label(
-                        self.palette.muted,
-                        "Предпросмотр обновляется автоматически.",
-                    );
                 }
             }
             Page::Convert => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.vertical(|ui| {
+                ui.columns(4, |columns| {
+                    let [category_ui, source_ui, target_ui, output_ui] = columns else {
+                        unreachable!("four conversion fields");
+                    };
+                    category_ui.vertical(|ui| {
                         ui.label("Тип файла");
                         let old = self.category;
                         ComboBox::from_id_salt("category")
+                            .width(ui.available_width())
                             .selected_text(self.category.map_or("Выберите тип", Category::label))
                             .show_ui(ui, |ui| {
                                 for category in Category::ALL {
@@ -602,35 +621,48 @@ impl Desktop {
                             self.dirty = true;
                         }
                     });
-                    if let Some(category) = self.category {
-                        let sources = source_formats(&self.app.queue, category);
-                        ui.vertical(|ui| {
-                            ui.label("Исходный формат");
-                            let old = self.source;
+                    source_ui.vertical(|ui| {
+                        ui.label("Исходный формат");
+                        let old = self.source;
+                        ui.add_enabled_ui(self.category.is_some(), |ui| {
                             ComboBox::from_id_salt("source")
-                                .selected_text(self.source.map_or("Все подходящие", Format::label))
+                                .width(ui.available_width())
+                                .selected_text(self.source.map_or(
+                                    if self.category.is_some() {
+                                        "Все подходящие"
+                                    } else {
+                                        "Выберите формат"
+                                    },
+                                    Format::label,
+                                ))
                                 .show_ui(ui, |ui| {
                                     ui.selectable_value(&mut self.source, None, "Все подходящие");
-                                    for format in sources {
+                                    for format in self.category.into_iter().flat_map(|category| {
+                                        source_formats(&self.app.queue, category)
+                                    }) {
                                         ui.selectable_value(
                                             &mut self.source,
                                             Some(format),
                                             format.label(),
                                         );
                                     }
-                                });
-                            if old != self.source {
-                                self.target = None;
-                                self.dirty = true;
-                            }
+                                })
                         });
-                        let targets = self.app.compatible_targets(category, self.source);
-                        ui.vertical(|ui| {
-                            ui.label("Целевой формат");
+                        if old != self.source {
+                            self.target = None;
+                            self.dirty = true;
+                        }
+                    });
+                    target_ui.vertical(|ui| {
+                        ui.label("Целевой формат");
+                        ui.add_enabled_ui(self.category.is_some(), |ui| {
                             ComboBox::from_id_salt("target")
+                                .width(ui.available_width())
                                 .selected_text(self.target.map_or("Выберите формат", Format::label))
                                 .show_ui(ui, |ui| {
-                                    for format in targets {
+                                    for format in self.category.into_iter().flat_map(|category| {
+                                        self.app.compatible_targets(category, self.source)
+                                    }) {
                                         if ui
                                             .selectable_value(
                                                 &mut self.target,
@@ -642,12 +674,13 @@ impl Desktop {
                                             self.dirty = true;
                                         }
                                     }
-                                });
+                                })
                         });
-                    }
-                    ui.vertical(|ui| {
-                        ui.label("Сохранение");
+                    });
+                    output_ui.vertical(|ui| {
+                        ui.label("Способ сохранения");
                         ComboBox::from_id_salt("conversion_output")
+                            .width(ui.available_width())
                             .selected_text(conversion_label(self.conversion_mode))
                             .show_ui(ui, |ui| {
                                 for mode in [
@@ -773,94 +806,135 @@ impl Desktop {
                     self.dirty = true;
                 }
             }
-            Page::Merge => {
-                ui.label("Объединение PDF и DOCX в порядке очереди.");
-            }
-            Page::Home => {}
+            Page::Merge | Page::Home => {}
         }
     }
     fn queue_toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if theme::icon_button(ui, "add-file", "Добавить файлы").clicked() {
-                self.add_files();
+            if !self.app.queue.rows().is_empty() {
+                if theme::icon_button(ui, "add-file", "Добавить файлы").clicked() {
+                    self.add_files();
+                }
+                if theme::icon_button(ui, "add-folder", "Добавить папку").clicked() {
+                    self.add_folder();
+                }
+                if ui
+                    .add_enabled(
+                        !self.app.queue.highlighted.is_empty() && !self.app.busy(),
+                        egui::Button::new("Убрать"),
+                    )
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::Remove(self.visible_highlighted(), false, false));
+                }
             }
-            if theme::icon_button(ui, "add-folder", "Добавить папку").clicked() {
-                self.add_folder();
-            }
-            if ui
-                .add_enabled(
-                    !self.app.queue.highlighted.is_empty() && !self.app.busy(),
-                    egui::Button::new("Убрать"),
-                )
-                .clicked()
-            {
-                self.dialog = Some(Dialog::Remove(self.visible_highlighted(), false, false));
-            }
-            let search = ui.add(
+            let search_width = (ui.available_width() - 369.0).max(96.0);
+            let search = ui.add_sized(
+                [search_width, theme::CONTROL],
                 egui::TextEdit::singleline(&mut self.app.queue.filter.query)
                     .id(egui::Id::new("queue_search"))
-                    .hint_text("Поиск по имени")
-                    .desired_width(150.0),
+                    .hint_text("Поиск по имени"),
             );
             if search.changed() {
                 self.dirty = true;
             }
-            ui.menu_button("Расширения", |ui| {
-                let options = extension_options();
-                if ui.button("Снять все отметки").clicked() {
-                    self.app.queue.filter.extensions.clear();
-                    self.dirty = true;
-                }
-                if ui.button("Вернуть все отметки").clicked() {
-                    self.app.queue.filter.extensions = options.iter().cloned().collect();
-                    self.dirty = true;
-                }
-                egui::ScrollArea::vertical()
-                    .max_height(340.0)
-                    .show(ui, |ui| {
-                        for option in options {
-                            let mut checked = self.app.queue.filter.extensions.contains(&option);
-                            let label = match option.as_str() {
-                                "__folder__" => "Папки".into(),
-                                "__otherext__" => "Другое".into(),
-                                _ => option.trim_start_matches('.').to_uppercase(),
-                            };
-                            if ui.checkbox(&mut checked, label).changed() {
-                                if checked {
-                                    self.app.queue.filter.extensions.insert(option);
-                                } else {
-                                    self.app.queue.filter.extensions.remove(&option);
-                                }
-                                self.dirty = true;
-                            }
-                        }
-                    });
-            });
-            ui.menu_button("Все типы", |ui| {
-                for (kind, label) in FILE_TYPES.into_iter().zip([
-                    "Документы",
-                    "Презентации",
-                    "Таблицы",
-                    "Изображения",
-                    "Архивы",
-                    "Папки",
-                    "Другое",
-                ]) {
-                    let mut checked = self.app.queue.filter.types.contains(&kind);
-                    if ui.checkbox(&mut checked, label).changed() {
-                        if checked {
-                            self.app.queue.filter.types.insert(kind);
-                        } else {
-                            self.app.queue.filter.types.remove(&kind);
-                        }
+            let selected_extensions = self.app.queue.filter.extensions.len();
+            let extension_label = if selected_extensions == extension_options().len() {
+                "Расширения".to_owned()
+            } else {
+                format!("Расширения: {selected_extensions}")
+            };
+            egui::menu::menu_custom_button(
+                ui,
+                egui::Button::new(format!("{extension_label}  ⌄"))
+                    .min_size(Vec2::new(144.0, theme::CONTROL)),
+                |ui| {
+                    let options = extension_options();
+                    if ui.button("Снять все отметки").clicked() {
+                        self.app.queue.filter.extensions.clear();
                         self.dirty = true;
                     }
-                }
-            });
+                    if ui.button("Вернуть все отметки").clicked() {
+                        self.app.queue.filter.extensions = options.iter().cloned().collect();
+                        self.dirty = true;
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(340.0)
+                        .show(ui, |ui| {
+                            for option in options {
+                                let mut checked =
+                                    self.app.queue.filter.extensions.contains(&option);
+                                let label = match option.as_str() {
+                                    "__folder__" => "Папки".into(),
+                                    "__otherext__" => "Другое".into(),
+                                    _ => option.trim_start_matches('.').to_uppercase(),
+                                };
+                                if ui.checkbox(&mut checked, label).changed() {
+                                    if checked {
+                                        self.app.queue.filter.extensions.insert(option);
+                                    } else {
+                                        self.app.queue.filter.extensions.remove(&option);
+                                    }
+                                    self.dirty = true;
+                                }
+                            }
+                        });
+                },
+            );
+            let selected_types = self.app.queue.filter.types.len();
+            let types_label = if selected_types == FILE_TYPES.len() {
+                "Все типы".to_owned()
+            } else {
+                format!("Типы: {selected_types}")
+            };
+            egui::menu::menu_custom_button(
+                ui,
+                egui::Button::new(format!("{types_label}  ⌄"))
+                    .min_size(Vec2::new(123.0, theme::CONTROL)),
+                |ui| {
+                    if ui
+                        .add_enabled(selected_types > 0, egui::Button::new("Снять все отметки"))
+                        .clicked()
+                    {
+                        self.app.queue.filter.types.clear();
+                        self.dirty = true;
+                    }
+                    if ui
+                        .add_enabled(
+                            selected_types < FILE_TYPES.len(),
+                            egui::Button::new("Вернуть все отметки"),
+                        )
+                        .clicked()
+                    {
+                        self.app.queue.filter.types = FILE_TYPES.into_iter().collect();
+                        self.dirty = true;
+                    }
+                    ui.separator();
+                    for (kind, label) in FILE_TYPES.into_iter().zip([
+                        "Документы",
+                        "Презентации",
+                        "Таблицы",
+                        "Изображения",
+                        "Архивы",
+                        "Папки",
+                        "Другое",
+                    ]) {
+                        let mut checked = self.app.queue.filter.types.contains(&kind);
+                        if ui.checkbox(&mut checked, label).changed() {
+                            if checked {
+                                self.app.queue.filter.types.insert(kind);
+                            } else {
+                                self.app.queue.filter.types.remove(&kind);
+                            }
+                            self.dirty = true;
+                        }
+                    }
+                },
+            );
             if ui
                 .add_enabled(
                     !self.app.queue.rows().is_empty() && !self.app.busy(),
-                    egui::Button::new("Очистить"),
+                    egui::Button::new("Очистить").min_size(Vec2::new(78.0, theme::CONTROL)),
                 )
                 .clicked()
             {
@@ -934,39 +1008,81 @@ impl Desktop {
             let width = ui.available_width().min(440.0);
             ui.add_space(((ui.available_height() - height) / 2.0).max(0.0));
             ui.vertical_centered(|ui| {
-                ui.allocate_ui_with_layout(Vec2::new(width, height), Layout::top_down(Align::Center), |ui| {
-                    egui::Frame::new().fill(self.palette.window).stroke(egui::Stroke::new(1.0, self.palette.border)).corner_radius(12).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                        ui.set_width((width - 24.0).max(1.0));
-                        ui.vertical_centered(|ui| {
-                            if empty && height >= 122.0 {
-                                theme::empty_queue_icon(ui);
-                            }
-                            ui.label(RichText::new(if empty { "Перетащите файлы или папки сюда" } else if unsupported { "Нет файлов, подходящих для этой операции" } else { "Нет файлов, соответствующих фильтрам" }).strong());
-                            if empty && height >= 148.0 {
-                                ui.label(RichText::new("Можно также выбрать файлы или папку.").color(self.palette.muted));
-                            }
-                            ui.add_space(6.0);
-                            if empty {
-                                ui.horizontal(|ui| {
-                                    ui.add_space((ui.available_width() - 310.0).max(0.0) / 2.0);
-                                    if ui.add(egui::Button::new(RichText::new("Добавить файлы").color(self.palette.on_accent)).fill(self.palette.accent)).clicked() {
-                                        self.add_files();
+                ui.allocate_ui_with_layout(
+                    Vec2::new(width, height),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.set_width((width - 24.0).max(1.0));
+                                ui.vertical_centered(|ui| {
+                                    if empty && height >= 122.0 {
+                                        theme::empty_queue_icon(ui);
                                     }
-                                    if theme::icon_button(ui, "add-folder", "Добавить папку").clicked() {
-                                        self.add_folder();
+                                    ui.label(
+                                        RichText::new(if empty {
+                                            if self.app.queue.filter.page == Page::Merge {
+                                                "Перетащите PDF или DOCX сюда"
+                                            } else {
+                                                "Перетащите файлы или папки сюда"
+                                            }
+                                        } else if unsupported {
+                                            "Нет файлов, подходящих для этой операции"
+                                        } else {
+                                            "Нет файлов, соответствующих фильтрам"
+                                        })
+                                        .strong(),
+                                    );
+                                    if empty && height >= 148.0 {
+                                        ui.label(
+                                            RichText::new("Можно также выбрать файлы или папку.")
+                                                .color(self.palette.muted),
+                                        );
+                                    }
+                                    ui.add_space(6.0);
+                                    if empty {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(
+                                                (ui.available_width() - 310.0).max(0.0) / 2.0,
+                                            );
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new("Добавить файлы")
+                                                            .color(self.palette.on_accent),
+                                                    )
+                                                    .fill(self.palette.accent),
+                                                )
+                                                .clicked()
+                                            {
+                                                self.add_files();
+                                            }
+                                            if theme::icon_button(
+                                                ui,
+                                                "add-folder",
+                                                "Добавить папку",
+                                            )
+                                            .clicked()
+                                            {
+                                                self.add_folder();
+                                            }
+                                        });
+                                    } else if unsupported {
+                                        if theme::icon_button(ui, "queue", "Показать общую очередь")
+                                            .clicked()
+                                        {
+                                            self.set_page(Page::Home);
+                                        }
+                                    } else if ui.button("Сбросить фильтры").clicked()
+                                    {
+                                        self.app.queue.filter.reset();
+                                        self.dirty = true;
                                     }
                                 });
-                            } else if unsupported {
-                                if theme::icon_button(ui, "queue", "Показать общую очередь").clicked() {
-                                    self.set_page(Page::Home);
-                                }
-                            } else if ui.button("Сбросить фильтры").clicked() {
-                                self.app.queue.filter.reset();
-                                self.dirty = true;
-                            }
-                        });
-                    });
-                });
+                            });
+                    },
+                );
             });
             return;
         }
@@ -975,7 +1091,9 @@ impl Desktop {
         let merge = self.app.queue.filter.page == Page::Merge;
         let mut actions = Vec::new();
         let mut sort = None;
-        let mut all = ids.iter().all(|id| self.app.queue.row(*id).is_some_and(|row| row.checked));
+        let mut all = ids
+            .iter()
+            .all(|id| self.app.queue.row(*id).is_some_and(|row| row.checked));
         let mut check_all = None;
         let mut builder = TableBuilder::new(ui)
             .striped(true)
@@ -1173,15 +1291,26 @@ impl Desktop {
                     self.dirty = true;
                 }
                 RowAction::Select(id, extend, range) => {
-                    let anchor = self.selection_anchor.and_then(|id| ids.iter().position(|candidate| *candidate == id));
+                    let anchor = self
+                        .selection_anchor
+                        .and_then(|id| ids.iter().position(|candidate| *candidate == id));
                     if range {
-                        if let (Some(from), Some(to)) = (anchor, ids.iter().position(|candidate| *candidate == id)) {
-                            if !extend { self.app.queue.highlighted.clear(); }
-                            self.app.queue.highlighted.extend(ids[from.min(to)..=from.max(to)].iter().copied());
+                        if let (Some(from), Some(to)) =
+                            (anchor, ids.iter().position(|candidate| *candidate == id))
+                        {
+                            if !extend {
+                                self.app.queue.highlighted.clear();
+                            }
+                            self.app
+                                .queue
+                                .highlighted
+                                .extend(ids[from.min(to)..=from.max(to)].iter().copied());
                             continue;
                         }
                     }
-                    if !extend { self.app.queue.highlighted.clear(); }
+                    if !extend {
+                        self.app.queue.highlighted.clear();
+                    }
                     if !self.app.queue.highlighted.insert(id) && extend {
                         self.app.queue.highlighted.remove(&id);
                     }
@@ -1230,7 +1359,12 @@ impl Desktop {
         }
     }
     fn result_shortcut(&mut self, folders: bool) {
-        let paths = self.app.last_result.as_ref().map(|result| results::paths(result, folders)).unwrap_or_default();
+        let paths = self
+            .app
+            .last_result
+            .as_ref()
+            .map(|result| results::paths(result, folders))
+            .unwrap_or_default();
         match paths.as_slice() {
             [] => {}
             [path] => self.result_action(results::Action::Open(path.clone())),
@@ -1241,50 +1375,97 @@ impl Desktop {
         let counts = self.app.queue.counts();
         let (label, ready) = match self.app.queue.filter.page {
             Page::Rename => ("Переименовать", self.preview.can_start()),
-            Page::Convert => ("Конвертировать", self.target.is_some() && self.category.is_some() && counts.visible > 0),
+            Page::Convert => (
+                "Конвертировать",
+                self.target.is_some() && self.category.is_some() && counts.visible > 0,
+            ),
             Page::Compress => ("Сжать файлы", counts.visible > 0),
-            Page::Merge => ("Объединить", self.app.queue.selected_files(true, true).len() >= 2),
+            Page::Merge => (
+                "Объединить",
+                self.app.queue.selected_files(true, true).len() >= 2,
+            ),
             Page::Home => ("Обработка", false),
         };
         (label, ready && !self.app.busy())
     }
     fn footer(&mut self, ui: &mut egui::Ui) {
         let counts = self.app.queue.counts();
+        let in_work = if counts.checked + counts.hidden_checked == 0 {
+            counts.visible
+        } else {
+            counts.checked
+        };
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("Всего: {} · Видно: {} · Отмечено: {} · {}", counts.total, counts.visible, counts.checked, format_size(counts.total_bytes)));
+            ui.label(RichText::new(format!("В работу: {in_work}")).size(13.0));
             if counts.hidden_checked > 0 {
-                ui.colored_label(self.palette.warning, format!("Скрыто отмеченных: {}", counts.hidden_checked));
+                ui.colored_label(
+                    self.palette.warning,
+                    format!("Скрыто отмеченных: {}", counts.hidden_checked),
+                );
             }
         });
         if let Some(result) = &self.app.last_result {
             ui.label(results::summary(result));
         }
+        ui.separator();
         ui.horizontal(|ui| {
-            let files = self.app.last_result.as_ref().map(|result| results::paths(result, false)).unwrap_or_default();
-            let folders = self.app.last_result.as_ref().map(|result| results::paths(result, true)).unwrap_or_default();
+            let files = self
+                .app
+                .last_result
+                .as_ref()
+                .map(|result| results::paths(result, false))
+                .unwrap_or_default();
+            let folders = self
+                .app
+                .last_result
+                .as_ref()
+                .map(|result| results::paths(result, true))
+                .unwrap_or_default();
             if let Some(action) = results::path_button(ui, "Открыть", &files) {
                 self.result_action(action);
             }
-            if let Some(action) = results::path_button(ui, "Папка результата", &folders) {
+            if let Some(action) = results::path_button(ui, "Папка результата", &folders)
+            {
                 self.result_action(action);
             }
-            if ui.add_enabled(self.app.last_result.is_some(), egui::Button::new("Подробности")).clicked() {
+            if ui
+                .add_enabled(
+                    self.app.last_result.is_some(),
+                    egui::Button::new("Подробности (Ctrl+3)").frame(false),
+                )
+                .clicked()
+            {
                 self.results = true;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let (label, enabled) = self.launch_state();
-                let button = egui::Button::new(RichText::new(label).color(self.palette.on_accent))
-                    .fill(self.palette.accent).min_size(Vec2::new(220.0, ACTION));
-                if ui.add_enabled(enabled, button).clicked() {
-                    self.launch(false);
+                if self.app.queue.filter.page != Page::Home {
+                    let (text, fill) = if enabled {
+                        (self.palette.on_accent, self.palette.accent)
+                    } else {
+                        (self.palette.muted, self.palette.raised)
+                    };
+                    let button =
+                        egui::Button::new(RichText::new(format!("{label} (Enter)")).color(text))
+                            .fill(fill)
+                            .stroke(egui::Stroke::new(1.0_f32, self.palette.border))
+                            .min_size(Vec2::new(260.0, ACTION));
+                    if ui.add_enabled(enabled, button).clicked() {
+                        self.launch(false);
+                    }
                 }
                 if self.app.queue.filter.page == Page::Convert
-                    && ui.add_enabled(enabled, egui::Button::new("Пробный файл")).clicked() {
+                    && ui
+                        .add_enabled(enabled, egui::Button::new("Пробный файл"))
+                        .clicked()
+                {
                     self.launch(true);
                 }
             });
         });
-        ui.colored_label(self.palette.muted, &self.app.status);
+        if !self.app.status.is_empty() {
+            ui.colored_label(self.palette.muted, &self.app.status);
+        }
     }
     fn dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else {
@@ -1435,7 +1616,15 @@ impl Desktop {
                             if ui.button("Копировать").clicked() {
                                 ctx.copy_text(format!("{result:#?}"));
                             }
-                            if ui.add_enabled(result.errors.iter().any(|error| error.path.is_some() && error.retryable != Some(false)) && !self.app.busy(), egui::Button::new("Повторить")).clicked() {
+                            if ui
+                                .add_enabled(
+                                    result.errors.iter().any(|error| {
+                                        error.path.is_some() && error.retryable != Some(false)
+                                    }) && !self.app.busy(),
+                                    egui::Button::new("Повторить"),
+                                )
+                                .clicked()
+                            {
                                 retry = true;
                             }
                         });
@@ -1461,13 +1650,15 @@ impl Desktop {
                 .open(&mut open)
                 .default_width(650.0)
                 .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-                        for path in &paths {
-                            if ui.link(path.display().to_string()).clicked() {
-                                selected = Some(path.clone());
+                    egui::ScrollArea::vertical()
+                        .max_height(400.0)
+                        .show(ui, |ui| {
+                            for path in &paths {
+                                if ui.link(path.display().to_string()).clicked() {
+                                    selected = Some(path.clone());
+                                }
                             }
-                        }
-                    });
+                        });
                 });
             if open {
                 self.result_paths = Some(paths);
@@ -1539,6 +1730,9 @@ fn open_file(path: &std::path::Path) -> std::io::Result<()> {
 
 impl eframe::App for Desktop {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.style().visuals.panel_fill != self.palette.window {
+            self.palette = theme::apply(ctx, &self.app.settings.theme_mode);
+        }
         let was_busy = self.app.busy();
         let was_operating = self.app.operating();
         let count = self.app.queue.rows().len();
@@ -1563,7 +1757,11 @@ impl eframe::App for Desktop {
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }
-        self.progress_window.update(self.app.operating() || was_operating, self.app.progress, &self.app.status);
+        self.progress_window.update(
+            self.app.operating() || was_operating,
+            self.app.progress,
+            &self.app.status,
+        );
         if was_operating && !self.app.operating() {
             self.progress_window.update(false, None, &self.app.status);
         }
@@ -1579,7 +1777,7 @@ impl eframe::App for Desktop {
                 }
             }
             if self.dialog.is_none() && std::time::Instant::now() >= self.next_queue_poll {
-                self.next_queue_poll = std::time::Instant::now() + Duration::from_millis(350);
+                self.next_queue_poll = std::time::Instant::now() + Duration::from_millis(500);
                 match multifora_platform::ipc::drain_queued_files(&self.app.profile) {
                     Ok(batch) => paths.extend(batch),
                     Err(error) => self.app.log(&error.to_string(), "WARNING"),
@@ -1596,12 +1794,24 @@ impl eframe::App for Desktop {
         });
         self.receive_paths(paths);
         if self.capture.is_none() && self.smoke_frames.is_none() {
-            let (inner, maximized, minimized) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().maximized, i.viewport().minimized));
-            if let Some(maximized) = maximized { self.app.settings.window_maximized = maximized; }
+            let (inner, maximized, minimized) = ctx.input(|i| {
+                (
+                    i.viewport().inner_rect,
+                    i.viewport().maximized,
+                    i.viewport().minimized,
+                )
+            });
+            if let Some(maximized) = maximized {
+                self.app.settings.window_maximized = maximized;
+            }
             if !self.app.settings.window_maximized && minimized != Some(true) {
-                if let Some(rect) = inner.filter(|r| r.is_finite() && r.width() > 200.0 && r.height() > 200.0) {
-                    self.app.settings.window_pos = Some([rect.min.x.round() as i32, rect.min.y.round() as i32]);
-                    self.app.settings.window_size = Some([rect.width().round() as i32, rect.height().round() as i32]);
+                if let Some(rect) =
+                    inner.filter(|r| r.is_finite() && r.width() > 200.0 && r.height() > 200.0)
+                {
+                    self.app.settings.window_pos =
+                        Some([rect.min.x.round() as i32, rect.min.y.round() as i32]);
+                    self.app.settings.window_size =
+                        Some([rect.width().round() as i32, rect.height().round() as i32]);
                 }
             }
         }
@@ -1630,18 +1840,36 @@ impl eframe::App for Desktop {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::new("queue_search")));
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Space)) && !self.app.busy() && !self.settings && !self.help && !self.logs && !self.results {
+            if ctx.input(|i| i.key_pressed(egui::Key::Space))
+                && !self.app.busy()
+                && !self.settings
+                && !self.help
+                && !self.logs
+                && !self.results
+            {
                 let selected = self.visible_highlighted();
-                let value = selected.iter().any(|id| self.app.queue.row(*id).is_some_and(|row| !row.checked));
-                for id in selected { self.app.queue.set_checked(id, value); }
+                let value = selected
+                    .iter()
+                    .any(|id| self.app.queue.row(*id).is_some_and(|row| !row.checked));
+                for id in selected {
+                    self.app.queue.set_checked(id, value);
+                }
                 self.dirty = true;
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
                 self.app.queue.highlighted = self.app.queue.visible_ids(true).into_iter().collect();
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.app.busy() && !self.settings && !self.help && !self.results && !self.logs {
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter))
+                && !self.app.busy()
+                && !self.settings
+                && !self.help
+                && !self.results
+                && !self.logs
+            {
                 if self.visible_highlighted().is_empty() {
-                    if self.launch_state().1 { self.launch(false); }
+                    if self.launch_state().1 {
+                        self.launch(false);
+                    }
                 } else {
                     self.open_highlighted();
                 }
@@ -1654,12 +1882,21 @@ impl eframe::App for Desktop {
                     Page::Merge => Some(egui::Key::F8),
                     Page::Home => None,
                 };
-                if key.is_some_and(|key| ctx.input(|i| i.key_pressed(key))) && self.launch_state().1 {
+                if key.is_some_and(|key| ctx.input(|i| i.key_pressed(key))) && self.launch_state().1
+                {
                     self.launch(false);
                 }
-                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num1)) { self.result_shortcut(false); }
-                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num2)) { self.result_shortcut(true); }
-                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num3)) && self.app.last_result.is_some() { self.results = true; }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num1)) {
+                    self.result_shortcut(false);
+                }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num2)) {
+                    self.result_shortcut(true);
+                }
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num3))
+                    && self.app.last_result.is_some()
+                {
+                    self.results = true;
+                }
             }
             if ctx.input(|i| i.key_pressed(egui::Key::F2)) && !self.app.busy() {
                 let ids: Vec<_> = self
@@ -1697,7 +1934,7 @@ impl eframe::App for Desktop {
             .frame(
                 egui::Frame::new()
                     .fill(self.palette.nav)
-                    .inner_margin(egui::Margin::symmetric(16, 6)),
+                    .inner_margin(egui::Margin::symmetric(16, 4)),
             )
             .show(ctx, |ui| {
                 ui.add_enabled_ui(self.dialog.is_none() && !self.library.active(), |ui| {
@@ -1723,59 +1960,91 @@ impl eframe::App for Desktop {
                         self.visual_mark("help", region.response.rect);
                         return;
                     }
-                    if !self.collapsed || self.app.queue.filter.page == Page::Merge {
+                    if !self.collapsed
+                        && !matches!(self.app.queue.filter.page, Page::Merge | Page::Home)
+                    {
                         let region = theme::card(self.palette).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));
                         });
                         self.visual_mark("options", region.response.rect);
-                        ui.add_space(8.0);
+                        ui.add_space(4.0);
                     }
                     let toolbar = ui.scope(|ui| self.queue_toolbar(ui));
                     self.visual_mark("queue_toolbar", toolbar.response.rect);
-                    ui.add_space(8.0);
-                    let height = (ui.available_height() - 126.0).max(120.0);
-                    let files = theme::card(self.palette).show(ui, |ui| {
-                        ui.set_height(height);
-                        if self.app.queue.filter.page == Page::Merge {
-                            ui.columns(2, |columns| {
-                                columns[0].heading("Исходные документы");
-                                let ids = self.app.queue.visible_ids(true);
-                                egui::ScrollArea::vertical().id_salt("merge_sources").show(
-                                    &mut columns[0],
-                                    |ui| {
-                                        let mut changes = Vec::new();
-                                        for id in ids {
-                                            if let Some(row) = self.app.queue.row(id) {
-                                                let mut checked = row.checked;
-                                                if ui
-                                                    .add_enabled(
-                                                        !self.app.busy(),
-                                                        egui::Checkbox::new(
-                                                            &mut checked,
-                                                            row.item.name.to_string_lossy(),
-                                                        ),
-                                                    )
-                                                    .changed()
-                                                {
-                                                    changes.push((id, checked));
+                    ui.add_space(4.0);
+                    let footer_height = if self.app.last_result.is_some() {
+                        91.0
+                    } else {
+                        67.0
+                    };
+                    let height = (ui.available_height() - footer_height - 34.0).max(120.0);
+                    let files = if self.app.queue.filter.page == Page::Merge {
+                        let ids = self.app.queue.visible_ids(true);
+                        ui.horizontal_top(|ui| {
+                            theme::card(self.palette).show(ui, |ui| {
+                                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                    ui.set_width(202.0);
+                                    ui.set_height(height);
+                                    ui.label(RichText::new("Исходные документы").strong());
+                                    let (selected, _) = self.app.queue.selected_ids(true, true);
+                                    ui.colored_label(
+                                        self.palette.muted,
+                                        format!("В работу: {}", selected.len()),
+                                    );
+                                    egui::ScrollArea::vertical().id_salt("merge_sources").show(
+                                        ui,
+                                        |ui| {
+                                            let mut changes = Vec::new();
+                                            for &id in &ids {
+                                                if let Some(row) = self.app.queue.row(id) {
+                                                    let mut checked = row.checked;
+                                                    if ui
+                                                        .add_enabled(
+                                                            !self.app.busy(),
+                                                            egui::Checkbox::new(
+                                                                &mut checked,
+                                                                row.item.name.to_string_lossy(),
+                                                            ),
+                                                        )
+                                                        .changed()
+                                                    {
+                                                        changes.push((id, checked));
+                                                    }
                                                 }
                                             }
-                                        }
-                                        for (id, checked) in changes {
-                                            self.app.queue.set_checked(id, checked);
-                                            self.dirty = true;
-                                        }
-                                    },
-                                );
-                                self.pages.show(&mut columns[1], &self.app);
+                                            for (id, checked) in changes {
+                                                self.app.queue.set_checked(id, checked);
+                                                self.dirty = true;
+                                            }
+                                        },
+                                    );
+                                })
                             });
-                        } else {
+                            theme::card(self.palette)
+                                .fill(self.palette.nav)
+                                .show(ui, |ui| {
+                                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.set_height(height);
+                                        if ids.is_empty() {
+                                            self.table(ui);
+                                        } else {
+                                            self.pages.show(ui, &self.app);
+                                        }
+                                    })
+                                });
+                        })
+                    } else {
+                        theme::card(self.palette).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.set_height(height);
                             self.table(ui);
-                        }
-                    });
+                        })
+                    };
                     self.visual_mark("files", files.response.rect);
                     ui.add_space(8.0);
-                    let footer = theme::card(self.palette).show(ui, |ui| self.footer(ui));
+                    let footer = ui.scope(|ui| self.footer(ui));
                     self.visual_mark("footer", footer.response.rect);
                 });
             });
@@ -1846,10 +2115,22 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(if self.app.busy() {
-            30
-        } else {
-            200
-        }));
+        if self.app.busy() || self.engines.busy() || self.pages.busy() || self.support_state.busy()
+        {
+            ctx.request_repaint_after(Duration::from_millis(30));
+        } else if self.smoke_frames.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        #[cfg(windows)]
+        if self.smoke_frames.is_none() {
+            // Сохраняем опрос резервной файловой очереди Проводника в простое.
+            let delay = if self.dialog.is_some() {
+                Duration::from_millis(500)
+            } else {
+                self.next_queue_poll
+                    .saturating_duration_since(std::time::Instant::now())
+            };
+            ctx.request_repaint_after(delay);
+        }
     }
 }

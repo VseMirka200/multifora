@@ -5,6 +5,11 @@ use multifora_core::{
 };
 use serde_json::{json, Map, Value};
 
+pub enum TemplateAction {
+    Save,
+    Manage,
+}
+
 #[derive(Debug, Clone)]
 pub struct RenameEditor {
     pub rule: String,
@@ -41,18 +46,34 @@ impl RenameEditor {
     pub fn typed(&self) -> Result<RenameRule, String> {
         RenameRule::from_data(&self.rule, &self.data).map_err(|error| error.to_string())
     }
-    pub fn show(&mut self, ui: &mut egui::Ui) -> bool {
+    pub fn show(&mut self, ui: &mut egui::Ui) -> (bool, Option<TemplateAction>) {
         let before = self.clone();
+        let mut action = None;
+        let text_width = ui.available_width() - 542.0;
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
                 ui.label("Правило");
                 let old = self.rule.clone();
                 ComboBox::from_id_salt("rename_rule")
-                    .width(275.0)
+                    .width(248.0)
                     .selected_text(&self.rule)
                     .show_ui(ui, |ui| {
                         for rule in RENAME_RULES {
-                            ui.selectable_value(&mut self.rule, rule.to_owned(), rule);
+                            if ui
+                                .selectable_value(&mut self.rule, rule.to_owned(), rule)
+                                .clicked()
+                            {
+                                ui.close_menu();
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Сохранить как шаблон").clicked() {
+                            action = Some(TemplateAction::Save);
+                            ui.close_menu();
+                        }
+                        if ui.button("Пользовательские шаблоны").clicked() {
+                            action = Some(TemplateAction::Manage);
+                            ui.close_menu();
                         }
                     });
                 if old != self.rule {
@@ -61,23 +82,13 @@ impl RenameEditor {
             });
             match self.rule.as_str() {
                 "Добавить текст" => {
-                    choice(
-                        ui,
-                        &mut self.data,
-                        "position",
-                        "Позиция",
-                        &[("start", "В начало"), ("end", "В конец")],
-                    );
-                    text(ui, &mut self.data, "text", "Текст", 230.0);
+                    ui.separator();
+                    position(ui, &mut self.data, ["В начало", "В конец"]);
+                    text(ui, &mut self.data, "text", "Текст", text_width);
                 }
                 "Удалить символы" => {
-                    choice(
-                        ui,
-                        &mut self.data,
-                        "position",
-                        "Позиция",
-                        &[("start", "С начала"), ("end", "С конца")],
-                    );
+                    ui.separator();
+                    position(ui, &mut self.data, ["С начала", "С конца"]);
                     number(ui, &mut self.data, "count", "Количество", 1..=100);
                 }
                 "Удалить определенный текст" => {
@@ -151,7 +162,7 @@ impl RenameEditor {
                 _ => {}
             }
         });
-        before.rule != self.rule || before.data != self.data
+        (before.rule != self.rule || before.data != self.data, action)
     }
 }
 fn defaults(rule: &str) -> Map<String, Value> {
@@ -178,11 +189,32 @@ fn text(ui: &mut egui::Ui, data: &mut Map<String, Value>, key: &str, label: &str
     ui.vertical(|ui| {
         ui.label(label);
         if ui
-            .add(egui::TextEdit::singleline(&mut value).desired_width(width))
+            .add_sized(
+                [width.max(100.0), super::theme::CONTROL],
+                egui::TextEdit::singleline(&mut value),
+            )
             .changed()
         {
             data.insert(key.into(), json!(value));
         }
+    });
+}
+fn position(ui: &mut egui::Ui, data: &mut Map<String, Value>, labels: [&str; 2]) {
+    ui.vertical(|ui| {
+        ui.label("Позиция");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for (id, label) in ["start", "end"].into_iter().zip(labels) {
+                let selected = data["position"].as_str() == Some(id);
+                let button = egui::Button::new(label).selected(selected);
+                if ui
+                    .add_sized([132.0, super::theme::CONTROL], button)
+                    .clicked()
+                {
+                    data.insert("position".into(), json!(id));
+                }
+            }
+        });
     });
 }
 fn number(

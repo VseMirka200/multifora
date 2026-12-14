@@ -101,6 +101,10 @@ impl Pages {
             Err(error) => self.error = Some(error.to_string()),
         }
     }
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
     pub fn poll(&mut self, ctx: &egui::Context) {
         let Some(job) = self.job.as_ref() else {
             return;

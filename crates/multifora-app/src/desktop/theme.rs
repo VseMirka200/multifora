@@ -59,11 +59,13 @@ impl Palette {
 }
 
 pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
-    let light = match mode {
-        "light" => true,
-        "dark" => false,
-        _ => ctx.system_theme() == Some(egui::Theme::Light),
-    };
+    ctx.set_theme(match mode {
+        "light" => egui::ThemePreference::Light,
+        "dark" => egui::ThemePreference::Dark,
+        _ => egui::ThemePreference::System,
+    });
+    let active = ctx.theme();
+    let light = active == egui::Theme::Light;
     let p = Palette::new(light);
     let mut style = (*ctx.style()).clone();
     style.visuals = if light {
@@ -123,7 +125,7 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
         TextStyle::Monospace,
         FontId::new(13.0, FontFamily::Monospace),
     );
-    ctx.set_style(style);
+    ctx.set_style_of(active, style);
     p
 }
 
@@ -284,19 +286,60 @@ pub fn navigation_button(
     .inner
 }
 
-pub fn support_card(ui: &mut egui::Ui, p: Palette, name: &str, title: &str, detail: &str) -> egui::Response {
-    let source=icon_source(!ui.visuals().dark_mode,name);
-    let width=ui.available_width();
-    let (rect,response)=ui.allocate_exact_size(Vec2::new(width,56.0),egui::Sense::click());
-    let fill=if response.hovered(){mix(p.surface,p.accent,0.18)}else{p.surface};
-    ui.painter().rect_filled(rect,7,fill);
-    ui.painter().rect_stroke(rect,7,Stroke::new(1.0_f32,p.border),egui::StrokeKind::Inside);
-    let icon=egui::Rect::from_center_size(egui::pos2(rect.left()+28.0,rect.center().y),Vec2::splat(36.0));
-    ui.painter().rect_filled(icon,6,p.raised);
-    egui::Image::new(source).fit_to_exact_size(Vec2::splat(20.0)).paint_at(ui,egui::Rect::from_center_size(icon.center(),Vec2::splat(20.0)));
-    ui.painter().text(egui::pos2(rect.left()+54.0,rect.top()+17.0),egui::Align2::LEFT_CENTER,title,FontId::proportional(16.0),p.text);
-    ui.painter().text(egui::pos2(rect.left()+54.0,rect.top()+37.0),egui::Align2::LEFT_CENTER,detail,FontId::proportional(13.0),p.muted);
-    ui.painter().text(egui::pos2(rect.right()-16.0,rect.center().y),egui::Align2::RIGHT_CENTER,"›",FontId::proportional(22.0),p.muted);
+pub fn support_card(
+    ui: &mut egui::Ui,
+    p: Palette,
+    name: &str,
+    title: &str,
+    detail: &str,
+) -> egui::Response {
+    let source = icon_source(!ui.visuals().dark_mode, name);
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), egui::Sense::click());
+    let fill = if response.hovered() {
+        mix(p.surface, p.accent, 0.18)
+    } else {
+        p.surface
+    };
+    ui.painter().rect_filled(rect, 7, fill);
+    ui.painter().rect_stroke(
+        rect,
+        7,
+        Stroke::new(1.0_f32, p.border),
+        egui::StrokeKind::Inside,
+    );
+    let icon = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 28.0, rect.center().y),
+        Vec2::splat(36.0),
+    );
+    ui.painter().rect_filled(icon, 6, p.raised);
+    egui::Image::new(source)
+        .fit_to_exact_size(Vec2::splat(20.0))
+        .paint_at(
+            ui,
+            egui::Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
+        );
+    ui.painter().text(
+        egui::pos2(rect.left() + 54.0, rect.top() + 17.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(16.0),
+        p.text,
+    );
+    ui.painter().text(
+        egui::pos2(rect.left() + 54.0, rect.top() + 37.0),
+        egui::Align2::LEFT_CENTER,
+        detail,
+        FontId::proportional(13.0),
+        p.muted,
+    );
+    ui.painter().text(
+        egui::pos2(rect.right() - 16.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        "›",
+        FontId::proportional(22.0),
+        p.muted,
+    );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -307,4 +350,31 @@ pub fn empty_queue_icon(ui: &mut egui::Ui) {
         egui::include_image!("../../../../assets/ui/icons/light-accent/document.svg")
     };
     ui.add(egui::Image::new(source).fit_to_exact_size(Vec2::splat(28.0)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_multifora_theme_overrides_the_host_theme() {
+        let ctx = egui::Context::default();
+        for (host, requested, expected) in [
+            (egui::Theme::Light, "dark", egui::Theme::Dark),
+            (egui::Theme::Dark, "light", egui::Theme::Light),
+        ] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    system_theme: Some(host),
+                    ..Default::default()
+                },
+                |ctx| {
+                    let palette = apply(ctx, requested);
+                    assert_eq!(ctx.theme(), expected);
+                    assert_eq!(ctx.style().visuals.extreme_bg_color, palette.nav);
+                    assert_eq!(ctx.style().spacing.interact_size.y, CONTROL);
+                },
+            );
+        }
+    }
 }

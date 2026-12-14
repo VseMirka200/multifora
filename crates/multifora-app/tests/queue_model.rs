@@ -47,8 +47,24 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
     queue.filter.source = Some(Format::Pdf);
     assert_eq!(queue.visible_ids(true), vec![a, c]);
     assert_eq!(queue.selected_ids(true, false), (vec![], 1));
+    let counts = queue.counts();
+    assert_eq!(
+        (
+            counts.total,
+            counts.visible,
+            counts.checked,
+            counts.hidden_checked
+        ),
+        (3, 2, 0, 1)
+    );
     queue.check_visible(true);
     assert_eq!(queue.selected_ids(true, false), (vec![a, c], 1));
+    let counts = queue.counts();
+    assert_eq!((counts.checked, counts.hidden_checked), (2, 1));
+    assert_eq!(
+        counts.total_bytes - counts.checked_bytes,
+        queue.row(b).unwrap().item.size
+    );
     assert_eq!(queue.highlighted, HashSet::from([a]));
     queue.filter.query = "STRASSE".into();
     assert_eq!(queue.visible_ids(true), vec![a]);
@@ -164,7 +180,10 @@ fn row_index_stays_consistent_after_mutations() {
     queue.remove(&HashSet::from([c]));
     assert!(queue.row(c).is_none());
     assert_eq!(queue.row(b).unwrap().item.name, "a.pdf");
-    assert_eq!(queue.selected_files(true, false)[0].path, queue.row(a).unwrap().item.path);
+    assert_eq!(
+        queue.selected_files(true, false)[0].path,
+        queue.row(a).unwrap().item.path
+    );
     queue.clear();
     assert!(queue.row(a).is_none());
     let d = add(&mut queue, dir.path(), "new.pdf");

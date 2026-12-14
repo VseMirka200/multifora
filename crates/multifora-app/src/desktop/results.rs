@@ -1,5 +1,8 @@
 //! Result shortcuts, deduplicated output paths, and detail table.
-use std::{collections::HashSet, path::{Path, PathBuf}};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use eframe::egui::{self, RichText};
 use multifora_app::controller::format_size;
@@ -9,7 +12,10 @@ use super::theme::Palette;
 
 pub fn paths(result: &OperationResult, folders: bool) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
-    result.new_files.iter().map(|file| file.path.as_path())
+    result
+        .new_files
+        .iter()
+        .map(|file| file.path.as_path())
         .chain(result.updated_files.iter().map(|(_, path)| path.as_path()))
         .filter_map(|path| if folders { path.parent() } else { Some(path) })
         .filter(|path| seen.insert(path.to_path_buf()))
@@ -24,13 +30,28 @@ pub enum Action {
 
 pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<Action> {
     match paths {
-        [] => { ui.add_enabled(false, egui::Button::new(label)); None }
-        [path] => ui.button(label).on_hover_text(path.display().to_string()).clicked().then(|| Action::Open(path.clone())),
+        [] => {
+            ui.add_enabled(false, egui::Button::new(label));
+            None
+        }
+        [path] => ui
+            .button(label)
+            .on_hover_text(path.display().to_string())
+            .clicked()
+            .then(|| Action::Open(path.clone())),
         _ => {
             let mut action = None;
             ui.menu_button(label, |ui| {
                 for path in paths.iter().take(12) {
-                    if ui.button(path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()).on_hover_text(path.display().to_string()).clicked() {
+                    if ui
+                        .button(
+                            path.file_name()
+                                .unwrap_or(path.as_os_str())
+                                .to_string_lossy(),
+                        )
+                        .on_hover_text(path.display().to_string())
+                        .clicked()
+                    {
                         action = Some(Action::Open(path.clone()));
                         ui.close_menu();
                     }
@@ -46,8 +67,18 @@ pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<
 }
 
 pub fn summary(result: &OperationResult) -> String {
-    let saved: u64 = result.compression_sizes.iter().map(|item| item.before.saturating_sub(item.after)).sum();
-    let mut text = format!("Новых файлов: {} · Обновлено: {} · Ошибок: {} · Предупреждений: {}", result.new_files.len(), result.updated_files.len(), result.errors.len(), result.warnings.len());
+    let saved: u64 = result
+        .compression_sizes
+        .iter()
+        .map(|item| item.before.saturating_sub(item.after))
+        .sum();
+    let mut text = format!(
+        "Новых файлов: {} · Обновлено: {} · Ошибок: {} · Предупреждений: {}",
+        result.new_files.len(),
+        result.updated_files.len(),
+        result.errors.len(),
+        result.warnings.len()
+    );
     if !result.compression_sizes.is_empty() {
         text.push_str(&format!(" · Экономия: {}", format_size(saved)));
     }
@@ -62,50 +93,78 @@ pub fn details(ui: &mut egui::Ui, p: Palette, result: &OperationResult, technica
             ("Ошибок", result.errors.len(), p.error),
             ("Предупреждений", result.warnings.len(), p.warning),
         ] {
-            egui::Frame::new().fill(p.raised).corner_radius(6).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                ui.vertical(|ui| {
-                    ui.label(name);
-                    ui.label(RichText::new(value.to_string()).size(22.0).color(color).strong());
+            egui::Frame::new()
+                .fill(p.raised)
+                .corner_radius(6)
+                .inner_margin(egui::Margin::same(10))
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.label(name);
+                        ui.label(
+                            RichText::new(value.to_string())
+                                .size(22.0)
+                                .color(color)
+                                .strong(),
+                        );
+                    });
                 });
-            });
         }
     });
     ui.add_space(8.0);
     egui::ScrollArea::both().max_height(380.0).show(ui, |ui| {
-        egui::Grid::new("result_detail_grid").striped(true).min_col_width(90.0).spacing([16.0, 8.0]).show(ui, |ui| {
-            for label in ["Файл", "Статус", "Сообщение"] {
-                ui.strong(label);
-            }
-            ui.end_row();
-            for (issues, label, color) in [(&result.errors, "Ошибка", p.error), (&result.warnings, "Предупреждение", p.warning)] {
-                for issue in issues {
-                    ui.label(issue.name.clone().or_else(|| issue.path.as_ref().map(|path| path.display().to_string())).unwrap_or_default());
-                    ui.colored_label(color, label);
-                    ui.vertical(|ui| {
-                        ui.label(&issue.message);
-                        if let Some(explanation) = &issue.explanation {
-                            ui.label(explanation);
-                        }
-                        if technical {
-                            ui.monospace(format!("{issue:#?}"));
-                        }
-                    });
+        egui::Grid::new("result_detail_grid")
+            .striped(true)
+            .min_col_width(90.0)
+            .spacing([16.0, 8.0])
+            .show(ui, |ui| {
+                for label in ["Файл", "Статус", "Сообщение"] {
+                    ui.strong(label);
+                }
+                ui.end_row();
+                for (issues, label, color) in [
+                    (&result.errors, "Ошибка", p.error),
+                    (&result.warnings, "Предупреждение", p.warning),
+                ] {
+                    for issue in issues {
+                        ui.label(
+                            issue
+                                .name
+                                .clone()
+                                .or_else(|| {
+                                    issue.path.as_ref().map(|path| path.display().to_string())
+                                })
+                                .unwrap_or_default(),
+                        );
+                        ui.colored_label(color, label);
+                        ui.vertical(|ui| {
+                            ui.label(&issue.message);
+                            if let Some(explanation) = &issue.explanation {
+                                ui.label(explanation);
+                            }
+                            if technical {
+                                ui.monospace(format!("{issue:#?}"));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                }
+                for path in paths(result, false) {
+                    ui.label(path.display().to_string());
+                    ui.colored_label(p.success, "Готово");
+                    ui.label("Результат сохранён");
                     ui.end_row();
                 }
-            }
-            for path in paths(result, false) {
-                ui.label(path.display().to_string());
-                ui.colored_label(p.success, "Готово");
-                ui.label("Результат сохранён");
-                ui.end_row();
-            }
-            for size in &result.compression_sizes {
-                ui.label(size.path.display().to_string());
-                ui.label("Размер");
-                ui.label(format!("{} → {}", format_size(size.before), format_size(size.after)));
-                ui.end_row();
-            }
-        });
+                for size in &result.compression_sizes {
+                    ui.label(size.path.display().to_string());
+                    ui.label("Размер");
+                    ui.label(format!(
+                        "{} → {}",
+                        format_size(size.before),
+                        format_size(size.after)
+                    ));
+                    ui.end_row();
+                }
+            });
     });
 }
 

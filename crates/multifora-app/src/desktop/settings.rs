@@ -44,39 +44,40 @@ impl Desktop {
         let before = self.app.settings.clone();
         let p = self.palette;
         ui.horizontal_top(|ui| {
-            egui::Frame::new().fill(p.surface).corner_radius(8).inner_margin(8).show(ui, |ui| {
-                ui.set_width(168.0);
-                ui.set_min_height(ui.available_height() - 16.0);
+            ui.allocate_ui_with_layout(Vec2::new(184.0, 0.0), Layout::top_down(Align::Min), |ui| {
                 for (index, label, icon) in [
                     (0, "Основные", "settings"),
                     (1, "Очередь файлов", "queue"),
                     (2, "Windows", "windows"),
                     (3, "Движки", "convert"),
                 ] {
-                    if theme::navigation_button(ui, p, icon, label, self.settings_page == index, 168.0, 34.0).clicked() {
+                    if theme::navigation_button(ui, p, icon, label, self.settings_page == index, 184.0, 34.0).clicked() {
                         self.settings_page = index;
                     }
                 }
             });
-            ui.add_space(2.0);
-            egui::ScrollArea::vertical().id_salt(("settings", self.settings_page)).show(ui, |ui| {
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.set_width(ui.available_width());
-                ui.heading(["Основные настройки", "Очередь файлов", "Интеграция Windows", "Движки ArtCraft"][self.settings_page]);
-                ui.label(RichText::new("Изменения сохраняются автоматически.").size(13.0).color(p.muted));
-                ui.add_space(8.0);
+                egui::ScrollArea::vertical().id_salt(("settings", self.settings_page)).auto_shrink([false, false]).show(ui, |ui| {
                 match self.settings_page {
                     0 => {
                         section(ui,p,"Оформление",|ui| {
                             ui.label("Тема");
-                            ui.horizontal(|ui| {
-                                for (id, label, preview) in [
+                            ui.columns(3, |columns| {
+                                for (column, (id, label, preview)) in columns.iter_mut().zip([
                                     ("system", "Как в системе", egui::include_image!("../../../../assets/ui/theme-previews/system.svg")),
                                     ("dark", "Тёмная", egui::include_image!("../../../../assets/ui/theme-previews/dark.svg")),
                                     ("light", "Светлая", egui::include_image!("../../../../assets/ui/theme-previews/light.svg")),
-                                ] {
-                                    let button = egui::Button::image_and_text(egui::Image::new(preview).fit_to_exact_size(Vec2::new(54.0,32.0)),label)
-                                        .selected(self.app.settings.theme_mode == id);
-                                    if ui.add(button).clicked() {
+                                ]) {
+                                    let size = Vec2::new(column.available_width(), 76.0);
+                                    let (rect, response) = column.allocate_exact_size(size, egui::Sense::click());
+                                    let selected = self.app.settings.theme_mode == id;
+                                    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
+                                    let fill = if response.hovered() { p.raised } else { p.window };
+                                    column.painter().rect(rect, 6, fill, egui::Stroke::new(1.0_f32, if selected { p.accent } else { p.border }), egui::StrokeKind::Inside);
+                                    egui::Image::new(preview).paint_at(column, egui::Rect::from_center_size(rect.center_top() + Vec2::new(0.0, 26.0), Vec2::new(144.0, 44.0)));
+                                    column.painter().text(rect.center_bottom() - Vec2::new(0.0, 7.0), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(13.0), if selected { p.accent } else { p.text });
+                                    if response.clicked() {
                                         self.app.settings.theme_mode = id.into();
                                     }
                                 }
@@ -109,9 +110,10 @@ impl Desktop {
                     2 => self.windows_settings(ui),
                     _ => self.engine_settings(ui),
                 }
-                if before != self.app.settings && !self.app.status.is_empty() {
-                    ui.label(&self.app.status);
-                }
+                    if before != self.app.settings && !self.app.status.is_empty() {
+                        ui.label(&self.app.status);
+                    }
+                });
             });
         });
         if before.theme_mode != self.app.settings.theme_mode {
@@ -319,20 +321,41 @@ impl Desktop {
                     ui.separator();
                 }
             });
-            section(ui,p,"Проводник",|ui|{
-                ui.horizontal(|ui|{
-                    ui.vertical(|ui|{
-                        ui.set_width((ui.available_width()-140.0).max(100.0));
+            section(ui, p, "Проводник", |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width((ui.available_width() - 140.0).max(100.0));
                         ui.label("«Добавить в Мультифору»");
-                        ui.label(RichText::new("Команда появляется в меню по правому щелчку на файле или папке.").size(13.0).color(p.muted));
+                        ui.label(
+                            RichText::new(
+                                "Команда появляется в меню по правому щелчку на файле или папке.",
+                            )
+                            .size(13.0)
+                            .color(p.muted),
+                        );
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                        let installed=shell::is_context_menu_registered(&exe,true).unwrap_or(false);
-                        if ui.add(egui::Button::new(if installed{"Удалить пункт"}else{"Добавить пункт"}).min_size(Vec2::new(128.0,28.0))).clicked(){
-                            let result=if installed{shell::unregister_context_menu()}else{shell::register_context_menu(&exe,None).map(|_|())};
-                            match result{
-                                Ok(())=>self.app.settings.windows_context_menu= !installed,
-                                Err(error)=>self.error(error),
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let installed =
+                            shell::is_context_menu_registered(&exe, true).unwrap_or(false);
+                        if ui
+                            .add(
+                                egui::Button::new(if installed {
+                                    "Удалить пункт"
+                                } else {
+                                    "Добавить пункт"
+                                })
+                                .min_size(Vec2::new(128.0, 28.0)),
+                            )
+                            .clicked()
+                        {
+                            let result = if installed {
+                                shell::unregister_context_menu()
+                            } else {
+                                shell::register_context_menu(&exe, None).map(|_| ())
+                            };
+                            match result {
+                                Ok(()) => self.app.settings.windows_context_menu = !installed,
+                                Err(error) => self.error(error),
                             }
                         }
                     });

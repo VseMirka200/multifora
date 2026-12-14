@@ -248,7 +248,9 @@ impl Queue {
         &self.rows
     }
     pub fn row(&self, id: QueueId) -> Option<&Row> {
-        self.row_indices.get(&id).and_then(|index| self.rows.get(*index))
+        self.row_indices
+            .get(&id)
+            .and_then(|index| self.rows.get(*index))
     }
     pub fn row_mut(&mut self, id: QueueId) -> Option<&mut Row> {
         let index = *self.row_indices.get(&id)?;
@@ -325,25 +327,24 @@ impl Queue {
     }
 
     pub fn check_visible(&mut self, value: bool) {
-        let visible: HashSet<_> = self.visible_ids(true).into_iter().collect();
         for row in &mut self.rows {
-            if visible.contains(&row.id) {
+            if self.filter.matches(&row.item, true) {
                 row.checked = value;
             }
         }
     }
 
     pub fn counts(&self) -> Counts {
-        let visible: HashSet<_> = self.visible_ids(true).into_iter().collect();
         let mut counts = Counts {
             total: self.rows.len(),
-            visible: visible.len(),
             ..Counts::default()
         };
         for row in &self.rows {
+            let visible = self.filter.matches(&row.item, true);
+            counts.visible += usize::from(visible);
             counts.total_bytes = counts.total_bytes.saturating_add(row.item.size);
             if row.checked {
-                if visible.contains(&row.id) {
+                if visible {
                     counts.checked += 1;
                     counts.checked_bytes = counts.checked_bytes.saturating_add(row.item.size);
                 } else {
@@ -465,7 +466,12 @@ impl Queue {
     }
 
     fn rebuild_indices(&mut self) {
-        self.row_indices = self.rows.iter().enumerate().map(|(index, row)| (row.id, index)).collect();
+        self.row_indices = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (row.id, index))
+            .collect();
     }
 
     fn rebuild_keys(&mut self) {
