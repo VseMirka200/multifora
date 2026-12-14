@@ -2,6 +2,7 @@ mod library;
 mod pages;
 mod rename;
 mod settings;
+mod support;
 mod theme;
 pub mod visual;
 
@@ -68,6 +69,7 @@ pub struct Desktop {
     engines: multifora_app::engine_settings::EngineSettings,
     engines_opened: bool,
     help: bool,
+    support_state: support::Support,
     logs: bool,
     results: bool,
     collapsed: bool,
@@ -150,6 +152,7 @@ impl Desktop {
             engines: Default::default(),
             engines_opened: false,
             help: false,
+            support_state: Default::default(),
             logs: false,
             results: false,
             collapsed: false,
@@ -169,6 +172,11 @@ impl Desktop {
         if !smoke && result.app.settings.auto_update_engines {
             if let Err(error) = result.engines.start(result.app.resources.clone(), multifora_app::engine_settings::Action::AutoUpdate) {
                 result.engines.feedback = error.to_string();
+            }
+        }
+        if !smoke && result.app.settings.auto_check_updates {
+            if let Err(error) = result.support_state.check(true) {
+                result.app.log(&error.to_string(), "WARN");
             }
         }
         result.receive_paths(startup);
@@ -1236,23 +1244,6 @@ impl Desktop {
         }
         ui.colored_label(self.palette.muted, &self.app.status);
     }
-    fn support(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Мультифора");
-        ui.label(format!("Версия: {}", env!("CARGO_PKG_VERSION")));
-        ui.label("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF");
-        ui.hyperlink_to(
-            "Руководство",
-            "https://vsemirka200.github.io/multifora/guide/quick-start/",
-        );
-        ui.hyperlink_to("GitHub", "https://github.com/VseMirka200/multifora");
-        ui.hyperlink_to(
-            "Обратная связь",
-            "https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/",
-        );
-        if ui.button("Журнал операций").clicked() {
-            self.logs = true;
-        }
-    }
     fn dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else {
             return;
@@ -1535,6 +1526,22 @@ impl eframe::App for Desktop {
         let count = self.app.queue.rows().len();
         self.app.poll();
         self.engines.poll();
+        if let Some(installer) = self.support_state.poll() {
+            if self.app.busy() {
+                self.error("Операция выполняется. Повторите обновление после завершения.");
+            } else {
+                match std::env::current_exe().and_then(|exe| installer.launch(&exe)) {
+                    Ok(name) => {
+                        self.app.status = format!("Установщик {name} запущен");
+                        self.closing = true;
+                    }
+                    Err(error) => self.error(error),
+                }
+            }
+        }
+        if let Some(status) = self.support_state.status.take() {
+            self.app.status = status;
+        }
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }
@@ -1579,6 +1586,7 @@ impl eframe::App for Desktop {
                 self.dialog = Some(Dialog::Close);
             } else {
                 self.engines.cancel();
+                self.support_state.cancel();
                 self.save();
             }
         }
@@ -1657,7 +1665,7 @@ impl eframe::App for Desktop {
                         return;
                     }
                     if self.help {
-                        let region = ui.scope(|ui| self.support(ui));
+                        let region = ui.scope(|ui| self.support(ui, ctx));
                         self.visual_mark("help", region.response.rect);
                         return;
                     }
@@ -1719,6 +1727,7 @@ impl eframe::App for Desktop {
             });
         self.dialog(ctx);
         self.supplemental_windows(ctx);
+        self.about_window(ctx);
         if self.library.show(ctx, &mut self.app, &mut self.rename) {
             self.dirty = true;
             self.save();

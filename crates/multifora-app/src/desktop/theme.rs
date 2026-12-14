@@ -188,6 +188,9 @@ fn icon_source(light: bool, name: &str) -> egui::ImageSource<'static> {
         "save" => icon_source!(light, "save"),
         "queue" => icon_source!(light, "queue"),
         "windows" => icon_source!(light, "choose-folder"),
+        "guide" => icon_source!(light, "guide"),
+        "updates" => icon_source!(light, "updates"),
+        "feedback" => icon_source!(light, "document"),
         _ => icon_source!(light, "document"),
     }
 }
@@ -241,4 +244,20 @@ pub fn navigation_button(ui: &mut egui::Ui,p:Palette,name:&str,text:&str,selecte
             .min_size(Vec2::new(width,height));
         ui.add(button).on_hover_cursor(egui::CursorIcon::PointingHand)
     }).inner
+}
+
+pub fn support_card(ui: &mut egui::Ui, p: Palette, name: &str, title: &str, detail: &str) -> egui::Response {
+    let source=icon_source(!ui.visuals().dark_mode,name);
+    let width=ui.available_width();
+    let (rect,response)=ui.allocate_exact_size(Vec2::new(width,56.0),egui::Sense::click());
+    let fill=if response.hovered(){mix(p.surface,p.accent,0.18)}else{p.surface};
+    ui.painter().rect_filled(rect,7,fill);
+    ui.painter().rect_stroke(rect,7,Stroke::new(1.0_f32,p.border),egui::StrokeKind::Inside);
+    let icon=egui::Rect::from_center_size(egui::pos2(rect.left()+28.0,rect.center().y),Vec2::splat(36.0));
+    ui.painter().rect_filled(icon,6,p.raised);
+    egui::Image::new(source).fit_to_exact_size(Vec2::splat(20.0)).paint_at(ui,egui::Rect::from_center_size(icon.center(),Vec2::splat(20.0)));
+    ui.painter().text(egui::pos2(rect.left()+54.0,rect.top()+17.0),egui::Align2::LEFT_CENTER,title,FontId::proportional(16.0),p.text);
+    ui.painter().text(egui::pos2(rect.left()+54.0,rect.top()+37.0),egui::Align2::LEFT_CENTER,detail,FontId::proportional(13.0),p.muted);
+    ui.painter().text(egui::pos2(rect.right()-16.0,rect.center().y),egui::Align2::RIGHT_CENTER,"›",FontId::proportional(22.0),p.muted);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
