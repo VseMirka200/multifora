@@ -261,6 +261,183 @@ pub fn write_shortcut(
     fs::rename(staged, destination)
 }
 
+// IFileOperation is used instead of SHFileOperation or DeleteFileW.
+// RECYCLEONDELETE explicitly requests recycling, not a permanent delete.
+const CLSID_FILE_OPERATION: Guid = Guid {
+    d1: 0x3ad05575,
+    d2: 0x8857,
+    d3: 0x4850,
+    d4: [0x92, 0x77, 0x11, 0xb8, 0x5b, 0xdb, 0x8e, 0x09],
+};
+const IID_FILE_OPERATION: Guid = Guid {
+    d1: 0x947aab5f,
+    d2: 0x0a5c,
+    d3: 0x4c13,
+    d4: [0xb4, 0xd6, 0x4b, 0xf7, 0x83, 0x6f, 0xc9, 0xf8],
+};
+const IID_SHELL_ITEM: Guid = Guid {
+    d1: 0x43826d1e,
+    d2: 0xe718,
+    d3: 0x42ee,
+    d4: [0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe],
+};
+const FOF_ALLOWUNDO: u32 = 0x0040;
+const FOF_WANTNUKEWARNING: u32 = 0x4000;
+const FOFX_RECYCLEONDELETE: u32 = 0x0008_0000;
+const FOFX_EARLYFAILURE: u32 = 0x0010_0000;
+const RECYCLE_FLAGS: u32 =
+    FOF_ALLOWUNDO | FOF_WANTNUKEWARNING | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE;
+
+#[link(name = "shell32")]
+extern "system" {
+    fn SHCreateItemFromParsingName(
+        path: *const u16,
+        bind: Handle,
+        iid: *const Guid,
+        result: *mut Handle,
+    ) -> i32;
+}
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetVolumePathNameW(path: *const u16, volume: *mut u16, count: u32) -> i32;
+    fn GetDriveTypeW(root: *const u16) -> u32;
+}
+
+#[repr(C)]
+struct FileOperationTable {
+    unknown: UnknownTable,
+    advise: usize,
+    unadvise: usize,
+    set_operation_flags: unsafe extern "system" fn(Handle, u32) -> i32,
+    set_progress_message: usize,
+    set_progress_dialog: usize,
+    set_properties: usize,
+    set_owner_window: unsafe extern "system" fn(Handle, Handle) -> i32,
+    apply_properties_to_item: usize,
+    apply_properties_to_items: usize,
+    rename_item: usize,
+    rename_items: usize,
+    move_item: usize,
+    move_items: usize,
+    copy_item: usize,
+    copy_items: usize,
+    delete_item: unsafe extern "system" fn(Handle, Handle, Handle) -> i32,
+    delete_items: usize,
+    new_item: usize,
+    perform_operations: unsafe extern "system" fn(Handle) -> i32,
+    get_any_operations_aborted: unsafe extern "system" fn(Handle, *mut i32) -> i32,
+}
+
+fn recyclable_path(path: &Path) -> io::Result<PathBuf> {
+    use std::os::windows::fs::MetadataExt;
+
+    let path = crate::paths::absolute_path(path)?;
+    if path.parent().is_none() {
+        return Err(invalid("Нельзя перемещать корень диска в корзину"));
+    }
+    let metadata = fs::symlink_metadata(&path)?;
+    // Refuse reparse points rather than risk acting on another location.
+    if metadata.file_attributes() & 0x400 != 0 {
+        return Err(invalid("Корзина для точек повторной обработки не поддерживается"));
+    }
+    let name = wide(path.as_os_str())?;
+    let mut volume = vec![0u16; 32768];
+    // SAFETY: name is terminated; volume is writable for the supplied capacity.
+    if unsafe { GetVolumePathNameW(name.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
+        == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // Only local fixed volumes. Network and removable media cannot be assumed
+    // to provide a Recycle Bin.
+    if unsafe { GetDriveTypeW(volume.as_ptr()) } != 3 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Для этого диска безопасное перемещение в корзину недоступно",
+        ));
+    }
+    Ok(path)
+}
+
+/// Recycle one item. A cancelled or failed shell operation is an error.
+/// Never retry with permanent deletion or a lower-level delete primitive.
+pub fn recycle_path(owner: isize, path: &Path) -> io::Result<()> {
+    let path = recyclable_path(path)?;
+    let name = wide(path.as_os_str())?;
+    let _apartment = Apartment::enter()?;
+    let mut raw = null_mut();
+    // SAFETY: the CLSID/IID select the documented IFileOperation interface.
+    hresult(unsafe {
+        CoCreateInstance(
+            &CLSID_FILE_OPERATION,
+            null_mut(),
+            1,
+            &IID_FILE_OPERATION,
+            &mut raw,
+        )
+    })?;
+    let operation = ComObject::from_raw(raw)?;
+    let mut raw_item = null_mut();
+    // SAFETY: absolute terminated path, null binding context, valid output.
+    hresult(unsafe {
+        SHCreateItemFromParsingName(name.as_ptr(), null_mut(), &IID_SHELL_ITEM, &mut raw_item)
+    })?;
+    let item = ComObject::from_raw(raw_item)?;
+    // SAFETY: both owned interfaces live through PerformOperations.
+    let table = unsafe { operation.table::<FileOperationTable>() };
+    let mut aborted = 0;
+    unsafe {
+        hresult((table.set_operation_flags)(operation.raw(), RECYCLE_FLAGS))?;
+        if owner != 0 {
+            hresult((table.set_owner_window)(operation.raw(), owner as Handle))?;
+        }
+        hresult((table.delete_item)(operation.raw(), item.raw(), null_mut()))?;
+        hresult((table.perform_operations)(operation.raw()))?;
+        hresult((table.get_any_operations_aborted)(operation.raw(), &mut aborted))?;
+    }
+    if aborted != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "Перемещение в корзину отменено",
+        ));
+    }
+    if crate::filesystem::lexists(&path)? {
+        return Err(io::Error::other("Файл не перемещён в корзину"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod recycle_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_missing_paths_and_root() {
+        let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        assert!(recyclable_path(&scratch.path().join("missing.txt")).is_err());
+        let root = scratch.path().ancestors().last().unwrap();
+        assert!(recyclable_path(root).is_err());
+        assert_ne!(RECYCLE_FLAGS & FOFX_RECYCLEONDELETE, 0);
+    }
+
+    // Run on a real interactive Windows session with the Recycle Bin enabled.
+    // CI service sessions may not have a usable Recycle Bin.
+    #[test]
+    #[ignore = "requires an interactive Windows Recycle Bin"]
+    fn recycles_real_file_and_directory() {
+        let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let file = scratch.path().join("multifora-recycle-file.txt");
+        let folder = scratch.path().join("multifora-recycle-folder");
+        fs::write(&file, b"recycle test").unwrap();
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("content.txt"), b"folder test").unwrap();
+        recycle_path(0, &file).unwrap();
+        recycle_path(0, &folder).unwrap();
+        assert!(!file.exists());
+        assert!(!folder.exists());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

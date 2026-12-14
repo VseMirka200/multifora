@@ -35,7 +35,7 @@ enum Dialog {
     Message(String, String),
     Folders(Vec<PathBuf>),
     Confirm(Option<PreparedOperation>, String),
-    Remove(HashSet<QueueId>),
+    Remove(HashSet<QueueId>, bool, bool),
     ManualRename(QueueId, String),
     Close,
 }
@@ -71,6 +71,8 @@ pub struct Desktop {
     smoke_frames: Option<u32>,
     #[cfg(windows)]
     copy_requested: Option<Vec<PathBuf>>,
+    #[cfg(windows)]
+    recycle_requested: Option<(HashSet<QueueId>, bool, bool)>,
     #[cfg(windows)]
     server: Option<multifora_platform::ipc::LocalFileServer>,
     #[cfg(windows)]
@@ -147,6 +149,8 @@ impl Desktop {
             smoke_frames: smoke.then_some(0),
             #[cfg(windows)]
             copy_requested: None,
+            #[cfg(windows)]
+            recycle_requested: None,
             #[cfg(windows)]
             server,
             #[cfg(windows)]
@@ -717,7 +721,7 @@ impl Desktop {
                 )
                 .clicked()
             {
-                self.dialog = Some(Dialog::Remove(self.app.queue.highlighted.clone()));
+                self.dialog = Some(Dialog::Remove(self.visible_highlighted(), false, false));
             }
             let search = ui.add(
                 egui::TextEdit::singleline(&mut self.app.queue.filter.query)
@@ -792,6 +796,18 @@ impl Desktop {
                 ));
             }
         });
+    }
+    fn visible_highlighted(&self) -> HashSet<QueueId> {
+        self.app.queue.visible_ids(true).into_iter()
+            .filter(|id| self.app.queue.highlighted.contains(id))
+            .collect()
+    }
+    fn context_ids(&self, id: QueueId) -> HashSet<QueueId> {
+        if self.app.queue.highlighted.contains(&id) {
+            self.visible_highlighted()
+        } else {
+            HashSet::from([id])
+        }
     }
     fn highlighted_paths(&self) -> Vec<PathBuf> {
         self.app
@@ -1084,7 +1100,7 @@ impl Desktop {
                         self.copy_requested = Some(vec![row.item.path.clone()]);
                     }
                 }
-                RowAction::Remove(id) => self.dialog = Some(Dialog::Remove(HashSet::from([id]))),
+                RowAction::Remove(id) => self.dialog = Some(Dialog::Remove(self.context_ids(id), false, false)),
                 RowAction::Open(id) => {
                     if let Some(row) = self.app.queue.row(id) {
                         let path = row.item.path.clone();
@@ -1295,7 +1311,7 @@ impl Desktop {
             Dialog::Message(title, _) => title.clone(),
             Dialog::Folders(_) => "Добавление папки".into(),
             Dialog::Confirm(_, _) => "Подтверждение".into(),
-            Dialog::Remove(_) => "Удаление из списка".into(),
+            Dialog::Remove(_, _, _) => "Удаление из списка".into(),
             Dialog::ManualRename(_, _) => "Переименование".into(),
             Dialog::Close => "Закрытие приложения".into(),
         };
@@ -1317,11 +1333,36 @@ impl Desktop {
                         if ui.button("Отмена").clicked(){keep=false;}
                     });
                 }
-                Dialog::Remove(ids)=>{
-                    ui.label(format!("Убрать элементы из списка ({})? Файлы останутся на диске.",ids.len()));
-                    ui.horizontal(|ui|{
-                        if ui.button("Убрать из списка").clicked(){self.app.queue.remove(ids);self.dirty=true;keep=false;}
-                        if ui.button("Отмена").clicked(){keep=false;}
+                Dialog::Remove(ids, files, folders) => {
+                    ui.label(format!("Убрать элементы из списка ({})?", ids.len()));
+                    ui.label("По умолчанию файлы и папки останутся на диске.");
+                    #[cfg(windows)]
+                    {
+                        ui.checkbox(files, "Переместить файлы в корзину");
+                        ui.checkbox(folders, "Переместить папки и всё их содержимое в корзину");
+                        if *folders {
+                            ui.colored_label(self.palette.warning, "В корзину будут перемещены папки вместе с вложенными файлами.");
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Убрать из списка").clicked() {
+                            #[cfg(windows)]
+                            if *files || *folders {
+                                self.recycle_requested = Some((ids.clone(), *files, *folders));
+                            } else {
+                                self.app.queue.remove(ids);
+                            }
+                            #[cfg(not(windows))]
+                            {
+                                let _ = (files, folders);
+                                self.app.queue.remove(ids);
+                            }
+                            self.dirty = true;
+                            keep = false;
+                        }
+                        if ui.button("Отмена").clicked() {
+                            keep = false;
+                        }
                     });
                 }
                 Dialog::ManualRename(id,name)=>{
@@ -1627,7 +1668,7 @@ impl eframe::App for Desktop {
                 && !self.app.busy()
                 && !self.app.queue.highlighted.is_empty()
             {
-                self.dialog = Some(Dialog::Remove(self.app.queue.highlighted.clone()));
+                self.dialog = Some(Dialog::Remove(self.visible_highlighted(), false, false));
             }
         }
         if self.dirty {
@@ -1721,6 +1762,24 @@ impl eframe::App for Desktop {
         if self.library.show(ctx, &mut self.app, &mut self.rename) {
             self.dirty = true;
             self.save();
+        }
+        #[cfg(windows)]
+        if let Some((ids, files, folders)) = self.recycle_requested.take() {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            match _frame.window_handle().map(|handle| handle.as_raw()) {
+                Ok(RawWindowHandle::Win32(handle)) => {
+                    let report = multifora_app::file_commands::remove_selected(
+                        &mut self.app.queue, &ids, files, folders,
+                        |path| multifora_platform::shell::recycle_path(handle.hwnd.get(), path),
+                    );
+                    self.app.status = format!("Убрано из списка: {}; перемещено в корзину: {}.", report.removed, report.recycled);
+                    self.dirty = true;
+                    if !report.errors.is_empty() {
+                        self.error(format!("Не удалось переместить в корзину. Элементы оставлены в списке:\n{}", report.errors.join("\n")));
+                    }
+                }
+                _ => self.error("Не удалось получить HWND для операции с корзиной."),
+            }
         }
         #[cfg(windows)]
         if let Some(paths) = self.copy_requested.take() {

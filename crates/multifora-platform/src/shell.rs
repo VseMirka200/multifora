@@ -10,7 +10,7 @@ use std::{
 };
 
 mod com;
-pub use com::{shortcut_path, write_shortcut, ShortcutLocation};
+pub use com::{recycle_path, shortcut_path, write_shortcut, ShortcutLocation};
 
 type Handle = *mut c_void;
 type Hkey = *mut c_void;

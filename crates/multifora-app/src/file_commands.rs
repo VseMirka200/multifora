@@ -1,6 +1,6 @@
 //! One-item rename is intentionally stricter than batch rename: no automatic
 //! conflict suffix and no replacement of existing paths.
-use std::io;
+use std::{collections::HashSet, io, path::Path};
 
 use multifora_core::{
     files::OperationFile, operations::OperationResult, queue::QueueId,
@@ -36,10 +36,81 @@ pub fn manual_rename(queue: &mut Queue, id: QueueId, new_name: &str) -> io::Resu
     Ok(queue.apply_result(&result, false))
 }
 
+#[derive(Debug, Default)]
+pub struct Removal {
+    pub removed: usize,
+    pub recycled: usize,
+    pub errors: Vec<String>,
+}
+
+/// Keep failed rows in the queue. Folders are only recycled when the caller
+/// explicitly requests this separately from files.
+pub fn remove_selected(
+    queue: &mut Queue,
+    ids: &HashSet<QueueId>,
+    recycle_files: bool,
+    recycle_folders: bool,
+    mut recycle: impl FnMut(&Path) -> io::Result<()>,
+) -> Removal {
+    let mut report = Removal::default();
+    let mut removed = HashSet::new();
+    for row in queue.rows() {
+        if !ids.contains(&row.id) {
+            continue;
+        }
+        let recycle_item = if row.item.is_file {
+            recycle_files
+        } else {
+            recycle_folders
+        };
+        if recycle_item {
+            match recycle(&row.item.path) {
+                Ok(()) => report.recycled += 1,
+                Err(error) => {
+                    report.errors.push(format!("{}: {error}", row.item.path.display()));
+                    continue;
+                }
+            }
+        }
+        removed.insert(row.id);
+    }
+    report.removed = removed.len();
+    queue.remove(&removed);
+    report
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use multifora_platform::{filesystem::ScratchDir, metadata::read_file_item};
+
+    #[test]
+    fn removal_keeps_failed_rows_and_does_not_recycle_folders_by_default() {
+        let temp = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let file = temp.path().join("file.txt");
+        let failed = temp.path().join("failed.txt");
+        let folder = temp.path().join("folder");
+        std::fs::write(&file, b"file").unwrap();
+        std::fs::write(&failed, b"failed").unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        let mut queue = Queue::default();
+        let ids = [&file, &failed, &folder].map(|path| {
+            queue.append(read_file_item(path, true).unwrap()).unwrap().unwrap()
+        });
+        let mut called = Vec::new();
+        let result = remove_selected(&mut queue, &ids.into_iter().collect(), true, false, |path| {
+            called.push(path.to_owned());
+            if path == failed {
+                Err(io::Error::other("shell refused"))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(called, vec![file, failed]);
+        assert_eq!((result.removed, result.recycled, result.errors.len()), (2, 1, 1));
+        assert_eq!(queue.rows()[0].id, ids[1]);
+        assert!(folder.exists());
+    }
 
     #[test]
     fn manual_rename_refuses_conflicts_and_preserves_identity() {
