@@ -1,6 +1,6 @@
 use std::{collections::HashSet, fs, path::PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use multifora_app::{
     queue::{Page, Queue, SortColumn},
     rename_preview::refresh_rename,
@@ -130,7 +130,7 @@ fn preview_resolves_real_conflicts_without_touching_files() {
     let preview = refresh_rename(
         &mut queue,
         &rule,
-        NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+        Date::new(2026, 12, 14).unwrap(),
         &mut RenameMetadataCache::default(),
     )
     .unwrap();

@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, error::Error, fmt};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde_json::{Map, Value};
 
 use crate::unicode::casefold;
@@ -148,8 +148,8 @@ impl DateChoice {
         }
     }
 
-    fn render(self, date: NaiveDate) -> String {
-        date.format(match self {
+    fn render(self, date: Date) -> String {
+        date.strftime(match self {
             Self::Iso => "%Y-%m-%d",
             Self::DayFirst => "%d-%m-%Y",
         })
@@ -247,7 +247,7 @@ impl StandardRule {
         &self,
         name: &str,
         offset: usize,
-        today: NaiveDate,
+        today: Date,
     ) -> Result<String, TemplateError> {
         let (stem, suffix) = split_name(name);
         let result = match self {
@@ -369,10 +369,10 @@ impl DateFormat {
         if self == Self::Iso || date.is_empty() {
             return Ok(date.to_owned());
         }
-        let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        let date = date.parse::<Date>()
             .map_err(|_| error(format!("Недопустимая дата «{date}».")))?;
         Ok(date
-            .format(match self {
+            .strftime(match self {
                 Self::Iso => "%Y-%m-%d",
                 Self::Compact => "%Y%m%d",
                 Self::DayFirst => "%d-%m-%Y",
@@ -404,12 +404,12 @@ impl CustomTemplate {
         stem: &str,
         extension: &str,
         offset: usize,
-        date: NaiveDate,
+        date: Date,
         metadata: &Metadata,
     ) -> Result<String, TemplateError> {
         let number = self.numbering.number(offset)?;
         let mut result = String::new();
-        let today = date.format("%Y-%m-%d").to_string();
+        let today = date.strftime("%Y-%m-%d").to_string();
         let mut has_extension = false;
         for part in &self.parts {
             match part {
@@ -446,7 +446,7 @@ impl CustomTemplate {
         name: &str,
         is_file: bool,
         offset: usize,
-        date: NaiveDate,
+        date: Date,
         metadata: &Metadata,
     ) -> Result<String, TemplateError> {
         let (stem, extension) = if is_file {
@@ -695,7 +695,7 @@ impl RenameRule {
         name: &str,
         is_file: bool,
         offset: usize,
-        today: NaiveDate,
+        today: Date,
         metadata: &Metadata,
     ) -> Result<String, TemplateError> {
         match self {

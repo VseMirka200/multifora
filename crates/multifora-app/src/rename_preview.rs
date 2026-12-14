@@ -2,7 +2,7 @@
 //! conflict resolver as the worker. A preview never mutates files.
 use std::{collections::HashMap, io};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use multifora_core::{
     files::OperationFile,
     operations::RenameRequest,
@@ -37,7 +37,7 @@ impl RenamePreview {
 pub fn refresh_rename(
     queue: &mut Queue,
     rule: &RenameRule,
-    date: NaiveDate,
+    date: Date,
     cache: &mut RenameMetadataCache,
 ) -> io::Result<RenamePreview> {
     queue.reset_previews();

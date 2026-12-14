@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use multifora_core::{
     template_library::{
         delete_template, import_templates, matching_name, normalize_saved_templates,
@@ -12,7 +12,7 @@ use multifora_core::{
 use serde_json::json;
 
 fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 12, 3).unwrap()
+    Date::new(2026, 12, 3).unwrap()
 }
 
 fn render(rule: &str, data: serde_json::Value, name: &str, offset: usize) -> String {

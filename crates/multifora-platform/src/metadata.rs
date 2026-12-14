@@ -8,7 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use chrono::{DateTime, Local, NaiveDateTime, Utc};
+use jiff::{civil::{Date, DateTime}, tz::TimeZone, Timestamp};
 use exif::{Context, In, Reader, Tag, Value};
 use multifora_core::{
     files::FileItem,
@@ -50,12 +50,19 @@ fn unix_ns(time: SystemTime) -> i128 {
     }
 }
 
+fn local_date_from_unix_ns(ns: i128) -> Option<String> {
+    let timestamp = Timestamp::from_nanosecond(ns).ok()?;
+    Some(
+        timestamp
+            .to_zoned(TimeZone::system())
+            .date()
+            .strftime("%Y-%m-%d")
+            .to_string(),
+    )
+}
+
 fn local_date(time: SystemTime) -> Option<String> {
-    let ns = unix_ns(time);
-    let seconds = i64::try_from(ns.div_euclid(1_000_000_000)).ok()?;
-    let nanos = ns.rem_euclid(1_000_000_000) as u32;
-    DateTime::<Utc>::from_timestamp(seconds, nanos)
-        .map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
+    local_date_from_unix_ns(unix_ns(time))
 }
 
 #[cfg(windows)]
@@ -159,8 +166,8 @@ fn created_date(info: &FsMetadata) -> Option<String> {
     {
         use std::os::unix::fs::MetadataExt;
         let nanos = u32::try_from(info.ctime_nsec()).ok()?;
-        DateTime::<Utc>::from_timestamp(info.ctime(), nanos)
-            .map(|time| time.with_timezone(&Local).format("%Y-%m-%d").to_string())
+        let ns = i128::from(info.ctime()) * 1_000_000_000 + i128::from(nanos);
+        local_date_from_unix_ns(ns)
     }
     #[cfg(not(unix))]
     {
@@ -204,9 +211,20 @@ fn exif_date(path: &Path) -> Option<String> {
     let date = std::str::from_utf8(values.first()?)
         .ok()?
         .trim_matches('\0');
-    NaiveDateTime::parse_from_str(date, "%Y:%m:%d %H:%M:%S")
+    let bytes = date.as_bytes();
+    if bytes.len() != 19
+        || ![4, 7, 13, 16].into_iter().all(|i| bytes[i] == b':')
+        || bytes[10] != b' '
+        || bytes.iter().enumerate().any(|(i, byte)| {
+            !matches!(i, 4 | 7 | 10 | 13 | 16) && !byte.is_ascii_digit()
+        })
+    {
+        return None;
+    }
+    let iso = format!("{}-{}-{}T{}", &date[..4], &date[5..7], &date[8..10], &date[11..]);
+    iso.parse::<DateTime>()
         .ok()
-        .map(|value| value.date().format("%Y-%m-%d").to_string())
+        .map(|value| value.date().to_string())
 }
 
 /// Header-only dimensions, without decoding potentially enormous images.

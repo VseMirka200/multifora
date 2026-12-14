@@ -9,7 +9,7 @@ mod theme;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
-use chrono::Local;
+use jiff::Zoned;
 use eframe::egui::{self, Align, ComboBox, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::{
@@ -276,7 +276,7 @@ impl Desktop {
                     Ok(rule) => refresh_rename(
                         &mut self.app.queue,
                         &rule,
-                        Local::now().date_naive(),
+                        Zoned::now().date(),
                         &mut self.cache,
                     )
                     .unwrap_or_else(|error| RenamePreview {

@@ -10,12 +10,12 @@ description = "Multifora application model and desktop controller"
 [dependencies]
 multifora-core = { path = "../multifora-core" }
 multifora-platform = { path = "../multifora-platform" }
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+jiff = { version = "0.2.35", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 
-eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "accesskit"] }
-egui_extras = { version = "=0.31.1", features = ["svg", "image"] }
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "glow", "x11", "accesskit"] }
+egui_extras = { version = "=0.37.0", features = ["svg", "image"] }
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
 image = { version = "0.25", default-features = false, features = ["ico", "png"] }
 raw-window-handle = "0.6"
 

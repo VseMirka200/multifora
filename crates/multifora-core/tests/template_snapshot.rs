@@ -1,5 +1,5 @@
 //! Frozen 239-case template regression from the archive.
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use multifora_core::templates::{
     parse_custom_template, Metadata, MetadataField, RenameRule, TemplateError,
 };
@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 fn render(case: &Value) -> Result<String, TemplateError> {
     let name = case["name"].as_str().expect("name");
     let offset = case["offset"].as_u64().expect("offset") as usize;
-    let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+    let today = Date::new(2026, 12, 3).unwrap();
     let mut metadata = Metadata::new();
     for field in [
         MetadataField::Created,

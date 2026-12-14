@@ -9,7 +9,7 @@ description = "Native filesystem and platform services for Multifora"
 
 [dependencies]
 multifora-core = { path = "../multifora-core" }
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+jiff = { version = "0.2.35", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 imagesize = "0.13"
 exif = { package = "kamadak-exif", version = "0.6" }
 

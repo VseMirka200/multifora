@@ -5,7 +5,7 @@ on:
     paths:
       - 'crates/multifora-platform/Cargo.toml'
       - 'Cargo.toml'
-      - 'crates/multifora-platform/src/craft/install.rs'
+      - 'crates/**'
       - '.github/workflows/dependency-upgrade-probe.yml'
   workflow_dispatch:
 permissions:
@@ -29,6 +29,7 @@ jobs:
         run: |
           cargo tree --locked -i zip > zip-tree.txt
           cargo tree --locked -i quick-xml@0.30.0 > quick-xml-tree.txt || true
+          cargo tree --locked -i quick-xml@0.41.0 > quick-xml-patched-tree.txt || true
           cargo tree --locked --duplicates > duplicates.txt
           cargo metadata --format-version 1 --locked > metadata.json
       - name: Find unused direct dependencies
@@ -52,7 +53,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.lock
-          git commit -m "Update Cargo.lock for patched ZIP 9.9.0"
+          git commit -m "Update Cargo.lock for patched archive and GUI dependencies"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: Security audit
         run: |
@@ -66,6 +69,7 @@ jobs:
             Cargo.lock
             zip-tree.txt
             quick-xml-tree.txt
+            quick-xml-patched-tree.txt
             duplicates.txt
             metadata.json
             machete.txt

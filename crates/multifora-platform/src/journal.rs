@@ -1,6 +1,6 @@
 //! Existing text journal, migration from "lods", bounded memory and export.
 use crate::{filesystem::move_without_overwriting, profile::Profile};
-use chrono::{DateTime, Local};
+use jiff::Zoned;
 use std::{
     collections::VecDeque,
     ffi::OsString,
@@ -10,8 +10,8 @@ use std::{
     sync::Mutex,
 };
 
-pub fn format_log_line_at(message: &str, level: &str, time: DateTime<Local>) -> String {
-    format!("[{}] [{level}] {message}", time.format("%Y-%m-%d %H:%M:%S"))
+pub fn format_log_line_at(message: &str, level: &str, time: Zoned) -> String {
+    format!("[{}] [{level}] {message}", time.strftime("%Y-%m-%d %H:%M:%S"))
 }
 
 pub fn normalize_log_value(value: &str) -> String {
@@ -58,7 +58,7 @@ impl Journal {
         if message.is_empty() {
             return Ok(());
         }
-        let line = format_log_line_at(message, level, Local::now());
+        let line = format_log_line_at(message, level, Zoned::now());
         let mut lines = self.memory.lock().unwrap_or_else(|e| e.into_inner());
         lines.push_back(line.clone());
         if self.max_lines != 0 && lines.len() > self.max_lines {
@@ -90,7 +90,7 @@ impl Journal {
     pub fn suggested_export_name() -> String {
         format!(
             "multifora_logs_{}.txt",
-            Local::now().format("%Y-%m-%d_%H-%M-%S")
+            Zoned::now().strftime("%Y-%m-%d_%H-%M-%S")
         )
     }
 
