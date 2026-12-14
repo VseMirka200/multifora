@@ -58,6 +58,7 @@ pub struct Desktop {
     collapsed: bool,
     dirty: bool,
     closing: bool,
+    smoke_frames: Option<u32>,
     #[cfg(windows)]
     server: Option<multifora_platform::ipc::LocalFileServer>,
     #[cfg(windows)]
@@ -65,7 +66,7 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    pub fn new(cc: &eframe::CreationContext<'_>, mut app: Controller, startup: Vec<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, mut app: Controller, startup: Vec<PathBuf>, smoke: bool) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         theme::install_fonts(&cc.egui_ctx);
         let palette=theme::apply(&cc.egui_ctx,&app.settings.theme_mode);
@@ -81,16 +82,16 @@ impl Desktop {
         let conversion_path=app.settings.conversion_output_path.clone();
         let image_path=app.settings.image_compression_output_path.clone();
         #[cfg(windows)]
-        let server=match multifora_platform::ipc::LocalFileServer::start(app.profile.clone()){
+        let server=if smoke { None } else { match multifora_platform::ipc::LocalFileServer::start(app.profile.clone()){
             Ok(server)=>Some(server),
             Err(error)=>{app.log(&format!("IPC: {error}"),"ERROR");None}
-        };
+        }};
         let mut result=Self {
             app,palette,rename,library:Library::default(),preview:RenamePreview::default(),cache:RenameMetadataCache::default(),
             category:None,source:None,target:None,conversion_mode,conversion_path,
             compression_kind:CompressionKind::Image,quality:85,pdf_method:PdfMethod::Auto,
             image_mode,image_path,pdf_mode:ImageOutputMode::Alongside,pdf_path:String::new(),
-            dialog:None,settings:false,help:false,logs:false,results:false,collapsed:false,dirty:true,closing:false,
+            dialog:None,settings:false,help:false,logs:false,results:false,collapsed:false,dirty:true,closing:false,smoke_frames:smoke.then_some(0),
             #[cfg(windows)]server,
             #[cfg(windows)]next_queue_poll:std::time::Instant::now(),
         };
@@ -623,7 +624,7 @@ impl eframe::App for Desktop {
         if was_busy!=self.app.busy()||count!=self.app.queue.rows().len(){self.dirty=true;}
         if was_busy&&!self.app.busy()&&self.app.last_result.is_some(){self.results=true;}
         #[cfg(windows)]
-        {
+        if self.smoke_frames.is_none() {
             let mut paths=Vec::new();
             if let Some(server)=&self.server{
                 while let Ok(batch)=server.files.try_recv(){paths.extend(batch);}
@@ -673,6 +674,10 @@ impl eframe::App for Desktop {
         self.dialog(ctx);
         self.supplemental_windows(ctx);
         if self.library.show(ctx,&mut self.app,&mut self.rename){self.dirty=true;self.save();}
+        if let Some(frames) = &mut self.smoke_frames {
+            *frames += 1;
+            if *frames >= 3 { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+        }
         ctx.request_repaint_after(Duration::from_millis(if self.app.busy(){30}else{200}));
     }
 }

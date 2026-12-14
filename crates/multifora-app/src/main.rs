@@ -10,21 +10,35 @@ use multifora_platform::{ipc::collect_startup_files, profile::Profile};
 fn main() {
     if let Err(error) = launch() {
         eprintln!("{error}");
+        if std::env::args_os().nth(1).is_some_and(|arg| arg == "--migration-smoke-test") {
+            std::process::exit(1);
+        }
         rfd::MessageDialog::new()
             .set_title("Мультифора — ошибка запуска")
             .set_description(error.to_string())
             .set_level(rfd::MessageLevel::Error)
             .show();
+        std::process::exit(1);
     }
 }
 
 fn launch() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = Profile::discover()?;
-    let executable = std::env::current_exe()?;
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let startup = collect_startup_files(&args, std::slice::from_ref(&executable));
+    let smoke = args.first().is_some_and(|arg| arg == "--migration-smoke-test");
+    let smoke_root = if smoke {
+        if args.len() != 2 { return Err(io::Error::other("Smoke test needs a fresh profile directory").into()); }
+        let root = std::path::PathBuf::from(&args[1]);
+        std::fs::create_dir(&root)?;
+        Some(root)
+    } else { None };
+    let profile = match &smoke_root {
+        Some(root) => Profile::from_home(root),
+        None => Profile::discover()?,
+    };
+    let executable = std::env::current_exe()?;
+    let startup = if smoke { Vec::new() } else { collect_startup_files(&args, std::slice::from_ref(&executable)) };
     #[cfg(windows)]
-    let _instance = {
+    let _instance = if smoke { None } else {
         use multifora_platform::ipc::{enqueue_files, ensure_token, send_files_to_running_instance, Instance};
         let instance = Instance::acquire()?;
         if !instance.is_first() {
@@ -35,7 +49,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         }
         ensure_token(&profile)?;
         let _ = multifora_platform::shell::set_app_user_model_id();
-        instance
+        Some(instance)
     };
     let resources = Resources::discover(&profile)?;
     let controller = Controller::open(profile, resources)?;
@@ -57,8 +71,11 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native("Мультифора", options, Box::new(move |cc| {
-        let app = desktop::Desktop::new(cc, controller, startup);
+        let app = desktop::Desktop::new(cc, controller, startup, smoke);
         Ok(Box::new(app))
     })).map_err(|error| io::Error::other(error.to_string()))?;
+    if let Some(root) = smoke_root {
+        std::fs::write(root.join("window-closed.ok"), b"Multifora GUI started and closed successfully\n")?;
+    }
     Ok(())
 }

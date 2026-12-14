@@ -1,0 +1,59 @@
+name: Rust Windows migration package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/rust-migration'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Build locked standalone EXE and stage resources
+        run: ./scripts/build/build_rust_app.ps1
+      - name: Launch bundled GUI using a fresh profile
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'dist/rust-migration/Multifora/Multifora.exe').Path
+          $profile = Join-Path $env:RUNNER_TEMP ("multifora-smoke-" + [guid]::NewGuid())
+          $proc = Start-Process -FilePath $exe -ArgumentList @('--migration-smoke-test', ('"' + $profile + '"')) -PassThru
+          if (-not $proc.WaitForExit(60000)) {
+            Stop-Process -Id $proc.Id -Force
+            throw 'Rust GUI smoke test timed out'
+          }
+          if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $profile 'window-closed.ok'))) {
+            throw "GUI smoke failed: $($proc.ExitCode)"
+          }
+      - name: Compile independent preview installer
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'multifora-app' | Select-Object -ExpandProperty version
+          if (-not $version) { throw 'Version unavailable' }
+          $compiler = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $compiler) { $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source }
+          & $compiler /Qp "/DMyAppVersion=$version" scripts/build/rust_installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Archive and checksum migration preview
+        shell: pwsh
+        run: |
+          Compress-Archive -Path 'dist/rust-migration/Multifora' -DestinationPath 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip'
+          $files = @(Get-Item 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip') + @(Get-ChildItem 'dist/rust-migration/installer/*.exe')
+          foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii ($file.FullName + '.sha256')
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Multifora-Rust-Migration-Preview-Win64
+          path: |
+            dist/rust-migration/*.zip
+            dist/rust-migration/*.sha256
+            dist/rust-migration/installer/*.exe
+            dist/rust-migration/installer/*.sha256
+          if-no-files-found: error

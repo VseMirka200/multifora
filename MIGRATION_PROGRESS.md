@@ -164,6 +164,13 @@
 
 - [CI №32](https://github.com/VseMirka200/multifora/actions/runs/49206322714): на Windows/Linux единственный failed step — форматирование, применён diff rustfmt к контроллеру и его тестам. [CI №33](https://github.com/VseMirka200/multifora/actions/runs/49206948380) для GUI на момент проверки выполнялся. Не опрашивать повторно в этом этапе; извлечь lockfile и диагностировать результат при следующем этапе.
 
+## Срез 17 — сборка и установщик Rust preview
+
+- `scripts/build/build_rust_app.ps1`: locked release EXE, отдельная папка dist/rust-migration, исходные assets, лицензии и manifest движков; проверка отсутствия Python runtime. Движки устанавливаются по требованию проверенным Rust installer, офлайн bundle пока не реализован.
+- `scripts/build/rust_installer.iss`: самостоятельный Inno Setup preview с отдельным AppId/каталогом; не заменяет оригинальный релиз и не удаляет его файлы. Обычный запуск по-прежнему читает совместимый профиль пользователя; preview не следует запускать на рабочем профиле до проверки паритета.
+- `.github/workflows/rust-windows-package.yml`: ручной workflow только rust-migration, locked EXE, настоящий GUI smoke с новым профилем, Inno Setup, ZIP, SHA256, Actions artifact; без публикации релиза. `--migration-smoke-test <несуществующая папка>` не использует производственный IPC и закрывает окно после трёх кадров.
+- Workflow не запускался, EXE/установщик не объявлять готовыми. Требуется зафиксированный Cargo.lock, успешный GUI CI и реальная проверка установщика.
+
 ## Следующий конкретный шаг
 
 1. Подключить Rust GUI и EXE к модели и контроллеру; реализовать IPC/startup, все диалоги и визуальные эталоны. Системные интеграции с корзиной/закреплением остаются отдельным этапом.
