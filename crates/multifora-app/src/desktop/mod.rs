@@ -1,4 +1,5 @@
 mod rename;
+mod library;
 mod theme;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
@@ -19,7 +20,8 @@ use multifora_core::{
 use multifora_platform::metadata::RenameMetadataCache;
 
 use rename::RenameEditor;
-use theme::{Palette, ACTION, CONTROL, ROW};
+use library::Library;
+use theme::{Palette, ACTION, ROW};
 
 enum Dialog {
     Message(String, String),
@@ -33,6 +35,7 @@ pub struct Desktop {
     app: Controller,
     palette: Palette,
     rename: RenameEditor,
+    library: Library,
     preview: RenamePreview,
     cache: RenameMetadataCache,
     category: Option<Category>,
@@ -83,7 +86,7 @@ impl Desktop {
             Err(error)=>{app.log(&format!("IPC: {error}"),"ERROR");None}
         };
         let mut result=Self {
-            app,palette,rename,preview:RenamePreview::default(),cache:RenameMetadataCache::default(),
+            app,palette,rename,library:Library::default(),preview:RenamePreview::default(),cache:RenameMetadataCache::default(),
             category:None,source:None,target:None,conversion_mode,conversion_path,
             compression_kind:CompressionKind::Image,quality:85,pdf_method:PdfMethod::Auto,
             image_mode,image_path,pdf_mode:ImageOutputMode::Alongside,pdf_path:String::new(),
@@ -249,6 +252,10 @@ impl Desktop {
         match self.app.queue.filter.page{
             Page::Rename=>{
                 if self.rename.show(ui){self.dirty=true;self.save();}
+                ui.horizontal(|ui|{
+                    if ui.button("Сохранить").clicked(){self.library.begin_save(&self.rename,&self.app);}
+                    if ui.button("Шаблоны").clicked(){self.library.open=true;}
+                });
                 if let Some(error)=&self.preview.error{ui.colored_label(self.palette.error,error);}
                 else{ui.colored_label(self.palette.muted,"Предпросмотр обновляется автоматически.");}
             }
@@ -635,7 +642,7 @@ impl eframe::App for Desktop {
             if self.app.busy(){ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);self.dialog=Some(Dialog::Close);}
             else{self.save();}
         }
-        if self.dialog.is_none()&&!ctx.wants_keyboard_input(){
+        if self.dialog.is_none()&&!self.library.active()&&!ctx.wants_keyboard_input(){
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::O)){
                 if ctx.input(|i|i.modifiers.shift){self.add_folder();}else{self.add_files();}
             }
@@ -645,10 +652,10 @@ impl eframe::App for Desktop {
         }
         if self.dirty{self.refresh();}
         egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(self.palette.nav).inner_margin(egui::Margin::symmetric(16,6))).show(ctx,|ui|{
-            ui.add_enabled_ui(self.dialog.is_none(),|ui|self.toolbar(ui));
+            ui.add_enabled_ui(self.dialog.is_none()&&!self.library.active(),|ui|self.toolbar(ui));
         });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(self.palette.window).inner_margin(egui::Margin::symmetric(16,8))).show(ctx,|ui|{
-            ui.add_enabled_ui(self.dialog.is_none(),|ui|{
+            ui.add_enabled_ui(self.dialog.is_none()&&!self.library.active(),|ui|{
                 if self.settings{self.settings_ui(ui,ctx);return;}
                 if self.help{self.support(ui);return;}
                 if !self.collapsed||self.app.queue.filter.page==Page::Merge{
@@ -665,6 +672,7 @@ impl eframe::App for Desktop {
         });
         self.dialog(ctx);
         self.supplemental_windows(ctx);
+        if self.library.show(ctx,&mut self.app,&mut self.rename){self.dirty=true;self.save();}
         ctx.request_repaint_after(Duration::from_millis(if self.app.busy(){30}else{200}));
     }
 }
