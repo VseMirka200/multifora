@@ -12,6 +12,7 @@ pub mod rename;
 pub mod settings_store;
 #[cfg(windows)]
 pub mod shell;
+pub mod updates;
 pub mod worker;
 
 mod native_move;

@@ -7,6 +7,7 @@ $bundle = Join-Path (Get-Location) 'dist/rust-migration/Multifora'
 if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Recurse -Force }
 New-Item -ItemType Directory -Path $bundle | Out-Null
 Copy-Item -LiteralPath 'target/release/Multifora.exe' -Destination $bundle
+'preview' | Set-Content -LiteralPath (Join-Path $bundle 'rust-release-channel.txt') -Encoding ascii
 Copy-Item -LiteralPath 'assets' -Destination $bundle -Recurse
 Copy-Item -LiteralPath 'licenses' -Destination $bundle -Recurse
 Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $bundle 'licenses/LICENSE')

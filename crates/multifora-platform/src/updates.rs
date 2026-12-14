@@ -1,0 +1,243 @@
+//! Official application releases and checksum-verified update staging.
+//! A Rust preview cannot install a legacy Python release over itself.
+use std::{
+    cmp::Ordering,
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
+
+use reqwest::{blocking::{Client, Response}, Url};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::{filesystem::ScratchDir, worker::Cancellation};
+
+const REPO: &str = "VseMirka200/multifora";
+const API: &str = "https://api.github.com/repos/VseMirka200/multifora";
+const DOWNLOAD: &str = "https://github.com/VseMirka200/multifora/releases/download";
+const MAX_INSTALLER: u64 = 750 * 1024 * 1024;
+const MAX_CHECKSUM: u64 = 4096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    Preview,
+    Production,
+}
+
+impl Channel {
+    pub fn installed(executable: &Path) -> Option<Self> {
+        if !cfg!(windows) { return None; }
+        let folder = executable.parent()?;
+        let channel = match fs::read_to_string(folder.join("rust-release-channel.txt")).ok()?.trim() {
+            "preview" => Self::Preview,
+            "production" => Self::Production,
+            _ => return None,
+        };
+        let installed = fs::read_dir(folder).ok()?.filter_map(Result::ok).any(|entry| {
+            let path = entry.path();
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            name.len() == 12 && name.starts_with("unins") && name.ends_with(".exe")
+                && name.as_bytes()[5..8].iter().all(u8::is_ascii_digit)
+                && path.is_file() && path.with_extension("dat").is_file()
+        });
+        installed.then_some(channel)
+    }
+
+    fn names(self, tag: &str) -> (String, String) {
+        let version = &tag[1..];
+        match self {
+            Self::Preview => (format!("Multifora-Rust-Preview-Setup-{version}.exe"),
+                format!("Multifora-Rust-Preview-Setup-{version}.exe.sha256")),
+            Self::Production => (format!("Multifora-Setup-{version}.exe"), format!("Multifora-Setup-{version}.sha256")),
+        }
+    }
+}
+
+fn invalid(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+fn numbers(version: &str) -> Option<Vec<u64>> {
+    let parts = version.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty())
+        .map(str::parse::<u64>).collect::<Result<Vec<_>, _>>().ok()?;
+    (!parts.is_empty()).then_some(parts)
+}
+pub fn compare_versions(current: &str, latest: &str) -> Option<Ordering> {
+    let mut current = numbers(current)?;
+    let mut latest = numbers(latest)?;
+    let len = current.len().max(latest.len());
+    current.resize(len, 0);
+    latest.resize(len, 0);
+    Some(current.cmp(&latest))
+}
+fn stable_tag(tag: &str) -> bool {
+    tag.strip_prefix('v').is_some_and(|version| {
+        let parts = version.split('.').collect::<Vec<_>>();
+        parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u64>().is_ok())
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asset {
+    name: String,
+    url: String,
+    size: u64,
+}
+#[derive(Debug, Clone)]
+pub struct UpdateCheck {
+    pub current: String,
+    pub latest: String,
+    pub comparison: Option<Ordering>,
+    pub installer_available: bool,
+    channel: Channel,
+    assets: Option<(Asset, Asset)>,
+}
+fn asset(release: &Value, tag: &str, name: String, limit: u64) -> io::Result<Asset> {
+    let value = release["assets"].as_array().and_then(|items| items.iter().find(|item| item["name"].as_str() == Some(&name)))
+        .ok_or_else(|| invalid(format!("В выпуске нет {name}")))?;
+    let url = format!("{DOWNLOAD}/{tag}/{name}");
+    if value["browser_download_url"].as_str() != Some(&url) { return Err(invalid("Неофициальный URL файла обновления")); }
+    let size = value["size"].as_u64().filter(|n| *n > 0 && *n <= limit).ok_or_else(|| invalid("Некорректный размер файла обновления"))?;
+    Ok(Asset { name, url, size })
+}
+fn release_check(release: &Value, current: &str, channel: Channel) -> io::Result<UpdateCheck> {
+    let tag = release["tag_name"].as_str().filter(|tag| stable_tag(tag)).ok_or_else(|| invalid("Некорректный тег"))?;
+    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
+        return Err(invalid("Выпуск не является стабильным"));
+    }
+    let (installer, checksum) = channel.names(tag);
+    let assets = asset(release, tag, installer, MAX_INSTALLER).ok().zip(asset(release, tag, checksum, MAX_CHECKSUM).ok());
+    Ok(UpdateCheck {current:current.into(),latest:tag.into(),comparison:compare_versions(current,tag),installer_available:assets.is_some(),channel,assets})
+}
+fn approved(url: &Url, metadata: bool) -> bool {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port_or_known_default() != Some(443) {return false;}
+    match url.host_str() {
+        Some("api.github.com") if metadata => url.path().starts_with(&format!("/repos/{REPO}/")),
+        Some("github.com") if !metadata => url.path().starts_with(&format!("/{REPO}/releases/download/")),
+        Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com") if !metadata => true,
+        _ => false,
+    }
+}
+fn client(metadata: bool) -> io::Result<Client> {
+    Client::builder().user_agent("Multifora-updater")
+        .connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(if metadata {12} else {900}))
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 8 || !approved(attempt.url(), metadata) {attempt.error("Untrusted update redirect")}else{attempt.follow()}
+        })).build().map_err(io::Error::other)
+}
+fn response_json(response: Response) -> io::Result<Value> {
+    serde_json::from_reader(response.error_for_status().map_err(io::Error::other)?.take(4*1024*1024)).map_err(io::Error::other)
+}
+pub fn check(current: &str, channel: Channel, cancel: &Cancellation) -> io::Result<UpdateCheck> {
+    cancel.checkpoint()?;
+    let client=client(true)?;
+    let response=client.get(format!("{API}/releases/latest")).header("Accept","application/vnd.github+json").send().map_err(io::Error::other)?;
+    if response.status().as_u16()!=404 {
+        let release=response_json(response)?;
+        cancel.checkpoint()?;
+        if let Ok(result)=release_check(&release,current,channel){return Ok(result);}
+    }
+    let tags=response_json(client.get(format!("{API}/tags")).header("Accept","application/vnd.github+json").send().map_err(io::Error::other)?)?;
+    cancel.checkpoint()?;
+    let tag=tags.as_array().and_then(|items|items.iter().filter_map(|item|item["name"].as_str()).find(|tag|stable_tag(tag)))
+        .ok_or_else(||invalid("Не удалось получить выпуск или тег версии из GitHub"))?;
+    Ok(UpdateCheck{current:current.into(),latest:tag.into(),comparison:compare_versions(current,tag),installer_available:false,channel,assets:None})
+}
+fn download(client: &Client, asset: &Asset, target: &Path, cancel: &Cancellation, status: &mut dyn FnMut(String)) -> io::Result<String> {
+    let url=Url::parse(&asset.url).map_err(io::Error::other)?;
+    if !approved(&url,false){return Err(invalid("Недопустимый URL обновления"));}
+    let mut response=client.get(url).send().and_then(Response::error_for_status).map_err(io::Error::other)?;
+    let mut file=File::create_new(target)?;
+    let mut buffer=vec![0u8;1024*1024];
+    let mut hash=Sha256::new();
+    let mut total=0u64;
+    let mut next_percent=0;
+    loop {
+        cancel.checkpoint()?;
+        let count=response.read(&mut buffer)?;
+        if count==0{break;}
+        total=total.checked_add(count as u64).ok_or_else(||invalid("Переполнение размера"))?;
+        if total>asset.size{return Err(invalid("Превышен размер файла выпуска"));}
+        hash.update(&buffer[..count]);
+        file.write_all(&buffer[..count])?;
+        let percent=100*total/asset.size;
+        if percent>=next_percent{
+            status(format!("Загрузка {}: {percent}%",asset.name));
+            next_percent=percent+5;
+        }
+    }
+    if total!=asset.size{return Err(invalid("Размер загруженного файла не совпадает"));}
+    file.sync_all()?;
+    Ok(format!("{:x}",hash.finalize()))
+}
+fn verify_checksum(text: &str, name: &str, digest: &str) -> io::Result<()> {
+    let parts=text.split_whitespace().collect::<Vec<_>>();
+    if parts.len()!=2 || parts[0].len()!=64 || !parts[0].bytes().all(|b|b.is_ascii_hexdigit()) || parts[1]!=name{
+        return Err(invalid("Некорректное имя или формат контрольной суммы"));
+    }
+    if !parts[0].eq_ignore_ascii_case(digest){return Err(invalid("Контрольная сумма установщика не совпадает"));}
+    Ok(())
+}
+
+pub struct PreparedInstaller {
+    scratch: ScratchDir,
+    path: PathBuf,
+    channel: Channel,
+    tag: String,
+}
+impl PreparedInstaller {
+    pub fn launch(self, executable: &Path) -> io::Result<String> {
+        if Channel::installed(executable)!=Some(self.channel) || compare_versions(env!("CARGO_PKG_VERSION"),&self.tag)!=Some(Ordering::Less) {
+            return Err(invalid("Нельзя установить обновление: канал или версия изменились"));
+        }
+        let name=self.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        Command::new(&self.path).args(["/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS"]).spawn()?;
+        // Keep the staged installer alive for the process after Multifora exits.
+        // On failed launch ScratchDir still removes the files.
+        std::mem::forget(self.scratch);
+        Ok(name)
+    }
+}
+pub fn prepare(expected: &UpdateCheck, executable: &Path, cancel: &Cancellation, status: &mut dyn FnMut(String)) -> io::Result<PreparedInstaller> {
+    if Channel::installed(executable)!=Some(expected.channel){return Err(invalid("Обновление доступно только установленной версии того же канала"));}
+    let actual=check(&expected.current,expected.channel,cancel)?;
+    if actual.latest!=expected.latest||actual.comparison!=Some(Ordering::Less){return Err(invalid("Версия изменилась. Проверьте обновления ещё раз."));}
+    let (installer,checksum)=actual.assets.ok_or_else(||invalid("Нет установщика того же канала с контрольной суммой"))?;
+    let scratch=ScratchDir::new(&std::env::temp_dir())?;
+    let path=scratch.path().join(&installer.name);
+    let checksum_path=scratch.path().join(&checksum.name);
+    let client=client(false)?;
+    download(&client,&checksum,&checksum_path,cancel,status)?;
+    let digest=download(&client,&installer,&path,cancel,status)?;
+    verify_checksum(&fs::read_to_string(checksum_path)?,&installer.name,&digest)?;
+    cancel.checkpoint()?;
+    Ok(PreparedInstaller{scratch,path,channel:expected.channel,tag:actual.latest})
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn version_and_checksum_contract() {
+        assert_eq!(compare_versions("2.0.2","v2.0.10"),Some(Ordering::Less));
+        assert_eq!(compare_versions("2.0","2.0.0"),Some(Ordering::Equal));
+        assert_eq!(compare_versions("unknown","2.0"),None);
+        let digest="a".repeat(64);
+        assert!(verify_checksum(&format!("{digest}  Multifora.exe"),"Multifora.exe",&digest).is_ok());
+        assert!(verify_checksum(&format!("{digest}  other.exe"),"Multifora.exe",&digest).is_err());
+        assert!(verify_checksum(&format!("{}  Multifora.exe","b".repeat(64)),"Multifora.exe",&digest).is_err());
+    }
+    #[test]
+    fn preview_refuses_legacy_release_and_untrusted_redirects() {
+        let release=json!({"tag_name":"v3.0.0","draft":false,"prerelease":false,"assets":[
+            {"name":"Multifora-Setup-3.0.0.exe","size":100,"browser_download_url":format!("{DOWNLOAD}/v3.0.0/Multifora-Setup-3.0.0.exe")},
+            {"name":"Multifora-Setup-3.0.0.sha256","size":100,"browser_download_url":format!("{DOWNLOAD}/v3.0.0/Multifora-Setup-3.0.0.sha256")}
+        ]});
+        assert!(!release_check(&release,"2.0.2",Channel::Preview).unwrap().installer_available);
+        assert!(release_check(&release,"2.0.2",Channel::Production).unwrap().installer_available);
+        assert!(!approved(&Url::parse("https://evil.example/Multifora.exe").unwrap(),false));
+        assert!(!approved(&Url::parse("https://github.com/other/project/releases/download/v3.0.0/a.exe").unwrap(),false));
+    }
+}
