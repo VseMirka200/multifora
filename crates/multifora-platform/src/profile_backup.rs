@@ -135,8 +135,14 @@ mod tests {
         assert_ne!(first, second);
         assert!(first.join(COMPLETE).is_file());
         assert!(second.join(COMPLETE).is_file());
-        assert_eq!(fs::read(first.join("settings-current.json")).unwrap(), b"first update");
-        assert_eq!(fs::read(second.join("settings-current.json")).unwrap(), b"second update");
+        assert_eq!(
+            fs::read(first.join("settings-current.json")).unwrap(),
+            b"first update"
+        );
+        assert_eq!(
+            fs::read(second.join("settings-current.json")).unwrap(),
+            b"second update"
+        );
         assert_eq!(
             fs::read(profile.directory().join(BACKUP).join("settings-current.json")).unwrap(),
             b"initial"

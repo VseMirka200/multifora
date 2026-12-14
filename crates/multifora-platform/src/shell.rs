@@ -323,12 +323,21 @@ pub(crate) fn launch_installer_elevated(path: &Path) -> io::Result<()> {
     let args = wide_text("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")?;
     // SAFETY: all strings are NUL-terminated and live for the duration of the call.
     let result = unsafe {
-        ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), args.as_ptr(), null(), 1)
+        ShellExecuteW(
+            null_mut(),
+            verb.as_ptr(),
+            path.as_ptr(),
+            args.as_ptr(),
+            null(),
+            1,
+        )
     } as isize;
     if result > 32 {
         Ok(())
     } else {
-        Err(io::Error::other(format!("Не удалось запустить установщик: {result}")))
+        Err(io::Error::other(format!(
+            "Не удалось запустить установщик: {result}"
+        )))
     }
 }
 

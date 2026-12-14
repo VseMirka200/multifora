@@ -34,6 +34,7 @@ jobs:
           $legacy = @(git ls-files | Where-Object { $_ -match '(^app/|^core/|^tests/|\.py[cod]?$|(^|/)requirements(/|\.txt$)|\.spec$|^pyproject\.toml$)' })
           if ($legacy.Count) { throw "Legacy application files: $($legacy -join ', ')" }
       - name: Check formatting
+        shell: pwsh
         run: |
           cargo fmt --all
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

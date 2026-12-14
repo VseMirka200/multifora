@@ -1750,7 +1750,9 @@ impl eframe::App for Desktop {
             } else {
                 let result = self
                     .save_profile()
-                    .and_then(|()| multifora_platform::profile_backup::backup_before_update(&self.app.profile))
+                    .and_then(|()| {
+                        multifora_platform::profile_backup::backup_before_update(&self.app.profile)
+                    })
                     .and_then(|_| std::env::current_exe())
                     .and_then(|exe| installer.launch(&exe));
                 match result {
