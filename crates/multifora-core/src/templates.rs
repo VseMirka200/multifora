@@ -1,4 +1,4 @@
-//! Filename rules and parsed custom masks, independent of UI and filesystem.
+//! Правила именования файлов и разбор пользовательских масок.
 
 use std::{collections::BTreeSet, error::Error, fmt};
 
@@ -85,7 +85,7 @@ fn cased(ch: char) -> bool {
     ch.is_lowercase() || ch.is_uppercase() || ch.to_lowercase().ne(ch.to_uppercase())
 }
 
-/// Use the whole-string lowercase mapping so contextual final sigma is retained.
+/// Преобразование всей строки сохраняет контекстную форму конечной сигмы.
 pub fn apply_case_mode(value: &str, mode: CaseMode) -> String {
     match mode {
         CaseMode::Lower => value.to_lowercase(),
@@ -463,7 +463,7 @@ fn parse_ascii_integer(value: &str, max_digits: usize, max: u64) -> Option<u64> 
 
 fn number_width(value: &str) -> Option<usize> {
     let width = value.strip_suffix('d')?;
-    // The counter format permits an optional zero followed by 1–2 ASCII digits.
+    // Формат счётчика допускает необязательный ноль и одну или две цифры ASCII.
     let width = if width.len() == 3 {
         width.strip_prefix('0')?
     } else {
@@ -618,8 +618,8 @@ pub enum RenameRule {
 }
 
 impl RenameRule {
-    /// Build the same typed parameters that the original UI restores.
-    /// Historical rule names/data are normalized by template_library first.
+    /// Создаёт типизированные параметры для восстановления в интерфейсе.
+    /// Прежние имена и параметры правил предварительно нормализует библиотека шаблонов.
     pub fn from_data(rule: &str, data: &Map<String, Value>) -> Result<Self, TemplateError> {
         let (rule, data) = crate::template_library::migrate_rename_rule(rule, data.clone());
         let text = |key: &str, default: &str| {

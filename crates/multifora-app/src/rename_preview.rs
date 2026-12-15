@@ -1,5 +1,5 @@
-//! Rename previews and executable requests use the same path policy and
-//! conflict resolver as the worker. A preview never mutates files.
+//! Предпросмотр и исполнитель используют общие правила сравнения путей
+//! и разрешения конфликтов. Предпросмотр выполняется без изменений на диске.
 use std::{collections::HashMap, io};
 
 use jiff::civil::Date;

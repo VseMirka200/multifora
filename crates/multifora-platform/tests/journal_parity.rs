@@ -1,41 +1,14 @@
+use multifora_platform::filesystem::ScratchDir;
 use multifora_platform::{
     journal::{normalize_log_value, Journal},
     profile::Profile,
 };
-use std::{
-    fs,
-    path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
-};
-
-struct TestDir(PathBuf);
-impl TestDir {
-    fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let path = std::env::temp_dir().join(format!(
-                "multifora-journal-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => panic!("{error}"),
-            }
-        }
-    }
-}
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use std::fs;
 
 #[test]
 fn legacy_journal_and_export_keep_full_history() {
-    let dir = TestDir::new();
-    let profile = Profile::from_home(&dir.0);
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = Profile::from_home(dir.path());
     let legacy = profile.directory().join("lods");
     fs::create_dir_all(&legacy).unwrap();
     fs::write(legacy.join("multifora_logs.txt"), "старые записи\n").unwrap();
@@ -48,8 +21,8 @@ fn legacy_journal_and_export_keep_full_history() {
     assert!(text.contains("старые записи"));
     assert!(text.contains("[INFO] Запуск программы"));
     assert!(text.contains("[WARNING] Ошибка"));
-    let target = journal.export(&dir.0.join("export")).unwrap();
-    assert_eq!(target, dir.0.join("export.txt"));
+    let target = journal.export(&dir.path().join("export")).unwrap();
+    assert_eq!(target, dir.path().join("export.txt"));
     assert_eq!(fs::read_to_string(target).unwrap(), format!("{text}\n"));
     fs::remove_file(journal.path()).unwrap();
     assert!(!journal.read().contains("Запуск программы"));

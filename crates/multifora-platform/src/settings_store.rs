@@ -1,4 +1,4 @@
-//! Atomic JSON persistence and migration of legacy profiles.
+//! Атомарная запись настроек JSON и миграция прежних профилей.
 use crate::{filesystem::AtomicOutput, paths::normalized_path_key, profile::Profile};
 use serde_json::{Map, Value};
 use std::{
@@ -25,8 +25,8 @@ pub fn read_settings(path: &Path) -> io::Result<Option<Map<String, Value>>> {
     }
 }
 
-/// Settings updates intentionally replace a previous profile, unlike user
-/// document output. Staging is exclusive and on the same volume.
+/// При сохранении профиль заменяется атомарно. Промежуточный файл
+/// создаётся в отдельном каталоге на том же томе.
 pub fn write_settings(path: &Path, data: &Map<String, Value>) -> io::Result<()> {
     write_settings_with(path, data, |source, target| fs::rename(source, target))
 }
@@ -59,8 +59,8 @@ fn modified(path: &Path) -> io::Result<Option<SystemTime>> {
     }
 }
 
-/// Copy the newest readable legacy profile strictly newer than the target.
-/// Legacy files are never deleted; recheck target mtime before publication.
+/// Копирует самый свежий читаемый профиль, если он новее текущего файла.
+/// Сохраняет исходные файлы и повторно проверяет время изменения цели перед записью.
 pub fn migrate_legacy_settings(
     target: &Path,
     candidates: &[PathBuf],

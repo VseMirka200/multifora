@@ -1,4 +1,4 @@
-//! Original profile locations, including three legacy locations.
+//! Расположения файлов профиля, включая три прежних каталога.
 use std::{
     io,
     path::{Path, PathBuf},

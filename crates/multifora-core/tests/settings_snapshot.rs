@@ -1,4 +1,4 @@
-//! Frozen normalized settings from the archive.
+//! Контрольные значения нормализации настроек из архива.
 use multifora_core::settings::normalize_settings;
 use serde_json::{Map, Value};
 

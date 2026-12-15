@@ -1,4 +1,4 @@
-//! Background inspection and explicit installation of all six ArtCraft engines.
+//! Фоновая проверка и установка шести движков ArtCraft по запросу.
 use std::{
     collections::HashMap,
     io,
@@ -15,6 +15,7 @@ use multifora_platform::{
 
 use crate::controller::Resources;
 
+/// Состояние установленного движка и последней проверки выпусков.
 #[derive(Clone, Debug, Default)]
 pub struct EngineState {
     pub path: Option<PathBuf>,
@@ -24,30 +25,16 @@ pub struct EngineState {
     pub rate_limited: bool,
 }
 
-fn version_key(version: &str) -> Option<[u64; 3]> {
-    let parts: Vec<_> = version.split('.').collect();
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        return None;
-    }
-    Some([
-        parts[0].parse().ok()?,
-        parts[1].parse().ok()?,
-        parts[2].parse().ok()?,
-    ])
-}
-
 impl EngineState {
+    /// Проверяет, можно ли установить найденный официальный выпуск.
     pub fn can_install(&self, engine: Engine) -> bool {
-        let latest = self
-            .latest
+        self.newer_release(engine).is_some()
+    }
+
+    fn newer_release(&self, engine: Engine) -> Option<&EngineRelease> {
+        self.latest
             .as_ref()
-            .and_then(|release| release.version(engine))
-            .and_then(version_key);
-        latest.is_some() && latest > self.version.as_deref().and_then(version_key)
+            .filter(|release| release.is_newer_than(engine, self.version.as_deref()))
     }
 }
 
@@ -98,8 +85,8 @@ impl EngineSettings {
             .into_iter()
             .filter_map(|engine| {
                 let state = self.states.get(&engine)?;
-                (state.path.is_some() && state.can_install(engine))
-                    .then(|| (engine, state.latest.clone().expect("available release")))
+                state.path.as_ref()?;
+                Some((engine, state.newer_release(engine)?.clone()))
             })
             .collect()
     }

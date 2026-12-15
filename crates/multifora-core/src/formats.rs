@@ -1,4 +1,4 @@
-//! Format registry and Craft routing ported from app/domain and the conversion UI.
+//! Реестр форматов и выбор маршрута обработки ArtCraft.
 
 use std::{collections::BTreeSet, path::Path};
 
@@ -148,7 +148,7 @@ impl Format {
         }
     }
 
-    /// The original suffix lookup trims the label but does not uppercase it.
+    /// Поиск суффиксов удаляет пробелы по краям метки и учитывает регистр.
     pub fn from_label(label: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|f| f.label() == label.trim())
     }
@@ -174,9 +174,9 @@ impl Format {
     }
 }
 
-/// The suffix including its separating dot. Leading dots are part of the name.
-/// Inspect only ASCII delimiters in the platform's encoded path; never lossy-convert
-/// the whole path. This also avoids treating a trailing directory separator as a file.
+/// Возвращает расширение с точкой. Начальные точки считаются частью имени.
+/// Разделители ASCII ищутся в исходном представлении пути, без преобразования в Unicode.
+/// Завершающий разделитель каталога исключает трактовку пути как имени файла.
 pub fn extension(path: &Path) -> Option<&str> {
     let bytes = path.as_os_str().as_encoded_bytes();
     let name = bytes
@@ -478,7 +478,7 @@ impl Route {
     }
 }
 
-/// Preserve routing precedence, especially HTML's document/spreadsheet overlap.
+/// Порядок проверок важен для HTML, который входит в две категории.
 pub fn route(source: Format, target: Format, category: Option<Category>) -> Option<Route> {
     use Category::*;
     use Engine::*;

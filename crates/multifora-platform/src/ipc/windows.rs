@@ -1,5 +1,5 @@
-//! Windows named mutex and local pipe, interoperable with QLocalSocket.
-//! The listener uses nonblocking Win32 calls on a worker thread.
+//! Именованный мьютекс и локальный канал Windows, совместимый с QLocalSocket.
+//! Поток прослушивания использует неблокирующие вызовы Win32.
 use super::{
     decode_payload, encode_payload, invalid, load_token, server_name, token_path, MAX_PAYLOAD,
 };
@@ -89,13 +89,13 @@ impl Instance {
     }
     fn named(name: &str) -> io::Result<Self> {
         let name = wide(OsStr::new(name));
-        // SAFETY: name is a live NUL-terminated UTF-16 string; attributes are default.
+        // SAFETY: имя в UTF-16 действительное и оканчивается нулём, атрибуты по умолчанию.
         let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
         let error = io::Error::last_os_error();
         if handle.is_null() {
             return Err(error);
         }
-        // SAFETY: CreateMutexW returned an owned valid handle.
+        // SAFETY: CreateMutexW вернул действительный дескриптор, которым владеет обёртка.
         let mutex = unsafe { OwnedHandle::from_raw_handle(handle) };
         Ok(Self {
             _mutex: mutex,
@@ -113,7 +113,7 @@ pub fn ensure_token(profile: &Profile) -> io::Result<String> {
     }
     fs::create_dir_all(profile.directory())?;
     let mut random = [0u8; 16];
-    // SAFETY: system-preferred RNG accepts a null algorithm and this writable buffer.
+    // SAFETY: системный генератор принимает нулевой указатель на алгоритм и доступный для записи буфер.
     let status =
         unsafe { BCryptGenRandom(null_mut(), random.as_mut_ptr(), random.len() as u32, 2) };
     if status < 0 {
@@ -137,7 +137,7 @@ fn pipe_path(profile: &Profile, token: &str) -> String {
     format!("\\\\.\\pipe\\{}", server_name(profile, Some(token)))
 }
 fn disconnect(pipe: Handle) {
-    // SAFETY: the owned pipe remains open on the calling thread.
+    // SAFETY: поток вызова владеет открытым дескриптором канала.
     unsafe {
         DisconnectNamedPipe(pipe);
     }
@@ -153,7 +153,7 @@ impl LocalFileServer {
     pub fn start(profile: Profile) -> io::Result<Self> {
         let token = load_token(&profile)?.ok_or_else(|| invalid("IPC-токен недоступен"))?;
         let name = wide(OsStr::new(&pipe_path(&profile, &token)));
-        // SAFETY: valid UTF-16 name, synchronous duplex byte pipe, default security.
+        // SAFETY: имя UTF-16 корректно, канал двусторонний синхронный, защита по умолчанию.
         let pipe = unsafe {
             CreateNamedPipeW(
                 name.as_ptr(),
@@ -169,7 +169,7 @@ impl LocalFileServer {
         if pipe == INVALID_HANDLE {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: handle is owned and valid; it is closed when the worker exits.
+        // SAFETY: рабочий поток владеет действительным дескриптором и закроет его при выходе.
         let pipe = unsafe { OwnedHandle::from_raw_handle(pipe) };
         let (send, files) = mpsc::channel();
         let (report, errors) = mpsc::channel();
@@ -187,7 +187,7 @@ impl LocalFileServer {
                 let mut bytes = [0u8; 8192];
                 while !stopped.is_cancelled() {
                     if connection.is_none() {
-                        // SAFETY: nonblocking pipe; no OVERLAPPED pointer required.
+                        // SAFETY: канал неблокирующий и допускает вызов без OVERLAPPED.
                         let ok = unsafe { ConnectNamedPipe(handle, null_mut()) };
                         let error = io::Error::last_os_error();
                         if ok != 0
@@ -213,7 +213,7 @@ impl LocalFileServer {
                             buffer.clear();
                         } else {
                             let mut read = 0u32;
-                            // SAFETY: live pipe, writable stack buffer and byte-count pointer.
+                            // SAFETY: канал открыт, буфер на стеке и счётчик байтов доступны для записи.
                             let ok = unsafe {
                                 ReadFile(
                                     handle,
@@ -243,7 +243,7 @@ impl LocalFileServer {
                                             flush_at =
                                                 Some(Instant::now() + Duration::from_millis(350));
                                             let mut written = 0;
-                                            // SAFETY: valid pipe, constant ACK buffer, live count pointer.
+                                            // SAFETY: канал открыт, буфер ACK и счётчик записанных байтов действительны.
                                             unsafe {
                                                 WriteFile(
                                                     handle,
@@ -271,7 +271,7 @@ impl LocalFileServer {
                                     error.raw_os_error(),
                                     Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED)
                                 ) {
-                                    // Earlier clients signal the end of a frame by disconnecting.
+                                    // Прежние клиенты завершают кадр отключением.
                                     if !handled {
                                         match load_token(&profile)
                                             .and_then(|token| {
@@ -354,7 +354,7 @@ pub fn send_files_to_running_instance(
     for _ in 0..retries {
         if let Ok(mut pipe) = OpenOptions::new().read(true).write(true).open(&name) {
             let mode = PIPE_NOWAIT;
-            // SAFETY: valid pipe handle and mode pointer, optional arguments null.
+            // SAFETY: дескриптор канала и указатель на режим действительны, необязательные указатели нулевые.
             if unsafe { SetNamedPipeHandleState(pipe.as_raw_handle(), &mode, null(), null()) } == 0
             {
                 return Err(io::Error::last_os_error());
@@ -379,10 +379,10 @@ pub fn send_files_to_running_instance(
                     "IPC: не удалось отправить полный список",
                 ));
             }
-            // Keep the handle open until the native server acknowledges the frame.
-            // Earlier servers ignore END: and consume on disconnect. If there is no
-            // ACK, return false so the caller can persist the same paths in the
-            // fallback queue (queue identity removes duplicate arrivals).
+            // Держим канал открытым до подтверждения приёма кадра.
+            // Прежние серверы игнорируют END: и читают кадр при отключении.
+            // Без ACK вызывающая сторона сохранит те же пути в очереди на диске.
+            // Сравнение ключей путей устраняет повторное добавление.
             let deadline = Instant::now() + Duration::from_millis(500);
             let mut answer = Vec::new();
             let mut bytes = [0; 16];

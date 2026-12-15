@@ -1,4 +1,4 @@
-//! Page-order state and cancellable real PDF/DOCX thumbnail generation.
+//! Порядок страниц и отменяемая генерация миниатюр PDF и DOCX.
 use crate::controller::Resources;
 use multifora_core::{
     formats::{Engine, Format},
@@ -50,8 +50,8 @@ impl PageOrder {
         }
     }
 
-    /// The original UI uses a selection only when at least two pages are
-    /// selected. Natural full-document order is represented by an empty list.
+    /// Выбор учитывается при наличии двух или более выбранных страниц.
+    /// Пустой список обозначает естественный порядок всех страниц.
     pub fn custom_order(&self) -> Vec<PageIndex> {
         let pages: Vec<_> = self
             .pages
@@ -137,8 +137,8 @@ fn render(
     sender: &SyncSender<PreviewEvent>,
 ) -> io::Result<()> {
     let locator = EngineLocator::new(resources.root.join("engines"), resources.engine_cache)?;
-    // Preview must not start an unexpected engine download. Whole-document
-    // merge still uses the normal on-demand installation path.
+    // Предпросмотр использует уже установленные движки, чтобы избежать неожиданной загрузки.
+    // Объединение документов по-прежнему может устанавливать движки по требованию.
     locator.require(Engine::PdfCraft)?;
     if documents
         .iter()

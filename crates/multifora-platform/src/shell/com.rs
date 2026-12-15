@@ -1,4 +1,4 @@
-//! Narrow COM adapter for the Windows shell link and known-folder interfaces.
+//! Адаптер COM для ярлыков и системных папок Windows.
 use super::{hresult, invalid, wide, Handle};
 use std::{
     ffi::{c_void, OsString},
@@ -72,7 +72,7 @@ extern "system" {
 struct Apartment;
 impl Apartment {
     fn enter() -> io::Result<Self> {
-        // SAFETY: balanced by Drop, including S_FALSE. GUI should call on an STA thread.
+        // SAFETY: Drop уравновешивает инициализацию, включая S_FALSE. Интерфейс вызывает её из потока STA.
         hresult(unsafe { CoInitializeEx(null_mut(), 2) })?;
         Ok(Self)
     }
@@ -136,13 +136,13 @@ impl ComObject {
     fn raw(&self) -> Handle {
         self.0.as_ptr()
     }
-    // SAFETY: caller selects the interface layout corresponding to its IID.
+    // SAFETY: вызывающая сторона выбирает структуру интерфейса по его IID.
     unsafe fn table<T>(&self) -> &T {
         unsafe { &**self.raw().cast::<*const T>() }
     }
     fn query(&self, iid: &Guid) -> io::Result<Self> {
         let mut output = null_mut();
-        // SAFETY: all COM interfaces start with IUnknown; output is owned on success.
+        // SAFETY: интерфейсы COM начинаются с IUnknown, успешный вызов передаёт владение ссылкой.
         let table = unsafe { self.table::<UnknownTable>() };
         hresult(unsafe { (table.query)(self.raw(), iid, &mut output) })?;
         Self::from_raw(output)
@@ -150,7 +150,7 @@ impl ComObject {
 }
 impl Drop for ComObject {
     fn drop(&mut self) {
-        // SAFETY: each wrapper owns one COM reference.
+        // SAFETY: каждая обёртка владеет одной ссылкой COM.
         unsafe {
             (self.table::<UnknownTable>().release)(self.raw());
         }
@@ -169,7 +169,7 @@ pub fn shortcut_path(location: ShortcutLocation) -> io::Result<PathBuf> {
         ShortcutLocation::StartMenu => &PROGRAMS,
     };
     let mut output = null_mut();
-    // SAFETY: known-folder GUID is static, system allocates a terminated string.
+    // SAFETY: GUID папки статичен, система выделяет строку с завершающим нулём.
     hresult(unsafe { SHGetKnownFolderPath(folder, 0, null_mut(), &mut output) })?;
     if output.is_null() {
         return Err(io::Error::other("Known folder returned no path"));
@@ -183,7 +183,7 @@ pub fn shortcut_path(location: ShortcutLocation) -> io::Result<PathBuf> {
         }
     }
     let output = Allocation(output);
-    // SAFETY: SHGetKnownFolderPath promises a NUL-terminated UTF-16 buffer.
+    // SAFETY: SHGetKnownFolderPath возвращает буфер UTF-16 с завершающим нулём.
     let mut len = 0;
     while unsafe { *output.0.add(len) } != 0 {
         len += 1;
@@ -192,8 +192,8 @@ pub fn shortcut_path(location: ShortcutLocation) -> io::Result<PathBuf> {
     Ok(PathBuf::from(folder).join("Мультифора.lnk"))
 }
 
-/// Write the real .lnk via IShellLinkW and IPersistFile. Save to a private
-/// directory first so a failed COM operation cannot damage an existing link.
+/// Создаёт файл .lnk через IShellLinkW и IPersistFile. Сначала сохраняет его
+/// в отдельном каталоге, чтобы ошибка COM не повредила существующий ярлык.
 pub fn write_shortcut(
     destination: &Path,
     executable: &Path,
@@ -221,7 +221,7 @@ pub fn write_shortcut(
     let description = super::wide_text("Мультифора")?;
     let _apartment = Apartment::enter()?;
     let mut raw = null_mut();
-    // SAFETY: CLSID_ShellLink, IID_IShellLinkW, in-proc COM server.
+    // SAFETY: CLSID_ShellLink и IID_IShellLinkW выбирают интерфейс внутрипроцессного сервера COM.
     hresult(unsafe {
         CoCreateInstance(
             &CLSID_SHELL_LINK,
@@ -232,7 +232,7 @@ pub fn write_shortcut(
         )
     })?;
     let link = ComObject::from_raw(raw)?;
-    // SAFETY: interface IID is IShellLinkW and the vtable matches its documented ABI.
+    // SAFETY: IID соответствует IShellLinkW, таблица методов соответствует его ABI.
     let table = unsafe { link.table::<ShellLinkTable>() };
     unsafe {
         hresult((table.set_path)(link.raw(), target.as_ptr()))?;
@@ -248,7 +248,7 @@ pub fn write_shortcut(
     let scratch = crate::filesystem::ScratchDir::new(parent)?;
     let staged = scratch.path().join("multifora.lnk");
     let staged_wide = wide(staged.as_os_str())?;
-    // SAFETY: QueryInterface returned IPersistFile; staged filename is terminated.
+    // SAFETY: QueryInterface вернул IPersistFile, имя временного файла оканчивается нулём.
     hresult(unsafe {
         (persist.table::<PersistFileTable>().save)(persist.raw(), staged_wide.as_ptr(), 1)
     })?;
@@ -260,8 +260,8 @@ pub fn write_shortcut(
     fs::rename(staged, destination)
 }
 
-// IFileOperation is used instead of SHFileOperation or DeleteFileW.
-// RECYCLEONDELETE explicitly requests recycling, not a permanent delete.
+// Для перемещения в корзину используется IFileOperation.
+// Флаг RECYCLEONDELETE явно запрашивает помещение в корзину.
 const CLSID_FILE_OPERATION: Guid = Guid {
     d1: 0x3ad05575,
     d2: 0x8857,
@@ -335,7 +335,7 @@ fn recyclable_path(path: &Path) -> io::Result<PathBuf> {
         return Err(invalid("Нельзя перемещать корень диска в корзину"));
     }
     let metadata = fs::symlink_metadata(&path)?;
-    // Refuse reparse points rather than risk acting on another location.
+    // Отклоняем точки повторной обработки, чтобы операция не затронула другой путь.
     if metadata.file_attributes() & 0x400 != 0 {
         return Err(invalid(
             "Корзина для точек повторной обработки не поддерживается",
@@ -343,12 +343,12 @@ fn recyclable_path(path: &Path) -> io::Result<PathBuf> {
     }
     let name = wide(path.as_os_str())?;
     let mut volume = vec![0u16; 32768];
-    // SAFETY: name is terminated; volume is writable for the supplied capacity.
+    // SAFETY: имя оканчивается нулём, буфер тома доступен для записи указанного размера.
     if unsafe { GetVolumePathNameW(name.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    // Only local fixed volumes. Network and removable media cannot be assumed
-    // to provide a Recycle Bin.
+    // Корзина может отсутствовать на съёмных и сетевых носителях.
+    // Поэтому операция допускается только на локальных несъёмных томах.
     if unsafe { GetDriveTypeW(volume.as_ptr()) } != 3 {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -358,14 +358,14 @@ fn recyclable_path(path: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Recycle one item. A cancelled or failed shell operation is an error.
-/// Never retry with permanent deletion or a lower-level delete primitive.
+/// Перемещает один объект в корзину. Отмена или ошибка возвращается вызывающему коду.
+/// Повтор операции с окончательным удалением запрещён.
 pub fn recycle_path(owner: isize, path: &Path) -> io::Result<()> {
     let path = recyclable_path(path)?;
     let name = wide(path.as_os_str())?;
     let _apartment = Apartment::enter()?;
     let mut raw = null_mut();
-    // SAFETY: the CLSID/IID select the documented IFileOperation interface.
+    // SAFETY: CLSID и IID выбирают документированный интерфейс IFileOperation.
     hresult(unsafe {
         CoCreateInstance(
             &CLSID_FILE_OPERATION,
@@ -377,12 +377,12 @@ pub fn recycle_path(owner: isize, path: &Path) -> io::Result<()> {
     })?;
     let operation = ComObject::from_raw(raw)?;
     let mut raw_item = null_mut();
-    // SAFETY: absolute terminated path, null binding context, valid output.
+    // SAFETY: абсолютный путь оканчивается нулём, контекст привязки нулевой, выходной указатель действителен.
     hresult(unsafe {
         SHCreateItemFromParsingName(name.as_ptr(), null_mut(), &IID_SHELL_ITEM, &mut raw_item)
     })?;
     let item = ComObject::from_raw(raw_item)?;
-    // SAFETY: both owned interfaces live through PerformOperations.
+    // SAFETY: обе ссылки на интерфейсы действительны до завершения PerformOperations.
     let table = unsafe { operation.table::<FileOperationTable>() };
     let mut aborted = 0;
     unsafe {
@@ -422,8 +422,8 @@ mod recycle_tests {
         assert_ne!(RECYCLE_FLAGS & FOFX_RECYCLEONDELETE, 0);
     }
 
-    // Run on a real interactive Windows session with the Recycle Bin enabled.
-    // CI service sessions may not have a usable Recycle Bin.
+    // Тесту нужен интерактивный сеанс Windows с включённой корзиной.
+    // В служебном сеансе CI корзина может быть недоступна.
     #[test]
     #[ignore = "requires an interactive Windows Recycle Bin"]
     fn recycles_real_file_and_directory() {
@@ -451,7 +451,7 @@ mod tests {
         let link = folder.path().join("Мультифора.lnk");
         write_shortcut(&link, &executable, None).unwrap();
         let bytes = fs::read(&link).unwrap();
-        assert_eq!(&bytes[..4], &0x4cu32.to_le_bytes()); // Shell Link header size
+        assert_eq!(&bytes[..4], &0x4cu32.to_le_bytes()); // Размер заголовка Shell Link.
         assert_eq!(&bytes[4..8], &0x00021401u32.to_le_bytes());
         write_shortcut(&link, &executable, None).unwrap();
         assert!(!fs::read(&link).unwrap().is_empty());

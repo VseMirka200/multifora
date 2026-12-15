@@ -1,4 +1,4 @@
-//! Locate bundled, updated, development and cached engines.
+//! Поиск комплектных, обновлённых, отладочных и кешированных движков.
 use std::{
     collections::HashMap,
     fs, io,
@@ -7,6 +7,8 @@ use std::{
 
 use multifora_core::formats::Engine;
 use serde_json::Value;
+
+use crate::version::version_key;
 
 pub const ENGINES: [Engine; 6] = [
     Engine::PdfCraft,
@@ -23,22 +25,7 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-pub(crate) fn version_key(version: &str) -> Option<[u64; 3]> {
-    let parts: Vec<_> = version.split('.').collect();
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    Some([
-        parts[0].parse().ok()?,
-        parts[1].parse().ok()?,
-        parts[2].parse().ok()?,
-    ])
-}
-
+/// Адрес официального архива, ожидаемый размер и контрольная сумма SHA-256.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineRelease {
     pub url: String,
@@ -47,12 +34,26 @@ pub struct EngineRelease {
 }
 
 impl EngineRelease {
+    /// Извлекает версию из официального URL архива указанного движка.
     pub fn version(&self, engine: Engine) -> Option<&str> {
         let id = engine.id();
         let prefix = format!("https://github.com/storytold/{id}/releases/download/v");
         let (version, file) = self.url.strip_prefix(&prefix)?.split_once('/')?;
         version_key(version)?;
         (file == format!("{id}-{version}-windows-x64-portable.zip")).then_some(version)
+    }
+
+    /// Проверяет, доступен ли выпуск новее установленной версии.
+    ///
+    /// Отсутствующая или нераспознанная установленная версия считается более ранней.
+    pub fn is_newer_than(&self, engine: Engine, installed: Option<&str>) -> bool {
+        self.version(engine)
+            .and_then(version_key)
+            .is_some_and(|latest| {
+                installed
+                    .and_then(version_key)
+                    .is_none_or(|key| latest > key)
+            })
     }
 
     fn from_json(value: &Value, engine: Engine) -> io::Result<Self> {

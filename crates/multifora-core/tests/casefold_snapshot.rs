@@ -1,4 +1,4 @@
-//! Assigned Unicode 15.1 scalar ranges encoded as unsigned LEB128 gap/count pairs.
+//! Диапазоны назначенных скалярных значений Unicode 15.1 в виде пар «смещение, длина» формата LEB128.
 use std::fmt::Write;
 
 use multifora_core::unicode::push_casefold;

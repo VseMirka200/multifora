@@ -1,18 +1,23 @@
-//! Colors, dimensions and icons for the desktop theme.
+//! Цвета, размеры и значки оформления.
 use super::motion;
-use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Vec2};
+use eframe::egui::{
+    self, AtomExt as _, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Vec2,
+};
 
 pub const CONTROL: f32 = 28.0;
-pub const FIELD_GAP: f32 = 4.0;
+pub const FIELD_GAP: f32 = 3.0;
 pub const GAP: f32 = 6.0;
-pub const SECTION_GAP: f32 = 8.0;
-pub const APP_INSET: i8 = 16;
-pub const CARD_INSET: i8 = 10;
-pub const DIALOG_INSET: i8 = 12;
+pub const SECTION_GAP: f32 = 6.0;
+pub const APP_INSET: i8 = 12;
+pub const CARD_INSET: i8 = 8;
+pub const DIALOG_INSET: i8 = 10;
 const ICON_SIZE: f32 = 18.0;
 const NAV_ICON_SIZE: f32 = 16.0;
-pub const ACTION: f32 = 34.0;
-pub const ROW: f32 = 32.0;
+const POPUP_INDICATOR_WIDTH: f32 = 10.0;
+pub const ACTION: f32 = 32.0;
+pub const ROW: f32 = 28.0;
+pub const SWITCH_WIDTH: f32 = 44.0;
+pub const SIDEBAR_WIDTH: f32 = 164.0;
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -139,7 +144,7 @@ pub fn apply(ctx: &egui::Context, mode: &str) -> Palette {
 }
 
 pub fn install_fonts(ctx: &egui::Context) {
-    // Use the system font, not a redistributed copy.
+    // Шрифт загружается из системы, поэтому его копия не нужна в поставке.
     #[cfg(windows)]
     {
         let mut fonts = egui::FontDefinitions::default();
@@ -198,31 +203,30 @@ pub fn dialog(
     ctx.show_viewport_immediate(
         egui::ViewportId::from_hash_of(title),
         builder,
-        |ctx, class| {
+        |ui, class| {
             let close = if class == egui::ViewportClass::EmbeddedWindow {
                 let mut open = true;
                 let clicked = egui::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(false)
-                    .default_width(size[0] - 24.0)
-                    .show(ctx, &mut content)
+                    .default_width(size[0] - 2.0 * f32::from(DIALOG_INSET))
+                    .show(ui.ctx(), &mut content)
                     .and_then(|response| response.inner)
                     .unwrap_or(false);
                 clicked || !open
             } else {
-                ctx.root_ui(|ui| {
-                    egui::CentralPanel::default()
-                        .frame(
-                            egui::Frame::new()
-                                .fill(palette.window)
-                                .inner_margin(DIALOG_INSET),
-                        )
-                        .show(ui, &mut content)
-                        .inner
-                }) || ctx.input(|input| input.viewport().close_requested())
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(palette.window)
+                            .inner_margin(DIALOG_INSET),
+                    )
+                    .show(ui, &mut content)
+                    .inner
+                    || ui.input(|input| input.viewport().close_requested())
             };
-            close || ctx.input(|input| input.key_pressed(egui::Key::Escape))
+            close || ui.input(|input| input.key_pressed(egui::Key::Escape))
         },
     )
 }
@@ -250,7 +254,6 @@ pub enum Icon {
     Width,
     Height,
     Search,
-    Chevron,
     Next,
     ClearSelection,
     SelectAll,
@@ -318,7 +321,6 @@ impl Icon {
             Self::Width => themed_icon!(light, tone, "width"),
             Self::Height => themed_icon!(light, tone, "height"),
             Self::Search => themed_icon!(light, tone, "search"),
-            Self::Chevron => themed_icon!(light, tone, "chevron"),
             Self::Next => themed_icon!(light, tone, "next"),
             Self::ClearSelection => themed_icon!(light, tone, "clear-selection"),
             Self::SelectAll => themed_icon!(light, tone, "select-all"),
@@ -335,25 +337,73 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response 
     ui.add(icon_text_button(ui, icon, text))
 }
 
+pub fn centered_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    button: egui::Button<'_>,
+) -> egui::Response {
+    ui.with_layout(
+        egui::Layout::top_down_justified(egui::Align::Center),
+        |ui| ui.add_enabled(enabled, button),
+    )
+    .inner
+}
+
 pub fn icon_text_button<'a>(
     ui: &egui::Ui,
     icon: Icon,
     text: impl Into<egui::WidgetText> + 'a,
 ) -> egui::Button<'a> {
-    egui::Button::image_and_text(icon.image(ui, IconTone::Normal, ICON_SIZE), text.into())
+    let text: egui::WidgetText = text.into();
+    egui::Button::new((icon.image(ui, IconTone::Normal, ICON_SIZE), text))
         .gap(GAP)
         .min_size(Vec2::new(0.0, CONTROL))
 }
 
-pub fn icon_button_width(ui: &egui::Ui, text: &str) -> f32 {
-    let font = egui::TextStyle::Button.resolve(ui.style());
+fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
     let width = ui.fonts_mut(|fonts| {
         fonts
             .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
             .size()
             .x
     });
-    (width + ICON_SIZE + GAP + 2.0 * ui.spacing().button_padding.x).ceil()
+    (width + 2.0 * ui.spacing().button_padding.x).ceil()
+}
+
+pub fn icon_button_width(ui: &egui::Ui, text: &str) -> f32 {
+    button_width(ui, text) + ICON_SIZE + GAP
+}
+
+pub fn popup_button(ui: &egui::Ui, label: String) -> (egui::Button<'static>, f32) {
+    let width = button_width(ui, &label) + GAP + POPUP_INDICATOR_WIDTH;
+    let indicator_space = egui::Atom {
+        size: Some(Vec2::new(POPUP_INDICATOR_WIDTH, 0.0)),
+        ..Default::default()
+    };
+    let button = egui::Button::new((label, indicator_space))
+        .gap(GAP)
+        .min_size(Vec2::new(width, CONTROL));
+    (button, width)
+}
+
+pub fn paint_popup_indicator(ui: &egui::Ui, button: &egui::Response) {
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(button));
+    let center = button.rect.right_center()
+        - Vec2::new(
+            ui.spacing().button_padding.x + POPUP_INDICATOR_WIDTH / 2.0,
+            0.0,
+        );
+    let direction = if open { -1.0 } else { 1.0 };
+    let color = Palette::new(!ui.visuals().dark_mode).muted;
+    ui.painter().add(egui::Shape::line(
+        vec![
+            center + Vec2::new(-4.0, -2.0 * direction),
+            center + Vec2::new(0.0, 2.0 * direction),
+            center + Vec2::new(4.0, -2.0 * direction),
+        ],
+        Stroke::new(1.2, color),
+    ));
 }
 pub fn field_label(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let palette = Palette::new(!ui.visuals().dark_mode);
@@ -364,33 +414,7 @@ pub fn combo_box(id: &str, width: f32) -> egui::ComboBox<'_> {
     egui::ComboBox::from_id_salt(id)
         .width(width)
         .wrap_mode(egui::TextWrapMode::Truncate)
-        .icon(|ui, rect, _, open| chevron(ui, rect.center(), open, ui.is_enabled()))
-}
-
-pub fn chevron(ui: &egui::Ui, center: egui::Pos2, open: bool, enabled: bool) {
-    let size = Vec2::splat(NAV_ICON_SIZE);
-    Icon::Chevron
-        .image(ui, IconTone::Normal, NAV_ICON_SIZE)
-        .tint(if enabled {
-            Color32::WHITE
-        } else {
-            Color32::WHITE.gamma_multiply(0.55)
-        })
-        .rotate(
-            if open { std::f32::consts::PI } else { 0.0 },
-            Vec2::splat(0.5),
-        )
-        .paint_at(ui, egui::Rect::from_center_size(center, size));
-}
-
-pub fn popup_arrow(ui: &egui::Ui, button: &egui::Response) {
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(button));
-    chevron(
-        ui,
-        button.rect.right_center() - egui::vec2(12.0, 0.0),
-        open,
-        button.enabled(),
-    );
+        .icon(|_, _, _, _| {})
 }
 
 pub fn segmented(ui: &mut egui::Ui, options: &[&str], selected: usize) -> Option<usize> {
@@ -428,6 +452,7 @@ pub fn segmented(ui: &mut egui::Ui, options: &[&str], selected: usize) -> Option
                 &response,
                 palette,
                 active,
+                true,
             );
             if index > 0 {
                 let inner = response.rect.shrink2(egui::vec2(0.0, 5.0));
@@ -450,8 +475,7 @@ pub fn segmented(ui: &mut egui::Ui, options: &[&str], selected: usize) -> Option
     if let Some(target) = target {
         let id = ui.scope_id().with(("segments", options[0]));
         let rect = indicator_rect(ui, id, target, 0.170);
-        ui.painter()
-            .set(indicator, selection_shape(rect, palette, false));
+        ui.painter().set(indicator, selection_shape(rect, palette));
     }
     row.inner
 }
@@ -477,10 +501,10 @@ pub fn primary_button(
     } else {
         (IconTone::Normal, p.muted)
     };
-    egui::Button::image_and_text(
+    egui::Button::new((
         icon.image(ui, tone, ICON_SIZE),
         egui::RichText::new(text).color(color),
-    )
+    ))
     .gap(GAP)
     .min_size(Vec2::new(0.0, CONTROL))
 }
@@ -495,29 +519,60 @@ fn mix(first: Color32, second: Color32, weight: f32) -> Color32 {
     )
 }
 
+pub fn checkbox<'a>(value: &'a mut bool, label: impl Into<String> + 'a) -> impl egui::Widget + 'a {
+    move |ui: &mut egui::Ui| {
+        let p = Palette::new(!ui.visuals().dark_mode);
+        let original_style = ui.style().clone();
+        let style = ui.style_mut();
+        style.spacing.icon_width = 16.0;
+        style.spacing.icon_width_inner = 9.0;
+        style.spacing.icon_spacing = GAP;
+        let checked = *value;
+        let widgets = &mut style.visuals.widgets;
+        for (visuals, border) in [
+            (&mut widgets.inactive, p.muted),
+            (&mut widgets.hovered, p.accent),
+            (&mut widgets.active, p.text),
+        ] {
+            visuals.corner_radius = CornerRadius::same(3);
+            visuals.bg_fill = if checked { p.accent } else { p.raised };
+            visuals.bg_stroke = Stroke::new(1.0, border);
+            visuals.fg_stroke = Stroke::new(1.6, p.on_accent);
+        }
+        let response = ui.checkbox(value, egui::RichText::new(label).color(p.text));
+        ui.set_style(original_style);
+        if response.changed() {
+            ui.ctx().request_repaint();
+        }
+        response
+    }
+}
+
 pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response {
-    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(44.0, 24.0), egui::Sense::click());
+    let (track, mut response) =
+        ui.allocate_exact_size(Vec2::new(SWITCH_WIDTH, 24.0), egui::Sense::click());
     if response.clicked() {
         *value = !*value;
         response.mark_changed();
     }
-    let track = egui::Rect::from_center_size(rect.center(), Vec2::new(38.0, 18.0));
     let t = ui.ctx().animate_bool(response.id, *value);
-    let color = mix(
-        mix(p.surface, p.text, 0.5),
-        p.accent,
-        if ui.is_enabled() { t } else { 0.0 },
+    ui.painter().rect(
+        track,
+        12,
+        mix(p.raised, p.accent, t),
+        Stroke::new(1.0, mix(p.border, p.accent, t)),
+        egui::StrokeKind::Inside,
     );
-    ui.painter().rect_filled(track, 9, color);
     let thumb = egui::pos2(
-        egui::lerp(track.left() + 9.0..=track.right() - 9.0, t),
+        egui::lerp(track.left() + 12.0..=track.right() - 12.0, t),
         track.center().y,
     );
-    ui.painter().circle_filled(thumb, 7.0, p.on_accent);
+    ui.painter()
+        .circle_filled(thumb, 8.0, mix(p.muted, p.on_accent, t));
     if response.has_focus() {
         ui.painter().rect_stroke(
             track.expand(1.5),
-            11,
+            14,
             Stroke::new(1.0_f32, p.accent),
             egui::StrokeKind::Outside,
         );
@@ -528,21 +583,31 @@ pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+#[derive(Clone, Copy)]
+pub enum NavigationStyle {
+    Toolbar,
+    Sidebar,
+}
+
 pub fn navigation(
     ui: &mut egui::Ui,
     palette: Palette,
-    id: &str,
-    underline: bool,
+    style: NavigationStyle,
     buttons: impl FnOnce(&mut egui::Ui) -> Option<egui::Rect>,
 ) {
     let indicator = ui.painter().add(egui::Shape::Noop);
-    let id = ui.make_persistent_id(id);
-    if let Some(target) = buttons(ui) {
-        let rect = indicator_rect(ui, id, target, 0.180);
-        ui.painter()
-            .set(indicator, selection_shape(rect, palette, underline));
-    } else {
-        ui.data_mut(|data| data.remove::<motion::Motion<egui::Rect>>(id));
+    if let Some(rect) = buttons(ui) {
+        let shape = match style {
+            NavigationStyle::Toolbar => egui::Shape::line_segment(
+                [
+                    rect.left_bottom() - egui::vec2(0.0, 0.5),
+                    rect.right_bottom() - egui::vec2(0.0, 0.5),
+                ],
+                Stroke::new(2.0, palette.accent),
+            ),
+            NavigationStyle::Sidebar => selection_shape(rect, palette),
+        };
+        ui.painter().set(indicator, shape);
     }
 }
 
@@ -610,25 +675,16 @@ fn indicator_rect(ui: &egui::Ui, id: egui::Id, target: egui::Rect, duration: f32
     )
 }
 
-fn selection_shape(rect: egui::Rect, p: Palette, underline: bool) -> egui::Shape {
-    let background = egui::Shape::rect_filled(rect, 6, p.selection);
-    let outline = egui::Shape::rect_stroke(
-        rect,
-        6,
-        Stroke::new(1.0, p.accent),
-        egui::StrokeKind::Inside,
-    );
-    let mut shapes = vec![background, outline];
-    if underline {
-        shapes.push(egui::Shape::line_segment(
-            [
-                rect.left_bottom() + egui::vec2(6.0, -0.5),
-                rect.right_bottom() - egui::vec2(6.0, 0.5),
-            ],
-            Stroke::new(2.0, p.accent),
-        ));
-    }
-    egui::Shape::Vec(shapes)
+fn selection_shape(rect: egui::Rect, p: Palette) -> egui::Shape {
+    egui::Shape::Vec(vec![
+        egui::Shape::rect_filled(rect, 6, p.selection),
+        egui::Shape::rect_stroke(
+            rect,
+            6,
+            Stroke::new(1.0, p.accent),
+            egui::StrokeKind::Inside,
+        ),
+    ])
 }
 
 fn paint_hover(
@@ -638,13 +694,15 @@ fn paint_hover(
     response: &egui::Response,
     p: Palette,
     selected: bool,
+    animate: bool,
 ) {
-    let active = response.hovered() || response.has_focus();
-    let alpha = ui.ctx().animate_bool_with_time(
-        response.id.with("hover"),
-        active && !selected && ui.is_enabled(),
-        0.120,
-    );
+    let active = (response.hovered() || response.has_focus()) && !selected && ui.is_enabled();
+    let alpha = if animate {
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("hover"), active, 0.120)
+    } else {
+        f32::from(active)
+    };
     if alpha > 0.0 {
         let fill = p.selection.gamma_multiply(
             alpha
@@ -673,38 +731,60 @@ pub fn navigation_button(
     icon: Icon,
     text: &str,
     selected: bool,
-    width: f32,
-    height: f32,
-) -> egui::Response {
+    style: NavigationStyle,
+) -> (egui::Response, Option<egui::Rect>) {
     let tone = if selected {
         IconTone::Accent
     } else {
         IconTone::Normal
     };
-    let hover = ui.painter().add(egui::Shape::Noop);
-    let button = egui::Button::image_and_text(
-        icon.image(ui, tone, NAV_ICON_SIZE),
-        egui::RichText::new(text).color(if selected { p.accent } else { p.muted }),
+    let min_size = match style {
+        NavigationStyle::Toolbar => Vec2::new(0.0, 30.0),
+        NavigationStyle::Sidebar => Vec2::new(SIDEBAR_WIDTH, 30.0),
+    };
+    let focused = matches!(style, NavigationStyle::Toolbar)
+        && ui.memory(|memory| memory.has_focus(ui.next_auto_id()));
+    let color = if selected {
+        p.accent
+    } else if focused {
+        p.text
+    } else {
+        p.muted
+    };
+    let text_id = egui::IdSalt::new("navigation_text");
+    let label = egui::RichText::new(text).color(color);
+    let label = match style {
+        NavigationStyle::Toolbar => label,
+        NavigationStyle::Sidebar => label.size(13.0),
+    };
+    let button = egui::Button::new((icon.image(ui, tone, NAV_ICON_SIZE), label.atom_id(text_id)))
+        .min_size(min_size)
+        .gap(GAP)
+        .selected(selected);
+    let (response, underline) = match style {
+        NavigationStyle::Toolbar => {
+            let button = button.frame(false).atom_ui(ui);
+            let underline = button.rect(text_id).map(|text| {
+                egui::Rect::from_x_y_ranges(text.x_range(), button.response.rect.y_range())
+            });
+            (button.response, underline)
+        }
+        NavigationStyle::Sidebar => {
+            let hover = ui.painter().add(egui::Shape::Noop);
+            let response = ui.add(button.fill(Color32::TRANSPARENT).stroke(Stroke::NONE));
+            paint_hover(ui, hover, response.rect, &response, p, selected, false);
+            (response, None)
+        }
+    };
+    (
+        response.on_hover_cursor(egui::CursorIcon::PointingHand),
+        underline,
     )
-    .min_size(Vec2::new(width, height))
-    .gap(GAP)
-    .selected(selected)
-    .fill(Color32::TRANSPARENT)
-    .stroke(Stroke::NONE);
-    let response = ui.add(button);
-    paint_hover(ui, hover, response.rect, &response, p, selected);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-pub fn support_card(
-    ui: &mut egui::Ui,
-    p: Palette,
-    icon: Icon,
-    title: &str,
-    detail: &str,
-) -> egui::Response {
+pub fn support_card(ui: &mut egui::Ui, p: Palette, icon: Icon, title: &str) -> egui::Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 56.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ACTION), egui::Sense::click());
     let hover = ui.ctx().animate_bool_with_time(
         response.id.with("hover"),
         response.hovered() || response.has_focus(),
@@ -728,24 +808,17 @@ pub fn support_card(
         egui::StrokeKind::Inside,
     );
     let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + 28.0, rect.center().y),
-        Vec2::splat(22.0),
+        egui::pos2(rect.left() + 22.0, rect.center().y),
+        Vec2::splat(20.0),
     );
-    icon.image(ui, IconTone::Accent, 22.0)
+    icon.image(ui, IconTone::Accent, 20.0)
         .paint_at(ui, icon_rect);
     ui.painter().text(
-        egui::pos2(rect.left() + 54.0, rect.top() + 17.0),
+        rect.left_center() + Vec2::new(42.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
         FontId::proportional(16.0),
         p.text,
-    );
-    ui.painter().text(
-        egui::pos2(rect.left() + 54.0, rect.top() + 37.0),
-        egui::Align2::LEFT_CENTER,
-        detail,
-        FontId::proportional(13.0),
-        p.muted,
     );
     paint_icon(
         ui,
@@ -833,7 +906,6 @@ mod tests {
                 Icon::Width,
                 Icon::Height,
                 Icon::Search,
-                Icon::Chevron,
                 Icon::Next,
                 Icon::ClearSelection,
                 Icon::SelectAll,

@@ -1,4 +1,4 @@
-//! Rules shared by the queue, operation panels and background executors.
+//! Правила для очереди, панелей операций и фоновых исполнителей.
 #![forbid(unsafe_code)]
 
 pub mod files;

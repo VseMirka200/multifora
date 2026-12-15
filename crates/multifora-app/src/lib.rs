@@ -1,4 +1,4 @@
-//! Application state shared by the desktop views and headless tests.
+//! Состояние приложения для интерфейса и тестов без GUI.
 pub mod controller;
 pub mod engine_settings;
 pub mod file_commands;

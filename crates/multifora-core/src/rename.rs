@@ -1,5 +1,5 @@
-//! Windows filename validation.
-//! This is the pure name rule; path collisions require the filesystem adapter.
+//! Правила проверки имён файлов Windows.
+//! Коллизии путей проверяет файловый адаптер.
 
 use std::{error::Error, fmt};
 
@@ -26,8 +26,8 @@ impl fmt::Display for WindowsNameError {
 
 impl Error for WindowsNameError {}
 
-/// Keep the baseline's validation order and Unicode scalar count. Filesystem
-/// constraints, including UTF-16 limits, must also be enforced at publication.
+/// Сохраняет порядок проверок и ограничивает длину в скалярных значениях Unicode.
+/// При записи дополнительно действуют ограничения файловой системы, включая длину в UTF-16.
 pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
     use WindowsNameError::*;
     if name.is_empty() || matches!(name, "." | "..") {

@@ -1,5 +1,5 @@
-//! The file queue is the source of truth. Filtering never removes entries,
-//! highlighted rows and checked rows are distinct, and row IDs survive rename.
+//! Очередь хранит все добавленные файлы. Скрытие строки сохраняет её отметку,
+//! а идентификатор строки сохраняется при переименовании.
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
@@ -105,7 +105,24 @@ impl QueueFilter {
         self.extensions = self.known_extensions.clone();
     }
 
+    /// Проверяет видимость элемента с учётом текущих фильтров.
     pub fn matches(&self, item: &FileItem, apply_operation: bool) -> bool {
+        self.matcher(apply_operation)(item)
+    }
+
+    fn matcher(&self, apply_operation: bool) -> impl Fn(&FileItem) -> bool + '_ {
+        let query = casefold(self.query.trim());
+        let filter_extensions = self.extensions != self.known_extensions;
+        move |item| self.matches_prepared(item, apply_operation, &query, filter_extensions)
+    }
+
+    fn matches_prepared(
+        &self,
+        item: &FileItem,
+        apply_operation: bool,
+        query: &str,
+        filter_extensions: bool,
+    ) -> bool {
         if apply_operation {
             match self.page {
                 Page::Merge if !item.is_file || !supports_merge(&item.path) => return false,
@@ -133,24 +150,23 @@ impl QueueFilter {
         if !self.types.contains(&item.file_type) {
             return false;
         }
-        let query = casefold(self.query.trim());
-        if !query.is_empty() && !casefold(&item.name.to_string_lossy()).contains(&query) {
+        if !query.is_empty() && !casefold(&item.name.to_string_lossy()).contains(query) {
             return false;
         }
-        if self.extensions == self.known_extensions {
+        if !filter_extensions {
             return true;
         }
         let suffix = if !item.is_file {
-            "__folder__".to_owned()
+            "__folder__"
         } else {
             let suffix = extension(&item.path).unwrap_or("").to_ascii_lowercase();
             if self.known_extensions.contains(&suffix) {
-                suffix
+                return self.extensions.contains(&suffix);
             } else {
-                "__otherext__".into()
+                "__otherext__"
             }
         };
-        self.extensions.contains(&suffix)
+        self.extensions.contains(suffix)
     }
 }
 
@@ -283,20 +299,23 @@ impl Queue {
     }
 
     pub fn visible_ids(&self, apply_operation: bool) -> Vec<QueueId> {
+        let matches = self.filter.matcher(apply_operation);
         self.rows
             .iter()
-            .filter(|row| self.filter.matches(&row.item, apply_operation))
+            .filter(|row| matches(&row.item))
             .map(|row| row.id)
             .collect()
     }
 
+    /// Возвращает выбранные строки для операции и число скрытых отметок.
     pub fn selected_ids(&self, apply_operation: bool, files_only: bool) -> (Vec<QueueId>, usize) {
+        let matches = self.filter.matcher(apply_operation);
         resolve_selection(
             self.rows.iter().map(|row| QueueEntry {
                 id: row.id,
                 is_file: row.item.is_file,
                 checked: row.checked,
-                visible: self.filter.matches(&row.item, apply_operation),
+                visible: matches(&row.item),
             }),
             files_only,
         )
@@ -316,20 +335,22 @@ impl Queue {
     }
 
     pub fn check_visible(&mut self, value: bool) {
+        let matches = self.filter.matcher(true);
         for row in &mut self.rows {
-            if self.filter.matches(&row.item, true) {
+            if matches(&row.item) {
                 row.checked = value;
             }
         }
     }
 
     pub fn counts(&self) -> Counts {
+        let matches = self.filter.matcher(true);
         let mut counts = Counts {
             total: self.rows.len(),
             ..Counts::default()
         };
         for row in &self.rows {
-            let visible = self.filter.matches(&row.item, true);
+            let visible = matches(&row.item);
             counts.visible += usize::from(visible);
             counts.total_bytes = counts.total_bytes.saturating_add(row.item.size);
             if row.checked {
@@ -350,8 +371,8 @@ impl Queue {
         }
     }
 
-    /// The three-click cycle is ascending, descending, then manual order.
-    /// Returning to manual order does not restore a previous sequence.
+    /// Первое нажатие сортирует по возрастанию, второе — по убыванию.
+    /// Третье включает ручной порядок и сохраняет текущую последовательность.
     pub fn toggle_sort(&mut self, column: SortColumn) {
         self.sort = match self.sort {
             Some(sort) if sort.column == column && sort.descending => None,
@@ -372,7 +393,7 @@ impl Queue {
             return;
         };
         let page = self.filter.page;
-        // Cached keys avoid repeating Unicode folding for every comparison.
+        // Ключи вычисляются один раз для каждой строки, чтобы не повторять свёртку регистра при сравнении.
         self.rows.sort_by_cached_key(|row| {
             let original = || natural_sort_key(&row.item.name.to_string_lossy());
             let path = || casefold(&row.item.path.to_string_lossy());
@@ -400,7 +421,7 @@ impl Queue {
                     String::new(),
                 ),
             };
-            // Reverse the key, not the array: ties retain their original order.
+            // Обратное сравнение ключей сохраняет порядок строк с равными ключами.
             let key = (size, first, second, tie);
             SortKey {
                 key,
@@ -410,14 +431,15 @@ impl Queue {
         self.rebuild_indices();
     }
 
-    /// Reorder only the visible subset, leaving hidden rows at their original
-    /// positions. Reject stale or incomplete permutations before changing state.
+    /// Переставляет видимые строки, сохраняя позиции скрытых.
+    /// Проверяет полноту и актуальность перестановки до изменения очереди.
     pub fn reorder_visible(&mut self, order: &[QueueId]) -> bool {
+        let matches = self.filter.matcher(true);
         let positions: Vec<_> = self
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, row)| self.filter.matches(&row.item, true))
+            .filter(|(_, row)| matches(&row.item))
             .map(|(index, _)| index)
             .collect();
         let unique: HashSet<_> = order.iter().copied().collect();
@@ -471,8 +493,8 @@ impl Queue {
             .collect();
     }
 
-    /// Use a snapshot of source identities before updating any rows. This
-    /// handles rename cycles, including a two-file swap, without losing checks.
+    /// Сопоставляет результаты с исходными идентификаторами путей до обновления строк.
+    /// Это сохраняет отметки при циклическом переименовании и обмене именами.
     pub fn apply_result(&mut self, result: &OperationResult, add_outputs: bool) -> Vec<String> {
         let mut problems = Vec::new();
         let rows: HashMap<_, _> = self
@@ -496,7 +518,7 @@ impl Queue {
             match read_file_item(target, true) {
                 Ok(item) => row.item = item,
                 Err(error) => {
-                    // Preserve the actual new path even if a metadata probe failed.
+                    // Сохраняем новый путь даже при ошибке чтения метаданных.
                     row.item =
                         FileItem::from_parts(target.clone(), row.item.is_file, row.item.size);
                     problems.push(format!("{}: {error}", target.display()));

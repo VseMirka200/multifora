@@ -1,7 +1,14 @@
 use super::{theme, Desktop};
 use eframe::egui::{self, Align, Layout, RichText, Vec2};
+use egui_extras::{Column, TableBuilder};
 use multifora_app::engine_settings::Action;
 use multifora_platform::craft::ENGINES;
+
+const SECTION_TEXT_SIZE: f32 = 17.0;
+const ENGINE_NAME_SIZE: f32 = 15.0;
+const SETTING_TEXT_SIZE: f32 = 14.0;
+const CONTROL_TEXT_SIZE: f32 = 13.0;
+const DETAIL_TEXT_SIZE: f32 = 12.0;
 
 fn section(
     ui: &mut egui::Ui,
@@ -11,7 +18,12 @@ fn section(
 ) {
     theme::card(palette).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).size(16.0).strong());
+        ui.label(
+            RichText::new(title)
+                .size(SECTION_TEXT_SIZE)
+                .strong()
+                .color(palette.text),
+        );
         ui.add_space(theme::FIELD_GAP);
         body(ui);
     });
@@ -27,10 +39,20 @@ fn switch_row(
 ) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 44.0 - ui.spacing().item_spacing.x).max(0.0));
-            ui.label(RichText::new(title).strong());
+            ui.set_width(
+                (ui.available_width() - theme::SWITCH_WIDTH - ui.spacing().item_spacing.x).max(0.0),
+            );
+            ui.label(
+                RichText::new(title)
+                    .size(SETTING_TEXT_SIZE)
+                    .color(palette.text),
+            );
             if !detail.is_empty() {
-                ui.label(RichText::new(detail).size(13.0).color(palette.muted));
+                ui.label(
+                    RichText::new(detail)
+                        .size(DETAIL_TEXT_SIZE)
+                        .color(palette.muted),
+                );
             }
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -46,16 +68,16 @@ impl Desktop {
         let before = self.app.settings.clone();
         let p = self.palette;
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(Vec2::new(184.0, 0.0), Layout::top_down(Align::Min), |ui| {
-                ui.add_space(theme::SECTION_GAP);
-                theme::navigation(ui, p, "settings_indicator", false, |ui| {
+            ui.allocate_ui_with_layout(Vec2::new(theme::SIDEBAR_WIDTH, 0.0), Layout::top_down(Align::Min), |ui| {
+                let style = theme::NavigationStyle::Sidebar;
+                theme::navigation(ui, p, style, |ui| {
                     let buttons = [
                         (0, "Основные", theme::Icon::Settings),
                         (1, "Очередь файлов", theme::Icon::Queue),
                         (2, "Windows", theme::Icon::Folder),
                         (3, "Движки", theme::Icon::Convert),
                     ].map(|(index, label, icon)| {
-                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, 184.0, 34.0)
+                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, style).0
                     });
                     let keyboard = theme::arrow_selection(ui, &buttons, egui::Key::ArrowUp, egui::Key::ArrowDown);
                     if let Some(index) = keyboard.or_else(|| buttons.iter().position(egui::Response::clicked)) {
@@ -71,21 +93,32 @@ impl Desktop {
                 match self.settings_page {
                     0 => {
                         section(ui,p,"Оформление",|ui| {
-                            ui.label("Тема");
+                            ui.label(RichText::new("Тема").size(CONTROL_TEXT_SIZE).color(p.muted));
                             ui.columns(3, |columns| {
                                 for (column, (id, label, preview)) in columns.iter_mut().zip([
                                     ("system", "Как в системе", egui::include_image!("../../../../assets/ui/theme-previews/system.svg")),
                                     ("dark", "Тёмная", egui::include_image!("../../../../assets/ui/theme-previews/dark.svg")),
                                     ("light", "Светлая", egui::include_image!("../../../../assets/ui/theme-previews/light.svg")),
                                 ]) {
-                                    let size = Vec2::new(column.available_width(), 76.0);
+                                    let width = column.available_width();
+                                    let preview_width = (width - 2.0 * theme::GAP).clamp(0.0, 196.0);
+                                    let preview_size = Vec2::new(preview_width, preview_width * 72.0 / 232.0);
+                                    let size = Vec2::new(width, preview_size.y + 26.0);
                                     let (rect, response) = column.allocate_exact_size(size, egui::Sense::click());
                                     let selected = self.app.settings.theme_mode == id;
                                     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
                                     let fill = if response.hovered() { p.raised } else { p.window };
                                     column.painter().rect(rect, 6, fill, egui::Stroke::new(1.0_f32, if selected { p.accent } else { p.border }), egui::StrokeKind::Inside);
-                                    egui::Image::new(preview).paint_at(column, egui::Rect::from_center_size(rect.center_top() + Vec2::new(0.0, 26.0), Vec2::new(144.0, 44.0)));
-                                    column.painter().text(rect.center_bottom() - Vec2::new(0.0, 7.0), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(13.0), if selected { p.accent } else { p.text });
+                                    let preview_rect = egui::Rect::from_min_size(
+                                        egui::pos2(rect.center().x - preview_width / 2.0, rect.top() + theme::GAP),
+                                        preview_size,
+                                    );
+                                    egui::Image::new(preview).paint_at(column, preview_rect);
+                                    let label_center = egui::pos2(
+                                        rect.center().x,
+                                        (preview_rect.bottom() + rect.bottom()) / 2.0,
+                                    );
+                                    column.painter().text(label_center, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(CONTROL_TEXT_SIZE), if selected { p.accent } else { p.muted });
                                     if response.clicked() {
                                         self.app.settings.theme_mode = id.into();
                                     }
@@ -106,10 +139,10 @@ impl Desktop {
                             switch_row(ui,p,&mut self.app.settings.auto_clear_enabled,"Очищать очередь автоматически","После успешной операции записи удаляются из очереди. Файлы остаются на диске.");
                             ui.separator();
                             ui.add_enabled_ui(self.app.settings.auto_clear_enabled, |ui| {
-                                ui.label("После каких операций очищать очередь");
+                                ui.label(RichText::new("После каких операций очищать очередь").size(SETTING_TEXT_SIZE));
                                 for (id,label) in [("rename","Переименование"),("convert","Конвертация"),("compress","Сжатие")] {
                                     let mut value=self.app.settings.auto_clear_by_operation.get(id).and_then(serde_json::Value::as_bool).unwrap_or(false);
-                                    if ui.checkbox(&mut value,label).changed() {
+                                    if ui.add(theme::checkbox(&mut value, label)).changed() {
                                         self.app.settings.auto_clear_by_operation.insert(id.into(),value.into());
                                     }
                                 }
@@ -120,7 +153,7 @@ impl Desktop {
                     _ => self.engine_settings(ui),
                 }
                     if before != self.app.settings && !self.app.status.is_empty() {
-                        ui.label(&self.app.status);
+                        ui.label(RichText::new(&self.app.status).size(DETAIL_TEXT_SIZE));
                     }
                 });
             });
@@ -155,94 +188,116 @@ impl Desktop {
         }
         let mut action = None;
         section(ui, p, "Установка и обновления", |ui| {
-            let enabled = !self.engines.busy() && !self.app.busy();
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(enabled, egui::Button::new("Проверить обновления"))
-                    .clicked()
-                {
-                    action = Some(Action::CheckOnline);
-                }
-                let updates = self.engines.updates();
-                if !updates.is_empty()
-                    && ui
-                        .add_enabled(enabled, egui::Button::new("Обновить всё"))
-                        .clicked()
-                {
-                    action = Some(Action::Install(updates));
-                }
-                if self.engines.busy() {
-                    ui.spinner();
-                    if ui.button("Отмена").clicked() {
-                        self.engines.cancel();
-                    }
-                }
-            });
-            ui.separator();
-            egui::Grid::new("engine_table")
-                .num_columns(3)
-                .spacing([8.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label("Движок");
-                    ui.label("Состояние");
-                    ui.label("Действие");
-                    ui.end_row();
-                    for (engine, name) in ENGINES.into_iter().zip([
-                        "PdfCraft",
-                        "WordCraft",
-                        "DeckCraft",
-                        "GridCraft",
-                        "PhotoCraft",
-                        "VectorCraft",
+            let busy = self.engines.busy();
+            let enabled = !busy && !self.app.busy();
+            TableBuilder::new(ui)
+                .id_salt("engine_table")
+                .vscroll(false)
+                .striped(true)
+                .cell_layout(Layout::left_to_right(Align::Center))
+                .column(Column::auto())
+                .column(Column::auto().at_most(208.0).clip(true))
+                .column(Column::remainder().clip(true))
+                .column(Column::auto())
+                .body(|mut body| {
+                    for (engine, (name, description)) in ENGINES.into_iter().zip([
+                        (
+                            "PdfCraft",
+                            "Сжатие PDF и экспорт в Word, текст или изображения",
+                        ),
+                        (
+                            "WordCraft",
+                            "Конвертация документов Word и ODT, экспорт в PDF",
+                        ),
+                        (
+                            "DeckCraft",
+                            "Экспорт презентаций PowerPoint в PDF и изображения",
+                        ),
+                        ("GridCraft", "Конвертация таблиц Excel, ODS и CSV"),
+                        ("PhotoCraft", "Сжатие и конвертация изображений"),
+                        (
+                            "VectorCraft",
+                            "Векторная графика и экспорт страниц PDF в SVG",
+                        ),
                     ]) {
-                        ui.hyperlink_to(
-                            name,
-                            format!("https://github.com/storytold/{}", engine.id()),
-                        );
-                        if let Some(state) = self.engines.states.get(&engine) {
-                            let install = state.can_install(engine);
-                            let mut label = state.version.clone().unwrap_or_else(|| {
-                                if state.path.is_some() {
-                                    "Установлен · версия неизвестна".into()
-                                } else {
-                                    "Не установлен".into()
-                                }
+                        let state = self.engines.states.get(&engine);
+                        body.row(theme::ROW + 8.0, |mut row| {
+                            row.col(|ui| {
+                                ui.visuals_mut().hyperlink_color = p.text;
+                                ui.hyperlink_to(
+                                    RichText::new(name).size(ENGINE_NAME_SIZE),
+                                    format!("https://github.com/storytold/{}", engine.id()),
+                                );
                             });
-                            if let Some(latest) = state
-                                .latest
-                                .as_ref()
-                                .and_then(|release| release.version(engine))
-                            {
-                                if install {
-                                    label.push_str(&format!(" · доступна {latest}"));
-                                } else if state.version.is_some() && !state.rate_limited {
-                                    label.push_str(" · актуальна");
+                            row.col(|ui| {
+                                let Some(state) = state else {
+                                    ui.label(RichText::new("—").size(CONTROL_TEXT_SIZE));
+                                    return;
+                                };
+                                let install = state.can_install(engine);
+                                let mut label = state.version.clone().unwrap_or_else(|| {
+                                    if state.path.is_some() {
+                                        "Установлен · версия неизвестна".into()
+                                    } else {
+                                        "Не установлен".into()
+                                    }
+                                });
+                                if let Some(latest) = state
+                                    .latest
+                                    .as_ref()
+                                    .and_then(|release| release.version(engine))
+                                {
+                                    if install {
+                                        label.push_str(&format!(" · доступна {latest}"));
+                                    } else if state.version.is_some() && !state.rate_limited {
+                                        label.push_str(" · актуальна");
+                                    }
                                 }
-                            }
-                            ui.colored_label(
-                                if install || state.path.is_none() {
+                                let color = if install || state.path.is_none() {
                                     p.warning
                                 } else {
                                     p.success
-                                },
-                                label,
-                            )
-                            .on_hover_text(
-                                state
-                                    .path
-                                    .as_ref()
-                                    .map(|path| path.display().to_string())
-                                    .unwrap_or_default(),
-                            );
-                            if install {
+                                };
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(label).size(CONTROL_TEXT_SIZE).color(color),
+                                    )
+                                    .wrap(),
+                                )
+                                .on_hover_text(
+                                    state
+                                        .path
+                                        .as_ref()
+                                        .map(|path| path.display().to_string())
+                                        .unwrap_or_default(),
+                                );
+                            });
+                            row.col(|ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(description)
+                                            .size(CONTROL_TEXT_SIZE)
+                                            .color(p.muted),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                            row.col(|ui| {
+                                let Some(state) = state.filter(|state| state.can_install(engine))
+                                else {
+                                    return;
+                                };
                                 if ui
                                     .add_enabled(
                                         enabled,
-                                        egui::Button::new(if state.path.is_some() {
-                                            "Обновить"
-                                        } else {
-                                            "Установить"
-                                        }),
+                                        egui::Button::new(
+                                            RichText::new(if state.path.is_some() {
+                                                "Обновить"
+                                            } else {
+                                                "Установить"
+                                            })
+                                            .size(CONTROL_TEXT_SIZE),
+                                        ),
                                     )
                                     .clicked()
                                 {
@@ -250,31 +305,66 @@ impl Desktop {
                                         action = Some(Action::Install(vec![(engine, release)]));
                                     }
                                 }
-                            } else {
-                                ui.label("");
-                            }
-                        } else {
-                            ui.label("—");
-                            ui.label("");
-                        }
-                        ui.end_row();
+                            });
+                        });
                     }
                 });
             ui.separator();
-            if ui.button("Лицензии и авторство").clicked() {
-                if let Err(error) = super::open_file(
-                    &self
-                        .app
-                        .resources
-                        .root
-                        .join("licenses/Multifora-and-ArtCraft.txt"),
-                ) {
-                    self.error(error);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        enabled,
+                        theme::icon_text_button(
+                            ui,
+                            theme::Icon::Updates,
+                            RichText::new("Проверить обновления").size(CONTROL_TEXT_SIZE),
+                        ),
+                    )
+                    .clicked()
+                {
+                    action = Some(Action::CheckOnline);
                 }
-            }
-            if !self.engines.feedback.is_empty() {
-                ui.label(&self.engines.feedback);
-            }
+                let updates = self.engines.updates();
+                if ui
+                    .add_enabled(
+                        enabled && !updates.is_empty(),
+                        egui::Button::new(RichText::new("Обновить всё").size(CONTROL_TEXT_SIZE)),
+                    )
+                    .clicked()
+                {
+                    action = Some(Action::Install(updates));
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .button(RichText::new("Лицензии и авторство").size(CONTROL_TEXT_SIZE))
+                        .clicked()
+                    {
+                        if let Err(error) = super::open_file(
+                            &self
+                                .app
+                                .resources
+                                .root
+                                .join("licenses/Multifora-and-ArtCraft.txt"),
+                        ) {
+                            self.error(error);
+                        }
+                    }
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                if busy {
+                    ui.spinner();
+                    if ui
+                        .button(RichText::new("Отмена").size(CONTROL_TEXT_SIZE))
+                        .clicked()
+                    {
+                        self.engines.cancel();
+                    }
+                }
+                if !self.engines.feedback.is_empty() {
+                    ui.label(RichText::new(&self.engines.feedback).size(CONTROL_TEXT_SIZE));
+                }
+            });
         });
         if let Some(action) = action {
             if let Err(error) = self.engines.start(self.app.resources.clone(), action) {
@@ -285,7 +375,7 @@ impl Desktop {
 
     fn windows_settings(&mut self, ui: &mut egui::Ui) {
         #[cfg(not(windows))]
-        ui.label("Интеграция доступна в Windows.");
+        ui.label(RichText::new("Интеграция доступна в Windows.").size(SETTING_TEXT_SIZE));
         #[cfg(windows)]
         {
             use multifora_platform::shell;
@@ -299,14 +389,14 @@ impl Desktop {
                     (shell::ShortcutLocation::StartMenu, "Ярлык в меню «Пуск»"),
                 ] {
                     ui.horizontal(|ui| {
-                        ui.label(label);
+                        ui.label(RichText::new(label).size(SETTING_TEXT_SIZE));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui
                                 .add(
                                     theme::icon_text_button(
                                         ui,
                                         theme::Icon::AddFile,
-                                        "Создать ярлык",
+                                        RichText::new("Создать ярлык").size(CONTROL_TEXT_SIZE),
                                     )
                                     .min_size(Vec2::new(128.0, theme::CONTROL)),
                                 )
@@ -338,12 +428,12 @@ impl Desktop {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width((ui.available_width() - 140.0).max(100.0));
-                        ui.label("«Добавить в Мультифору»");
+                        ui.label(RichText::new("«Добавить в Мультифору»").size(SETTING_TEXT_SIZE));
                         ui.label(
                             RichText::new(
                                 "Команда появляется в меню по правому щелчку на файле или папке.",
                             )
-                            .size(13.0)
+                            .size(DETAIL_TEXT_SIZE)
                             .color(p.muted),
                         );
                     });
@@ -359,11 +449,12 @@ impl Desktop {
                                     } else {
                                         theme::Icon::AddFile
                                     },
-                                    if installed {
+                                    RichText::new(if installed {
                                         "Удалить пункт"
                                     } else {
                                         "Добавить пункт"
-                                    },
+                                    })
+                                    .size(CONTROL_TEXT_SIZE),
                                 )
                                 .min_size(Vec2::new(128.0, theme::CONTROL)),
                             )

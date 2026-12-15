@@ -1,7 +1,7 @@
-//! Locale-independent full case folding for comparison, never for display.
-//! Full-fold exceptions use Unicode 15.1 casefold data. Cherokee and Greek ranges
-//! are expressed directly.
-//! Rust supplies scalar lowercase for the remaining characters.
+//! Полная свёртка регистра без учёта локали для сравнения строк.
+//! Исключения взяты из таблицы CaseFolding Unicode 15.1.
+//! Диапазоны чероки и греческих букв обработаны явно.
+//! Для остальных символов используется перевод в нижний регистр из стандартной библиотеки.
 
 pub fn push_casefold(ch: char, output: &mut String) {
     let code = u32::from(ch);

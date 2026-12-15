@@ -1,6 +1,6 @@
-//! Checked rows are independent of highlighted rows and filter visibility.
+//! Отметки строк независимы от подсветки и видимости после фильтрации.
 
-/// An identity assigned once when an item enters the queue, not its row index.
+/// Идентификатор присваивается при добавлении файла и сохраняется при перестановке.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QueueId(pub u64);
 
@@ -12,8 +12,8 @@ pub struct QueueEntry {
     pub visible: bool,
 }
 
-/// Rows have unique IDs and arrive in display order. Hidden checks disable
-/// fallback to all visible rows. Only the returned ID vector is allocated.
+/// Принимает строки с уникальными идентификаторами в порядке отображения.
+/// Скрытые отметки отключают выбор всех видимых строк по умолчанию.
 pub fn resolve_selection(
     rows: impl IntoIterator<Item = QueueEntry>,
     files_only: bool,

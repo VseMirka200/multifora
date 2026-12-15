@@ -1,4 +1,4 @@
-//! Official application releases and checksum-verified update staging.
+//! Официальные выпуски приложения и подготовка обновлений с проверкой контрольной суммы.
 //! Пакеты для Rust имеют собственные имена в обоих каналах обновления.
 use std::{
     cmp::Ordering,
@@ -94,13 +94,9 @@ pub fn compare_versions(current: &str, latest: &str) -> Option<Ordering> {
     Some(current.cmp(&latest))
 }
 fn stable_tag(tag: &str) -> bool {
-    tag.strip_prefix('v').is_some_and(|version| {
-        let parts = version.split('.').collect::<Vec<_>>();
-        parts.len() == 3
-            && parts.iter().all(|p| {
-                !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u64>().is_ok()
-            })
-    })
+    tag.strip_prefix('v')
+        .and_then(crate::version::version_key)
+        .is_some()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,8 +363,8 @@ impl PreparedInstaller {
             .to_string_lossy()
             .into_owned();
         launch_native_installer(&self.path)?;
-        // Keep the staged installer alive for the process after Multifora exits.
-        // On failed launch ScratchDir still removes the files.
+        // После успешного запуска установщик должен оставаться доступным при выходе Multifora.
+        // При ошибке запуска ScratchDir удалит временные файлы.
         std::mem::forget(self.scratch);
         Ok(name)
     }

@@ -1,4 +1,4 @@
-//! Saved rename templates, compatible with the original profile and JSON files.
+//! Библиотека шаблонов переименования с поддержкой прежнего профиля и JSON-файлов.
 use super::{rename::RenameEditor, theme};
 use eframe::egui;
 use jiff::Zoned;
@@ -128,7 +128,7 @@ impl Library {
                 ctx,
                 palette,
                 "Пользовательские шаблоны - Мультифора",
-                [560.0, 330.0],
+                [540.0, 310.0],
                 |ui| {
                     ui.add_enabled_ui(self.prompt.is_none(), |ui| {
                         if self
@@ -189,17 +189,12 @@ impl Library {
                             .is_some_and(|rule| RENAME_RULES.contains(&rule));
                         ui.columns_const(|[apply_ui, rename_ui, delete_ui]| {
                             let palette = theme::Palette::new(!apply_ui.visuals().dark_mode);
-                            if apply_ui
-                                .add_enabled(
-                                    can_apply,
-                                    egui::Button::new(
-                                        egui::RichText::new("Применить (Enter)")
-                                            .color(palette.on_accent),
-                                    )
-                                    .fill(palette.accent)
-                                    .min_size(egui::vec2(0.0, theme::CONTROL)),
-                                )
-                                .clicked()
+                            let apply_button = egui::Button::new(
+                                egui::RichText::new("Применить (Enter)").color(palette.on_accent),
+                            )
+                            .fill(palette.accent)
+                            .min_size(egui::vec2(0.0, theme::CONTROL));
+                            if theme::centered_button(apply_ui, can_apply, apply_button).clicked()
                                 || (can_apply && shortcut(apply_ui, egui::Key::Enter))
                             {
                                 apply = true;
@@ -377,7 +372,8 @@ impl Library {
 }
 
 fn template_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(
+    theme::centered_button(
+        ui,
         enabled,
         egui::Button::new(text).min_size(egui::vec2(0.0, theme::CONTROL)),
     )

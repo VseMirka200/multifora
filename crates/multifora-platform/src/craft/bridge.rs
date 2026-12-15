@@ -1,4 +1,4 @@
-//! The original ArtCraft bridge commands, including compound PDF operations.
+//! Команды ArtCraft, включая составные операции PDF.
 use super::{CliOutput, CraftRunner};
 use crate::{
     filesystem::{lexists, move_without_overwriting, ScratchDir},
@@ -176,9 +176,9 @@ impl<R: CraftRunner> CraftBridge<R> {
             .ok_or_else(|| invalid(format!("{}: неизвестный формат ответа info", engine.id())))
     }
 
-    /// The public result path must not already exist. The CLI writes into an
-    /// exclusive same-volume staging directory. Cancelled, failed or empty
-    /// results are never exposed at the destination.
+    /// Целевой путь должен быть свободен. CLI пишет во временный каталог
+    /// на том же томе. При отмене, ошибке или пустом результате файл
+    /// по целевому пути не появляется.
     pub fn produce(
         &mut self,
         engine: Engine,

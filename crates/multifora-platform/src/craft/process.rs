@@ -1,4 +1,4 @@
-//! Spawn the installed CLI directly, drain both pipes, and kill on cancellation.
+//! Запуск CLI напрямую, чтение обоих потоков вывода и остановка при отмене.
 use std::{
     ffi::OsString,
     io::{self, Read},

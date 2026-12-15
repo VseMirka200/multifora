@@ -1,8 +1,8 @@
+use multifora_platform::filesystem::ScratchDir;
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -16,30 +16,6 @@ use multifora_platform::{
     worker::{start_rename, start_scan, OperationEvent, ScanEvent, ScanRequest},
 };
 
-struct TestDir(PathBuf);
-impl TestDir {
-    fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let path = std::env::temp_dir().join(format!(
-                "multifora-worker-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => panic!("{error}"),
-            }
-        }
-    }
-}
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 fn file(folder: &Path, name: &str) -> PathBuf {
     let path = folder.join(name);
     fs::write(&path, name).unwrap();
@@ -48,9 +24,9 @@ fn file(folder: &Path, name: &str) -> PathBuf {
 
 #[test]
 fn scans_in_order_in_bounded_batches() {
-    let dir = TestDir::new();
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let paths = (0..600)
-        .map(|i| file(&dir.0, &format!("{i}.pdf")))
+        .map(|i| file(dir.path(), &format!("{i}.pdf")))
         .collect::<Vec<_>>();
     let worker = start_scan(ScanRequest::Paths(paths.clone()), 128).unwrap();
     let mut collected = Vec::new();
@@ -75,10 +51,10 @@ fn scans_in_order_in_bounded_batches() {
 
 #[test]
 fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
-    let dir = TestDir::new();
-    let first = file(&dir.0, "first.pdf");
-    let last = file(&dir.0, "last.docx");
-    let folder = dir.0.join("folder");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let first = file(dir.path(), "first.pdf");
+    let last = file(dir.path(), "last.docx");
+    let folder = dir.path().join("folder");
     let sub = folder.join("sub");
     fs::create_dir_all(&sub).unwrap();
     let inside = file(&folder, "inside.png");
@@ -114,8 +90,8 @@ fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
 
 #[test]
 fn cancelled_scan_can_join_without_draining_a_full_buffer() {
-    let dir = TestDir::new();
-    let path = file(&dir.0, "item.pdf");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let path = file(dir.path(), "item.pdf");
     let worker = start_scan(ScanRequest::Paths(vec![path; 1000]), 1).unwrap();
     worker.events.recv_timeout(Duration::from_secs(10)).unwrap();
     worker.join().unwrap();
@@ -123,9 +99,9 @@ fn cancelled_scan_can_join_without_draining_a_full_buffer() {
 
 #[test]
 fn background_rename_produces_updated_paths_and_progress() {
-    let dir = TestDir::new();
-    let first = file(&dir.0, "first.pdf");
-    let second = file(&dir.0, "second.pdf");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let first = file(dir.path(), "first.pdf");
+    let second = file(dir.path(), "second.pdf");
     let files = [&first, &second]
         .into_iter()
         .map(|path| OperationFile::from(&read_file_item(path, true).unwrap()))

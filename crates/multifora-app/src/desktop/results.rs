@@ -1,4 +1,4 @@
-//! Result shortcuts, deduplicated output paths, and detail table.
+//! Действия с результатами, уникальные пути вывода и таблица подробностей.
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},

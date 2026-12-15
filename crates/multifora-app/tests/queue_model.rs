@@ -75,6 +75,33 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
 }
 
 #[test]
+fn extension_filter_handles_known_suffixes_folders_and_other_files() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut queue = Queue::default();
+    let pdf = add(&mut queue, dir.path(), "report.PDF");
+    let other = add(&mut queue, dir.path(), "report.multifora-test");
+    // Имя папки оканчивается расширением известного формата.
+    let folder = dir.path().join("archive.pdf");
+    fs::create_dir(&folder).unwrap();
+    let folder = queue
+        .append(read_file_item(&folder, true).unwrap())
+        .unwrap()
+        .unwrap();
+
+    for (extension, id) in [
+        (".pdf", pdf),
+        ("__otherext__", other),
+        ("__folder__", folder),
+    ] {
+        queue.filter.extensions = HashSet::from([extension.to_owned()]);
+        assert_eq!(queue.visible_ids(true), vec![id]);
+        assert_eq!(queue.counts().visible, 1);
+    }
+    queue.filter.reset();
+    assert_eq!(queue.visible_ids(true), vec![pdf, other, folder]);
+}
+
+#[test]
 fn natural_sort_three_clicks_and_hidden_row_reorder() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut queue = Queue::default();

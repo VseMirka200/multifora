@@ -59,7 +59,7 @@ impl RenameEditor {
             0.275
         };
         let rule_width = (ui.available_width() * share).max(250.0);
-        let row = ui.horizontal_top(|ui| {
+        ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(rule_width);
                 let label = theme::field_label(ui, "Правило");
@@ -85,7 +85,6 @@ impl RenameEditor {
                     self.numbering_mode(ui);
                 }
             });
-            let (divider, _) = ui.allocate_exact_size(egui::vec2(1.0, 0.0), egui::Sense::hover());
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
                 match self.rule.as_str() {
@@ -159,13 +158,7 @@ impl RenameEditor {
                     _ => {}
                 }
             });
-            divider.center().x
         });
-        ui.painter().vline(
-            row.inner,
-            row.response.rect.y_range(),
-            ui.visuals().widgets.noninteractive.bg_stroke,
-        );
         (before_rule != self.rule || before_data != self.data, action)
     }
 
@@ -231,13 +224,13 @@ impl RenameEditor {
             ),
             _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
         }
-        ui.columns_const(|columns: &mut [egui::Ui; 3]| {
-            for (column, (key, label, range)) in columns.iter_mut().zip([
+        ui.horizontal_top(|ui| {
+            for (key, label, range) in [
                 ("start", "Начало", 1..=9999),
                 ("step", "Шаг", 1..=100),
                 ("digits", "Цифры", 1..=6),
-            ]) {
-                number(column, &mut self.data, key, label, range);
+            ] {
+                number(ui, &mut self.data, key, label, range);
             }
         });
     }
@@ -253,19 +246,21 @@ impl RenameEditor {
         let response = edit.response.response.labelled_by(label.id);
         let mut action = None;
         let token = ui.columns_const(|[save, manage, insert]| {
-            if theme::icon_button(save, theme::Icon::Save, "Сохранить")
+            let save_button = theme::icon_text_button(save, theme::Icon::Save, "Сохранить");
+            if theme::centered_button(save, true, save_button)
                 .on_hover_text("Сохранить текущее правило как шаблон")
                 .clicked()
             {
                 action = Some(TemplateAction::Save);
             }
-            if theme::icon_button(manage, theme::Icon::Queue, "Шаблоны").clicked() {
+            let manage_button = theme::icon_text_button(manage, theme::Icon::Queue, "Шаблоны");
+            if theme::centered_button(manage, true, manage_button).clicked() {
                 action = Some(TemplateAction::Manage);
             }
-            let menu_button = theme::icon_button(insert, theme::Icon::AddFile, "Вставить поле");
-            let field = field_menu(&menu_button);
-            theme::popup_arrow(insert, &menu_button);
-            field
+            let insert_button =
+                theme::icon_text_button(insert, theme::Icon::AddFile, "Вставить поле");
+            let menu_button = theme::centered_button(insert, true, insert_button);
+            field_menu(&menu_button)
         });
         if let Some(token) = token {
             let cursor = edit.state.cursor.char_range().unwrap_or_else(|| {
@@ -413,37 +408,17 @@ fn number(
     label: &str,
     range: std::ops::RangeInclusive<i64>,
 ) {
+    const NUMBER_WIDTH: f32 = 72.0;
     let mut value = data[key].as_i64().unwrap_or(*range.start());
     let previous = value;
     ui.vertical(|ui| {
         let field_label = theme::field_label(ui, label);
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let arrow_width = 20.0;
-            let width = ui.available_width() - arrow_width;
-            ui.add_sized(
-                [width, theme::CONTROL],
-                egui::DragValue::new(&mut value).range(range.clone()),
-            )
-            .labelled_by(field_label.id);
-            ui.vertical(|ui| {
-                ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let size = [arrow_width, theme::CONTROL / 2.0];
-                for (step, action) in [(1, "Увеличить"), (-1, "Уменьшить")] {
-                    let next = value.saturating_add(step);
-                    let button = egui::Button::new("").min_size(size.into());
-                    let response = ui
-                        .add_enabled(range.contains(&next), button)
-                        .accessible_name(format!("{action} «{label}»"));
-                    theme::chevron(ui, response.rect.center(), step > 0, response.enabled());
-                    if response.clicked() {
-                        value = next;
-                    }
-                }
-            });
-        });
+        ui.add_sized(
+            [NUMBER_WIDTH.min(ui.available_width()), theme::CONTROL],
+            // egui использует этот шаг и для клавиатуры, и для AccessKit.
+            egui::DragValue::new(&mut value).range(range).speed(1.0),
+        )
+        .labelled_by(field_label.id);
     });
     if value != previous {
         data.insert(key.into(), json!(value));
@@ -612,10 +587,15 @@ mod tests {
         let separator = control(&nodes, "Разделитель:").1.bounds().unwrap();
         let start = control(&nodes, "Начало").1.bounds().unwrap();
         assert!(mode.1.bounds().unwrap().x1 < separator.x0 && separator.y1 < start.y0);
+        let start_field = nodes
+            .iter()
+            .find(|(_, node)| node.numeric_value() == Some(12.0))
+            .unwrap()
+            .0;
         frame(
             &ctx,
             &mut editor,
-            click(control(&nodes, "Увеличить «Начало»").0),
+            vec![request(start_field, Action::Increment)],
         );
         assert_eq!(editor.data["start"], 13);
         let (nodes, _) = frame(&ctx, &mut editor, click(mode.0));

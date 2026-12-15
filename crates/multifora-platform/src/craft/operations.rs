@@ -1,4 +1,4 @@
-//! End-user file operations built on the typed ArtCraft command bridge.
+//! Пользовательские операции с файлами через типизированные команды ArtCraft.
 use super::{frames::multiple_frames, CraftBridge, CraftOperation, CraftResult, CraftRunner};
 use crate::{
     filesystem::{lexists, move_without_overwriting, ScratchDir},
@@ -328,8 +328,8 @@ impl<R: CraftRunner> Operations<'_, R> {
         self.cancel.checkpoint()?;
         if replace {
             unchanged(&item.path, source)?;
-            // Intentional replacement, unlike all other publications.
-            // Reject reparse/symlink sources: replacing the link itself is unsafe.
+            // В этом режиме пользователь явно запрашивает замену исходного файла.
+            // Отклоняем точки повторной обработки, чтобы не заменить саму ссылку.
             if fs::symlink_metadata(&item.path)?.file_type().is_symlink() {
                 return Err(invalid("Замена файла через символическую ссылку запрещена"));
             }
@@ -452,8 +452,8 @@ impl<R: CraftRunner> Operations<'_, R> {
     }
 }
 
-/// Execute a typed request. ArtCraft binaries are selected by the supplied
-/// production runner; tests may inject a recorder to verify orchestration.
+/// Выполняет типизированный запрос. Исполнитель выбирает двоичные файлы ArtCraft.
+/// В тестах его можно заменить для проверки последовательности команд.
 pub fn run_craft<R: CraftRunner>(
     bridge: &mut CraftBridge<R>,
     request: &OperationRequest,

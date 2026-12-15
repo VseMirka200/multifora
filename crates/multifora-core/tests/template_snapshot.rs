@@ -1,4 +1,4 @@
-//! Frozen 239-case template regression from the archive.
+//! Регрессия по 239 архивным примерам шаблонов.
 use jiff::civil::Date;
 use multifora_core::templates::{
     parse_custom_template, Metadata, MetadataField, RenameRule, TemplateError,

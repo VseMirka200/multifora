@@ -1,5 +1,5 @@
-//! Network-enabled Windows smoke test of the official binaries from releases.json.
-//! Never replaces user files: inputs and outputs live in a scratch directory.
+//! Проверка официальных Windows-движков из releases.json с доступом к сети.
+//! Входные и выходные файлы находятся во временном каталоге.
 use std::{fs, io, path::PathBuf, time::Duration};
 
 use multifora_core::{

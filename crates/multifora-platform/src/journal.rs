@@ -1,4 +1,4 @@
-//! Existing text journal, migration from "lods", bounded memory and export.
+//! Текстовый журнал с миграцией из lods, ограничением памяти и экспортом.
 use crate::{filesystem::move_without_overwriting, profile::Profile};
 use jiff::Zoned;
 use std::{
@@ -97,7 +97,7 @@ impl Journal {
         )
     }
 
-    /// Export only after the caller has explicitly selected a path.
+    /// Экспортирует журнал после явного выбора пути вызывающей стороной.
     pub fn export(&self, path: &Path) -> io::Result<PathBuf> {
         let logs = self.read();
         if logs.is_empty() {

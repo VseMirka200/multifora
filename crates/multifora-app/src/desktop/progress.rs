@@ -1,4 +1,4 @@
-//! Operation progress presentation, matching the original terminal-style dialog.
+//! Представление хода операции в диалоге с выводом событий.
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -70,18 +70,18 @@ impl ProgressWindow {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(500.0)
+            .default_width(440.0)
             .show(ctx, |ui| {
-                ui.set_width(476.0);
+                ui.set_width(ui.available_width());
                 egui::Frame::new()
                     .fill(bg)
                     .corner_radius(6)
-                    .inner_margin(egui::Margin::same(8))
+                    .inner_margin(egui::Margin::same(6))
                     .show(ui, |ui| {
                         egui::ScrollArea::vertical()
                             .stick_to_bottom(true)
-                            .max_height(105.0)
-                            .min_scrolled_height(105.0)
+                            .max_height(96.0)
+                            .min_scrolled_height(72.0)
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 for line in &self.lines {

@@ -1,4 +1,4 @@
-//! Single-instance launch protocol, including support for disconnect-delimited clients.
+//! Протокол одного экземпляра с поддержкой клиентов, завершающих сообщение отключением.
 use crate::{
     filesystem::{move_without_overwriting, ScratchDir},
     paths::absolute_path,
@@ -78,8 +78,8 @@ fn normalize_candidate(candidate: &OsStr) -> PathBuf {
 }
 
 fn split_quoted(argument: &str) -> Option<Vec<OsString>> {
-    // Match the useful Windows shlex fallback: a launch string may itself
-    // contain several quoted paths. Backslashes remain literal.
+    // В строке запуска могут быть несколько путей в кавычках.
+    // Обратные косые черты сохраняются, как в прежнем разборе Windows.
     let mut result = Vec::new();
     let mut part = String::new();
     let mut quote = None;
@@ -147,6 +147,7 @@ pub fn collect_startup_files(args: &[OsString], excluded: &[PathBuf]) -> Vec<Pat
     collect(split.iter().map(|arg| arg.as_os_str()).collect())
 }
 
+/// Кодирует токен и пути в формате межпроцессного обмена.
 pub fn encode_payload(token: &str, paths: &[PathBuf]) -> io::Result<Vec<u8>> {
     if !valid_token(token) {
         return Err(invalid("Неверный IPC-токен"));
@@ -182,7 +183,7 @@ pub fn decode_payload(token: &str, payload: &[u8]) -> io::Result<Vec<PathBuf>> {
         .next()
         .and_then(|line| line.strip_prefix("TOKEN:"))
         .unwrap_or("");
-    // Compare all token bytes, not a prefix.
+    // Сравниваем все байты токена.
     let diff = token
         .as_bytes()
         .iter()
@@ -206,6 +207,7 @@ fn queue_dir(profile: &Profile) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Публикует файл очереди, если передача путей по каналу недоступна.
 pub fn enqueue_files(profile: &Profile, paths: &[PathBuf]) -> io::Result<()> {
     if paths.is_empty() {
         return Ok(());
@@ -235,6 +237,7 @@ pub fn enqueue_files(profile: &Profile, paths: &[PathBuf]) -> io::Result<()> {
     move_without_overwriting(&temp, &dest)
 }
 
+/// Возвращает пути из прочитанных записей очереди на диске.
 pub fn drain_queued_files(profile: &Profile) -> io::Result<Vec<PathBuf>> {
     let folder = queue_dir(profile)?;
     let mut paths = Vec::new();
@@ -250,7 +253,7 @@ pub fn drain_queued_files(profile: &Profile) -> io::Result<Vec<PathBuf>> {
     let mut result = Vec::new();
     let mut seen = HashSet::new();
     for path in paths {
-        // Keep unreadable entries rather than losing queued input.
+        // Нечитаемые записи остаются на диске, чтобы очередь не потеряла входные пути.
         let mut text = String::new();
         let file = File::open(&path)?;
         file.take(MAX_PAYLOAD as u64 + 1)

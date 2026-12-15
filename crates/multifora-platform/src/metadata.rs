@@ -1,4 +1,4 @@
-//! Real file stamps, local dates, image headers and EXIF for rename masks.
+//! Снимки состояния файлов, местные даты, заголовки изображений и EXIF для масок.
 
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -104,8 +104,8 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
     }
     let handle = file.as_raw_handle();
     let mut info = MaybeUninit::<FileIdInfo>::uninit();
-    // SAFETY: the live file handle and appropriately sized writable structure
-    // are valid for FileIdInfo (18). Only read on success.
+    // SAFETY: открытый дескриптор и буфер нужного размера подходят для FileIdInfo (18).
+    // Буфер читается только при успехе вызова.
     if unsafe {
         GetFileInformationByHandleEx(
             handle,
@@ -119,7 +119,7 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
         return Ok((info.volume, u128::from_le_bytes(info.id)));
     }
     let mut info = MaybeUninit::<FileInformation>::uninit();
-    // SAFETY: fallback for volumes without FILE_ID_INFO; initialized on success.
+    // SAFETY: для томов без FILE_ID_INFO используем буфер, инициализируемый при успехе.
     if unsafe { GetFileInformationByHandle(handle, info.as_mut_ptr()) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -130,6 +130,7 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
     ))
 }
 
+/// Фиксирует состояние файла для проверки перед обработкой или публикацией.
 pub fn file_stamp(path: &Path) -> io::Result<FileStamp> {
     #[cfg(windows)]
     let (info, device, inode) = {
@@ -234,13 +235,13 @@ fn exif_date(path: &Path) -> Option<String> {
         .map(|value| value.date().to_string())
 }
 
-/// Header-only dimensions, without decoding potentially enormous images.
+/// Читает размеры из заголовка без выделения памяти под пиксели.
 fn image_metadata(path: &Path) -> Metadata {
     let mut values = Metadata::new();
     let Ok(size) = imagesize::size(path) else {
         return values;
     };
-    // Use the same pixel limit as earlier versions of Multifora.
+    // Предел числа пикселей совпадает с прежними версиями Multifora.
     if size.width == 0 || size.height == 0 || size.width.saturating_mul(size.height) > 178_956_970 {
         return values;
     }

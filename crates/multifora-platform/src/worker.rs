@@ -1,5 +1,5 @@
-//! Cancellable background queue scanning and operation execution.
-//! The caller owns the worker and consumes messages on the UI thread.
+//! Отменяемое фоновое сканирование очереди и выполнение операций.
+//! Владелец фоновой задачи получает сообщения в потоке интерфейса.
 
 use std::{
     collections::HashSet,
@@ -162,15 +162,15 @@ fn scan_candidates(
                     }
                     continue;
                 }
-                // Top-down traversal with files before child directories, like
-                // os.walk. Never traverse a symlinked child directory.
+                // Как и os.walk, сначала обходим файлы текущего каталога, затем подкаталоги.
+                // В дочерние каталоги по символическим ссылкам не заходим.
                 let mut pending = vec![path];
                 while let Some(folder) = pending.pop() {
                     if cancel.is_cancelled() {
                         break 'entries;
                     }
                     let Ok(children) = fs::read_dir(&folder) else {
-                        // Original os.walk ignores inaccessible directories.
+                        // Пропуск недоступных каталогов сохраняет поведение os.walk.
                         continue;
                     };
                     let mut directories = Vec::new();
@@ -222,8 +222,8 @@ pub fn start_scan(request: ScanRequest, batch_size: usize) -> io::Result<Worker<
                 let _ = send_batch(&sender, ScanEvent::Batch(batch), &cancel);
             }
             report.cancelled = cancel.is_cancelled();
-            // Completion is sent if there is space. If the consumer stopped
-            // draining while cancelling, channel closure also indicates completion.
+            // Если буфер заполнен при отмене, закрытие канала
+            // также сообщает потребителю о завершении сканирования.
             if cancel.is_cancelled() {
                 let _ = sender.try_send(ScanEvent::Finished(report));
             } else {
@@ -376,8 +376,8 @@ pub fn run_rename(
     result
 }
 
-/// Operation events are small except the final result. Unlike scans, the
-/// executor must never block on a full event buffer while it owns a transaction.
+/// Итоговый результат может быть больше остальных сообщений.
+/// Пока исполнитель владеет транзакцией, он не ждёт освобождения буфера.
 pub fn start_operation(
     run: impl FnOnce(&Cancellation, &mut dyn FnMut(OperationEvent)) -> OperationResult + Send + 'static,
 ) -> io::Result<Worker<OperationEvent>> {

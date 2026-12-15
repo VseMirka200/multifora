@@ -1,5 +1,5 @@
-//! Compatibility with existing JSON template libraries. Insertion order matters
-//! for the manager; serde_json's preserve_order feature keeps it.
+//! Поддержка существующих библиотек шаблонов JSON. Порядок шаблонов
+//! в интерфейсе сохраняется благодаря параметру preserve_order у serde_json.
 
 use serde_json::{Map, Value};
 
@@ -122,7 +122,7 @@ pub fn matching_name<'a>(templates: &'a TemplateLibrary, name: &str) -> Option<&
         .map(String::as_str)
 }
 
-/// Import in file order, resolving case-insensitive collisions as "name (2)".
+/// Импортирует шаблоны в порядке файла и добавляет суффикс « (2)» при совпадении имён без учёта регистра.
 pub fn import_templates(templates: &mut TemplateLibrary, imported: TemplateLibrary) {
     for (name, template) in imported {
         let mut candidate = name.clone();

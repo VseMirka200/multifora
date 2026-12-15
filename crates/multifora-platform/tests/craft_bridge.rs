@@ -398,8 +398,8 @@ fn locator_prefers_newer_complete_update_over_bundled_then_cache() {
     assert!(locator.require(engine).is_err());
 }
 
-// A compiled test subprocess, not a replacement engine. Ignored in the
-// normal harness; the following test starts it explicitly.
+// Вспомогательный дочерний процесс собирается вместе с тестом.
+// Обычный прогон его пропускает, а следующий тест запускает явно.
 #[test]
 #[ignore]
 fn child_process_fixture() {

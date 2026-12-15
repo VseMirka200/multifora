@@ -1,4 +1,4 @@
-//! Safe publication of completed files. Staging is on the destination volume.
+//! Публикация готовых файлов через временные каталоги на целевом томе.
 
 use std::{
     fs::{self, File},
@@ -20,6 +20,7 @@ pub(crate) fn temporary_sibling(folder: &Path) -> PathBuf {
     ))
 }
 
+/// Проверяет существование записи, включая ссылку с отсутствующей целью.
 pub fn lexists(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
@@ -28,7 +29,7 @@ pub fn lexists(path: &Path) -> io::Result<bool> {
     }
 }
 
-/// Move within the same volume without replacing any destination object.
+/// Перемещает объект на том же томе без замены цели.
 pub fn move_without_overwriting(source: &Path, target: &Path) -> io::Result<()> {
     if source == target {
         fs::symlink_metadata(source)?;
@@ -60,9 +61,9 @@ pub(crate) fn create_staging_dir(folder: &Path) -> io::Result<PathBuf> {
     ))
 }
 
-/// An exclusive, same-volume staging directory. Its output filename keeps the
-/// original extension for tools that select the format by suffix. Dropping an
-/// unpublished transaction removes only its staged file and its empty directory.
+/// Транзакция владеет временным каталогом на целевом томе.
+/// Имя файла сохраняет расширение для программ, которые выбирают формат по нему.
+/// При отмене удаляется только временный файл и его пустой каталог.
 #[derive(Debug)]
 pub struct AtomicOutput {
     destination: PathBuf,
@@ -71,6 +72,7 @@ pub struct AtomicOutput {
 }
 
 impl AtomicOutput {
+    /// Резервирует пустой файл для записи рядом с целевым путём.
     pub fn new(destination: &Path) -> io::Result<Self> {
         let destination = crate::paths::absolute_path(destination)?;
         let name = destination.file_name().ok_or_else(|| {
@@ -92,12 +94,13 @@ impl AtomicOutput {
         })
     }
 
+    /// Возвращает путь промежуточного файла.
     pub fn path(&self) -> &Path {
         &self.temporary
     }
 
-    /// The caller must close all writer handles before publishing. No existing
-    /// output, including an empty file, is ever replaced.
+    /// До публикации нужно закрыть все дескрипторы записи.
+    /// Любой существующий целевой файл, даже пустой, сохраняется.
     pub fn publish(self, allow_empty: bool) -> io::Result<()> {
         let metadata = fs::symlink_metadata(&self.temporary)?;
         if !metadata.file_type().is_file() || (!allow_empty && metadata.len() == 0) {
@@ -117,17 +120,25 @@ impl Drop for AtomicOutput {
     }
 }
 
-/// Private scratch directory on a chosen volume. Used for CLI-produced
-/// intermediate files; ownership is exclusive and all contents are temporary.
+/// Отдельный временный каталог на выбранном томе для промежуточных файлов CLI.
+/// Все его содержимое удаляется по завершении работы.
 #[derive(Debug)]
 pub struct ScratchDir(PathBuf);
 
 impl ScratchDir {
+    /// Создаёт временный каталог, привязанный к текущему абсолютному пути родителя.
     pub fn new(parent: &Path) -> io::Result<Self> {
-        fs::create_dir_all(parent)?;
-        create_staging_dir(parent).map(Self)
+        // Абсолютный путь нужен и при удалении каталога в Drop.
+        let parent = if parent.as_os_str().is_empty() {
+            std::env::current_dir()?
+        } else {
+            std::path::absolute(parent)?
+        };
+        fs::create_dir_all(&parent)?;
+        create_staging_dir(&parent).map(Self)
     }
 
+    /// Возвращает путь каталога, действительный до уничтожения обёртки.
     pub fn path(&self) -> &Path {
         &self.0
     }

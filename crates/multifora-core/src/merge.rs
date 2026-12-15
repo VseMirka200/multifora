@@ -1,4 +1,4 @@
-//! Input order, page order and permitted output types; no IO performed here.
+//! Порядок входных документов и страниц, допустимые форматы результата.
 
 use std::{
     error::Error,
@@ -16,7 +16,7 @@ pub struct FileStamp {
     pub modified_ns: i128,
 }
 
-/// Zero-based (document, page) indices.
+/// Индексы документа и страницы с отсчётом от нуля.
 pub type PageIndex = (usize, usize);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +87,7 @@ impl MergePlan {
     }
 }
 
-/// The executor validates individual stamps and pages.
+/// Исполнитель проверяет снимки документов и доступность указанных страниц.
 pub fn plan_merge(
     paths: &[PathBuf],
     page_order: &[PageIndex],

@@ -1,4 +1,4 @@
-//! Frozen regression digest from the archived registry.
+//! Контрольная сумма архивного реестра форматов.
 use std::{fmt::Write, path::Path};
 
 use multifora_core::formats::{

@@ -1,4 +1,4 @@
-//! One-time byte-for-byte backup before settings or journal migration.
+//! Побайтовые снимки профиля перед миграцией и обновлениями.
 use crate::{
     filesystem::{lexists, move_without_overwriting, ScratchDir},
     profile::{Profile, LOG_FILENAME},
@@ -13,8 +13,8 @@ use std::{
 const BACKUP: &str = "rust-initial-profile-backup";
 const COMPLETE: &str = "complete";
 
-/// Preserve original files without parsing, then publish the complete snapshot
-/// atomically on the same volume. Later startups never overwrite it.
+/// Копирует исходные файлы без разбора и атомарно публикует снимок
+/// на том же томе. При повторном запуске готовый снимок сохраняется.
 pub fn backup_initial_profile(profile: &Profile) -> io::Result<()> {
     let directory = profile.directory();
     let destination = directory.join(BACKUP);
@@ -31,8 +31,8 @@ pub fn backup_initial_profile(profile: &Profile) -> io::Result<()> {
     }
 }
 
-/// Keep a separate snapshot for each update attempt, without replacing the
-/// initial migration backup or an earlier update snapshot.
+/// Сохраняет отдельный снимок для каждой попытки обновления.
+/// Исходный снимок миграции и предыдущие снимки обновлений сохраняются.
 pub fn backup_before_update(profile: &Profile) -> io::Result<PathBuf> {
     let parent = profile.directory().join("rust-update-backups");
     fs::create_dir_all(&parent)?;

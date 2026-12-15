@@ -1,4 +1,4 @@
-//! Native, no-overwrite file publication and transactional rename execution.
+//! Системные интеграции, публикация файлов и транзакции переименования.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod craft;
@@ -17,3 +17,4 @@ pub mod updates;
 pub mod worker;
 
 mod native_move;
+mod version;

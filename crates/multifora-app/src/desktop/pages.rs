@@ -1,5 +1,5 @@
-//! Page grid: document signature, asynchronous loading and stable page identity.
-use super::motion;
+//! Сетка страниц, фоновая загрузка и устойчивые идентификаторы страниц.
+use super::{motion, theme};
 use eframe::egui;
 use multifora_app::{
     controller::Controller,
@@ -26,26 +26,17 @@ pub struct Pages {
     next_check: Instant,
     anchor: Option<PageIndex>,
     dragging: Option<PageIndex>,
-    moving: Option<PageMove>,
 }
 
-struct PageMove {
-    from: usize,
-    to: usize,
-    progress: motion::Motion<f32>,
-}
-
-impl PageMove {
-    fn previous_index(&self, index: usize) -> usize {
-        if index == self.to {
-            self.from
-        } else if (self.from..self.to).contains(&index) {
-            index + 1
-        } else if (self.to + 1..=self.from).contains(&index) {
-            index - 1
-        } else {
-            index
-        }
+fn index_before_move(from: usize, to: usize, index: usize) -> usize {
+    if index == to {
+        from
+    } else if (from..to).contains(&index) {
+        index + 1
+    } else if (to + 1..=from).contains(&index) {
+        index - 1
+    } else {
+        index
     }
 }
 impl Default for Pages {
@@ -63,7 +54,6 @@ impl Default for Pages {
             next_check: Instant::now(),
             anchor: None,
             dragging: None,
-            moving: None,
         }
     }
 }
@@ -80,7 +70,6 @@ impl Pages {
         self.changed = false;
         self.anchor = None;
         self.dragging = None;
-        self.moving = None;
         self.next_check = Instant::now();
     }
     fn paths(app: &Controller) -> Vec<PathBuf> {
@@ -209,20 +198,22 @@ impl Pages {
                 .eq(plan.source_stamps.iter())
     }
     pub fn show(&mut self, ui: &mut egui::Ui, app: &Controller) {
-        ui.horizontal(|ui| {
-            ui.heading("Страницы результата");
-            if self.job.is_some() {
-                ui.spinner();
-                ui.label("Загрузка всех страниц");
-            }
-            if self.error.is_some()
-                && !self.source_error
-                && ui.button("Повторить предпросмотр").clicked()
-            {
-                self.signature.clear();
-                self.sync(app, true);
-            }
-        });
+        if !self.ready || !ui.is_enabled() {
+            self.dragging = None;
+        }
+        let can_retry = self.error.is_some() && !self.source_error;
+        if self.job.is_some() || can_retry {
+            ui.horizontal(|ui| {
+                if self.job.is_some() {
+                    ui.spinner();
+                    ui.label("Загрузка всех страниц");
+                }
+                if can_retry && ui.button("Повторить предпросмотр").clicked() {
+                    self.signature.clear();
+                    self.sync(app, true);
+                }
+            });
+        }
         if let Some(error) = &self.error {
             ui.label(if self.source_error {
                 error.clone()
@@ -237,91 +228,128 @@ impl Pages {
             ui.label("Добавьте PDF или DOCX для объединения.");
             return;
         }
-        ui.label("Ctrl или Shift: выбрать несколько страниц. Перетащите карточку или используйте стрелки.");
         ui.add_enabled_ui(self.ready, |ui| {
-            let mut move_to = None;
             let mut clicked = None;
-            let columns = (ui.available_width() / 260.0).floor().clamp(1.0, 3.0) as usize;
-            let width = (ui.available_width() / columns as f32 - 8.0).max(190.0);
-            let released = ui.input(|i| i.pointer.any_released());
-            let count = self.order.pages.len();
-            let now = ui.input(|i| i.time);
             let gap = ui.spacing().item_spacing;
-            let remaining = self.moving.as_ref().map_or(0.0, |moving| {
-                moving
-                    .progress
-                    .sample(now, 0.220, motion::ease_out, |from, to, t| {
-                        egui::lerp(from..=to, t)
-                    })
-                    .0
+            let columns = ((ui.available_width() + gap.x) / (220.0 + gap.x))
+                .floor()
+                .clamp(1.0, 3.0) as usize;
+            let width =
+                ((ui.available_width() - gap.x * (columns - 1) as f32) / columns as f32).max(1.0);
+            const CARD_HEIGHT: f32 = 80.0;
+            let (pointer, released, dragging) = ui.input(|i| {
+                (
+                    i.pointer.interact_pos(),
+                    i.pointer.button_released(egui::PointerButton::Primary),
+                    i.pointer.primary_down(),
+                )
             });
-            if remaining > 0.0 {
-                ui.ctx().request_repaint();
-            } else {
-                self.moving = None;
-            }
+            let count = self.order.pages.len();
+            let slot_animation = ui.make_persistent_id("merge_page_slot");
             let slot = |index: usize| {
                 egui::vec2(
                     (index % columns) as f32 * (width + gap.x),
-                    (index / columns) as f32 * (88.0 + gap.y),
+                    (index / columns) as f32 * (CARD_HEIGHT + gap.y),
                 )
             };
-            egui::ScrollArea::vertical()
+            let dragged = self.dragging.filter(|_| dragging || released);
+            let from = dragged.and_then(|page| self.order.pages.iter().position(|&id| id == page));
+            let drop_target = egui::ScrollArea::vertical()
                 .id_salt("merge_pages_scroll")
-                .show_rows(ui, 88.0, count.div_ceil(columns), |ui, range| {
+                .show_rows(ui, CARD_HEIGHT, count.div_ceil(columns), |ui, range| {
                     let start = range.start * columns;
                     let end = (range.end * columns).min(count);
-                    let visible = &self.order.pages[start..end];
-                    let visible_pages = visible
-                        .iter()
-                        .copied()
+                    let origin = ui.cursor().min;
+                    let drop_target = from.and_then(|from| {
+                        let pointer = pointer.filter(|&point| ui.clip_rect().contains(point))?;
+                        let relative = pointer - origin;
+                        if relative.x < 0.0 || relative.y < 0.0 {
+                            return None;
+                        }
+                        let column = ((relative.x + gap.x / 2.0) / (width + gap.x)) as usize;
+                        let line = ((relative.y + gap.y / 2.0) / (CARD_HEIGHT + gap.y)) as usize;
+                        if column >= columns || line >= range.len() {
+                            return None;
+                        }
+                        let target = start + line * columns + column;
+                        (target < count).then_some((from, target))
+                    });
+                    let page_at = |position| {
+                        drop_target
+                            .map_or(position, |(from, to)| index_before_move(from, to, position))
+                    };
+                    let visible_pages = (start..end)
+                        .map(|position| self.order.pages[page_at(position)])
                         .collect::<std::collections::HashSet<_>>();
-                    self.images.retain(|page, _| visible_pages.contains(page));
+                    self.images
+                        .retain(|page, _| visible_pages.contains(page) || dragged == Some(*page));
                     for line in range {
                         ui.horizontal(|ui| {
                             for column in 0..columns {
                                 let position = line * columns + column;
-                                let Some(&page) = self.order.pages.get(position) else {
+                                if position >= count {
                                     break;
-                                };
+                                }
+                                let page = self.order.pages[page_at(position)];
                                 ui.push_id(page, |ui| {
                                     let (cell, _) = ui.allocate_exact_size(
-                                        egui::vec2(width, 88.0),
+                                        egui::vec2(width, CARD_HEIGHT),
                                         egui::Sense::hover(),
                                     );
-                                    let offset =
-                                        self.moving.as_ref().map_or(egui::Vec2::ZERO, |moving| {
-                                            (slot(moving.previous_index(position)) - slot(position))
-                                                * remaining
-                                        });
+                                    let target_slot = slot(position);
+                                    let animated_slot = motion::target(
+                                        ui.ctx(),
+                                        slot_animation.with(page),
+                                        target_slot,
+                                        0.16,
+                                        motion::ease_out,
+                                        |from, to, t| egui::lerp(from..=to, t),
+                                    );
+                                    if dragged == Some(page) {
+                                        if drop_target.is_some() {
+                                            let accent = ui.visuals().selection.stroke.color;
+                                            ui.painter().rect_stroke(
+                                                cell,
+                                                6,
+                                                egui::Stroke::new(2.0, accent),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            ui.painter().text(
+                                                cell.center(),
+                                                egui::Align2::CENTER_CENTER,
+                                                "Вставить сюда",
+                                                egui::FontId::proportional(13.0),
+                                                accent,
+                                            );
+                                        }
+                                        return;
+                                    }
                                     let mut card = ui.new_child(
                                         egui::UiBuilder::new()
                                             .id_salt("card")
-                                            .max_rect(cell.translate(offset))
+                                            .max_rect(cell.translate(animated_slot - target_slot))
                                             .layout(egui::Layout::top_down(egui::Align::Min)),
                                     );
-                                    let selected = self.order.selected.contains(&page);
-                                    let fill = if selected {
-                                        ui.visuals().selection.bg_fill
+                                    let border = if self.order.selected.contains(&page) {
+                                        ui.visuals().selection.stroke
                                     } else {
-                                        ui.visuals().widgets.inactive.bg_fill
+                                        ui.visuals().widgets.inactive.bg_stroke
                                     };
                                     let frame = egui::Frame::new()
-                                        .fill(fill)
-                                        .stroke(ui.visuals().widgets.inactive.bg_stroke)
+                                        .stroke(border)
                                         .corner_radius(6)
-                                        .inner_margin(6);
+                                        .inner_margin(5);
                                     let response = frame
                                         .show(&mut card, |ui| {
-                                            ui.set_width(width - 14.0);
-                                            ui.set_min_height(74.0);
+                                            ui.set_width((width - 12.0).max(1.0));
+                                            ui.set_min_height(CARD_HEIGHT - 12.0);
                                             ui.horizontal(|ui| {
                                                 ui.label((position + 1).to_string());
                                                 if let Some(image) = self.image(ui.ctx(), page) {
                                                     ui.add(
                                                         egui::Image::new(image)
                                                             .fit_to_exact_size(egui::vec2(
-                                                                52.0, 66.0,
+                                                                46.0, 58.0,
                                                             ))
                                                             .maintain_aspect_ratio(true),
                                                     );
@@ -344,28 +372,6 @@ impl Pages {
                                                         );
                                                     }
                                                     ui.label(format!("Страница {}", page.1 + 1));
-                                                    ui.horizontal(|ui| {
-                                                        if ui
-                                                            .add_enabled(
-                                                                position > 0,
-                                                                egui::Button::new("←"),
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            move_to =
-                                                                Some((position, position - 1));
-                                                        }
-                                                        if ui
-                                                            .add_enabled(
-                                                                position + 1 < count,
-                                                                egui::Button::new("→"),
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            move_to =
-                                                                Some((position, position + 1));
-                                                        }
-                                                    });
                                                 });
                                             });
                                         })
@@ -376,21 +382,31 @@ impl Pages {
                                     }
                                     if response.drag_started() {
                                         self.dragging = Some(page);
-                                    }
-                                    if released && response.contains_pointer() {
-                                        if let Some(from) = self.dragging.and_then(|id| {
-                                            self.order.pages.iter().position(|p| *p == id)
-                                        }) {
-                                            move_to = Some((from, position));
-                                        }
+                                        ui.ctx().request_repaint();
                                     }
                                 });
                             }
                         });
                     }
-                });
-            if released {
+                    drop_target
+                })
+                .inner;
+            if released && dragged.is_some() {
+                if let Some((from, to)) = drop_target {
+                    self.order.move_page(from, to);
+                }
+                ui.ctx().request_repaint();
+            }
+            if released || !dragging {
                 self.dragging = None;
+            }
+            let lift = ui.ctx().animate_bool_with_time(
+                ui.make_persistent_id("merge_page_drag_preview"),
+                self.dragging.is_some(),
+                0.12,
+            );
+            if let (Some(page), Some(pointer)) = (self.dragging, pointer) {
+                self.paint_drag_preview(ui, page, pointer, lift);
             }
             if let Some(page) = clicked {
                 let mods = ui.input(|i| i.modifiers);
@@ -424,24 +440,89 @@ impl Pages {
                     self.anchor = Some(page);
                 }
             }
-            if let Some((from, to)) = move_to {
-                if from != to {
-                    self.order.move_page(from, to);
-                    self.moving = Some(PageMove {
-                        from,
-                        to,
-                        progress: motion::Motion::new(1.0, 0.0, now),
-                    });
-                    ui.ctx().request_repaint();
-                }
-            }
         });
+    }
+
+    fn paint_drag_preview(&self, ui: &egui::Ui, page: PageIndex, pointer: egui::Pos2, lift: f32) {
+        let palette = theme::Palette::new(!ui.visuals().dark_mode);
+        let viewport = ui.ctx().content_rect().shrink(4.0);
+        let size = egui::vec2(210.0, 52.0).min(viewport.size());
+        let origin = pointer + egui::vec2(12.0, 6.0 + 8.0 * lift);
+        let rect = egui::Rect::from_min_size(origin.clamp(viewport.min, viewport.max - size), size);
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            ui.make_persistent_id("merge_page_drag_overlay"),
+        ));
+        painter.rect(
+            rect,
+            6,
+            palette.raised,
+            egui::Stroke::new(1.0, palette.accent),
+            egui::StrokeKind::Inside,
+        );
+        let mut text_x = rect.left() + 8.0;
+        if let Some(texture) = self.images.get(&page) {
+            let thumbnail = egui::vec2(30.0, 40.0);
+            let pixels = texture.size_vec2();
+            let scale = (thumbnail.x / pixels.x).min(thumbnail.y / pixels.y);
+            let center = egui::pos2(text_x + thumbnail.x / 2.0, rect.center().y);
+            painter.image(
+                texture.id(),
+                egui::Rect::from_center_size(center, pixels * scale),
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+            text_x += thumbnail.x + theme::GAP;
+        }
+        let title = self
+            .signature
+            .get(page.0)
+            .and_then(|source| source.path.file_name())
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let mut text = egui::text::LayoutJob::simple(
+            title,
+            egui::FontId::proportional(13.0),
+            palette.text,
+            (rect.right() - text_x - 8.0).max(0.0),
+        );
+        text.wrap.max_rows = 1;
+        let title = painter.layout_job(text);
+        painter.galley(
+            egui::pos2(text_x, rect.center().y - title.size().y - 1.0),
+            title,
+            palette.text,
+        );
+        painter.text(
+            egui::pos2(text_x, rect.center().y + 3.0),
+            egui::Align2::LEFT_TOP,
+            format!("Страница {}", page.1 + 1),
+            egui::FontId::proportional(12.0),
+            palette.muted,
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_order_matches_the_order_after_dropping() {
+        let original: Vec<_> = (0..5).map(|page| (0, page)).collect();
+        for from in 0..original.len() {
+            for to in 0..original.len() {
+                let preview: Vec<_> = (0..original.len())
+                    .map(|index| original[index_before_move(from, to, index)])
+                    .collect();
+                let mut order = PageOrder::default();
+                order.pages.clone_from(&original);
+                order.move_page(from, to);
+                assert_eq!(preview, order.pages);
+            }
+        }
+    }
 
     #[test]
     fn allocates_textures_for_visible_rows_and_releases_them_on_close() {

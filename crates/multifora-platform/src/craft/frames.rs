@@ -1,5 +1,5 @@
-//! Inspect animation / page headers without allocating decoded image pixels.
-//! For malformed or unrecognized containers, let the CLI report its own error.
+//! Чтение кадров и страниц из заголовков без декодирования пикселей.
+//! Ошибки повреждённых или неизвестных контейнеров сообщает сам CLI.
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},

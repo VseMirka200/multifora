@@ -1,7 +1,7 @@
-//! Shared rename preview and execution planning.
+//! Общий план для предпросмотра и выполнения переименования.
 //!
-//! The caller supplies its path identity policy and a non-following existence
-//! probe. The same policy must be used by the preview and execution adapter.
+//! Вызывающая сторона задаёт сравнение путей и проверку наличия записи без перехода
+//! по ссылке. Одни и те же правила действуют при предпросмотре и выполнении.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -60,6 +60,7 @@ impl RenameIssue {
     }
 }
 
+/// Проверяет запрошенные имена и возвращает замечания для предпросмотра.
 pub fn analyze_rename_plan<K: Eq + Hash>(
     inputs: &[RenameInput],
     key: impl Fn(&Path) -> io::Result<K>,
@@ -179,9 +180,9 @@ fn split_name(name: &str) -> (&str, &str) {
     }
 }
 
-/// Reserve candidates in queue order. Existing paths may only be reused if
-/// their source is actually moving. The caller must still publish without
-/// replacing a destination: this calculation cannot reserve filesystem names.
+/// Назначает цели в порядке очереди. Занятый путь доступен только тогда,
+/// когда соответствующий исходный объект перемещается. План не резервирует имена
+/// на диске, поэтому исполнитель публикует файлы без перезаписи.
 pub fn resolve_rename_targets<K: Eq + Hash>(
     inputs: &[RenameInput],
     key: impl Fn(&Path) -> io::Result<K>,
@@ -216,12 +217,14 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
         .collect();
     let mut reserved = HashSet::new();
     let mut result = Vec::with_capacity(inputs.len());
-    for ((input, own_key), target) in inputs.iter().zip(&source_keys).zip(requested) {
+    for ((input, own_key), (mut candidate, mut candidate_key)) in inputs
+        .iter()
+        .zip(&source_keys)
+        .zip(requested.into_iter().zip(target_keys))
+    {
         let (stem, extension) = split_name(&input.requested_name);
-        let mut candidate = target.clone();
         let mut number = 0;
         loop {
-            let candidate_key = key(&candidate)?;
             if !reserved.contains(&candidate_key)
                 && (candidate_key == *own_key
                     || vacated.contains(&candidate_key)
@@ -233,13 +236,14 @@ pub fn resolve_rename_targets<K: Eq + Hash>(
             }
             number += 1;
             if number > 10_000 {
-                return Err(RenamePlanError::NoFreeName(target));
+                return Err(RenamePlanError::NoFreeName(input.target()));
             }
             let name = format!("{stem}_{number}{extension}");
             if validate_windows_name(&name).is_err() {
-                return Err(RenamePlanError::NoFreeName(target));
+                return Err(RenamePlanError::NoFreeName(input.target()));
             }
             candidate = input.folder.join(name);
+            candidate_key = key(&candidate)?;
         }
     }
     Ok(result)

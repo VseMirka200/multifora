@@ -1,4 +1,4 @@
-//! Typed requests, progress checkpoints and result contracts.
+//! Типизированные запросы, ход выполнения и результаты операций.
 
 use std::{
     collections::HashMap,
@@ -11,6 +11,7 @@ use crate::{
     merge::{FileStamp, MergeRequest},
 };
 
+/// Снимок источника и уже опубликованных страниц для продолжения экспорта.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageExportProgress {
     pub source: PathBuf,
@@ -18,12 +19,14 @@ pub struct PageExportProgress {
     pub pages: Vec<(usize, PathBuf, FileStamp)>,
 }
 
+/// Исходные пути и запрошенные новые имена в порядке обработки.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameRequest {
     pub pairs: Vec<(PathBuf, String)>,
 }
 
 impl RenameRequest {
+    /// Создаёт запрос для указанных путей в порядке их передачи.
     pub fn for_retry(&self, paths: &[PathBuf]) -> Self {
         let names: HashMap<_, _> = self.pairs.iter().map(|(p, n)| (p, n)).collect();
         Self {
@@ -120,6 +123,7 @@ pub struct CompressionRequest {
     pub pdf_output_dir: PathBuf,
 }
 
+/// Параметры операции, передаваемые фоновому исполнителю.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OperationRequest {
     Rename(RenameRequest),
@@ -177,6 +181,7 @@ impl Outcome {
     }
 }
 
+/// Изменения файлов, замечания и статистика выполненной операции.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct OperationResult {
     pub new_files: Vec<FileItem>,
@@ -188,6 +193,7 @@ pub struct OperationResult {
 }
 
 impl OperationResult {
+    /// Сводит результат к одному статусу. Отмена имеет приоритет.
     pub fn outcome(&self) -> Outcome {
         if self.cancelled {
             Outcome::Cancelled

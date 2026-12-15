@@ -1,4 +1,4 @@
-//! Rename batches with the original cancellation and rollback semantics.
+//! Пакетное переименование с поддержкой отмены и отката.
 
 use std::{
     collections::HashSet,
@@ -11,7 +11,7 @@ use crate::filesystem::{lexists, move_without_overwriting, temporary_sibling, MA
 
 #[derive(Debug, Default)]
 pub struct RenameOutcome {
-    /// Index and actual path of each completed or recovered item.
+    /// Индекс и фактический путь каждого завершённого или восстановленного элемента.
     pub successes: Vec<(usize, PathBuf)>,
     pub errors: Vec<(usize, io::Error)>,
     pub cancelled: bool,
@@ -35,10 +35,10 @@ fn move_to_temporary(source: &Path) -> io::Result<PathBuf> {
     ))
 }
 
-/// Independent renames preserve completed changes on cancellation. A batch
-/// whose targets overlap vacated sources is staged in temporary names and
-/// rolled back on interruption/failure. The identity key must be the same one
-/// used to plan the paths; the OS independently enforces no-replace moves.
+/// Независимые переименования сохраняют выполненные изменения при отмене.
+/// Если цели пересекаются с освобождаемыми путями, сначала используются временные имена.
+/// При прерывании или ошибке выполняется откат. Ключ сравнения совпадает с планировщиком.
+/// Операционная система отдельно гарантирует перемещение без перезаписи.
 pub fn rename_batch<K: Eq + Hash>(
     sources: &[PathBuf],
     targets: &[PathBuf],
@@ -125,7 +125,7 @@ pub fn rename_batch<K: Eq + Hash>(
         outcome.errors.push(error);
     }
 
-    // Vacate final targets first so original paths can be restored.
+    // Сначала освобождаем конечные пути для восстановления исходных имён.
     outcome.successes.clear();
     let mut remaining_targets = HashSet::new();
     for index in placed.into_iter().rev() {
@@ -165,7 +165,7 @@ pub fn rename_batch<K: Eq + Hash>(
     Ok(outcome)
 }
 
-/// Inspect a batch using the same path identity as its execution.
+/// Проверяет пакет с теми же правилами сравнения путей, что и исполнитель.
 pub fn inspect_plan(
     inputs: &[multifora_core::rename_plan::RenameInput],
 ) -> io::Result<Vec<multifora_core::rename_plan::RenameIssue>> {
@@ -176,7 +176,7 @@ pub fn inspect_plan(
     )
 }
 
-/// Resolve a batch using native path identity and filesystem probes.
+/// Разрешает конфликты с учётом свойств путей и состояния файловой системы.
 pub fn resolve_plan(
     inputs: &[multifora_core::rename_plan::RenameInput],
 ) -> Result<Vec<PathBuf>, multifora_core::rename_plan::RenamePlanError> {
@@ -187,8 +187,8 @@ pub fn resolve_plan(
     )
 }
 
-/// Resolve all absolute paths before mutating files; CWD cannot change the
-/// interpretation of a relative path partway through the transaction.
+/// Вычисляет абсолютные пути до записи, чтобы изменение рабочего каталога
+/// не повлияло на уже начатую транзакцию.
 pub fn execute_batch(
     sources: &[PathBuf],
     targets: &[PathBuf],

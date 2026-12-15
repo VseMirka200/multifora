@@ -1,6 +1,6 @@
-//! Windows desktop integration: per-user Explorer verbs, native shortcuts,
-//! known folders, file opening, and the Explorer-compatible file clipboard.
-//! All operations are explicitly requested by the caller.
+//! Интеграция с Windows: команды Проводника для текущего пользователя, ярлыки,
+//! системные папки, открытие файлов и буфер обмена Проводника.
+//! Каждое действие выполняется по запросу вызывающей стороны.
 use std::{
     ffi::{c_void, OsStr, OsString},
     fs, io,
@@ -127,7 +127,7 @@ pub(super) fn hresult(code: i32) -> io::Result<()> {
 struct Key(Hkey);
 impl Drop for Key {
     fn drop(&mut self) {
-        // SAFETY: this wrapper owns a successful RegCreateKeyExW result.
+        // SAFETY: обёртка владеет ключом, полученным от успешного RegCreateKeyExW.
         unsafe {
             RegCloseKey(self.0);
         }
@@ -145,7 +145,7 @@ fn set_value(root: &str, name: &str, value: &OsStr) -> io::Result<()> {
     )
     .map_err(|_| invalid("Registry string too long"))?;
     let mut key = null_mut();
-    // SAFETY: all string buffers are NUL-terminated; output points to a live HKEY slot.
+    // SAFETY: строки оканчиваются нулём, указатель результата ссылается на действительный HKEY.
     status(unsafe {
         RegCreateKeyExW(
             HKCU,
@@ -160,14 +160,14 @@ fn set_value(root: &str, name: &str, value: &OsStr) -> io::Result<()> {
         )
     })?;
     let key = Key(key);
-    // SAFETY: the UTF-16 allocation remains live for its explicit byte count.
+    // SAFETY: буфер UTF-16 действителен для указанного числа байтов.
     status(unsafe { RegSetValueExW(key.0, name.as_ptr(), 0, REG_SZ, value.as_ptr().cast(), size) })
 }
 fn read_value(root: &str, name: &str) -> io::Result<Option<OsString>> {
     let root = wide_text(root)?;
     let name = wide_text(name)?;
     let mut size = 0u32;
-    // SAFETY: query size only; no output data buffer.
+    // SAFETY: запрашивается только размер, буфер данных не нужен.
     let code = unsafe {
         RegGetValueW(
             HKCU,
@@ -188,7 +188,7 @@ fn read_value(root: &str, name: &str) -> io::Result<Option<OsString>> {
     }
     let mut buffer = vec![0u16; size as usize / 2 + 1];
     size = u32::try_from(buffer.len() * 2).map_err(|_| invalid("Registry string too long"))?;
-    // SAFETY: capacity corresponds to the advertised number of writable bytes.
+    // SAFETY: выделено указанное число доступных для записи байтов.
     status(unsafe {
         RegGetValueW(
             HKCU,
@@ -205,7 +205,7 @@ fn read_value(root: &str, name: &str) -> io::Result<Option<OsString>> {
 }
 fn remove_tree(root: &str) -> io::Result<()> {
     let name = wide_text(root)?;
-    // SAFETY: HKCU is the predefined per-user key, name is NUL-terminated.
+    // SAFETY: HKCU — предопределённый ключ пользователя, имя оканчивается нулём.
     let code = unsafe { RegDeleteTreeW(HKCU, name.as_ptr()) };
     if code == 2 || code == 3 {
         Ok(())
@@ -289,14 +289,14 @@ pub fn unregister_context_menu() -> io::Result<()> {
     Ok(())
 }
 pub fn refresh_shell() {
-    // SAFETY: SHCNE_ASSOCCHANGED with SHCNF_IDLIST requires no item pointers.
+    // SAFETY: уведомление SHCNE_ASSOCCHANGED с SHCNF_IDLIST допускает пустые указатели на объекты.
     unsafe {
         SHChangeNotify(0x0800_0000, 0, null(), null());
     }
 }
 pub fn set_app_user_model_id() -> io::Result<()> {
     let id = wide_text("Multifora.App")?;
-    // SAFETY: stable app identifier, NUL-terminated.
+    // SAFETY: идентификатор приложения постоянен и оканчивается нулём.
     hresult(unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) })
 }
 pub fn open_path(path: &Path) -> io::Result<()> {
@@ -304,7 +304,7 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     fs::metadata(&path)?;
     let path = wide(path.as_os_str())?;
     let verb = wide_text("open")?;
-    // SAFETY: no callbacks or borrowed output pointers. Shell executes the registered verb.
+    // SAFETY: оболочка выполняет зарегистрированное действие без обратных вызовов и выходных указателей.
     let result =
         unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), null(), null(), 1) }
             as isize;
@@ -315,13 +315,13 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Launch the already verified installer through Windows UAC.
+/// Запускает проверенный установщик через Windows UAC.
 pub(crate) fn launch_installer_elevated(path: &Path) -> io::Result<()> {
     let path = crate::paths::absolute_path(path)?;
     let path = wide(path.as_os_str())?;
     let verb = wide_text("runas")?;
     let args = wide_text("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")?;
-    // SAFETY: all strings are NUL-terminated and live for the duration of the call.
+    // SAFETY: строки оканчиваются нулём и действительны до завершения вызова.
     let result = unsafe {
         ShellExecuteW(
             null_mut(),
@@ -345,7 +345,7 @@ struct GlobalMemory(Handle);
 impl Drop for GlobalMemory {
     fn drop(&mut self) {
         if !self.0.is_null() {
-            // SAFETY: allocation is owned unless transferred to the clipboard.
+            // SAFETY: блок памяти принадлежит обёртке до передачи в буфер обмена.
             unsafe {
                 GlobalFree(self.0);
             }
@@ -355,21 +355,21 @@ impl Drop for GlobalMemory {
 struct Clipboard;
 impl Drop for Clipboard {
     fn drop(&mut self) {
-        // SAFETY: OpenClipboard succeeded on this thread.
+        // SAFETY: OpenClipboard успешно вызван в этом потоке.
         unsafe {
             CloseClipboard();
         }
     }
 }
 
-/// DROPFILES followed by a double-NUL-terminated list of wide paths.
+/// Записывает DROPFILES, затем пути UTF-16 с двойным нулём после последнего пути.
 fn file_drop_bytes(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
     if paths.is_empty() {
         return Err(invalid("Нет файлов для копирования"));
     }
     let mut result = vec![0u8; 20];
     result[..4].copy_from_slice(&20u32.to_le_bytes());
-    result[16..20].copy_from_slice(&1u32.to_le_bytes()); // fWide
+    result[16..20].copy_from_slice(&1u32.to_le_bytes()); // fWide включает UTF-16.
     for path in paths {
         let path = crate::paths::absolute_path(path)?;
         for unit in wide(path.as_os_str())? {
@@ -380,20 +380,20 @@ fn file_drop_bytes(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
     Ok(result)
 }
 
-/// Copy the existing files/folders as CF_HDROP, so Explorer can paste them.
-/// owner must be the live HWND of the calling GUI, not a null clipboard owner.
+/// Копирует существующие файлы и папки как CF_HDROP для вставки из Проводника.
+/// Параметр owner должен быть действительным HWND окна вызывающего потока.
 pub fn copy_files_to_clipboard(owner: isize, paths: &[PathBuf]) -> io::Result<usize> {
     if owner == 0 {
         return Err(invalid("Clipboard requires a window handle"));
     }
     let existing: Vec<_> = paths.iter().filter(|path| path.exists()).cloned().collect();
     let data = file_drop_bytes(&existing)?;
-    // SAFETY: allocation has exactly data.len() bytes and is movable.
+    // SAFETY: перемещаемый блок содержит ровно data.len() байтов.
     let mut memory = GlobalMemory(unsafe { GlobalAlloc(GMEM_MOVEABLE, data.len()) });
     if memory.0.is_null() {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: live allocation; copy only after obtaining a non-null writable pointer.
+    // SAFETY: блок действителен, запись начинается после получения ненулевого указателя.
     let destination = unsafe { GlobalLock(memory.0) };
     if destination.is_null() {
         return Err(io::Error::last_os_error());
@@ -402,7 +402,7 @@ pub fn copy_files_to_clipboard(owner: isize, paths: &[PathBuf]) -> io::Result<us
         std::ptr::copy_nonoverlapping(data.as_ptr(), destination.cast(), data.len());
         GlobalUnlock(memory.0);
     }
-    // SAFETY: caller provides the owning window. The guard closes on every exit.
+    // SAFETY: вызывающая сторона передаёт окно-владелец. Обёртка закрывает буфер при любом выходе.
     if unsafe { OpenClipboard(owner as Handle) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -413,7 +413,7 @@ pub fn copy_files_to_clipboard(owner: isize, paths: &[PathBuf]) -> io::Result<us
     if unsafe { SetClipboardData(CF_HDROP, memory.0) }.is_null() {
         return Err(io::Error::last_os_error());
     }
-    memory.0 = null_mut(); // ownership transferred to the OS
+    memory.0 = null_mut(); // Память передана системе.
     Ok(existing.len())
 }
 

@@ -1,5 +1,5 @@
-//! Comparison keys are separate from physical paths. Do not follow symlinks or
-//! require the destination to exist. Errors are propagated before file moves.
+//! Ключи сравнения вычисляются отдельно от физических путей, без перехода
+//! по ссылкам. Цель может отсутствовать. Ошибки возвращаются до перемещения файлов.
 
 use std::{
     ffi::OsString,
@@ -10,7 +10,7 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PathKey(OsString);
 
-/// Absolute lexical path, preserving the original spelling of file names.
+/// Преобразует путь в абсолютный, сохраняя написание имён.
 pub fn absolute_path(path: &Path) -> io::Result<PathBuf> {
     if path.as_os_str().is_empty() {
         return std::env::current_dir();
@@ -58,8 +58,8 @@ fn prefix(value: &[u16], prefix: &str) -> bool {
         .eq(prefix.encode_utf16())
 }
 
-/// Normal Windows paths and their explicit long-path spellings denote the
-/// same location unless the verbatim spelling changes component semantics.
+/// Обычное и длинное написание пути Windows обозначают один объект,
+/// пока префикс длинного пути не меняет интерпретацию компонентов.
 #[cfg(windows)]
 fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
     let tail = if prefix(&value, r"\\?\UNC\") || prefix(&value, r"\\?\unc\") {
@@ -84,7 +84,7 @@ fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
     }
 }
 
-/// Apply invariant Windows lowercase before full case folding.
+/// Перед полной свёрткой регистра применяет инвариантное понижение регистра Windows.
 #[cfg(windows)]
 fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
     #[link(name = "kernel32")]
@@ -107,7 +107,7 @@ fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
     let length = i32::try_from(value.len())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path too long"))?;
     let locale = [0_u16];
-    // SAFETY: invariant locale is NUL-terminated; source is live with explicit length.
+    // SAFETY: имя локали оканчивается нулём, исходный буфер действителен и имеет явную длину.
     let capacity = unsafe {
         LCMapStringEx(
             locale.as_ptr(),
@@ -125,7 +125,7 @@ fn invariant_lower(value: &[u16]) -> io::Result<Vec<u16>> {
         return Err(io::Error::last_os_error());
     }
     let mut result = vec![0; capacity as usize];
-    // SAFETY: destination is separately allocated with the requested capacity.
+    // SAFETY: для результата выделен отдельный буфер нужного размера.
     let written = unsafe {
         LCMapStringEx(
             locale.as_ptr(),
@@ -163,8 +163,8 @@ fn fold_wide(value: &[u16]) -> Vec<u16> {
     result
 }
 
-/// A lexical, case-insensitive queue identity, not a file ID or a security
-/// boundary. Hardlinks and junctions are deliberately not resolved.
+/// Строит нечувствительный к регистру ключ очереди по компонентам пути.
+/// Жёсткие ссылки и точки соединения не разрешаются. Ключ не подходит для проверки доступа.
 pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     let full = absolute_path(path)?;
     #[cfg(windows)]
@@ -181,7 +181,7 @@ pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
-        // Preserve invalid UTF-8 bytes rather than merging unrelated names.
+        // Сохраняем некорректные байты UTF-8, чтобы разные имена не совпали.
         let mut result = Vec::new();
         let mut bytes = full.as_os_str().as_bytes();
         while !bytes.is_empty() {
@@ -211,8 +211,8 @@ pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     }
 }
 
-/// Win32 APIs that do not opt into longPathAware need explicit verbatim paths.
-/// Use the absolute spelling, not a folded comparison key.
+/// Добавляет префикс длинного пути для функций Win32 без поддержки longPathAware.
+/// Использует исходное написание абсолютного пути.
 #[cfg(windows)]
 pub(crate) fn wide_api_path(path: &Path) -> io::Result<Vec<u16>> {
     let full = absolute_path(path)?;

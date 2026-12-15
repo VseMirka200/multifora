@@ -1,43 +1,15 @@
-use std::{
-    collections::BTreeSet,
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-};
+use multifora_platform::filesystem::ScratchDir;
+use std::{collections::BTreeSet, fs, path::Path};
 
 use multifora_core::{formats::FileType, templates::MetadataField::*};
 use multifora_platform::metadata::{
     file_stamp, read_file_item, refresh_file_item, RenameMetadataCache,
 };
 
-struct TestDir(PathBuf);
-impl TestDir {
-    fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let path = std::env::temp_dir().join(format!(
-                "multifora-meta-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => panic!("{error}"),
-            }
-        }
-    }
-}
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
 fn reads_file_snapshot_and_stamp() {
-    let dir = TestDir::new();
-    let path = dir.0.join("Документ.PDF");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let path = dir.path().join("Документ.PDF");
     fs::write(&path, b"first").unwrap();
     let mut item = read_file_item(&path, true).unwrap();
     assert_eq!(item.size, 5);
@@ -49,18 +21,18 @@ fn reads_file_snapshot_and_stamp() {
     assert!(refresh_file_item(&mut item).unwrap());
     assert_eq!(item.size, 13);
     assert_ne!(file_stamp(&path).unwrap(), first);
-    assert!(file_stamp(&dir.0).is_err());
-    let folder = read_file_item(&dir.0, true).unwrap();
+    assert!(file_stamp(dir.path()).is_err());
+    let folder = read_file_item(dir.path(), true).unwrap();
     assert_eq!(folder.file_type, FileType::Folder);
-    assert!(read_file_item(&dir.0, false).is_err());
+    assert!(read_file_item(dir.path(), false).is_err());
     fs::remove_file(&path).unwrap();
     assert!(!refresh_file_item(&mut item).unwrap());
 }
 
 #[test]
 fn actual_image_headers_exif_and_revision_cache() {
-    let dir = TestDir::new();
-    let path = dir.0.join("photo.jpg");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let path = dir.path().join("photo.jpg");
     fs::write(&path, include_bytes!("fixtures/photo.jpg")).unwrap();
     let mut cache = RenameMetadataCache::default();
     let fields = BTreeSet::from([Parent, Size, Created, Modified, Width, Height, ExifDate]);
@@ -85,8 +57,8 @@ fn actual_image_headers_exif_and_revision_cache() {
 
 #[test]
 fn missing_and_folder_metadata_remain_best_effort() {
-    let dir = TestDir::new();
-    let folder = dir.0.join("Archive");
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let folder = dir.path().join("Archive");
     fs::create_dir(&folder).unwrap();
     let mut cache = RenameMetadataCache::default();
     let fields = BTreeSet::from([Parent, Size, Width, Height, ExifDate]);
@@ -103,7 +75,7 @@ fn missing_and_folder_metadata_remain_best_effort() {
 
 #[test]
 fn image_fixtures_preserve_dimensions_and_capture_dates() {
-    let dir = TestDir::new();
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut cache = RenameMetadataCache::default();
     let fields = BTreeSet::from([Width, Height, ExifDate]);
     for (name, bytes, has_exif) in [
@@ -128,7 +100,7 @@ fn image_fixtures_preserve_dimensions_and_capture_dates() {
             true,
         ),
     ] {
-        let path = dir.0.join(name);
+        let path = dir.path().join(name);
         fs::write(&path, bytes).unwrap();
         let metadata = cache.read(&path, &fields, true);
         assert_eq!(metadata[&Width], "16", "{name}");

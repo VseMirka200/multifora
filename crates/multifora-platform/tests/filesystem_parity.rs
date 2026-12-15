@@ -4,10 +4,7 @@ use std::{
     cell::Cell,
     fs, io,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Barrier,
-    },
+    sync::{Arc, Barrier},
     thread,
 };
 
@@ -16,31 +13,19 @@ use multifora_core::rename_plan::{
     RenameIssueKind, RenamePlanError,
 };
 use multifora_platform::{
-    filesystem::{lexists, move_without_overwriting, AtomicOutput},
+    filesystem::{lexists, move_without_overwriting, AtomicOutput, ScratchDir},
     rename::rename_batch,
 };
 
-struct TestDir(PathBuf);
+struct TestDir(ScratchDir);
 
 impl TestDir {
     fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let path = std::env::temp_dir().join(format!(
-                "multifora-rust-test-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => panic!("test directory: {error}"),
-            }
-        }
+        Self(ScratchDir::new(&std::env::temp_dir()).unwrap())
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path().join(name)
     }
 
     fn file(&self, name: &str, data: &[u8]) -> PathBuf {
@@ -50,13 +35,7 @@ impl TestDir {
     }
 
     fn count(&self) -> usize {
-        fs::read_dir(&self.0).unwrap().count()
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::read_dir(self.0.path()).unwrap().count()
     }
 }
 
@@ -67,6 +46,16 @@ fn pair(dir: &TestDir) -> [PathBuf; 2] {
         dir.file("first.txt", b"first"),
         dir.file("second.txt", b"second"),
     ]
+}
+
+#[test]
+fn scratch_dir_resolves_relative_parent_and_cleans_up() {
+    let scratch = ScratchDir::new(Path::new(".")).unwrap();
+    let path = scratch.path().to_owned();
+    assert!(path.is_absolute());
+    fs::write(path.join("temporary.txt"), b"temporary").unwrap();
+    drop(scratch);
+    assert!(!lexists(&path).unwrap());
 }
 
 #[test]
@@ -211,7 +200,7 @@ fn native_move_handles_directories_and_case_only_changes() {
     let target = dir.path("CASE.txt");
     move_without_overwriting(&source, &target).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"keep");
-    assert!(fs::read_dir(&dir.0)
+    assert!(fs::read_dir(dir.0.path())
         .unwrap()
         .any(|entry| entry.unwrap().file_name() == "CASE.txt"));
 }

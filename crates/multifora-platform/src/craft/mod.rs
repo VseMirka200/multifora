@@ -1,4 +1,4 @@
-//! Native ArtCraft CLI discovery and typed commands.
+//! Поиск локальных движков ArtCraft и типизированные команды.
 mod bridge;
 mod frames;
 mod locator;

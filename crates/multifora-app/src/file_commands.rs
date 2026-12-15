@@ -1,5 +1,5 @@
-//! One-item rename is intentionally stricter than batch rename: no automatic
-//! conflict suffix and no replacement of existing paths.
+//! Переименование отдельной строки требует свободного целевого имени.
+//! Автоматический суффикс применяется только при пакетном переименовании.
 use std::{collections::HashSet, io, path::Path};
 
 use multifora_core::{
@@ -43,8 +43,8 @@ pub struct Removal {
     pub errors: Vec<String>,
 }
 
-/// Keep failed rows in the queue. Folders are only recycled when the caller
-/// explicitly requests this separately from files.
+/// При ошибке строка остаётся в очереди. Перемещение папок в корзину
+/// требует отдельного подтверждения вызывающей стороны.
 pub fn remove_selected(
     queue: &mut Queue,
     ids: &HashSet<QueueId>,

@@ -1,4 +1,4 @@
-//! File snapshots and natural ordering. Paths stay as native OsString/PathBuf.
+//! Снимки файлов и естественная сортировка с сохранением исходного представления путей.
 
 use std::{
     ffi::{OsStr, OsString},
@@ -7,6 +7,7 @@ use std::{
 
 use crate::{formats::FileType, unicode::casefold};
 
+/// Снимок записи очереди с исходным путём и метаданными отображения.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileItem {
     pub path: PathBuf,
@@ -57,6 +58,7 @@ impl FileItem {
     }
 }
 
+/// Сведения о файле, зафиксированные для фоновой операции.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperationFile {
     pub path: PathBuf,
@@ -78,15 +80,16 @@ impl From<&FileItem> for OperationFile {
     }
 }
 
+/// Компонент ключа естественной сортировки.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NaturalPart {
-    // Decimal integer with unbounded precision. Leading zeros are ignored.
+    // Длина и значащие цифры десятичного числа произвольной точности.
     Number(usize, String),
     Text(String),
 }
 
-// Unicode decimal digits are contiguous groups of ten. Table obtained from
-// the Unicode Nd property, not the broader numeric/isdigit category.
+// Десятичные цифры Unicode идут непрерывными группами по десять.
+// Таблица содержит начала групп из категории Nd.
 const DECIMAL_ZEROES: &[u32] = &[
     0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66,
     0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90,
@@ -98,6 +101,9 @@ const DECIMAL_ZEROES: &[u32] = &[
 ];
 
 pub(crate) fn decimal_digit(ch: char) -> Option<char> {
+    if ch.is_ascii() {
+        return ch.is_ascii_digit().then_some(ch);
+    }
     let code = u32::from(ch);
     let index = DECIMAL_ZEROES
         .partition_point(|zero| *zero <= code)
@@ -106,37 +112,30 @@ pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     (value < 10).then(|| char::from(b'0' + value as u8))
 }
 
-/// Splits the name into text segments and numeric runs, retaining empty text
-/// segments and recognizing decimal digits outside ASCII.
+/// Разбивает имя на текст и последовательности десятичных цифр Unicode.
+/// Пустые текстовые части сохраняются для порядка сравнения.
 pub fn natural_sort_key(value: &str) -> Vec<NaturalPart> {
     let mut parts = Vec::new();
-    let mut text = String::new();
-    let mut digits = String::new();
-    let push_number = |parts: &mut Vec<NaturalPart>, digits: &mut String| {
-        let significant = digits.trim_start_matches('0');
-        parts.push(NaturalPart::Number(
-            significant.len(),
-            significant.to_owned(),
-        ));
-        digits.clear();
-    };
-    for ch in value.chars() {
+    let mut text_start = 0;
+    let mut number: Option<String> = None;
+    for (index, ch) in value.char_indices() {
         if let Some(digit) = decimal_digit(ch) {
-            if digits.is_empty() {
-                parts.push(NaturalPart::Text(casefold(&text)));
-                text.clear();
+            let digits = number.get_or_insert_with(|| {
+                parts.push(NaturalPart::Text(casefold(&value[text_start..index])));
+                String::new()
+            });
+            if digit != '0' || !digits.is_empty() {
+                digits.push(digit);
             }
-            digits.push(digit);
-        } else {
-            if !digits.is_empty() {
-                push_number(&mut parts, &mut digits);
-            }
-            text.push(ch);
+        } else if let Some(digits) = number.take() {
+            parts.push(NaturalPart::Number(digits.len(), digits));
+            text_start = index;
         }
     }
-    if !digits.is_empty() {
-        push_number(&mut parts, &mut digits);
+    if let Some(digits) = number {
+        parts.push(NaturalPart::Number(digits.len(), digits));
+        text_start = value.len();
     }
-    parts.push(NaturalPart::Text(casefold(&text)));
+    parts.push(NaturalPart::Text(casefold(&value[text_start..])));
     parts
 }

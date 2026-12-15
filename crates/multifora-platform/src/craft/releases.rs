@@ -1,5 +1,6 @@
-//! Stable release discovery using official GitHub metadata and rate-limit backoff.
-use super::{install::http_client, locator::version_key, EngineRelease};
+//! Поиск стабильных выпусков через GitHub с паузой при превышении лимита запросов.
+use super::{install::http_client, EngineRelease};
+use crate::version::version_key;
 use crate::worker::Cancellation;
 use multifora_core::formats::Engine;
 use serde_json::Value;

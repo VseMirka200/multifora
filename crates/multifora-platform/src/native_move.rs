@@ -1,5 +1,5 @@
-//! OS primitives with atomic no-replace semantics.
-//! Never emulate a rename with an existence check followed by std::fs::rename.
+//! Системные операции атомарного перемещения без перезаписи.
+//! Проверка существования перед обычным переименованием допускает гонку.
 
 use std::{io, path::Path};
 
@@ -12,8 +12,8 @@ pub fn move_new(source: &Path, target: &Path) -> io::Result<()> {
 
     let source = crate::paths::wide_api_path(source)?;
     let target = crate::paths::wide_api_path(target)?;
-    // SAFETY: both buffers are live NUL-terminated UTF-16 paths. Zero flags
-    // forbid replacing an existing target and forbid a cross-volume copy.
+    // SAFETY: оба буфера путей UTF-16 действительны и оканчиваются нулём.
+    // Нулевые флаги запрещают замену цели и копирование между томами.
     let result = unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 0) };
     if result == 0 {
         Err(io::Error::last_os_error())
@@ -48,8 +48,8 @@ pub fn move_new(source: &Path, target: &Path) -> io::Result<()> {
     };
     let source = encode(source)?;
     let target = encode(target)?;
-    // SAFETY: C strings are live and terminated, AT_FDCWD selects ordinary
-    // path resolution. RENAME_NOREPLACE is atomic on supported filesystems.
+    // SAFETY: строки C действительны и оканчиваются нулём. AT_FDCWD задаёт обычное
+    // разрешение путей. RENAME_NOREPLACE атомарен на поддерживаемых файловых системах.
     let result = unsafe {
         renameat2(
             AT_FDCWD,

@@ -1,8 +1,8 @@
-//! Verified on-demand installation of the pinned ArtCraft release archives.
+//! Установка закреплённых версий ArtCraft из проверенных архивов по требованию.
 use super::{
-    execute_cli, find_cli, locator::version_key, CliOutput, CraftRunner, EngineLocator,
-    EngineRelease, Installation,
+    execute_cli, find_cli, CliOutput, CraftRunner, EngineLocator, EngineRelease, Installation,
 };
+use crate::version::version_key;
 use crate::{
     filesystem::{move_without_overwriting, ScratchDir},
     worker::Cancellation,
@@ -131,8 +131,8 @@ fn download_from(
     output.flush()
 }
 
-// Windows-safe archive names, checked on every target OS. Reject device names,
-// streams, alternate separators, dot components and casefold collisions.
+// На всех ОС действуют правила имён Windows. Запрещены имена устройств, потоки,
+// лишние разделители, компоненты с точкой и коллизии после свёртки регистра.
 fn archive_path(name: &str) -> io::Result<PathBuf> {
     let name = name.strip_suffix('/').unwrap_or(name);
     let mut path = PathBuf::new();
@@ -191,7 +191,7 @@ fn extract_archive(
     for index in 0..archive.len() {
         cancel.checkpoint()?;
         let mut member = archive.by_index(index).map_err(io::Error::other)?;
-        // Reject invalid UTF-8 names before applying platform-safe path validation.
+        // Перед проверкой пути отклоняем имена с некорректным UTF-8.
         let member_name = member.name().map_err(io::Error::other)?;
         let relative = archive_path(member_name.as_ref())?;
         if member
@@ -523,8 +523,8 @@ impl EngineInstaller {
     }
 }
 
-/// One operation batch caches successful preparation and installation failures
-/// to avoid downloading the same archive for each source file.
+/// Кеширует результат подготовки движка на время пакета, включая ошибки установки.
+/// Это позволяет не загружать один архив повторно для каждого файла.
 pub struct InstallingRunner {
     pub installer: EngineInstaller,
     prepared: HashMap<Engine, Result<PathBuf, (io::ErrorKind, String)>>,

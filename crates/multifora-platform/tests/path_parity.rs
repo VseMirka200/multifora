@@ -1,7 +1,4 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
 use multifora_core::{rename_plan::RenameInput, unicode::casefold};
 use multifora_platform::{
@@ -70,8 +67,8 @@ fn windows_unc_drive_and_verbatim_spelling() {
 #[test]
 fn non_unicode_names_are_not_lossy() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-    let a = PathBuf::from(OsString::from_vec(vec![b'a', 0xff]));
-    let b = PathBuf::from(OsString::from_vec(vec![b'a', 0xfe]));
+    let a = std::path::PathBuf::from(OsString::from_vec(vec![b'a', 0xff]));
+    let b = std::path::PathBuf::from(OsString::from_vec(vec![b'a', 0xfe]));
     assert_ne!(
         normalized_path_key(&a).unwrap(),
         normalized_path_key(&b).unwrap()
@@ -80,28 +77,8 @@ fn non_unicode_names_are_not_lossy() {
 
 #[test]
 fn real_long_path_rename_and_publish() {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let root = loop {
-        let root = std::env::temp_dir().join(format!(
-            "multifora-path-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        match fs::create_dir(&root) {
-            Ok(()) => break root,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => panic!("{error}"),
-        }
-    };
-    struct Cleanup(PathBuf);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-    let _cleanup = Cleanup(root.clone());
-    let mut folder = root;
+    let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut folder = root.path().to_owned();
     for _ in 0..5 {
         folder = folder.join("long-folder-".repeat(5));
     }

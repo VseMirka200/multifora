@@ -1,4 +1,4 @@
-//! Normalize the original Multifora JSON profile without GUI state.
+//! Нормализация JSON-профиля Multifora без зависимостей от интерфейса.
 use crate::{files::decimal_digit, template_library::normalize_saved_templates};
 use serde_json::{json, Map, Value};
 
@@ -113,6 +113,7 @@ impl Default for SavedSettings {
     }
 }
 
+/// Читает настройки профиля, учитывая прежние представления и значения по умолчанию.
 pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
     let null = Value::Null;
     let get = |key: &str| data.get(key).unwrap_or(&null);
@@ -232,7 +233,7 @@ impl SavedSettings {
         })
     }
 
-    /// Keep unknown JSON fields during migration; keep the legacy sort schema.
+    /// При записи сохраняет неизвестные поля JSON и прежнюю схему сортировки.
     pub fn profile_json(&self, previous: &Map<String, Value>) -> Map<String, Value> {
         let mut result = previous.clone();
         let Value::Object(mut values) = self.normalized_json() else {

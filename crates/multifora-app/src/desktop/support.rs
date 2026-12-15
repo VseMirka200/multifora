@@ -172,15 +172,15 @@ impl Desktop {
         let p = self.palette;
         let mut action = None;
         egui::ScrollArea::vertical().id_salt("support_page").show(ui,|ui|{
-            for (key,icon,title,description) in [
-                ("guide",theme::Icon::Guide,"Руководство","Настройка операций и обработка файлов."),
-                ("updates",theme::Icon::Updates,"Проверить обновления","Посмотреть, доступна ли новая версия."),
-                ("document",theme::Icon::Document,"Журнал операций","Посмотреть ход операций и сообщения об ошибках."),
-                ("feedback",theme::Icon::Queue,"Обратная связь","Сообщить об ошибке, задать вопрос или предложить улучшение."),
-                ("help",theme::Icon::Help,"О программе","Версия и сведения о проекте."),
+            for (key,icon,title) in [
+                ("guide",theme::Icon::Guide,"Руководство"),
+                ("updates",theme::Icon::Updates,"Проверить обновления"),
+                ("document",theme::Icon::Document,"Журнал операций"),
+                ("feedback",theme::Icon::Queue,"Обратная связь"),
+                ("help",theme::Icon::Help,"О программе"),
             ]{
                 let enabled=key!="updates"||!self.support_state.busy();
-                let response=ui.add_enabled_ui(enabled,|ui|theme::support_card(ui,p,icon,title,description)).inner;
+                let response=ui.add_enabled_ui(enabled,|ui|theme::support_card(ui,p,icon,title)).inner;
                 if response.clicked(){action=Some(key);}
                 if key=="updates"&&!self.support_state.feedback.is_empty(){
                     theme::card(p).show(ui,|ui|{
@@ -226,24 +226,21 @@ impl Desktop {
             return;
         }
         let mut licenses = false;
-        let size = [510.0, 340.0];
+        let size = [490.0, 300.0];
         let palette = self.palette;
         let close = theme::dialog(ctx, self.palette, "О программе", size, |ui| {
-            ui.add_space(12.0);
-            ui.allocate_ui_with_layout([ui.available_width(), 264.0].into(), egui::Layout::top_down(egui::Align::Center), |ui| {
+            ui.vertical_centered(|ui| {
                     if let Some(texture) = theme::app_icon_texture(ui.ctx()) {
-                        ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(Vec2::splat(52.0)));
+                        ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(Vec2::splat(44.0)));
                     }
                     ui.label(RichText::new("Мультифора").size(22.0).strong().color(palette.text));
                     egui::Frame::new().fill(palette.surface).corner_radius(10)
                         .stroke(egui::Stroke::new(1.0_f32, palette.border))
                         .inner_margin(egui::Margin::symmetric(10, 4))
                         .show(ui, |ui| ui.add(egui::Label::new(RichText::new(concat!("Версия: ", env!("CARGO_PKG_VERSION"))).size(13.0).color(palette.muted)).wrap_mode(egui::TextWrapMode::Extend)));
-                    ui.add_space(8.0);
+                    ui.add_space(theme::FIELD_GAP);
                     ui.label("Мультифора — приложение с открытым исходным кодом для пакетной обработки документов и изображений в Windows.");
-                    ui.separator();
                     ui.label("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF");
-                    ui.add_space(4.0);
                     ui.label("Конвертация, объединение и сжатие используют CLI, разработанные");
                     ui.allocate_ui_with_layout(
                         [274.0, 0.0].into(),

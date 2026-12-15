@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use multifora_core::{
-    files::{natural_sort_key, FileItem, OperationFile},
+    files::{natural_sort_key, FileItem, NaturalPart, OperationFile},
     formats::FileType,
     operations::{
         compressed_name, converted_name, ConversionOutputMode, OperationIssue, OperationResult,
@@ -19,6 +19,25 @@ fn natural_sort_uses_decimal_digits_and_full_fold() {
             < natural_sort_key("file100000000000000000000")
     );
     assert!(natural_sort_key("2") < natural_sort_key("a"));
+}
+
+#[test]
+fn natural_sort_preserves_empty_segments_and_zero_runs() {
+    use NaturalPart::{Number, Text};
+
+    assert_eq!(natural_sort_key(""), vec![Text(String::new())]);
+    assert_eq!(
+        natural_sort_key("٠0É００7地０"),
+        vec![
+            Text(String::new()),
+            Number(0, String::new()),
+            Text("é".into()),
+            Number(1, "7".into()),
+            Text("地".into()),
+            Number(0, String::new()),
+            Text(String::new()),
+        ]
+    );
 }
 
 #[test]

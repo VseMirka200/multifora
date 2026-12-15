@@ -1,5 +1,5 @@
-//! The desktop event loop owns this state. Workers never touch the GUI;
-//! results are applied on the owning thread, with immutable request snapshots.
+//! Контроллер принадлежит потоку интерфейса. Фоновые задачи получают неизменяемые
+//! снимки запросов, а контроллер применяет их результаты в потоке интерфейса.
 use std::{
     collections::{HashSet, VecDeque},
     io,
@@ -359,7 +359,7 @@ impl Controller {
     }
 
     fn poll_import(&mut self) {
-        // Limit each GUI tick; large batches must not starve the event loop.
+        // Ограничиваем работу за кадр, чтобы большие очереди не блокировали интерфейс.
         for _ in 0..8 {
             let Some(job) = self.scan.as_mut() else {
                 break;
@@ -388,6 +388,7 @@ impl Controller {
         }
     }
 
+    /// Проверяет запрос конвертации и фиксирует выбранные файлы.
     pub fn prepare_conversion(&self, req: ConversionRequest) -> io::Result<PreparedOperation> {
         if req.output_mode == ConversionOutputMode::Ask {
             return Err(invalid("Выберите способ сохранения результатов"));
@@ -418,6 +419,7 @@ impl Controller {
         })
     }
 
+    /// Проверяет запрос сжатия и фиксирует выбранные файлы.
     pub fn prepare_compression(&self, req: CompressionRequest) -> io::Result<PreparedOperation> {
         if req.compression_type == CompressionKind::Image
             && req.image_output_mode == ImageOutputMode::Custom
@@ -486,7 +488,7 @@ impl Controller {
             .collect()
     }
 
-    /// The UI must have confirmed the immutable request before invoking start.
+    /// Запускает операцию после того, как интерфейс подтвердил неизменяемый запрос.
     pub fn start(&mut self, prepared: PreparedOperation) -> io::Result<()> {
         if let Some(reason) = self.block_reason() {
             return Err(invalid(reason));
@@ -663,6 +665,7 @@ impl Controller {
         }
     }
 
+    /// Принимает события фоновых задач и обновляет состояние интерфейса.
     pub fn poll(&mut self) {
         self.poll_import();
         self.poll_operation();
@@ -676,6 +679,7 @@ impl Controller {
         }
     }
 
+    /// Восстанавливает запрос повторной попытки по последнему результату.
     pub fn retry(&self) -> io::Result<PreparedOperation> {
         let mut request = self
             .last_request
@@ -745,8 +749,8 @@ impl Controller {
     }
 }
 
-/// Conversion previews use the original source folder/output mode and the
-/// selected format; rows outside the operation selection retain original data.
+/// Предпросмотр использует исходную папку, режим вывода и выбранный формат.
+/// Строки вне области операции сохраняют исходные значения.
 pub fn refresh_conversion_preview(queue: &mut Queue, req: &ConversionRequest) {
     queue.reset_previews();
     let (ids, _) = queue.selected_ids(true, true);
@@ -796,7 +800,7 @@ pub fn refresh_compression_preview(queue: &mut Queue, req: &CompressionRequest) 
     }
 }
 
-/// Distinct actual formats in the selected queue, in the registry's order.
+/// Возвращает форматы выбранных строк без повторов, в порядке реестра.
 pub fn source_formats(queue: &Queue, category: Category) -> Vec<Format> {
     let files = queue.selected_files(false, true);
     category
