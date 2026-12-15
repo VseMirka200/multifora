@@ -753,10 +753,6 @@ pub fn navigation_button(
     };
     let text_id = egui::IdSalt::new("navigation_text");
     let label = egui::RichText::new(text).color(color);
-    let label = match style {
-        NavigationStyle::Toolbar => label,
-        NavigationStyle::Sidebar => label.size(13.0),
-    };
     let button = egui::Button::new((icon.image(ui, tone, NAV_ICON_SIZE), label.atom_id(text_id)))
         .min_size(min_size)
         .gap(GAP)
@@ -784,7 +780,7 @@ pub fn navigation_button(
 
 pub fn support_card(ui: &mut egui::Ui, p: Palette, icon: Icon, title: &str) -> egui::Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ACTION), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 42.0), egui::Sense::click());
     let hover = ui.ctx().animate_bool_with_time(
         response.id.with("hover"),
         response.hovered() || response.has_focus(),

@@ -54,7 +54,7 @@ impl RenameEditor {
         let before_data = self.data.clone();
         let mut action = None;
         let share = if self.rule == "Нумерация" {
-            0.33
+            0.35
         } else {
             0.275
         };
@@ -63,7 +63,9 @@ impl RenameEditor {
             ui.vertical(|ui| {
                 ui.set_width(rule_width);
                 let label = theme::field_label(ui, "Правило");
-                theme::combo_box("rename_rule", rule_width)
+                egui::ComboBox::from_id_salt("rename_rule")
+                    .width(rule_width)
+                    .wrap_mode(egui::TextWrapMode::Truncate)
                     .selected_text(&self.rule)
                     .show_ui(ui, |ui| {
                         for rule in RENAME_RULES {
@@ -102,7 +104,7 @@ impl RenameEditor {
                             ui,
                             ["С начала", "С конца"],
                             |ui, data| {
-                                number(ui, data, "count", "Символов", 1..=100);
+                                number(ui, data, "count", "Символов", 1..=100, 72.0, false);
                             },
                         );
                     }
@@ -224,13 +226,14 @@ impl RenameEditor {
             ),
             _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
         }
-        ui.horizontal_top(|ui| {
-            for (key, label, range) in [
+        ui.columns_const(|columns: &mut [egui::Ui; 3]| {
+            for (column, (key, label, range)) in columns.iter_mut().zip([
                 ("start", "Начало", 1..=9999),
                 ("step", "Шаг", 1..=100),
                 ("digits", "Цифры", 1..=6),
-            ] {
-                number(ui, &mut self.data, key, label, range);
+            ]) {
+                let width = column.available_width();
+                number(column, &mut self.data, key, label, range, width, true);
             }
         });
     }
@@ -407,18 +410,96 @@ fn number(
     key: &str,
     label: &str,
     range: std::ops::RangeInclusive<i64>,
+    width: f32,
+    steppers: bool,
 ) {
-    const NUMBER_WIDTH: f32 = 72.0;
     let mut value = data[key].as_i64().unwrap_or(*range.start());
     let previous = value;
     ui.vertical(|ui| {
         let field_label = theme::field_label(ui, label);
-        ui.add_sized(
-            [NUMBER_WIDTH.min(ui.available_width()), theme::CONTROL],
-            // egui использует этот шаг и для клавиатуры, и для AccessKit.
-            egui::DragValue::new(&mut value).range(range).speed(1.0),
-        )
-        .labelled_by(field_label.id);
+        let field_width = width.min(ui.available_width());
+        let response = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let arrow_width = if steppers { 18.0 } else { 0.0 };
+            let value_size = egui::vec2((field_width - arrow_width).max(0.0), theme::CONTROL);
+            ui.allocate_ui_with_layout(
+                value_size,
+                egui::Layout::top_down_justified(egui::Align::Min),
+                |ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut value)
+                            .range(range.clone())
+                            .speed(1.0)
+                            .clip_text(true)
+                            .min_size(value_size),
+                    )
+                    .labelled_by(field_label.id);
+                },
+            );
+            if steppers {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                    ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let size = egui::vec2(arrow_width, theme::CONTROL / 2.0);
+                    for (step, action) in [(1, "Увеличить"), (-1, "Уменьшить")] {
+                        let next = value.saturating_add(step);
+                        let response = ui
+                            .add_enabled(
+                                range.contains(&next),
+                                egui::Button::new("").min_size(size),
+                            )
+                            .accessible_name(format!("{action} «{label}»"));
+                        let center = response.rect.center();
+                        let direction = -(step as f32);
+                        let color = ui.visuals().widgets.inactive.fg_stroke.color;
+                        ui.painter().add(egui::Shape::convex_polygon(
+                            vec![
+                                center + egui::vec2(-4.0, -2.0 * direction),
+                                center + egui::vec2(4.0, -2.0 * direction),
+                                center + egui::vec2(0.0, 2.0 * direction),
+                            ],
+                            color.gamma_multiply(if response.enabled() { 1.0 } else { 0.42 }),
+                            egui::Stroke::NONE,
+                        ));
+                        if response.clicked() {
+                            value = next;
+                        }
+                    }
+                });
+            }
+        });
+        if response.response.contains_pointer() && ui.is_enabled() {
+            let steps = ui.input_mut(|input| {
+                let steps = input
+                    .events
+                    .iter()
+                    .filter_map(|event| match event {
+                        egui::Event::MouseWheel {
+                            delta,
+                            source: egui::MouseWheelSource::Wheel | egui::MouseWheelSource::Unknown,
+                            modifiers,
+                            ..
+                        } if *modifiers == egui::Modifiers::NONE
+                            && delta.y.abs() > delta.x.abs() =>
+                        {
+                            Some(delta.y.signum() as i64)
+                        }
+                        _ => None,
+                    })
+                    .sum::<i64>();
+                if steps != 0 {
+                    input.smooth_scroll_delta.y = 0.0;
+                }
+                steps
+            });
+            if steps != 0 {
+                value = value
+                    .saturating_add(steps)
+                    .clamp(*range.start(), *range.end());
+                ui.ctx().request_repaint();
+            }
+        }
     });
     if value != previous {
         data.insert(key.into(), json!(value));

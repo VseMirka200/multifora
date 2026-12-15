@@ -353,8 +353,17 @@ impl Controller {
             self.log("Ошибка фонового потока чтения", "ERROR");
         }
         self.queue.apply_sort();
-        self.status = job.summary.text();
-        self.log(&self.status, "INFO");
+        let summary = job.summary.text();
+        self.log(&summary, "INFO");
+        self.status = if job.summary.duplicates > 0
+            || job.summary.unsupported > 0
+            || job.summary.unavailable > 0
+            || job.summary.cancelled
+        {
+            summary
+        } else {
+            String::new()
+        };
         self.last_import = Some(job.summary);
     }
 

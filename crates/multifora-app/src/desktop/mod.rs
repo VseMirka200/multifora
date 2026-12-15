@@ -845,16 +845,6 @@ impl Desktop {
     }
     fn queue_toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if !self.app.queue.rows().is_empty() {
-                if theme::icon_button(ui, theme::Icon::AddFile, "Добавить файлы").clicked()
-                {
-                    self.add_files();
-                }
-                if theme::icon_button(ui, theme::Icon::AddFolder, "Добавить папку").clicked()
-                {
-                    self.add_folder();
-                }
-            }
             let selected_extensions = self.app.queue.filter.extensions.len();
             let extension_label = if selected_extensions == extension_options().len() {
                 "Расширения".to_owned()
@@ -1540,7 +1530,13 @@ impl Desktop {
         } else {
             0.0
         };
-        ACTION + ui.text_style_height(&egui::TextStyle::Small) + spacing + result_height
+        let status_height =
+            if !self.app.status.is_empty() || self.app.queue.counts().hidden_checked > 0 {
+                ui.text_style_height(&egui::TextStyle::Small) + spacing
+            } else {
+                0.0
+            };
+        ACTION + status_height + result_height
     }
 
     fn footer(&mut self, ui: &mut egui::Ui) {
@@ -1591,39 +1587,34 @@ impl Desktop {
     }
 
     fn footer_info(&mut self, ui: &mut egui::Ui) {
-        let counts = self.app.queue.counts();
-        let in_work = if counts.checked + counts.hidden_checked == 0 {
-            counts.visible
-        } else {
-            counts.checked
-        };
-        let line_height = ui.text_style_height(&egui::TextStyle::Small);
-        ui.allocate_ui_with_layout(
-            Vec2::new(ui.available_width(), line_height),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.small(format!("В работу: {in_work} {}", file_count_label(in_work)));
-                if counts.hidden_checked > 0 {
-                    ui.label(
-                        RichText::new(format!("Скрыто отмеченных: {}", counts.hidden_checked))
-                            .small()
-                            .color(self.palette.warning),
-                    );
-                }
-                if !self.app.status.is_empty() {
-                    ui.add_space(theme::GAP);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&self.app.status)
+        let hidden_checked = self.app.queue.counts().hidden_checked;
+        if hidden_checked > 0 || !self.app.status.is_empty() {
+            let line_height = ui.text_style_height(&egui::TextStyle::Small);
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), line_height),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    if hidden_checked > 0 {
+                        ui.label(
+                            RichText::new(format!("Скрыто отмеченных: {hidden_checked}"))
                                 .small()
-                                .color(self.palette.muted),
+                                .color(self.palette.warning),
+                        );
+                    }
+                    if !self.app.status.is_empty() {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&self.app.status)
+                                    .small()
+                                    .color(self.palette.muted),
+                            )
+                            .truncate(),
                         )
-                        .truncate(),
-                    )
-                    .on_hover_text(&self.app.status);
-                }
-            },
-        );
+                        .on_hover_text(&self.app.status);
+                    }
+                },
+            );
+        }
         if let Some(result) = &self.app.last_result {
             let summary = results::summary(result);
             ui.add(egui::Label::new(&summary).truncate())
@@ -1926,14 +1917,6 @@ enum RowAction {
 }
 fn table_heading(palette: theme::Palette, label: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).strong().color(palette.text)).frame(false)
-}
-
-fn file_count_label(count: usize) -> &'static str {
-    match (count % 10, count % 100) {
-        (1, tail) if tail != 11 => "файл",
-        (2..=4, tail) if !(12..=14).contains(&tail) => "файла",
-        _ => "файлов",
-    }
 }
 
 fn conversion_target_label(format: Format) -> &'static str {
@@ -2636,11 +2619,11 @@ mod tests {
                 .and_then(|(_, node)| node.bounds())
                 .unwrap_or_else(|| panic!("Missing control: {label}"))
         };
-        let add_files = bounds("Добавить файлы");
-        let add_folder = bounds("Добавить папку");
         let clear = bounds("Очистить");
         let types = bounds("Все типы");
-        assert!(add_folder.x0 - add_files.x1 >= f64::from(theme::GAP) - 1.0);
+        assert!(!nodes
+            .iter()
+            .any(|(_, node)| matches!(node.label(), Some("Добавить файлы" | "Добавить папку"))));
         assert!(clear.x0 - types.x1 >= f64::from(theme::GAP) - 1.0);
         assert!(clear.x1 <= 900.0);
     }
