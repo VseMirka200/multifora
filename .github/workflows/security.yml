@@ -45,4 +45,4 @@ jobs:
           languages: python
           build-mode: none
       - name: Выполнить анализ CodeQL
-        uses: github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
