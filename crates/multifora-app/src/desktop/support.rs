@@ -100,26 +100,25 @@ impl Support {
                     match result {
                         Ok(result) => {
                             let message = match result.comparison {
-                                Some(Ordering::Less) => format!(
+                                Some(Ordering::Less) => Some(format!(
                                     "Доступно обновление: {} → {}.",
                                     result.current, result.latest
-                                ),
-                                Some(Ordering::Greater) => {
-                                    format!("Локальная версия новее GitHub: {}", result.current)
-                                }
-                                Some(Ordering::Equal) => {
-                                    format!("У вас актуальная версия: {}", result.current)
-                                }
-                                None => format!(
+                                )),
+                                Some(Ordering::Greater) => Some(format!(
+                                    "Локальная версия новее GitHub: {}",
+                                    result.current
+                                )),
+                                Some(Ordering::Equal) => None,
+                                None => Some(format!(
                                     "Проверка завершена. Текущая: {}, GitHub: {}",
                                     result.current, result.latest
-                                ),
+                                )),
                             };
                             if !self.silent || result.comparison == Some(Ordering::Less) {
-                                self.status = Some(message.clone());
+                                self.status = message.clone();
                             }
                             if !self.silent {
-                                self.feedback = message;
+                                self.feedback = message.unwrap_or_default();
                                 if result.comparison == Some(Ordering::Less) {
                                     if !result.installer_available {
                                         self.feedback.push_str(" Для этой версии пока нет Rust-установщика того же канала с контрольной суммой.");
@@ -171,39 +170,70 @@ impl Desktop {
     pub(super) fn support(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let p = self.palette;
         let mut action = None;
-        egui::ScrollArea::vertical().id_salt("support_page").show(ui,|ui|{
-            for (key,icon,title) in [
-                ("guide",theme::Icon::Guide,"Руководство"),
-                ("updates",theme::Icon::Updates,"Проверить обновления"),
-                ("document",theme::Icon::Document,"Журнал операций"),
-                ("feedback",theme::Icon::Queue,"Обратная связь"),
-                ("help",theme::Icon::Help,"О программе"),
-            ]{
-                let enabled=key!="updates"||!self.support_state.busy();
-                let response=ui.add_enabled_ui(enabled,|ui|theme::support_card(ui,p,icon,title)).inner;
-                if response.clicked(){action=Some(key);}
-                if key=="updates"&&!self.support_state.feedback.is_empty(){
-                    theme::card(p).show(ui,|ui|{
+        egui::ScrollArea::vertical()
+            .id_salt("support_page")
+            .show(ui, |ui| {
+                let tiles = [
+                    ("guide", theme::Icon::Guide, "Руководство"),
+                    ("updates", theme::Icon::Updates, "Проверить обновления"),
+                    ("document", theme::Icon::Document, "Журнал операций"),
+                    ("feedback", theme::Icon::Queue, "Обратная связь"),
+                    ("help", theme::Icon::Help, "О программе"),
+                ];
+                for row in tiles.chunks(3) {
+                    ui.columns_const(|columns: &mut [egui::Ui; 3]| {
+                        for (column, &(key, icon, title)) in columns.iter_mut().zip(row) {
+                            let enabled = key != "updates" || !self.support_state.busy();
+                            let response = column
+                                .add_enabled_ui(enabled, |ui| theme::support_tile(ui, p, icon, title))
+                                .inner;
+                            if response.clicked() {
+                                action = Some(key);
+                            }
+                        }
+                    });
+                    ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
+                }
+                if !self.support_state.feedback.is_empty() {
+                    theme::card(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
                         ui.label(&self.support_state.feedback);
-                        if self.support_state.busy(){
-                            if ui.button("Отмена").clicked(){self.support_state.cancel();}
-                        }else if let Some(result)=self.support_state.result.clone(){
-                            if result.installer_available&&result.comparison==Some(Ordering::Less){
-                                if let Ok(exe)=std::env::current_exe(){
-                                    if Channel::installed(&exe).is_some()&&ui.add_enabled(!self.app.busy(),egui::Button::new("Установить обновление")).clicked(){
-                                        let choice=rfd::MessageDialog::new().set_title("Установка обновления").set_description(format!("Скачать проверенный установщик {} с GitHub и запустить установку?",result.latest)).set_buttons(rfd::MessageButtons::YesNo).show();
-                                        if choice==rfd::MessageDialogResult::Yes{
-                                            if let Err(error)=self.support_state.download(result,exe){self.error(error);}
-                                        }
-                                    }
+                        if self.support_state.busy() {
+                            if ui.button("Отмена").clicked() {
+                                self.support_state.cancel();
+                            }
+                            return;
+                        }
+                        let Some(result) = self.support_state.result.clone().filter(|result| {
+                            result.installer_available && result.comparison == Some(Ordering::Less)
+                        }) else {
+                            return;
+                        };
+                        let Ok(exe) = std::env::current_exe() else {
+                            return;
+                        };
+                        if Channel::installed(&exe).is_some()
+                            && ui
+                                .add_enabled(!self.app.busy(), egui::Button::new("Установить обновление"))
+                                .clicked()
+                        {
+                            let choice = rfd::MessageDialog::new()
+                                .set_title("Установка обновления")
+                                .set_description(format!(
+                                    "Скачать проверенный установщик {} с GitHub и запустить установку?",
+                                    result.latest
+                                ))
+                                .set_buttons(rfd::MessageButtons::YesNo)
+                                .show();
+                            if choice == rfd::MessageDialogResult::Yes {
+                                if let Err(error) = self.support_state.download(result, exe) {
+                                    self.error(error);
                                 }
                             }
                         }
                     });
                 }
-                ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
-            }
-        });
+            });
         match action {
             Some("guide") => ctx.open_url(egui::OpenUrl::new_tab(
                 "https://vsemirka200.github.io/multifora/guide/quick-start/",
@@ -215,7 +245,7 @@ impl Desktop {
             }
             Some("document") => self.logs = true,
             Some("feedback") => ctx.open_url(egui::OpenUrl::new_tab(
-                "https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/",
+                "https://vsemirka200.github.io/multifora/user/feedback/",
             )),
             Some("help") => self.support_state.about = true,
             _ => {}
@@ -233,11 +263,22 @@ impl Desktop {
                     if let Some(texture) = theme::app_icon_texture(ui.ctx()) {
                         ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(Vec2::splat(44.0)));
                     }
-                    ui.label(RichText::new("Мультифора").size(22.0).strong().color(palette.text));
-                    egui::Frame::new().fill(palette.surface).corner_radius(10)
-                        .stroke(egui::Stroke::new(1.0_f32, palette.border))
-                        .inner_margin(egui::Margin::symmetric(10, 4))
-                        .show(ui, |ui| ui.add(egui::Label::new(RichText::new(concat!("Версия: ", env!("CARGO_PKG_VERSION"))).size(13.0).color(palette.muted)).wrap_mode(egui::TextWrapMode::Extend)));
+                    ui.label(RichText::new("Мультифора").heading().strong().color(palette.text));
+                    let version = ui.painter().layout_no_wrap(
+                        concat!("Версия: ", env!("CARGO_PKG_VERSION")).to_owned(),
+                        egui::TextStyle::Small.resolve(ui.style()),
+                        palette.muted,
+                    );
+                    let badge = egui::Frame::new()
+                        .fill(palette.surface)
+                        .corner_radius(10)
+                        .stroke(egui::Stroke::new(1.0, palette.border))
+                        .inner_margin(egui::Margin::symmetric(10, 4));
+                    ui.allocate_ui_with_layout(
+                        version.size() + badge.total_margin().sum(),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| badge.show(ui, |ui| ui.label(version)),
+                    );
                     ui.add_space(theme::FIELD_GAP);
                     ui.label("Мультифора — приложение с открытым исходным кодом для пакетной обработки документов и изображений в Windows.");
                     ui.label("Пакетное переименование · Конвертация · Объединение PDF/DOCX · Сжатие изображений и PDF");
@@ -265,7 +306,7 @@ impl Desktop {
                             if index == 2 { copy_width } else { other_width },
                             theme::CONTROL,
                         ],
-                        egui::Button::new(RichText::new(label).size(13.0)),
+                        egui::Button::new(RichText::new(label).small()),
                     );
                     if button.clicked() || ui.input(|input| input.key_pressed(keys[index])) {
                         match index {

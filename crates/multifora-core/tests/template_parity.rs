@@ -76,6 +76,11 @@ fn standard_rules_and_numbering() {
             "03-12-2026_report.pdf",
         ),
         (
+            "Дата в начале названия",
+            json!({"date_format":2}),
+            "20261203_report.pdf",
+        ),
+        (
             "Простая нумерация",
             json!({"start":1,"step":2,"digits":3,"separator":"_"}),
             "005_report.pdf",
@@ -92,6 +97,39 @@ fn standard_rules_and_numbering() {
         ),
     ] {
         assert_eq!(render(rule, data, "report.pdf", 2), expected, "{rule}");
+    }
+}
+
+#[test]
+fn all_date_formats_work_in_rules_and_masks() {
+    let formats = [
+        ("2026-12-03", ""),
+        ("03-12-2026", ":dmy"),
+        ("20261203", ":compact"),
+        ("[2026-12-03]", ":bracketed"),
+        ("03_12_2026", ":dmy_underscore"),
+        ("03.12.2026", ":dmy_dot"),
+        ("2026.12.03", ":ymd_dot"),
+    ];
+    for (index, (prefix, spec)) in formats.into_iter().enumerate() {
+        let data = json!({"date_format": index});
+        assert_eq!(
+            render("Дата в начале названия", data.clone(), "report.pdf", 0),
+            format!("{prefix}_report.pdf")
+        );
+        assert_eq!(
+            render("Нумерация с датой", data, "report.pdf", 0),
+            format!("{prefix}_001.pdf")
+        );
+        let mask = format!("{{date{spec}}}_{{created{spec}}}_{{name}}");
+        let template = parse_custom_template(&mask).unwrap();
+        let metadata = Metadata::from([(MetadataField::Created, "2026-12-03".into())]);
+        assert_eq!(
+            template
+                .render_item("report.pdf", true, 0, today(), &metadata)
+                .unwrap(),
+            format!("{prefix}_{prefix}_report.pdf")
+        );
     }
 }
 

@@ -137,23 +137,81 @@ pub enum Position {
 pub enum DateChoice {
     Iso,
     DayFirst,
+    Compact,
+    Bracketed,
+    DayFirstUnderscores,
+    DayFirstDots,
+    YearFirstDots,
 }
 
 impl DateChoice {
+    pub const ALL: [Self; 7] = [
+        Self::Iso,
+        Self::DayFirst,
+        Self::Compact,
+        Self::Bracketed,
+        Self::DayFirstUnderscores,
+        Self::DayFirstDots,
+        Self::YearFirstDots,
+    ];
+
     pub fn from_index(index: i64) -> Self {
-        if index == 1 {
-            Self::DayFirst
-        } else {
-            Self::Iso
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| Self::ALL.get(index).copied())
+            .unwrap_or(Self::Iso)
+    }
+
+    pub const fn example(self) -> &'static str {
+        match self {
+            Self::Iso => "2024-01-15",
+            Self::DayFirst => "15-01-2024",
+            Self::Compact => "20240115",
+            Self::Bracketed => "[2024-01-15]",
+            Self::DayFirstUnderscores => "15_01_2024",
+            Self::DayFirstDots => "15.01.2024",
+            Self::YearFirstDots => "2024.01.15",
         }
+    }
+
+    pub const fn specifier(self) -> &'static str {
+        match self {
+            Self::Iso => "",
+            Self::DayFirst => "dmy",
+            Self::Compact => "compact",
+            Self::Bracketed => "bracketed",
+            Self::DayFirstUnderscores => "dmy_underscore",
+            Self::DayFirstDots => "dmy_dot",
+            Self::YearFirstDots => "ymd_dot",
+        }
+    }
+
+    fn from_spec(spec: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format| format.specifier() == spec)
     }
 
     fn render(self, date: Date) -> String {
         date.strftime(match self {
             Self::Iso => "%Y-%m-%d",
             Self::DayFirst => "%d-%m-%Y",
+            Self::Compact => "%Y%m%d",
+            Self::Bracketed => "[%Y-%m-%d]",
+            Self::DayFirstUnderscores => "%d_%m_%Y",
+            Self::DayFirstDots => "%d.%m.%Y",
+            Self::YearFirstDots => "%Y.%m.%d",
         })
         .to_string()
+    }
+    fn render_metadata(self, date: &str) -> Result<String, TemplateError> {
+        if self == Self::Iso || date.is_empty() {
+            return Ok(date.to_owned());
+        }
+        let date = date
+            .parse::<Date>()
+            .map_err(|_| error(format!("Недопустимая дата «{date}».")))?;
+        Ok(self.render(date))
     }
 }
 
@@ -343,48 +401,14 @@ impl MetadataField {
 
 pub type Metadata = std::collections::BTreeMap<MetadataField, String>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DateFormat {
-    Iso,
-    Compact,
-    DayFirst,
-}
-
-impl DateFormat {
-    fn from_spec(spec: &str) -> Option<Self> {
-        match spec {
-            "" => Some(Self::Iso),
-            "compact" => Some(Self::Compact),
-            "dmy" => Some(Self::DayFirst),
-            _ => None,
-        }
-    }
-
-    fn render(self, date: &str) -> Result<String, TemplateError> {
-        if self == Self::Iso || date.is_empty() {
-            return Ok(date.to_owned());
-        }
-        let date = date
-            .parse::<Date>()
-            .map_err(|_| error(format!("Недопустимая дата «{date}».")))?;
-        Ok(date
-            .strftime(match self {
-                Self::Iso => "%Y-%m-%d",
-                Self::Compact => "%Y%m%d",
-                Self::DayFirst => "%d-%m-%Y",
-            })
-            .to_string())
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Part {
     Literal(String),
     Name(Option<CaseMode>),
     Extension,
     Number(usize),
-    Date(DateFormat),
-    Metadata(MetadataField, DateFormat),
+    Date(DateChoice),
+    Metadata(MetadataField, DateChoice),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -417,10 +441,10 @@ impl CustomTemplate {
                     result.push_str(extension.strip_prefix('.').unwrap_or(extension));
                 }
                 Part::Number(width) => result.push_str(&format!("{number:0width$}")),
-                Part::Date(format) => result.push_str(&format.render(&today)?),
+                Part::Date(format) => result.push_str(&format.render_metadata(&today)?),
                 Part::Metadata(field, format) => {
                     let value = metadata.get(field).map(String::as_str).unwrap_or("");
-                    result.push_str(&format.render(value)?);
+                    result.push_str(&format.render_metadata(value)?);
                 }
             }
         }
@@ -552,7 +576,7 @@ fn parse_field(
         "ext" if spec.is_empty() => Ok(Part::Extension),
         "ext" => Err(invalid_spec()),
         "date" => Ok(Part::Date(
-            DateFormat::from_spec(spec).ok_or_else(invalid_spec)?,
+            DateChoice::from_spec(spec).ok_or_else(invalid_spec)?,
         )),
         _ => {
             let field = MetadataField::from_id(field)
@@ -560,7 +584,7 @@ fn parse_field(
             if !field.is_date() && !spec.is_empty() {
                 return Err(invalid_spec());
             }
-            let format = DateFormat::from_spec(spec).ok_or_else(invalid_spec)?;
+            let format = DateChoice::from_spec(spec).ok_or_else(invalid_spec)?;
             metadata.insert(field);
             Ok(Part::Metadata(field, format))
         }
@@ -635,7 +659,7 @@ impl RenameRule {
         } else {
             Position::Start
         };
-        let date = DateChoice::from_index(int("date_format", 0));
+        let date_index = int("date_format", 0);
         let standard = match rule.as_str() {
             "Добавить текст" => StandardRule::Add {
                 position,
@@ -655,13 +679,17 @@ impl RenameRule {
             "Изменить регистр" => StandardRule::Case(
                 CaseMode::from_id(&text("case_mode", "lower")).unwrap_or(CaseMode::Lower),
             ),
-            "Дата в начале названия" => StandardRule::DatePrefix(date),
+            "Дата в начале названия" => {
+                StandardRule::DatePrefix(DateChoice::from_index(date_index))
+            }
             "Нумерация" => {
                 let mode = match text("numbering_mode", NUMBERING_MODES[0]).as_str() {
                     "Нумерация с префиксом" => NumberingMode::Prefix {
                         prefix: text("prefix", "фото_"),
                     },
-                    "Нумерация с датой" => NumberingMode::Date(date),
+                    "Нумерация с датой" => {
+                        NumberingMode::Date(DateChoice::from_index(date_index))
+                    }
                     _ => NumberingMode::Simple {
                         separator: text("separator", "_").chars().take(5).collect(),
                     },

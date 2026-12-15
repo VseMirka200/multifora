@@ -54,6 +54,7 @@ enum Event {
 struct Job {
     events: Receiver<Event>,
     cancel: Cancellation,
+    checking_online: bool,
 }
 
 impl Drop for Job {
@@ -72,6 +73,10 @@ pub struct EngineSettings {
 impl EngineSettings {
     pub fn busy(&self) -> bool {
         self.job.is_some()
+    }
+
+    pub fn checking_online(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| job.checking_online)
     }
 
     pub fn cancel(&self) {
@@ -98,6 +103,7 @@ impl EngineSettings {
         let (sender, events) = mpsc::channel();
         let cancel = Cancellation::default();
         let token = cancel.clone();
+        let checking_online = matches!(&action, Action::CheckOnline);
         let initial = match &action {
             Action::Inspect => "Проверка установок",
             Action::CheckOnline => "Проверка выпусков на GitHub",
@@ -180,7 +186,11 @@ impl EngineSettings {
                 let _ = sender.send(Event::Finished);
             })?;
         self.feedback = initial.into();
-        self.job = Some(Job { events, cancel });
+        self.job = Some(Job {
+            events,
+            cancel,
+            checking_online,
+        });
         Ok(())
     }
 

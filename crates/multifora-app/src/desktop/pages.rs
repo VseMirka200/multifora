@@ -198,6 +198,7 @@ impl Pages {
                 .eq(plan.source_stamps.iter())
     }
     pub fn show(&mut self, ui: &mut egui::Ui, app: &Controller) {
+        let palette = theme::Palette::new(!ui.visuals().dark_mode);
         if !self.ready || !ui.is_enabled() {
             self.dragging = None;
         }
@@ -215,11 +216,14 @@ impl Pages {
             });
         }
         if let Some(error) = &self.error {
-            ui.label(if self.source_error {
-                error.clone()
-            } else {
-                format!("Предпросмотр недоступен. Можно объединить документы целиком. {error}")
-            });
+            ui.colored_label(
+                palette.error,
+                if self.source_error {
+                    error.clone()
+                } else {
+                    format!("Предпросмотр недоступен. Можно объединить документы целиком. {error}")
+                },
+            );
         }
         if self.changed {
             ui.colored_label(ui.visuals().warn_fg_color,"Исходные файлы изменились. Проверьте предпросмотр и заново выберите или переставьте страницы.");
@@ -318,7 +322,7 @@ impl Pages {
                                                 cell.center(),
                                                 egui::Align2::CENTER_CENTER,
                                                 "Вставить сюда",
-                                                egui::FontId::proportional(13.0),
+                                                egui::TextStyle::Small.resolve(ui.style()),
                                                 accent,
                                             );
                                         }
@@ -330,50 +334,82 @@ impl Pages {
                                             .max_rect(cell.translate(animated_slot - target_slot))
                                             .layout(egui::Layout::top_down(egui::Align::Min)),
                                     );
-                                    let border = if self.order.selected.contains(&page) {
-                                        ui.visuals().selection.stroke
+                                    let (fill, border) = if self.order.selected.contains(&page) {
+                                        (palette.selection, palette.accent)
                                     } else {
-                                        ui.visuals().widgets.inactive.bg_stroke
+                                        (palette.surface, palette.border)
                                     };
                                     let frame = egui::Frame::new()
-                                        .stroke(border)
+                                        .fill(fill)
+                                        .stroke(egui::Stroke::new(1.0, border))
                                         .corner_radius(6)
                                         .inner_margin(5);
+                                    let content_size = (cell.size() - frame.total_margin().sum())
+                                        .max(egui::vec2(1.0, 0.0));
                                     let response = frame
                                         .show(&mut card, |ui| {
-                                            ui.set_width((width - 12.0).max(1.0));
-                                            ui.set_min_height(CARD_HEIGHT - 12.0);
-                                            ui.horizontal(|ui| {
-                                                ui.label((position + 1).to_string());
-                                                if let Some(image) = self.image(ui.ctx(), page) {
-                                                    ui.add(
-                                                        egui::Image::new(image)
-                                                            .fit_to_exact_size(egui::vec2(
-                                                                46.0, 58.0,
-                                                            ))
-                                                            .maintain_aspect_ratio(true),
-                                                    );
-                                                }
-                                                ui.vertical(|ui| {
-                                                    if let Some(source) = self.signature.get(page.0)
+                                            ui.allocate_ui_with_layout(
+                                                content_size,
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| {
+                                                    ui.set_min_size(content_size);
+                                                    ui.label((position + 1).to_string());
+                                                    if let Some(image) = self.image(ui.ctx(), page)
                                                     {
                                                         ui.add(
-                                                            egui::Label::new(
-                                                                source
-                                                                    .path
-                                                                    .file_name()
-                                                                    .unwrap_or_default()
-                                                                    .to_string_lossy(),
-                                                            )
-                                                            .truncate(),
-                                                        )
-                                                        .on_hover_text(
-                                                            source.path.display().to_string(),
+                                                            egui::Image::new(image)
+                                                                .fit_to_exact_size(egui::vec2(
+                                                                    46.0, 58.0,
+                                                                ))
+                                                                .maintain_aspect_ratio(true),
                                                         );
                                                     }
-                                                    ui.label(format!("Страница {}", page.1 + 1));
-                                                });
-                                            });
+                                                    let source = self.signature.get(page.0);
+                                                    let mut text_height = ui
+                                                        .text_style_height(&egui::TextStyle::Small);
+                                                    if source.is_some() {
+                                                        text_height +=
+                                                            ui.text_style_height(
+                                                                &egui::TextStyle::Body,
+                                                            ) + ui.spacing().item_spacing.y;
+                                                    }
+                                                    ui.allocate_ui_with_layout(
+                                                        egui::vec2(
+                                                            ui.available_width(),
+                                                            text_height,
+                                                        ),
+                                                        egui::Layout::top_down(egui::Align::Min),
+                                                        |ui| {
+                                                            if let Some(source) = source {
+                                                                ui.add(
+                                                                    egui::Label::new(
+                                                                        source
+                                                                            .path
+                                                                            .file_name()
+                                                                            .unwrap_or_default()
+                                                                            .to_string_lossy(),
+                                                                    )
+                                                                    .truncate(),
+                                                                )
+                                                                .on_hover_text(
+                                                                    source
+                                                                        .path
+                                                                        .display()
+                                                                        .to_string(),
+                                                                );
+                                                            }
+                                                            ui.label(
+                                                                egui::RichText::new(format!(
+                                                                    "Страница {}",
+                                                                    page.1 + 1
+                                                                ))
+                                                                .small()
+                                                                .color(palette.muted),
+                                                            );
+                                                        },
+                                                    );
+                                                },
+                                            );
                                         })
                                         .response
                                         .interact(egui::Sense::click_and_drag());
@@ -483,7 +519,7 @@ impl Pages {
             .into_owned();
         let mut text = egui::text::LayoutJob::simple(
             title,
-            egui::FontId::proportional(13.0),
+            egui::TextStyle::Body.resolve(ui.style()),
             palette.text,
             (rect.right() - text_x - 8.0).max(0.0),
         );
@@ -498,7 +534,7 @@ impl Pages {
             egui::pos2(text_x, rect.center().y + 3.0),
             egui::Align2::LEFT_TOP,
             format!("Страница {}", page.1 + 1),
-            egui::FontId::proportional(12.0),
+            egui::TextStyle::Small.resolve(ui.style()),
             palette.muted,
         );
     }
@@ -521,6 +557,80 @@ mod tests {
                 order.move_page(from, to);
                 assert_eq!(preview, order.pages);
             }
+        }
+    }
+
+    #[test]
+    fn preview_card_centers_its_contents() {
+        let ctx = egui::Context::default();
+        let palette = theme::apply(&ctx, "dark");
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../multifora-platform/tests/fixtures/other.png");
+        let mut pages = Pages {
+            signature: sources(&[fixture]).unwrap(),
+            ready: true,
+            ..Pages::default()
+        };
+        let page = (0, 0);
+        pages.order.pages.push(page);
+        pages.thumbnails.insert(
+            page,
+            include_bytes!("../../../multifora-platform/tests/fixtures/other.png").to_vec(),
+        );
+        let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = multifora_platform::profile::Profile::from_home(root.path());
+        let resources = multifora_app::controller::Resources {
+            root: root.path().to_path_buf(),
+            engine_cache: root.path().to_path_buf(),
+        };
+        let app = Controller::open(profile, resources).unwrap();
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|ui| egui::CentralPanel::default().show(ui, |ui| pages.show(ui, &app)));
+        });
+        output.textures_delta.clear();
+        let card = output
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Rect(rect) if rect.fill == palette.surface => Some(rect.rect),
+                _ => None,
+            })
+            .unwrap();
+        let label_rect = |label| {
+            output
+                .shapes
+                .iter()
+                .find_map(|item| match &item.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.galley.rect.translate(text.pos.to_vec2()))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let number = label_rect("1");
+        let caption = label_rect("other.png").union(label_rect("Страница 1"));
+        let texture = pages.images[&page].id();
+        let thumbnail = output
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Rect(rect)
+                    if rect
+                        .brush
+                        .as_ref()
+                        .is_some_and(|brush| brush.fill_texture_id == texture) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .unwrap();
+        for bounds in [number, thumbnail, caption] {
+            assert!(
+                (card.center().y - bounds.center().y).abs() <= 1.0,
+                "{card:?} {bounds:?}"
+            );
         }
     }
 

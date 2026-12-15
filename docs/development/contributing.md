@@ -23,7 +23,20 @@ cargo test --workspace --locked
 cargo build --workspace --release --locked
 ```
 
-ArtCraft smoke и Windows-пакетирование описаны в [инструкции](rust-preview.md). Чтобы проверить изменения сайта, установите mdBook командой `cargo install mdbook --version 0.5.4 --locked` и запустите `mdbook build` из корня репозитория.
+ArtCraft smoke и Windows-пакетирование описаны в [инструкции](rust-preview.md).
+
+## Сайт документации
+
+Редактируйте исходники в `docs/`. Оглавление задаётся в `docs/SUMMARY.md`, адрес сайта и перенаправления — в `book.toml`. Между страницами используйте относительные ссылки на `.md`, чтобы они работали и в GitHub, и после сборки.
+
+Установите `mdBook` и соберите сайт из корня репозитория.
+
+```powershell
+cargo install mdbook --version 0.5.4 --locked
+mdbook build
+```
+
+Готовый сайт находится в `site/`. Для предпросмотра в браузере запустите `mdbook serve --open`. Сборка документации проверяется в GitHub Actions, а публикация на GitHub Pages выполняется из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
 
 ## Подготовка Pull Request
 

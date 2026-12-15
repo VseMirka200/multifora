@@ -79,6 +79,10 @@ fn import_queue_summary_and_real_rename_lifecycle() {
     assert!(app
         .journal_text()
         .contains("Операция «Переименование»: успешно завершена"));
+    assert!(app.status.contains("успешно завершена"));
+    assert!(app.status_for_footer().is_empty());
+    app.status = "Файл недоступен".into();
+    assert_eq!(app.status_for_footer(), "Файл недоступен");
 }
 
 #[test]

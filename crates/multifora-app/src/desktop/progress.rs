@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eframe::egui::{self, Color32, RichText, Vec2};
+use eframe::egui::{self, RichText, Vec2};
 
 use super::theme::Palette;
 
@@ -54,17 +54,6 @@ impl ProgressWindow {
             return false;
         }
         let mut cancel = false;
-        let light = !ctx.global_style().visuals.dark_mode;
-        let bg = if light {
-            Color32::from_rgb(237, 246, 233)
-        } else {
-            Color32::from_rgb(16, 26, 20)
-        };
-        let fg = if light {
-            Color32::from_rgb(35, 70, 39)
-        } else {
-            Color32::from_rgb(179, 236, 153)
-        };
         egui::Window::new("Ход выполнения")
             .id(egui::Id::unique("operation_progress"))
             .collapsible(false)
@@ -74,7 +63,7 @@ impl ProgressWindow {
             .show(ctx, |ui| {
                 ui.set_width(ui.available_width());
                 egui::Frame::new()
-                    .fill(bg)
+                    .fill(p.terminal_bg)
                     .corner_radius(6)
                     .inner_margin(egui::Margin::same(6))
                     .show(ui, |ui| {
@@ -85,7 +74,9 @@ impl ProgressWindow {
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 for line in &self.lines {
-                                    ui.label(RichText::new(line).monospace().color(fg).size(12.0));
+                                    ui.label(
+                                        RichText::new(line).monospace().color(p.terminal_text),
+                                    );
                                 }
                             });
                     });
@@ -103,7 +94,7 @@ impl ProgressWindow {
                 );
                 ui.painter().rect_filled(fill, 4, p.accent);
                 ui.horizontal(|ui| {
-                    ui.label(format!("{}%", self.percent));
+                    ui.strong(format!("{}%", self.percent));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.active {
                             if ui

@@ -34,7 +34,7 @@ use multifora_platform::metadata::RenameMetadataCache;
 use library::Library;
 use pages::Pages;
 use rename::{RenameEditor, TemplateAction};
-use theme::{Palette, ACTION, ROW};
+use theme::{Palette, ACTION};
 
 enum Dialog {
     Message(String, String),
@@ -742,9 +742,15 @@ impl Desktop {
             }
             Page::Compress => {
                 let width = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
+                let kind_width = (width * 0.26).floor();
+                let method_width = (width * 0.44).floor();
+                let output_width = width - kind_width - method_width;
+                let height = ui.text_style_height(&egui::TextStyle::Small)
+                    + ui.spacing().item_spacing.y
+                    + theme::CONTROL;
+                let layout = Layout::top_down(Align::Min);
                 ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(width * 0.26);
+                    ui.allocate_ui_with_layout(Vec2::new(kind_width, height), layout, |ui| {
                         theme::field_label(ui, "Тип файлов");
                         let kinds = [CompressionKind::Image, CompressionKind::Pdf];
                         let selected = usize::from(self.compression_kind == CompressionKind::Pdf);
@@ -755,11 +761,10 @@ impl Desktop {
                             self.dirty = true;
                         }
                     });
-                    ui.vertical(|ui| {
-                        ui.set_width(width * 0.44);
+                    ui.allocate_ui_with_layout(Vec2::new(method_width, height), layout, |ui| {
+                        theme::field_label(ui, "Параметры сжатия");
                         if self.compression_kind == CompressionKind::Image {
                             let files = self.app.queue.selected_files(true, true);
-                            theme::field_label(ui, "Сжатие изображений");
                             if files.is_empty()
                                 || files.iter().any(|file| supports_image_quality(&file.path))
                             {
@@ -775,13 +780,13 @@ impl Desktop {
                                     self.dirty = true;
                                 }
                             } else {
-                                ui.add_sized(
-                                    [ui.available_width(), theme::CONTROL],
-                                    egui::Label::new("Автоматически"),
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(ui.available_width(), theme::CONTROL),
+                                    Layout::left_to_right(Align::Center),
+                                    |ui| ui.label("Автоматически"),
                                 );
                             }
                         } else {
-                            theme::field_label(ui, "Метод сжатия PDF");
                             let methods = [
                                 PdfMethod::Auto,
                                 PdfMethod::Max,
@@ -807,7 +812,7 @@ impl Desktop {
                     } else {
                         &mut self.pdf_mode
                     };
-                    ui.vertical(|ui| {
+                    ui.allocate_ui_with_layout(Vec2::new(output_width, height), layout, |ui| {
                         theme::field_label(ui, "Способ сохранения");
                         theme::combo_box("compression_output", ui.available_width())
                             .selected_text(image_label(*mode))
@@ -844,6 +849,7 @@ impl Desktop {
         }
     }
     fn queue_toolbar(&mut self, ui: &mut egui::Ui) {
+        const FILTER_WIDTH: f32 = 144.0;
         ui.horizontal(|ui| {
             let selected_extensions = self.app.queue.filter.extensions.len();
             let extension_label = if selected_extensions == extension_options().len() {
@@ -857,11 +863,11 @@ impl Desktop {
             } else {
                 format!("Типы: {selected_types}")
             };
-            let (extensions_button, extensions_width) = theme::popup_button(ui, extension_label);
-            let (types_button, types_width) = theme::popup_button(ui, types_label);
+            let extensions_button = theme::popup_button(ui, extension_label, FILTER_WIDTH);
+            let types_button = theme::popup_button(ui, types_label, FILTER_WIDTH);
             let clear_width = theme::icon_button_width(ui, "Очистить");
             let filters_width =
-                extensions_width + types_width + clear_width + 3.0 * ui.spacing().item_spacing.x;
+                2.0 * FILTER_WIDTH + clear_width + 3.0 * ui.spacing().item_spacing.x;
             let search_width = (ui.available_width() - filters_width).max(96.0);
             let search = ui.add_sized(
                 [search_width, theme::CONTROL],
@@ -1168,33 +1174,15 @@ impl Desktop {
                 .iter()
                 .all(|id| self.app.queue.row(*id).is_some_and(|row| row.checked));
         let mut check_all = None;
-        const CHECK_WIDTH: f32 = theme::CONTROL;
         const ORDER_WIDTH: f32 = 36.0;
+        const CHECK_WIDTH: f32 = 36.0;
+        const CHECK_INSET: f32 = (CHECK_WIDTH - theme::CHECKBOX_SIZE) / 2.0;
+        const ROW_HEIGHT: f32 = 32.0;
         let spacing = ui.spacing().item_spacing.x;
-        let gaps = if rename {
-            5.0
-        } else if merge {
-            4.0
-        } else {
-            3.0
-        };
-        let details_width = if convert {
-            144.0
-        } else if compress {
-            88.0
-        } else {
-            96.0
-        };
-        let status_width = if rename { 112.0 } else { 0.0 };
-        let path_width = ui.available_width()
-            - CHECK_WIDTH
-            - if merge { ORDER_WIDTH } else { 0.0 }
-            - gaps * spacing
-            - details_width
-            - status_width;
-        let name_width = path_width * if rename { 0.34 } else { 0.57 };
-        let header_rect =
-            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW));
+        let header_rect = egui::Rect::from_min_size(
+            ui.cursor().min,
+            egui::vec2(ui.available_width(), ROW_HEIGHT),
+        );
         ui.painter().rect_filled(
             header_rect,
             egui::CornerRadius {
@@ -1211,7 +1199,7 @@ impl Desktop {
         let mut builder = TableBuilder::new(ui)
             .id_salt(self.app.queue.filter.page.id())
             .striped(true)
-            .resizable(!ids.is_empty())
+            .resizable(!rename && !ids.is_empty())
             .cell_layout(Layout::left_to_right(Align::Center).with_cross_justify(true))
             .min_scrolled_height(0.0)
             .vscroll(!ids.is_empty())
@@ -1219,19 +1207,35 @@ impl Desktop {
         if merge {
             builder = builder.column(Column::exact(ORDER_WIDTH).resizable(false));
         }
-        builder = builder.column(Column::initial(name_width).at_least(100.0).clip(true));
         if rename {
-            builder = builder.column(Column::initial(name_width).at_least(100.0).clip(true));
-        }
-        builder = builder
-            .column(Column::initial(details_width).at_least(70.0).clip(true))
-            .column(Column::remainder().at_least(100.0).clip(true));
-        if rename {
-            builder = builder.column(Column::initial(status_width).at_least(90.0).clip(true));
+            builder = builder.columns(Column::remainder().at_least(100.0).clip(true), 5);
+        } else {
+            let gaps = if merge { 4.0 } else { 3.0 };
+            let details_width = if convert {
+                144.0
+            } else if compress {
+                88.0
+            } else {
+                96.0
+            };
+            let path_width = header_rect.width()
+                - CHECK_WIDTH
+                - if merge { ORDER_WIDTH } else { 0.0 }
+                - gaps * spacing
+                - details_width;
+            builder = builder
+                .column(
+                    Column::initial(path_width * 0.57)
+                        .at_least(100.0)
+                        .clip(true),
+                )
+                .column(Column::initial(details_width).at_least(70.0).clip(true))
+                .column(Column::remainder().at_least(100.0).clip(true));
         }
         builder
-            .header(ROW, |mut header| {
+            .header(ROW_HEIGHT, |mut header| {
                 header.col(|ui| {
+                    ui.add_space(CHECK_INSET);
                     if ui
                         .add_enabled(!ids.is_empty(), theme::checkbox(&mut all, ""))
                         .changed()
@@ -1298,11 +1302,12 @@ impl Desktop {
                 }
             })
             .body(|body| {
-                body.rows(ROW, ids.len(), |mut row| {
+                body.rows(ROW_HEIGHT, ids.len(), |mut row| {
                     let index = row.index();
                     let id = ids[index];
                     let entry = self.app.queue.row(id).expect("visible row");
                     row.col(|ui| {
+                        ui.add_space(CHECK_INSET);
                         let mut checked = entry.checked;
                         if ui.add(theme::checkbox(&mut checked, "")).changed() {
                             actions.push(RowAction::Check(id, checked));
@@ -1316,15 +1321,17 @@ impl Desktop {
                     row.col(|ui| {
                         ui.spacing_mut().button_padding.x = 0.0;
                         let name = entry.item.name.to_string_lossy();
-                        let response = ui
-                            .add(
-                                egui::Button::selectable(
-                                    self.app.queue.highlighted.contains(&id),
-                                    name.as_ref(),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(name);
+                        let selected = self.app.queue.highlighted.contains(&id);
+                        let widgets = &mut ui.visuals_mut().widgets;
+                        let hovered = widgets.hovered;
+                        widgets.hovered = widgets.inactive;
+                        if !selected {
+                            widgets.hovered.weak_bg_fill = egui::Color32::TRANSPARENT;
+                            widgets.hovered.bg_stroke.color = egui::Color32::TRANSPARENT;
+                        }
+                        let response =
+                            ui.add(egui::Button::selectable(selected, name.as_ref()).truncate());
+                        ui.visuals_mut().widgets.hovered = hovered;
                         if response.clicked() {
                             let modifiers = ui.input(|i| i.modifiers);
                             actions.push(RowAction::Select(id, modifiers.command, modifiers.shift));
@@ -1523,23 +1530,33 @@ impl Desktop {
         };
         (label, ready && !self.app.busy())
     }
-    fn footer_height(&self, ui: &egui::Ui) -> f32 {
+    fn footer_controls_height(&self, ui: &egui::Ui) -> f32 {
         let spacing = ui.spacing().item_spacing.y;
         let result_height = if self.app.last_result.is_some() {
             ui.text_style_height(&egui::TextStyle::Body) + spacing
         } else {
             0.0
         };
-        let status_height =
-            if !self.app.status.is_empty() || self.app.queue.counts().hidden_checked > 0 {
-                ui.text_style_height(&egui::TextStyle::Small) + spacing
-            } else {
-                0.0
-            };
+        let status_height = if !self.app.status_for_footer().is_empty()
+            || self.app.queue.counts().hidden_checked > 0
+        {
+            ui.text_style_height(&egui::TextStyle::Small) + spacing
+        } else {
+            0.0
+        };
         ACTION + status_height + result_height
     }
 
     fn footer(&mut self, ui: &mut egui::Ui) {
+        let counts = self.app.queue.counts();
+        let in_work = if counts.checked + counts.hidden_checked == 0 {
+            counts.visible
+        } else {
+            counts.checked
+        };
+        ui.small(format!("В работу: {in_work} {}", file_count_label(in_work)));
+        ui.add(egui::Separator::default().spacing(theme::GAP));
+
         let icon = match self.app.queue.filter.page {
             Page::Rename => theme::Icon::Rename,
             Page::Convert => theme::Icon::Convert,
@@ -1553,7 +1570,7 @@ impl Desktop {
         let (label, enabled) = self.launch_state();
         let label = format!("{label} (Enter)");
         let action_width = theme::icon_button_width(ui, &label);
-        let height = self.footer_height(ui);
+        let height = self.footer_controls_height(ui);
         let info_width =
             (ui.available_width() - action_width - ui.spacing().item_spacing.x).max(0.0);
         ui.horizontal_top(|ui| {
@@ -1569,14 +1586,7 @@ impl Desktop {
                 Vec2::new(action_width, height),
                 Layout::right_to_left(Align::Center),
                 |ui| {
-                    let fill = if enabled {
-                        self.palette.accent
-                    } else {
-                        self.palette.raised
-                    };
                     let button = theme::primary_button(ui, self.palette, icon, label, enabled)
-                        .fill(fill)
-                        .stroke(egui::Stroke::new(1.0, self.palette.border))
                         .min_size(Vec2::new(action_width, ACTION));
                     if ui.add_enabled(enabled, button).clicked() {
                         self.launch();
@@ -1588,7 +1598,8 @@ impl Desktop {
 
     fn footer_info(&mut self, ui: &mut egui::Ui) {
         let hidden_checked = self.app.queue.counts().hidden_checked;
-        if hidden_checked > 0 || !self.app.status.is_empty() {
+        let status = self.app.status_for_footer();
+        if hidden_checked > 0 || !status.is_empty() {
             let line_height = ui.text_style_height(&egui::TextStyle::Small);
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width(), line_height),
@@ -1601,16 +1612,14 @@ impl Desktop {
                                 .color(self.palette.warning),
                         );
                     }
-                    if !self.app.status.is_empty() {
+                    if !status.is_empty() {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(&self.app.status)
-                                    .small()
-                                    .color(self.palette.muted),
+                                RichText::new(status).small().color(self.palette.muted),
                             )
                             .truncate(),
                         )
-                        .on_hover_text(&self.app.status);
+                        .on_hover_text(status);
                     }
                 },
             );
@@ -1621,6 +1630,7 @@ impl Desktop {
                 .on_hover_text(summary);
         }
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
             let files = self
                 .app
                 .last_result
@@ -1767,18 +1777,18 @@ impl Desktop {
                 |ui| {
                     ui.label(
                         RichText::new("Журнал операций")
-                            .size(22.0)
+                            .heading()
                             .strong()
                             .color(self.palette.text),
                     );
                     ui.label(
                         RichText::new("Ход операций и сообщения об ошибках")
-                            .size(13.0)
+                            .small()
                             .color(self.palette.muted),
                     );
                     ui.add_space(theme::FIELD_GAP);
                     egui::Frame::new()
-                        .fill(self.palette.surface)
+                        .fill(self.palette.nav)
                         .stroke(egui::Stroke::new(1.0_f32, self.palette.border))
                         .corner_radius(4)
                         .inner_margin(4)
@@ -1917,6 +1927,14 @@ enum RowAction {
 }
 fn table_heading(palette: theme::Palette, label: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).strong().color(palette.text)).frame(false)
+}
+
+fn file_count_label(count: usize) -> &'static str {
+    match (count % 10, count % 100) {
+        (1, tail) if tail != 11 => "файл",
+        (2..=4, tail) if !(12..=14).contains(&tail) => "файла",
+        _ => "файлов",
+    }
 }
 
 fn conversion_target_label(format: Format) -> &'static str {
@@ -2242,7 +2260,7 @@ impl eframe::App for Desktop {
                         left: theme::APP_INSET,
                         right: theme::APP_INSET,
                         top: theme::SECTION_GAP as i8,
-                        bottom: theme::CARD_INSET,
+                        bottom: 10,
                     }),
             )
             .show(ui, |ui| {
@@ -2266,16 +2284,17 @@ impl eframe::App for Desktop {
                     }
                     ui.scope(|ui| self.queue_toolbar(ui));
                     ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
-                    let footer_height = self.footer_height(ui);
+                    let footer_height = self.footer_controls_height(ui)
+                        + ui.text_style_height(&egui::TextStyle::Small)
+                        + theme::GAP
+                        + 2.0 * ui.spacing().item_spacing.y;
                     let merge = self.app.queue.filter.page == Page::Merge;
                     let queue_card = theme::card(self.palette).inner_margin(if merge {
                         theme::CARD_INSET
                     } else {
                         0
                     });
-                    let queue_spacing = queue_card.total_margin().sum().y
-                        + theme::SECTION_GAP
-                        + ui.spacing().item_spacing.y;
+                    let queue_spacing = queue_card.total_margin().sum().y + theme::SECTION_GAP;
                     let height = (ui.available_height() - footer_height - queue_spacing).max(120.0);
                     let queue_rect = if merge {
                         let ids = self.app.queue.visible_ids(true);
@@ -2284,11 +2303,16 @@ impl eframe::App for Desktop {
                                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                                     ui.set_width(176.0);
                                     ui.set_height(height);
-                                    ui.label(RichText::new("Исходные документы").strong());
+                                    ui.label(
+                                        RichText::new("Исходные документы")
+                                            .size(theme::SECTION_TEXT_SIZE)
+                                            .strong(),
+                                    );
                                     let (selected, _) = self.app.queue.selected_ids(true, true);
-                                    ui.colored_label(
-                                        self.palette.muted,
-                                        format!("В работу: {}", selected.len()),
+                                    ui.label(
+                                        RichText::new(format!("В работу: {}", selected.len()))
+                                            .small()
+                                            .color(self.palette.muted),
                                     );
                                     egui::ScrollArea::vertical().id_salt("merge_sources").show(
                                         ui,
@@ -2360,7 +2384,7 @@ impl eframe::App for Desktop {
                     if !dialog_open && !self.app.busy() {
                         theme::drop_outline(ui, queue_rect, self.palette.accent);
                     }
-                    ui.add_space(theme::SECTION_GAP);
+                    ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
                     ui.scope(|ui| self.footer(ui));
                 });
             });
@@ -2589,14 +2613,13 @@ mod tests {
             vec![],
             true,
         );
-        let mut render = |time, events| {
+        let render = |desktop: &mut Desktop, time| {
             let input = egui::RawInput {
                 time: Some(time),
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(900.0, 550.0),
                 )),
-                events,
                 ..Default::default()
             };
             let mut output = ctx.run_pass(input, |ctx| {
@@ -2610,22 +2633,41 @@ mod tests {
             output.textures_delta.clear();
             output.platform_output.accesskit_update.unwrap().nodes
         };
-        render(0.0, vec![]);
-        let nodes = render(0.01, vec![]);
-        let bounds = |label| {
+        render(&mut desktop, 0.0);
+        let nodes = render(&mut desktop, 0.01);
+        let bounds = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], label| {
             nodes
                 .iter()
                 .find(|(_, node)| node.label() == Some(label))
                 .and_then(|(_, node)| node.bounds())
                 .unwrap_or_else(|| panic!("Missing control: {label}"))
         };
-        let clear = bounds("Очистить");
-        let types = bounds("Все типы");
+        let clear = bounds(&nodes, "Очистить");
+        let types = bounds(&nodes, "Все типы");
+        let extensions = bounds(&nodes, "Расширения");
         assert!(!nodes
             .iter()
             .any(|(_, node)| matches!(node.label(), Some("Добавить файлы" | "Добавить папку"))));
         assert!(clear.x0 - types.x1 >= f64::from(theme::GAP) - 1.0);
         assert!(clear.x1 <= 900.0);
+        assert_eq!(types.width(), extensions.width());
+
+        desktop.app.queue.filter.extensions.clear();
+        desktop.app.queue.filter.types.clear();
+        let nodes = render(&mut desktop, 0.02);
+        assert_eq!(bounds(&nodes, "Типы: 0"), types);
+        assert_eq!(bounds(&nodes, "Расширения: 0"), extensions);
+
+        desktop
+            .app
+            .queue
+            .filter
+            .extensions
+            .extend(extension_options().into_iter().take(12));
+        desktop.app.queue.filter.types.insert(FILE_TYPES[0]);
+        let nodes = render(&mut desktop, 0.03);
+        assert_eq!(bounds(&nodes, "Типы: 1"), types);
+        assert_eq!(bounds(&nodes, "Расширения: 12"), extensions);
     }
 
     #[test]
@@ -2665,7 +2707,7 @@ mod tests {
                 )),
                 ..Default::default()
             };
-            let mut output = ctx.run_pass(input, |ctx| {
+            let mut output = ctx.run_pass(input.clone(), |ctx| {
                 ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
             });
             assert!(
@@ -2693,13 +2735,55 @@ mod tests {
                     .unwrap_or_else(|| panic!("Missing control: {label}"))
             };
             let heading = bounds(heading);
+            if page == Page::Rename {
+                let columns = [
+                    heading,
+                    bounds("Новое имя"),
+                    bounds("Тип файла"),
+                    bounds("Исходная папка"),
+                    bounds("Статус"),
+                ];
+                let width = columns[1].x0 - columns[0].x0;
+                assert!(width > 0.0);
+                for pair in columns.windows(2) {
+                    assert!(
+                        (pair[1].x0 - pair[0].x0 - width).abs() <= 1.0,
+                        "{columns:?}"
+                    );
+                }
+            }
             let add = bounds("Добавить файлы");
+            let in_work = bounds("В работу: 0 файлов");
             let launch = bounds(action);
             assert!(heading.y1 < add.y0 && add.y1 < launch.y0);
+            assert!(add.y1 < in_work.y0 && in_work.y1 < launch.y0);
             assert!(
                 launch.x1 <= 900.0 && launch.y1 <= 550.0,
                 "{page:?}: {launch:?}"
             );
+            if page == Page::Compress {
+                let expected = [
+                    bounds("Изображения"),
+                    bounds("PDF документы"),
+                    bounds("40%"),
+                    bounds("Способ сохранения"),
+                ];
+                desktop.compression_kind = CompressionKind::Pdf;
+                let mut output = ctx.run_pass(input, |ctx| {
+                    ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+                });
+                output.textures_delta.clear();
+                let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+                let actual =
+                    ["Изображения", "PDF документы", "Авто", "Способ сохранения"].map(|label| {
+                        nodes
+                            .iter()
+                            .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                            .and_then(|(_, node)| node.bounds())
+                            .unwrap_or_else(|| panic!("Missing control: {label}"))
+                    });
+                assert_eq!(expected, actual);
+            }
         }
 
         let input = |events| egui::RawInput {
@@ -2738,5 +2822,35 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         }]);
         assert_eq!(desktop.app.queue.filter.page, Page::Compress);
+
+        desktop.help = true;
+        let mut render_help = |events| {
+            let mut output = ctx.run_pass(input(events), |ctx| {
+                ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+            });
+            output.textures_delta.clear();
+            output.platform_output
+        };
+        let feedback = render_help(vec![])
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.label() == Some("Обратная связь"))
+            .unwrap()
+            .0;
+        let output = render_help(vec![egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node: feedback,
+                data: None,
+            },
+        )]);
+        assert!(output.commands.iter().any(|command| matches!(
+            command,
+            egui::OutputCommand::OpenUrl(link)
+                if link.url == "https://vsemirka200.github.io/multifora/user/feedback/"
+        )));
     }
 }

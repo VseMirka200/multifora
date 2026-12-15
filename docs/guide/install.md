@@ -4,15 +4,15 @@
 
 ## Установка готовой версии
 
-Для Rust используйте артефакты успешного [CI](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml). Preview пока не стабильный выпуск. Запустите Multifora-Rust-Preview-Setup-<версия>.exe. Portable: распакуйте весь Multifora-Rust-Preview-Win64.zip и запускайте Multifora.exe рядом с engines/ и licenses/.
+Для стабильной версии используйте [GitHub Releases](https://github.com/VseMirka200/multifora/releases). Предварительные сборки Rust доступны в артефактах успешного [Rust CI](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml). Запустите `Multifora-Rust-Preview-Setup-<версия>.exe` или полностью распакуйте `Multifora-Rust-Preview-Win64.zip` и запустите `Multifora.exe` рядом с каталогами `engines/` и `licenses/`.
 
 ## Проверка скачанного файла
 
-Сравните Get-FileHash -Algorithm SHA256 с .sha256 из той же сборки.
+В PowerShell выполните `Get-FileHash -Algorithm SHA256 <путь-к-файлу>` и сравните результат с файлом `.sha256` из той же сборки.
 
 ## Обновление
 
-Завершите обработку файлов. Проверка обновления — в «Справка». Установщик проверяется по SHA-256; сквозное обновление и полный автоматический rollback ещё не подтверждены. Preview не заменяет установленную старую версию автоматически. Сделайте независимую копию профиля. См. [защиту профиля](../development/rust-preview.md).
+Завершите обработку файлов и нажмите **«Справка → Проверить обновления»**. Кнопка установки появляется, когда доступен проверяемый установщик для текущего канала и Мультифора запущена из установленной Windows-версии. Preview использует отдельный канал. Перед ручным обновлением сохраните копию профиля. См. [обновления и восстановление](../development/rust-preview.md#обновления-и-восстановление).
 
 ## Лицензии движков
 

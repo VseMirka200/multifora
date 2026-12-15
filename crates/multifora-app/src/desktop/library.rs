@@ -138,47 +138,57 @@ impl Library {
                         {
                             self.selected = app.settings.custom_templates.keys().next().cloned();
                         }
+                        let spacing = ui.spacing().item_spacing.y;
+                        let error_height = self.error.as_ref().map_or(0.0, |error| {
+                            ui.painter()
+                                .layout(
+                                    error.clone(),
+                                    egui::TextStyle::Body.resolve(ui.style()),
+                                    palette.error,
+                                    ui.available_width(),
+                                )
+                                .size()
+                                .y
+                                + spacing
+                        });
+                        let list_frame = theme::card(palette).inner_margin(4).corner_radius(0);
                         let list_height = (ui.available_height()
+                            - list_frame.total_margin().sum().y
+                            - theme::SECTION_GAP
                             - 2.0 * theme::CONTROL
-                            - 2.0 * theme::SECTION_GAP
-                            - 2.0 * theme::FIELD_GAP
-                            - ui.text_style_height(&egui::TextStyle::Small))
-                        .max(170.0);
-                        theme::card(palette)
-                            .inner_margin(4)
-                            .corner_radius(0)
-                            .show(ui, |ui| {
-                                egui::ScrollArea::vertical()
-                                    .auto_shrink([false, false])
-                                    .max_height(list_height)
-                                    .show(ui, |ui| {
-                                        for (name, value) in &app.settings.custom_templates {
-                                            let rule = value
-                                                .get("type")
-                                                .and_then(Value::as_str)
-                                                .unwrap_or("");
-                                            let supported = RENAME_RULES.contains(&rule);
-                                            let label = if supported {
-                                                name.clone()
-                                            } else {
-                                                format!("{name} · устаревшее правило")
-                                            };
-                                            let row = ui
-                                                .selectable_label(
-                                                    self.selected.as_ref() == Some(name),
-                                                    label,
-                                                )
-                                                .on_hover_text(rule);
-                                            if row.clicked() {
-                                                self.selected = Some(name.clone());
-                                            }
-                                            if row.double_clicked() && supported {
-                                                self.selected = Some(name.clone());
-                                                apply = true;
-                                            }
+                            - spacing
+                            - error_height)
+                            .max(0.0);
+                        list_frame.show(ui, |ui| {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .max_height(list_height)
+                                .show(ui, |ui| {
+                                    for (name, value) in &app.settings.custom_templates {
+                                        let rule =
+                                            value.get("type").and_then(Value::as_str).unwrap_or("");
+                                        let supported = RENAME_RULES.contains(&rule);
+                                        let label = if supported {
+                                            name.clone()
+                                        } else {
+                                            format!("{name} · устаревшее правило")
+                                        };
+                                        let row = ui
+                                            .selectable_label(
+                                                self.selected.as_ref() == Some(name),
+                                                label,
+                                            )
+                                            .on_hover_text(rule);
+                                        if row.clicked() {
+                                            self.selected = Some(name.clone());
                                         }
-                                    });
-                            });
+                                        if row.double_clicked() && supported {
+                                            self.selected = Some(name.clone());
+                                            apply = true;
+                                        }
+                                    }
+                                });
+                        });
                         ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
                         let can_apply = self
                             .selected
@@ -188,11 +198,16 @@ impl Library {
                             .and_then(Value::as_str)
                             .is_some_and(|rule| RENAME_RULES.contains(&rule));
                         ui.columns_const(|[apply_ui, rename_ui, delete_ui]| {
-                            let palette = theme::Palette::new(!apply_ui.visuals().dark_mode);
+                            let (fill, text) = if can_apply {
+                                (palette.accent, palette.on_accent)
+                            } else {
+                                (palette.raised, palette.muted)
+                            };
                             let apply_button = egui::Button::new(
-                                egui::RichText::new("Применить (Enter)").color(palette.on_accent),
+                                egui::RichText::new("Применить (Enter)").color(text),
                             )
-                            .fill(palette.accent)
+                            .fill(fill)
+                            .stroke(egui::Stroke::new(1.0, palette.border))
                             .min_size(egui::vec2(0.0, theme::CONTROL));
                             if theme::centered_button(apply_ui, can_apply, apply_button).clicked()
                                 || (can_apply && shortcut(apply_ui, egui::Key::Enter))

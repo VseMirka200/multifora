@@ -89,27 +89,29 @@ pub fn summary(result: &OperationResult) -> String {
 }
 
 pub fn details(ui: &mut egui::Ui, p: Palette, result: &OperationResult, technical: bool) {
-    ui.horizontal_wrapped(|ui| {
-        for (name, value, color) in [
+    ui.columns_const(|columns: &mut [egui::Ui; 4]| {
+        for (column, (name, value, color)) in columns.iter_mut().zip([
             ("Новых файлов", result.new_files.len(), p.success),
             ("Обновлено", result.updated_files.len(), p.success),
             ("Ошибок", result.errors.len(), p.error),
             ("Предупреждений", result.warnings.len(), p.warning),
-        ] {
+        ]) {
             egui::Frame::new()
                 .fill(p.raised)
                 .corner_radius(6)
                 .inner_margin(egui::Margin::same(10))
-                .show(ui, |ui| {
-                    ui.vertical(|ui| {
-                        ui.label(name);
-                        ui.label(
+                .show(column, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(RichText::new(name).small().color(p.muted)).truncate());
+                    ui.add(
+                        egui::Label::new(
                             RichText::new(value.to_string())
-                                .size(22.0)
+                                .heading()
                                 .color(color)
                                 .strong(),
-                        );
-                    });
+                        )
+                        .truncate(),
+                    );
                 });
         }
     });

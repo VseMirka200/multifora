@@ -155,6 +155,7 @@ pub struct Controller {
     pub last_import: Option<ImportSummary>,
     pub profile_error: Option<String>,
     pub journal: Option<Journal>,
+    successful_completion_status: Option<String>,
     original_settings: Map<String, Value>,
     settings_path: PathBuf,
     scan: Option<ImportJob>,
@@ -205,6 +206,7 @@ impl Controller {
             last_import: None,
             profile_error,
             journal,
+            successful_completion_status: None,
             original_settings,
             settings_path,
             scan: None,
@@ -568,6 +570,14 @@ impl Controller {
         }
     }
 
+    pub fn status_for_footer(&self) -> &str {
+        if self.successful_completion_status.as_deref() == Some(self.status.as_str()) {
+            ""
+        } else {
+            &self.status
+        }
+    }
+
     fn finish_operation(&mut self, mut result: OperationResult) {
         let Some(job) = self.operation.take() else {
             return;
@@ -586,7 +596,8 @@ impl Controller {
                     .map(|message| issue(None, message.clone(), None)),
             );
         }
-        let (status, level) = match result.outcome() {
+        let outcome = result.outcome();
+        let (status, level) = match outcome {
             Outcome::Success => ("успешно завершена", "INFO"),
             Outcome::Warning => ("завершена с предупреждениями", "WARNING"),
             Outcome::Partial => ("часть файлов не обработана", "WARNING"),
@@ -620,7 +631,7 @@ impl Controller {
         }
         let merge = matches!(&job.request, OperationRequest::Merge(_));
         let sample = matches!(&job.request, OperationRequest::Convert(req) if req.sample);
-        let clear = result.outcome() == Outcome::Success
+        let clear = outcome == Outcome::Success
             && !merge
             && !sample
             && self.settings.auto_clear_enabled
@@ -638,6 +649,8 @@ impl Controller {
             }
             self.status = summary;
         }
+        self.successful_completion_status =
+            (outcome == Outcome::Success && !clear).then(|| self.status.clone());
         self.progress = None;
         self.last_result = Some(result);
         self.last_request = Some(job.request);

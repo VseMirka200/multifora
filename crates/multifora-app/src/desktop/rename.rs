@@ -1,8 +1,8 @@
-use super::theme;
+use super::{motion, theme};
 use eframe::egui::{self, TextBuffer};
 use multifora_core::{
     template_library::migrate_rename_rule,
-    templates::{RenameRule, CUSTOM_RENAME_RULE, NUMBERING_MODES, RENAME_RULES},
+    templates::{DateChoice, RenameRule, CUSTOM_RENAME_RULE, NUMBERING_MODES, RENAME_RULES},
 };
 use serde_json::{json, Map, Value};
 
@@ -53,11 +53,15 @@ impl RenameEditor {
         let before_rule = self.rule.clone();
         let before_data = self.data.clone();
         let mut action = None;
-        let share = if self.rule == "Нумерация" {
-            0.35
-        } else {
-            0.275
-        };
+        let progress = motion::target(
+            ui.ctx(),
+            ui.make_persistent_id("numbering_reveal"),
+            f32::from(self.rule == "Нумерация"),
+            0.220,
+            motion::ease_in_out,
+            |from, to, t| egui::lerp(from..=to, t),
+        );
+        let share = egui::lerp(0.275..=0.32, progress);
         let rule_width = (ui.available_width() * share).max(250.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -83,9 +87,7 @@ impl RenameEditor {
                     self.data = defaults(&self.rule);
                     self.numbering_values = [None; 3];
                 }
-                if self.rule == "Нумерация" {
-                    self.numbering_mode(ui);
-                }
+                self.numbering_mode(ui, progress);
             });
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
@@ -149,13 +151,15 @@ impl RenameEditor {
                             ("swap", "иНВЕРСИЯ"),
                         ],
                     ),
-                    "Нумерация" => self.numbering_fields(ui),
-                    "Дата в начале названия" => date(
-                        ui,
-                        &mut self.data,
-                        "Дата в начале:",
-                        ["2024-01-15_название", "15-01-2024_название"],
-                    ),
+                    "Нумерация" => {
+                        ui.add_space(
+                            progress * (theme::CONTROL + ui.spacing().item_spacing.y) / 2.0,
+                        );
+                        self.numbering_fields(ui);
+                    }
+                    "Дата в начале названия" => {
+                        date(ui, &mut self.data, "Дата в начале:")
+                    }
                     CUSTOM_RENAME_RULE => action = self.custom_fields(ui),
                     _ => {}
                 }
@@ -186,9 +190,39 @@ impl RenameEditor {
         });
     }
 
-    fn numbering_mode(&mut self, ui: &mut egui::Ui) {
-        let current = self.numbering_index();
-        let Some(mode) = theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
+    fn numbering_mode(&mut self, ui: &mut egui::Ui, progress: f32) {
+        let visible = self.rule == "Нумерация";
+        let selection_id = ui.make_persistent_id("numbering_selection");
+        let current = if visible {
+            let current = self.numbering_index();
+            ui.data_mut(|data| data.insert_temp(selection_id, current));
+            current
+        } else {
+            ui.data(|data| data.get_temp(selection_id)).unwrap_or(0)
+        };
+        if progress <= 0.0 {
+            return;
+        }
+        let (clip, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), theme::CONTROL * progress),
+            egui::Sense::hover(),
+        );
+        let content = egui::Rect::from_min_max(
+            egui::pos2(clip.left(), clip.bottom() - theme::CONTROL),
+            clip.max,
+        );
+        let mut strip = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("numbering_modes")
+                .max_rect(content),
+        );
+        strip.shrink_clip_rect(clip);
+        strip.multiply_opacity(progress);
+        let Some(mode) = strip
+            .add_enabled_ui(visible && progress == 1.0, |ui| {
+                theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
+            })
+            .inner
         else {
             return;
         };
@@ -216,24 +250,27 @@ impl RenameEditor {
     }
 
     fn numbering_fields(&mut self, ui: &mut egui::Ui) {
-        match self.numbering_index() {
-            1 => text(ui, &mut self.data, "prefix", "Префикс:", "", usize::MAX),
-            2 => date(
-                ui,
-                &mut self.data,
-                "Формат даты:",
-                ["2024-01-15", "15-01-2024"],
-            ),
-            _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
-        }
-        ui.columns_const(|columns: &mut [egui::Ui; 3]| {
-            for (column, (key, label, range)) in columns.iter_mut().zip([
+        let width = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x).max(0.0);
+        let number_width = (width * 0.20).floor();
+        let format_width = width - 3.0 * number_width;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(format_width);
+                match self.numbering_index() {
+                    1 => text(ui, &mut self.data, "prefix", "Префикс:", "", usize::MAX),
+                    2 => date(ui, &mut self.data, "Формат даты:"),
+                    _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
+                }
+            });
+            for (key, label, range) in [
                 ("start", "Начало", 1..=9999),
                 ("step", "Шаг", 1..=100),
                 ("digits", "Цифры", 1..=6),
-            ]) {
-                let width = column.available_width();
-                number(column, &mut self.data, key, label, range, width, true);
+            ] {
+                ui.vertical(|ui| {
+                    ui.set_width(number_width);
+                    number(ui, &mut self.data, key, label, range, number_width, true);
+                });
             }
         });
     }
@@ -273,7 +310,7 @@ impl RenameEditor {
             let length = egui::text::CharIndex(mask.chars().count());
             let start = start.index.min(length);
             mask.delete_char_range(start..end.index.min(length));
-            let inserted = mask.insert_text(token, start);
+            let inserted = mask.insert_text(&token, start);
             edit.state
                 .cursor
                 .set_char_range(Some(egui::text::CCursorRange::one(
@@ -289,7 +326,7 @@ impl RenameEditor {
     }
 }
 
-fn field_menu(button: &egui::Response) -> Option<&'static str> {
+fn field_menu(button: &egui::Response) -> Option<String> {
     let mut selected = None;
     egui::Popup::menu(button).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -309,12 +346,39 @@ fn field_menu(button: &egui::Response) -> Option<&'static str> {
                             )
                             .clicked()
                         {
-                            selected = Some(*token);
+                            selected = Some((*token).to_owned());
                             ui.close();
                         }
                     }
                 }
+                ui.separator();
+                for (title, field, icon) in [
+                    ("Текущая дата", "date", theme::Icon::Calendar),
+                    ("Дата создания", "created", theme::Icon::Calendar),
+                    ("Дата изменения", "modified", theme::Icon::Calendar),
+                    ("Дата файла", "file_date", theme::Icon::Calendar),
+                    ("Дата съёмки (EXIF)", "exif_date", theme::Icon::Camera),
+                ] {
+                    let button = theme::icon_text_button(ui, icon, title)
+                        .frame(false)
+                        .right_text(egui::menu::SubMenuButton::arrow_atom(None));
+                    egui::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+                        for format in DateChoice::ALL {
+                            if ui.button(format.example()).clicked() {
+                                let spec = format.specifier();
+                                selected = Some(if spec.is_empty() {
+                                    format!("{{{field}}}")
+                                } else {
+                                    format!("{{{field}:{spec}}}")
+                                });
+                            }
+                        }
+                    });
+                }
             });
+        if selected.is_some() {
+            ui.close();
+        }
     });
     selected
 }
@@ -338,22 +402,6 @@ const TEMPLATE_FIELDS: &[&[(&str, &str, theme::Icon)]] = &[
         ("Номер без ведущих нулей", "{num:1d}", theme::Icon::Number),
     ],
     &[
-        ("Текущая дата", "{date}", theme::Icon::Calendar),
-        (
-            "Текущая дата ГГГГММДД",
-            "{date:compact}",
-            theme::Icon::Calendar,
-        ),
-        (
-            "Текущая дата ДД-ММ-ГГГГ",
-            "{date:dmy}",
-            theme::Icon::Calendar,
-        ),
-        ("Дата создания", "{created}", theme::Icon::Calendar),
-        ("Дата изменения", "{modified}", theme::Icon::Calendar),
-    ],
-    &[
-        ("Дата съёмки (EXIF)", "{exif_date}", theme::Icon::Camera),
         ("Ширина изображения", "{width}", theme::Icon::Width),
         ("Высота изображения", "{height}", theme::Icon::Height),
     ],
@@ -418,24 +466,41 @@ fn number(
     ui.vertical(|ui| {
         let field_label = theme::field_label(ui, label);
         let field_width = width.min(ui.available_width());
+        let palette = theme::Palette::new(!ui.visuals().dark_mode);
+        let frame = steppers.then(|| ui.painter().add(egui::Shape::Noop));
         let response = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let arrow_width = if steppers { 18.0 } else { 0.0 };
             let value_size = egui::vec2((field_width - arrow_width).max(0.0), theme::CONTROL);
-            ui.allocate_ui_with_layout(
-                value_size,
-                egui::Layout::top_down_justified(egui::Align::Min),
-                |ui| {
-                    ui.add(
-                        egui::DragValue::new(&mut value)
-                            .range(range.clone())
-                            .speed(1.0)
-                            .clip_text(true)
-                            .min_size(value_size),
-                    )
-                    .labelled_by(field_label.id);
-                },
-            );
+            let value_response = ui
+                .allocate_ui_with_layout(
+                    value_size,
+                    egui::Layout::top_down_justified(egui::Align::Min),
+                    |ui| {
+                        if steppers {
+                            let visuals = ui.visuals_mut();
+                            visuals.text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
+                            visuals.selection.stroke.color = egui::Color32::TRANSPARENT;
+                            for widget in [
+                                &mut visuals.widgets.inactive,
+                                &mut visuals.widgets.hovered,
+                                &mut visuals.widgets.active,
+                            ] {
+                                widget.weak_bg_fill = egui::Color32::TRANSPARENT;
+                                widget.bg_stroke.color = egui::Color32::TRANSPARENT;
+                            }
+                        }
+                        ui.add(
+                            egui::DragValue::new(&mut value)
+                                .range(range.clone())
+                                .speed(1.0)
+                                .clip_text(true)
+                                .min_size(value_size),
+                        )
+                        .labelled_by(field_label.id)
+                    },
+                )
+                .inner;
             if steppers {
                 ui.vertical(|ui| {
                     ui.spacing_mut().interact_size = egui::Vec2::ZERO;
@@ -447,12 +512,18 @@ fn number(
                         let response = ui
                             .add_enabled(
                                 range.contains(&next),
-                                egui::Button::new("").min_size(size),
+                                egui::Button::new(egui::Atoms::default())
+                                    .frame(false)
+                                    .min_size(size),
                             )
                             .accessible_name(format!("{action} «{label}»"));
                         let center = response.rect.center();
                         let direction = -(step as f32);
-                        let color = ui.visuals().widgets.inactive.fg_stroke.color;
+                        let color = if response.hovered() || response.has_focus() {
+                            palette.accent
+                        } else {
+                            palette.muted
+                        };
                         ui.painter().add(egui::Shape::convex_polygon(
                             vec![
                                 center + egui::vec2(-4.0, -2.0 * direction),
@@ -468,7 +539,25 @@ fn number(
                     }
                 });
             }
+            value_response
         });
+        if let Some(frame) = frame {
+            let border = if response.inner.has_focus() {
+                palette.accent
+            } else {
+                palette.border
+            };
+            ui.painter().set(
+                frame,
+                egui::epaint::RectShape::new(
+                    response.response.rect,
+                    4,
+                    palette.nav,
+                    egui::Stroke::new(1.0, border),
+                    egui::StrokeKind::Inside,
+                ),
+            );
+        }
         if response.response.contains_pointer() && ui.is_enabled() {
             let steps = ui.input_mut(|input| {
                 let steps = input
@@ -523,12 +612,25 @@ fn choice_buttons<const N: usize>(
     }
 }
 
-fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str, options: [&str; 2]) {
-    let selected = usize::from(data["date_format"].as_i64() == Some(1));
-    theme::field_label(ui, label);
-    if let Some(index) = theme::segmented(ui, &options, selected) {
-        data.insert("date_format".into(), json!(index));
-    }
+fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str) {
+    let selected = DateChoice::from_index(data["date_format"].as_i64().unwrap_or(0));
+    let label = theme::field_label(ui, label);
+    egui::ComboBox::from_id_salt("rename_date_format")
+        .width(ui.available_width())
+        .selected_text(selected.example())
+        .show_ui(ui, |ui| {
+            for (index, format) in DateChoice::ALL.into_iter().enumerate() {
+                if ui
+                    .selectable_label(format == selected, format.example())
+                    .clicked()
+                {
+                    data.insert("date_format".into(), json!(index));
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .labelled_by(label.id);
 }
 
 #[cfg(test)]
@@ -656,8 +758,32 @@ mod tests {
     }
 
     #[test]
+    fn compact_date_prefix_is_selectable_and_restored() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = RenameEditor::restore(None);
+        editor.rule = "Дата в начале названия".to_owned();
+        editor.data = defaults(&editor.rule);
+
+        let (nodes, _) = frame(&ctx, &mut editor, vec![]);
+        frame(&ctx, &mut editor, click(control(&nodes, "2024-01-15").0));
+        let (nodes, _) = frame(&ctx, &mut editor, vec![]);
+        for format in DateChoice::ALL {
+            control(&nodes, format.example());
+        }
+        let compact = control(&nodes, "20240115");
+        frame(&ctx, &mut editor, click(compact.0));
+        assert_eq!(editor.data["date_format"], 2);
+
+        let mut restored = RenameEditor::restore(Some(&editor.session()));
+        let (nodes, _) = frame(&ctx, &mut restored, vec![]);
+        control(&nodes, "20240115");
+    }
+
+    #[test]
     fn numbering_controls_follow_the_selected_mode() {
         let ctx = egui::Context::default();
+        theme::apply(&ctx, "dark");
         ctx.enable_accesskit();
         let mut editor = RenameEditor::restore(None);
         editor.rule = "Нумерация".to_owned();
@@ -666,17 +792,34 @@ mod tests {
         let (nodes, _) = frame(&ctx, &mut editor, vec![]);
         let mode = control(&nodes, "С датой");
         let separator = control(&nodes, "Разделитель:").1.bounds().unwrap();
-        let start = control(&nodes, "Начало").1.bounds().unwrap();
-        assert!(mode.1.bounds().unwrap().x1 < separator.x0 && separator.y1 < start.y0);
+        assert!(mode.1.bounds().unwrap().x1 < separator.x0);
+        let mut previous = separator;
+        for label in ["Начало", "Шаг", "Цифры"] {
+            let bounds = control(&nodes, label).1.bounds().unwrap();
+            assert!(previous.x1 < bounds.x0);
+            assert_eq!(separator.y0, bounds.y0);
+            previous = bounds;
+        }
         let start_field = nodes
             .iter()
             .find(|(_, node)| node.numeric_value() == Some(12.0))
-            .unwrap()
-            .0;
+            .unwrap();
+        let value_bounds = start_field.1.bounds().unwrap();
+        let up = control(&nodes, "Увеличить «Начало»");
+        let down = control(&nodes, "Уменьшить «Начало»");
+        let up_bounds = up.1.bounds().unwrap();
+        let down_bounds = down.1.bounds().unwrap();
+        assert!(value_bounds.x1 <= up_bounds.x0 && up_bounds.x0 == down_bounds.x0);
+        assert!(up_bounds.y0 >= value_bounds.y0 && down_bounds.y1 <= value_bounds.y1);
+        assert!(up_bounds.y1 <= down_bounds.y0);
+        frame(&ctx, &mut editor, click(up.0));
+        assert_eq!(editor.data["start"], 13);
+        frame(&ctx, &mut editor, click(down.0));
+        assert_eq!(editor.data["start"], 12);
         frame(
             &ctx,
             &mut editor,
-            vec![request(start_field, Action::Increment)],
+            vec![request(start_field.0, Action::Increment)],
         );
         assert_eq!(editor.data["start"], 13);
         let (nodes, _) = frame(&ctx, &mut editor, click(mode.0));
