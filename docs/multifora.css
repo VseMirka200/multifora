@@ -1099,3 +1099,51 @@ body:has(.mf-home) #content {
     line-height: 1.72;
   }
 }
+
+
+/* Larger default type scale: the previous compact rem sizes looked too small
+   on ordinary laptop and desktop displays. Keep the scale responsive. */
+html {
+  font-size: 20px;
+}
+
+.mf-hero__grid {
+  width: min(100% - 3.5rem, 1280px);
+}
+
+.mf-home__body {
+  width: min(100% - 3.5rem, 1180px);
+}
+
+.content main {
+  font-size: 1rem;
+  line-height: 1.8;
+}
+
+@media (max-width: 900px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  html {
+    font-size: 18px;
+  }
+
+  .mf-hero__grid,
+  .mf-home__body {
+    width: min(100% - 2rem, 680px);
+  }
+}
+
+@media (max-width: 480px) {
+  html {
+    font-size: 17px;
+  }
+
+  .mf-hero__grid,
+  .mf-home__body {
+    width: min(100% - 1.5rem, 680px);
+  }
+}
