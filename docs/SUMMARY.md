@@ -2,33 +2,33 @@
 
 [Главная](README.md)
 
-# Руководство
+# Для пользователей
 
-- [Обзор](guide/README.md)
-  - [Установка и обновление](guide/install.md)
-  - [Быстрый старт с анимациями](guide/quick-start.md)
-  - [Переименование](guide/rename.md)
-  - [Конвертация](guide/conversion.md)
-  - [Объединение и сжатие](guide/optimize.md)
-  - [Справочник пользователя](user/usage.md)
+- [С чего начать](guide/README.md)
+  - [Как получить программу](guide/install.md)
+  - [Первая обработка файлов](guide/quick-start.md)
+  - [Переименовать файлы](guide/rename.md)
+  - [Изменить формат файла](guide/conversion.md)
+  - [Объединить или сжать файлы](guide/optimize.md)
+  - [Очередь файлов и клавиши](user/usage.md)
 
 # Помощь
 
-- [Настройки](reference/settings.md)
-- [Устранение неполадок](user/troubleshooting.md)
-- [Обратная связь](user/feedback.md)
+- [Настройки программы](reference/settings.md)
+- [Если что-то не работает](user/troubleshooting.md)
+- [Задать вопрос или сообщить об ошибке](user/feedback.md)
 
-# Разработка
+# Для разработчиков
 
-- [Участие в разработке](development/contributing.md)
-- [Архитектура](architecture.md)
-- [Стандарт кодирования](development/coding-standard.md)
-- [Сборка и обновления Windows](development/rust-preview.md)
-- [Статус проверок](development/cleanup-status.md)
+- [Как запустить и собрать программу](development/contributing.md)
+- [Сборка Windows и обновления](development/rust-preview.md)
+- [Как устроена программа](architecture.md)
+- [Правила разработки](development/coding-standard.md)
+- [Технический статус проекта](development/cleanup-status.md)
 
-# Проект
+# О проекте
 
-- [Журнал изменений](project/changelog.md)
-- [Кодекс поведения](project/code-of-conduct.md)
+- [История изменений](project/changelog.md)
 - [Безопасность](project/security.md)
-- [Лицензия MIT и авторство](project/license.md)
+- [Лицензия и авторство](project/license.md)
+- [Правила сообщества](project/code-of-conduct.md)
