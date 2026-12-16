@@ -1,4 +1,4 @@
-; Migration preview: keep the current release and installer identity untouched.
+; Отдельный идентификатор установщика позволяет Preview работать рядом со стабильным выпуском.
 #ifndef MyAppVersion
   #error Specify MyAppVersion.
 #endif

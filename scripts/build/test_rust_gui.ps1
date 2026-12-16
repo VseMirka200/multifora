@@ -13,7 +13,7 @@ function Invoke-RustGuiTest {
     $oldDriver = $env:GALLIUM_DRIVER
     try {
         if ($env:MULTIFORA_TEST_OPENGL_DIR) {
-            # Mesa is only present beside the executable for the smoke run.
+            # Временно размещаем Mesa рядом с EXE, чтобы Windows нашла DLL при запуске.
             foreach ($name in 'opengl32.dll','libgallium_wgl.dll','libglapi.dll') {
                 $source = Join-Path $env:MULTIFORA_TEST_OPENGL_DIR $name
                 if ($name -eq 'libglapi.dll' -and -not (Test-Path -LiteralPath $source)) { continue }
@@ -25,7 +25,7 @@ function Invoke-RustGuiTest {
             $env:GALLIUM_DRIVER = 'llvmpipe'
         }
         $process = Start-Process -FilePath $Executable -ArgumentList $quoted -PassThru -RedirectStandardError $stderr
-        # Keep the native handle open so ExitCode remains available after the window closes.
+        # Удерживаем дескриптор процесса, чтобы прочитать ExitCode после закрытия окна.
         $null = $process.Handle
         if (-not $process.WaitForExit(60000)) {
             $process.Kill()

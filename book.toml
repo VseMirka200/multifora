@@ -11,8 +11,15 @@ create-missing = false
 [output.html]
 site-url = "/multifora/"
 no-section-label = true
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["docs/multifora.css"]
+input-404 = "404.md"
 git-repository-url = "https://github.com/VseMirka200/multifora"
 edit-url-template = "https://github.com/VseMirka200/multifora/edit/main/docs/{path}"
+
+[output.html.playground]
+runnable = false
 
 [output.html.print]
 enable = false

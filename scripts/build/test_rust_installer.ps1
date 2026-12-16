@@ -1,4 +1,4 @@
-# Exercise only the isolated Rust Preview installer on a Windows runner.
+# Проверка установщика Rust Preview на Windows.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_rust_gui.ps1')
 $root = Join-Path $env:RUNNER_TEMP ("multifora-install-" + [guid]::NewGuid())
@@ -35,7 +35,7 @@ function Smoke-Installed([string]$Name) {
     $testProfile = Join-Path $root $Name
     $oldPath = $env:PATH
     try {
-        # Check the installed GUI with only Windows system directories on PATH.
+        # Системный PATH выявляет зависимости от инструментов среды сборки.
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         Invoke-RustGuiTest $exe $testProfile
     } finally {
@@ -55,7 +55,7 @@ try {
     Uninstall-Preview
     Install-Preview
     Smoke-Installed 'second-launch'
-    # Exercise a same-version reinstall over the existing preview.
+    # Повторно устанавливаем ту же версию поверх существующего Preview.
     Install-Preview
     Smoke-Installed 'after-reinstall'
 } finally {

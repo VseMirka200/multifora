@@ -1,0 +1,58 @@
+.light {
+    --links: #2458a8;
+    --sidebar-active: #2458a8;
+}
+
+.navy {
+    --links: #9ec3ff;
+    --sidebar-active: #9ec3ff;
+}
+
+body {
+    font-family: system-ui, "Segoe UI", sans-serif;
+}
+
+.content main {
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.content main :is(h1, h2, h3) {
+    line-height: 1.25;
+}
+
+.content main pre,
+.content main table {
+    border-radius: .5rem;
+}
+
+.content main pre {
+    overflow-wrap: normal;
+}
+
+:focus-visible {
+    outline: 2px solid var(--links);
+    outline-offset: 3px;
+}
+
+.guide-cards ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+    gap: .75em;
+    padding: 0;
+    list-style: none;
+}
+
+.guide-cards a {
+    display: block;
+    padding: .75em 1em;
+    border: 1px solid var(--table-border-color);
+    border-radius: .5em;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.guide-cards a:hover,
+.guide-cards a:focus-visible {
+    text-decoration: underline;
+}

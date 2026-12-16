@@ -1,4 +1,4 @@
-# Build a native Windows preview. Source UI assets are embedded in the EXE.
+# Нативная сборка Windows Preview включает ресурсы интерфейса в EXE.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
 if (-not $IsWindows) { throw 'Run with PowerShell 7 on Windows.' }

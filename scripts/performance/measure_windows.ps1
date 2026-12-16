@@ -31,7 +31,7 @@ try {
         }
     }
     for ($sample = 1; $sample -le $Samples; $sample++) {
-        # Alternate the launch order to reduce systematic cache bias.
+        # Чередуем порядок запуска, чтобы уменьшить систематическое влияние кеша.
         $order = if ($sample % 2) { @('before','after') } else { @('after','before') }
         foreach ($label in $order) {
             $exe = if ($label -eq 'before') { $before } else { $after }

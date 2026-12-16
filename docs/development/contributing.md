@@ -20,6 +20,8 @@ cargo fmt --all
 cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+$env:RUSTDOCFLAGS = '-D warnings'
+cargo doc --workspace --no-deps --locked
 cargo build --workspace --release --locked
 ```
 
@@ -36,7 +38,7 @@ cargo install mdbook --version 0.5.4 --locked
 mdbook build
 ```
 
-Готовый сайт находится в `site/`. Для предпросмотра в браузере запустите `mdbook serve --open`. Сборка документации проверяется в GitHub Actions, а публикация на GitHub Pages выполняется из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
+Готовый сайт находится в `site/`. Для предпросмотра в браузере запустите `mdbook serve --open`. Поиск, темы, копирование примеров и навигацию по заголовкам предоставляет mdBook. Стили карточек и ссылок находятся в `docs/multifora.css`. Сборка документации проверяется в GitHub Actions, а публикация на GitHub Pages выполняется из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
 
 ## Подготовка Pull Request
 
