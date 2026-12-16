@@ -1,8 +1,6 @@
 //! Цвета, размеры и значки оформления.
 use super::motion;
-use eframe::egui::{
-    self, AtomExt as _, Color32, CornerRadius, FontId, Stroke, TextStyle, Vec2,
-};
+use eframe::egui::{self, AtomExt as _, Color32, CornerRadius, FontId, Stroke, TextStyle, Vec2};
 #[cfg(windows)]
 use eframe::egui::FontFamily;
 

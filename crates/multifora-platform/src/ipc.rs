@@ -386,5 +386,4 @@ mod tests {
         assert!(oversized_queue.exists());
         assert!(!last_queue.exists());
     }
-
 }
