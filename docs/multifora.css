@@ -338,6 +338,9 @@ body {
 body:has(.mf-home) #sidebar {
   display: none;
 }
+body:has(.mf-home) #sidebar-toggle {
+  display: none;
+}
 body:has(.mf-home) #content {
   width: 100%;
   margin-left: 0;
