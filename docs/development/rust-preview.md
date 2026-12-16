@@ -37,7 +37,7 @@ Portable ZIP содержит EXE, манифест `engines/releases.json` и �
 
 ## Проверки Windows
 
-Windows CI проверяет компиляцию, тесты, нативные DLL imports, запуск GUI, Portable ZIP, установку и повторную установку. Результат относится только к проверенному коммиту:
+Workflow-файлы ниже описывают проверки Rust, smoke-тесты и упаковку Windows. Важно: пакетирование Rust Preview ограничено условием запуска на ветке `rust-migration`; оно не создаёт скачиваемый Preview-пакет для текущего `main`. Для сборки текущей версии используйте скрипты из раздела выше. Результат любой CI-проверки относится только к проверенному коммиту:
 
 - [Rust CI](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml)
 - [ArtCraft CLI smoke](https://github.com/VseMirka200/multifora/actions/workflows/rust-artcraft-smoke.yml)
