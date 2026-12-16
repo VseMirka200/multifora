@@ -15,7 +15,7 @@ cargo build --workspace --release --locked
 ./scripts/build/package_rust_preview.ps1
 ```
 
-Portable ZIP содержит EXE, манифест `engines/releases.json` и каталог `licenses/`. Сами CLI-движки в пакет не входят: приложение скачивает нужный движок из официального релиза при первой операции, проверяет размер и SHA-256 и сохраняет его в `%LOCALAPPDATA%\\Multifora\\engines`. Проверяйте SHA-256 собранного архива или установщика перед запуском.
+Portable ZIP содержит EXE, манифест `engines/releases.json` и каталог `licenses/`. Сами CLI-движки в пакет не входят: приложение скачивает нужный движок из официального релиза при первой операции, проверяет размер и SHA-256 и сохраняет его в `%LOCALAPPDATA%\Multifora\engines`. Проверяйте SHA-256 собранного архива или установщика перед запуском.
 
 ## Состав Preview-пакета и движки ArtCraft
 
