@@ -4,28 +4,21 @@ on:
   push:
     branches: [rust-migration]
   pull_request:
-    branches: [rust-migration]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  rust:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    # Keep this exact name: the main-branch ruleset requires this status context.
+    name: Проверка качества в Windows
+    runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install Linux GUI build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libgl1-mesa-dev
       - name: Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -57,7 +50,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo build --workspace --release --locked
       - name: Проверить минимальную версию Rust
-        if: runner.os == 'Windows'
         run: |
           $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -70,9 +62,53 @@ jobs:
           rustup toolchain install $toolchain --profile minimal --no-self-update
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo "+$toolchain" check --workspace --all-targets --locked --target-dir target/msrv
+
+  linux:
+    name: Проверка качества в Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libgl1-mesa-dev
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup override set stable
+          rustc --version
+          cargo --version
+      - name: Verify native source tree
+        run: |
+          if git ls-files | grep -E '(^app/|^core/|^tests/|\.py[cod]?$|(^|/)requirements(/|\.txt$)|\.spec$|^pyproject\.toml$)'; then
+            echo "Legacy application files are still tracked." >&2
+            exit 1
+          fi
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check
+        if: ${{ !cancelled() }}
+        run: cargo check --workspace --all-targets --locked
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Rustdoc
+        if: ${{ !cancelled() }}
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --locked
+      - name: Release build
+        if: ${{ !cancelled() }}
+        run: cargo build --workspace --release --locked
+
   package:
     # Упаковка начинается после проверок на Windows и Linux.
-    needs: rust
+    needs: [windows, linux]
     if: github.event_name == 'push' && github.ref == 'refs/heads/rust-migration'
     uses: ./.github/workflows/rust-windows-package.yml
     permissions:

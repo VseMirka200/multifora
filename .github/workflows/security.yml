@@ -1,23 +1,58 @@
-name: Cargo dependency audit
+name: Проверка безопасности
+
 on:
   push:
     branches: [rust-migration]
-    paths: ['**/Cargo.toml', 'Cargo.lock', 'deny.toml', '.github/workflows/security.yml']
   pull_request:
-    branches: [rust-migration]
-    paths: ['**/Cargo.toml', 'Cargo.lock', 'deny.toml', '.github/workflows/security.yml']
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  dependency-audit:
+    # Keep this exact name: the main-branch ruleset requires this status context.
+    name: Аудит зависимостей
+    runs-on: windows-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: cargo install cargo-audit --locked
-      - run: cargo audit --file Cargo.lock
-      - name: Check advisory policy with cargo-deny
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Настроить Rust
         run: |
-          cargo install cargo-deny --locked
-          cargo deny check advisories
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+          rustc --version
+          cargo --version
+      - name: Установить cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Проверить уязвимости Cargo-зависимостей
+        run: cargo audit --file Cargo.lock
+      - name: Установить cargo-deny
+        run: cargo install cargo-deny --locked
+      - name: Проверить политику advisories
+        run: cargo deny check advisories
+
+  codeql:
+    # Legacy context retained because the protected main branch requires this exact check name.
+    # The Python application was migrated to Rust; this job now scans Rust sources.
+    name: Анализ CodeQL для Python
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Настроить анализ CodeQL для Rust
+        uses: github/codeql-action/init@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
+        with:
+          languages: rust
+          build-mode: none
+      - name: Выполнить анализ CodeQL
+        uses: github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
