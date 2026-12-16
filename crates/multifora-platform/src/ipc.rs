@@ -237,39 +237,83 @@ pub fn enqueue_files(profile: &Profile, paths: &[PathBuf]) -> io::Result<()> {
     move_without_overwriting(&temp, &dest)
 }
 
+/// Результат чтения очереди: успешные пути и ошибки отдельных записей.
+#[derive(Debug, Default)]
+pub struct QueueDrainResult {
+    pub paths: Vec<PathBuf>,
+    pub errors: Vec<io::Error>,
+}
+
 /// Возвращает пути из прочитанных записей очереди на диске.
-pub fn drain_queued_files(profile: &Profile) -> io::Result<Vec<PathBuf>> {
+///
+/// Ошибочные записи остаются на диске; остальные записи обрабатываются независимо.
+pub fn drain_queued_files(profile: &Profile) -> io::Result<QueueDrainResult> {
     let folder = queue_dir(profile)?;
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
+    // Сначала полностью читаем каталог: ошибка перечисления не должна возникнуть
+    // после удаления уже обработанных записей.
+    let entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    let mut queue_files = Vec::new();
+    let mut errors = Vec::new();
+
+    for entry in entries {
+        let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if entry.file_type()?.is_file() && name.starts_with("queue_") && name.ends_with(".txt") {
-            paths.push(entry.path());
+        if !name.starts_with("queue_") || !name.ends_with(".txt") {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(file_type) if file_type.is_file() => queue_files.push(path),
+            Ok(_) => {}
+            Err(error) => errors.push(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", path.display()),
+            )),
         }
     }
-    paths.sort();
-    let mut result = Vec::new();
+
+    queue_files.sort();
+    let mut paths = Vec::new();
     let mut seen = HashSet::new();
-    for path in paths {
-        // Нечитаемые записи остаются на диске, чтобы очередь не потеряла входные пути.
+
+    for path in queue_files {
         let mut text = String::new();
-        let file = File::open(&path)?;
-        file.take(MAX_PAYLOAD as u64 + 1)
-            .read_to_string(&mut text)?;
-        if text.len() > MAX_PAYLOAD {
-            return Err(invalid("Превышен размер файла очереди"));
+        let read_result = File::open(&path).and_then(|file| {
+            file.take(MAX_PAYLOAD as u64 + 1)
+                .read_to_string(&mut text)
+                .map(|_| ())
+        });
+        if let Err(error) = read_result {
+            errors.push(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", path.display()),
+            ));
+            continue;
         }
-        fs::remove_file(&path)?;
+        if text.len() > MAX_PAYLOAD {
+            errors.push(invalid(format!(
+                "{}: Превышен размер файла очереди",
+                path.display()
+            )));
+            continue;
+        }
+        if let Err(error) = fs::remove_file(&path) {
+            errors.push(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", path.display()),
+            ));
+            continue;
+        }
+
         for line in text.lines() {
             let path = normalize_candidate(OsStr::new(line.trim()));
             if !path.as_os_str().is_empty() && path.exists() && seen.insert(path.clone()) {
-                result.push(path);
+                paths.push(path);
             }
         }
     }
-    Ok(result)
+
+    Ok(QueueDrainResult { paths, errors })
 }
 
 #[cfg(test)]
@@ -309,7 +353,38 @@ mod tests {
             vec![a.clone(), b.clone()]
         );
         enqueue_files(&profile, &[a.clone(), a.clone(), b.clone()]).unwrap();
-        assert_eq!(drain_queued_files(&profile).unwrap(), vec![a, b]);
-        assert!(drain_queued_files(&profile).unwrap().is_empty());
+        assert_eq!(drain_queued_files(&profile).unwrap().paths, vec![a, b]);
+        assert!(drain_queued_files(&profile).unwrap().paths.is_empty());
     }
+    #[test]
+    fn queue_drain_returns_valid_paths_and_keeps_failed_entries() {
+        let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(dir.path().to_owned());
+        let first = dir.path().join("first.txt");
+        let last = dir.path().join("last.txt");
+        fs::write(&first, b"first").unwrap();
+        fs::write(&last, b"last").unwrap();
+
+        let folder = queue_dir(&profile).unwrap();
+        let first_queue = folder.join("queue_001.txt");
+        let invalid_queue = folder.join("queue_002.txt");
+        let oversized_queue = folder.join("queue_003.txt");
+        let last_queue = folder.join("queue_004.txt");
+        fs::write(&first_queue, format!("{}\\n", first.display())).unwrap();
+        fs::write(&invalid_queue, [0xff]).unwrap();
+        fs::write(&oversized_queue, vec![b'x'; MAX_PAYLOAD + 1]).unwrap();
+        fs::write(&last_queue, format!("{}\\n", last.display())).unwrap();
+
+        let drained = drain_queued_files(&profile).unwrap();
+
+        assert_eq!(drained.paths, vec![first, last]);
+        assert_eq!(drained.errors.len(), 2);
+        assert!(drained.errors[0].to_string().contains("queue_002.txt"));
+        assert!(drained.errors[1].to_string().contains("queue_003.txt"));
+        assert!(!first_queue.exists());
+        assert!(invalid_queue.exists());
+        assert!(oversized_queue.exists());
+        assert!(!last_queue.exists());
+    }
+
 }

@@ -2195,7 +2195,12 @@ impl eframe::App for Desktop {
             if self.dialog.is_none() && std::time::Instant::now() >= self.next_queue_poll {
                 self.next_queue_poll = std::time::Instant::now() + Duration::from_millis(500);
                 match multifora_platform::ipc::drain_queued_files(&self.app.profile) {
-                    Ok(batch) => paths.extend(batch),
+                    Ok(batch) => {
+                        paths.extend(batch.paths);
+                        for error in batch.errors {
+                            self.app.log(&error.to_string(), "WARNING");
+                        }
+                    }
                     Err(error) => self.app.log(&error.to_string(), "WARNING"),
                 }
             }
