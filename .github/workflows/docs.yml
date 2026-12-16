@@ -2,7 +2,7 @@ name: Документация
 
 on:
   pull_request:
-    branches: [main, rust-migration]
+    branches: [main]
     paths:
       - 'docs/**'
       - 'book.toml'
