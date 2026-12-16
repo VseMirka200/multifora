@@ -198,7 +198,7 @@ cargo build --workspace --release --locked
 
 ### GitHub Actions
 
-- [Rust checks](.github/workflows/rust-migration.yml) — форматирование, компиляция, Clippy, тесты, Rustdoc, release build и проверка минимальной версии Rust на Windows и Linux.
+- [Rust checks](.github/workflows/rust-migration.yml) — форматирование, компиляция, Clippy, тесты, Rustdoc и release build на Windows и Linux; проверка минимальной версии Rust выполняется на Windows.
 - [Проверка безопасности](.github/workflows/security.yml) — CodeQL настроен на Rust, также запускаются `cargo audit` и `cargo deny`.
 - [Проверка зависимостей](.github/workflows/dependency-review.yml) — анализ новых и обновлённых зависимостей в Pull Request.
 - [Сборка и публикация документации](.github/workflows/docs.yml) — mdBook, проверка страниц, ссылок, якорей и ресурсов; публикация GitHub Pages из `main`.
