@@ -306,19 +306,20 @@ impl Library {
         if let Some(mut prompt) = self.prompt.take() {
             let mut accepted = false;
             let mut cancelled = false;
-            let title = match &prompt {
-                Prompt::Save(_) | Prompt::Overwrite(_) => "Сохранить шаблон",
-                Prompt::Rename(_, _) => "Переименовать шаблон",
-                Prompt::Delete(_) => "Удалить шаблон",
+            let (title, height) = match &prompt {
+                Prompt::Save(_) => ("Сохранить шаблон", 105.0),
+                Prompt::Overwrite(_) => ("Сохранить шаблон", 125.0),
+                Prompt::Rename(_, _) => ("Переименовать шаблон", 105.0),
+                Prompt::Delete(_) => ("Удалить шаблон", 125.0),
             };
             let palette = theme::Palette::new(ctx.theme() == egui::Theme::Light);
-            let closed = theme::dialog(ctx, palette, title, [420.0, 125.0], |ui| {
+            let closed = theme::dialog(ctx, palette, title, [420.0, height], |ui| {
                 match &mut prompt {
                     Prompt::Save(name) | Prompt::Rename(_, name) => {
                         let label = theme::field_label(ui, "Имя шаблона");
                         ui.add_sized(
                             [ui.available_width(), theme::CONTROL],
-                            egui::TextEdit::singleline(name),
+                            egui::TextEdit::singleline(name).return_key(None),
                         )
                         .labelled_by(label.id);
                     }
@@ -331,9 +332,12 @@ impl Library {
                 }
                 ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
                 ui.columns_const(|[confirm, cancel]| {
-                    accepted = template_button(confirm, "Подтвердить", true).clicked();
-                    cancelled = template_button(cancel, "Отмена", true).clicked();
+                    accepted = template_button(confirm, "Подтвердить (Enter)", true).clicked();
+                    cancelled = template_button(cancel, "Отмена (Esc)", true).clicked();
                 });
+                cancelled |= super::consume_key_press(ui.ctx(), egui::Key::Escape);
+                accepted = !cancelled
+                    && (accepted || super::consume_key_press(ui.ctx(), egui::Key::Enter));
                 accepted || cancelled
             });
             if accepted {

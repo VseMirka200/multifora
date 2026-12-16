@@ -12,29 +12,56 @@ fn section(
 ) {
     theme::card(palette).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new(title)
-                .size(theme::SECTION_TEXT_SIZE)
-                .strong()
-                .color(palette.text),
-        );
+        section_heading(ui, palette, title);
         ui.add_space(theme::FIELD_GAP);
         body(ui);
     });
     ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
 }
 
-fn switch_row(ui: &mut egui::Ui, palette: theme::Palette, value: &mut bool, title: &str) {
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(
-                (ui.available_width() - theme::SWITCH_WIDTH - ui.spacing().item_spacing.x).max(0.0),
-            );
-            ui.label(title);
-        });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::switch(ui, palette, value).accessible_name(title);
-        });
+fn section_heading(ui: &mut egui::Ui, palette: theme::Palette, title: &str) {
+    ui.label(
+        RichText::new(title)
+            .size(theme::SECTION_TEXT_SIZE)
+            .strong()
+            .color(palette.text),
+    );
+}
+
+fn switch_row(
+    ui: &mut egui::Ui,
+    palette: theme::Palette,
+    value: &mut bool,
+    heading: Option<&str>,
+    title: &str,
+) {
+    ui.horizontal_top(|ui| {
+        let text_width =
+            (ui.available_width() - theme::SWITCH_WIDTH - ui.spacing().item_spacing.x).max(0.0);
+        let text = if let Some(heading) = heading {
+            ui.vertical(|ui| {
+                ui.set_width(text_width);
+                section_heading(ui, palette, heading);
+                ui.add_space(theme::FIELD_GAP);
+                ui.label(title);
+            })
+        } else {
+            ui.allocate_ui_with_layout(
+                Vec2::new(text_width, theme::SWITCH_HEIGHT),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_min_size(Vec2::new(text_width, theme::SWITCH_HEIGHT));
+                    ui.label(title);
+                },
+            )
+        };
+        ui.allocate_ui_with_layout(
+            Vec2::new(theme::SWITCH_WIDTH, text.response.rect.height()),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                theme::switch(ui, palette, value).accessible_name(title);
+            },
+        );
     });
 }
 
@@ -101,17 +128,17 @@ impl Desktop {
                             });
                         });
                         section(ui,p,"Уведомления",|ui|{
-                            switch_row(ui,p,&mut self.app.settings.disable_warning_dialogs,"Предупреждения в строке состояния");
+                            switch_row(ui,p,&mut self.app.settings.disable_warning_dialogs,None,"Предупреждения в строке состояния");
                             ui.add_space(theme::FIELD_GAP);
-                            switch_row(ui,p,&mut self.app.settings.skip_copy_confirmations,"Пропускать подтверждение при сохранении копий");
+                            switch_row(ui,p,&mut self.app.settings.skip_copy_confirmations,None,"Пропускать подтверждение при сохранении копий");
                         });
                         section(ui,p,"Обновления",|ui|{
-                            switch_row(ui,p,&mut self.app.settings.auto_check_updates,"Проверять обновления при запуске");
+                            switch_row(ui,p,&mut self.app.settings.auto_check_updates,None,"Проверять обновления при запуске");
                         });
                     }
                     1 => {
                         section(ui,p,"Автоочистка",|ui|{
-                            switch_row(ui,p,&mut self.app.settings.auto_clear_enabled,"Очищать очередь автоматически");
+                            switch_row(ui,p,&mut self.app.settings.auto_clear_enabled,None,"Очищать очередь автоматически");
                             ui.separator();
                             ui.add_enabled_ui(self.app.settings.auto_clear_enabled, |ui| {
                                 ui.label("После каких операций очищать очередь");
@@ -143,14 +170,17 @@ impl Desktop {
 
     fn engine_settings(&mut self, ui: &mut egui::Ui) {
         let p = self.palette;
-        section(ui, p, "Обновления движков", |ui| {
+        theme::card(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             switch_row(
                 ui,
                 p,
                 &mut self.app.settings.auto_update_engines,
+                Some("Обновления движков"),
                 "Автоматически обновлять движки при запуске",
             );
         });
+        ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
         if !self.engines_opened && !self.engines.busy() {
             self.engines_opened = true;
             if let Err(error) = self
@@ -444,6 +474,59 @@ impl Desktop {
                     });
                 });
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_switches_center_on_their_text() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, "dark");
+        ctx.enable_accesskit();
+        let rows = [
+            (None, "Предупреждения в строке состояния"),
+            (None, "Пропускать подтверждение при сохранении копий"),
+            (None, "Проверять обновления при запуске"),
+            (None, "Очищать очередь автоматически"),
+            (
+                Some("Обновления движков"),
+                "Автоматически обновлять движки при запуске",
+            ),
+        ];
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|ui| {
+                for (heading, label) in rows {
+                    let mut value = false;
+                    switch_row(ui, theme::Palette::new(false), &mut value, heading, label);
+                }
+            });
+        });
+        output.textures_delta.clear();
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let bounds = |label, is_switch| {
+            nodes
+                .iter()
+                .find(|(_, node)| {
+                    (node.role() == egui::accesskit::Role::Switch) == is_switch
+                        && node.label().or_else(|| node.value()) == Some(label)
+                })
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("Missing control: {label}"))
+        };
+        let right = bounds(rows[0].1, true).x1;
+        for (heading, label) in rows {
+            let description = bounds(label, false);
+            let top = heading.map_or(description.y0, |heading| bounds(heading, false).y0);
+            let switch = bounds(label, true);
+            assert!(
+                (top + description.y1 - switch.y0 - switch.y1).abs() <= 1.0,
+                "{label}"
+            );
+            assert_eq!(switch.x1, right, "{label}");
         }
     }
 }

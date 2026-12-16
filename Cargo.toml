@@ -3,7 +3,7 @@ members = ["crates/multifora-core", "crates/multifora-platform", "crates/multifo
 resolver = "2"
 
 [workspace.package]
-version = "2.0.2"
+version = "3.0.2"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT"

@@ -6,11 +6,23 @@ use multifora_core::{
     files::OperationFile, operations::OperationResult, queue::QueueId,
     rename::validate_windows_name,
 };
-use multifora_platform::filesystem::{lexists, move_without_overwriting};
+use multifora_platform::{
+    filesystem::{lexists, move_without_overwriting},
+    metadata::path_identity,
+    rename::RenameUndo,
+};
 
 use crate::queue::Queue;
 
 pub fn manual_rename(queue: &mut Queue, id: QueueId, new_name: &str) -> io::Result<Vec<String>> {
+    manual_rename_recorded(queue, id, new_name).map(|(warnings, _)| warnings)
+}
+
+pub(crate) fn manual_rename_recorded(
+    queue: &mut Queue,
+    id: QueueId,
+    new_name: &str,
+) -> io::Result<(Vec<String>, RenameUndo)> {
     let row = queue
         .row(id)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Элемент не найден"))?;
@@ -18,7 +30,7 @@ pub fn manual_rename(queue: &mut Queue, id: QueueId, new_name: &str) -> io::Resu
     validate_windows_name(name)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     if row.item.name == name {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), RenameUndo::default()));
     }
     let source = OperationFile::from(&row.item);
     let target = source.folder.join(name);
@@ -28,12 +40,15 @@ pub fn manual_rename(queue: &mut Queue, id: QueueId, new_name: &str) -> io::Resu
             "Файл с таким именем уже существует",
         ));
     }
+    let identity = path_identity(&source.path).ok();
     move_without_overwriting(&source.path, &target)?;
+    let mut undo = RenameUndo::default();
+    undo.record(&source, &target, identity);
     let result = OperationResult {
         updated_files: vec![(source, target)],
         ..Default::default()
     };
-    Ok(queue.apply_result(&result, false))
+    Ok((queue.apply_result(&result, false), undo))
 }
 
 #[derive(Debug, Default)]

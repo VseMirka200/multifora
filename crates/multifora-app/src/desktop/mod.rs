@@ -270,15 +270,28 @@ impl Desktop {
     }
     fn refresh(&mut self) {
         if self.app.queue.filter.page == Page::Convert && self.category.is_none() {
-            let files = self.app.queue.selected_files(false, true);
-            if !files.is_empty()
-                && files
-                    .iter()
-                    .all(|file| Format::Pdf.matches_path(&file.path))
-            {
-                self.category = Some(Category::Document);
-                self.source = Some(Format::Pdf);
-                self.target = Some(Format::Docx);
+            let formats = self
+                .app
+                .queue
+                .selected_files(false, true)
+                .iter()
+                .map(|file| Format::from_path(&file.path))
+                .collect::<Option<HashSet<_>>>();
+            if let Some(formats) = formats.filter(|formats| !formats.is_empty()) {
+                let mut categories = Category::ALL.into_iter().filter(|category| {
+                    formats
+                        .iter()
+                        .all(|format| category.sources().contains(format))
+                });
+                if let (Some(category), None) = (categories.next(), categories.next()) {
+                    self.category = Some(category);
+                    if formats.len() == 1 {
+                        self.source = formats.iter().copied().next();
+                    }
+                    if self.source == Some(Format::Pdf) {
+                        self.target = Some(Format::Docx);
+                    }
+                }
             }
         }
         self.app.queue.filter.category = self.category;
@@ -743,7 +756,7 @@ impl Desktop {
             Page::Compress => {
                 let width = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
                 let kind_width = (width * 0.26).floor();
-                let method_width = (width * 0.44).floor();
+                let method_width = (width * 0.47).floor();
                 let output_width = width - kind_width - method_width;
                 let height = ui.text_style_height(&egui::TextStyle::Small)
                     + ui.spacing().item_spacing.y
@@ -763,48 +776,53 @@ impl Desktop {
                     });
                     ui.allocate_ui_with_layout(Vec2::new(method_width, height), layout, |ui| {
                         theme::field_label(ui, "Параметры сжатия");
-                        if self.compression_kind == CompressionKind::Image {
+                        let image = self.compression_kind == CompressionKind::Image;
+                        if image {
                             let files = self.app.queue.selected_files(true, true);
-                            if files.is_empty()
-                                || files.iter().any(|file| supports_image_quality(&file.path))
+                            if !files.is_empty()
+                                && !files.iter().any(|file| supports_image_quality(&file.path))
                             {
-                                let qualities = [40, 65, 85, 95];
-                                let selected = qualities
-                                    .iter()
-                                    .position(|q| *q == self.quality)
-                                    .unwrap_or(0);
-                                if let Some(index) =
-                                    theme::segmented(ui, &["40%", "65%", "85%", "95%"], selected)
-                                {
-                                    self.quality = qualities[index];
-                                    self.dirty = true;
-                                }
-                            } else {
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(ui.available_width(), theme::CONTROL),
                                     Layout::left_to_right(Align::Center),
                                     |ui| ui.label("Автоматически"),
                                 );
+                                return;
                             }
-                        } else {
-                            let methods = [
-                                PdfMethod::Auto,
-                                PdfMethod::Max,
-                                PdfMethod::Quality,
-                                PdfMethod::Optimize,
-                            ];
-                            let selected = methods
-                                .iter()
-                                .position(|method| *method == self.pdf_method)
-                                .unwrap_or(0);
-                            if let Some(index) = theme::segmented(
-                                ui,
-                                &["Авто", "Максимум", "Качество", "Оптимизация"],
-                                selected,
-                            ) {
-                                self.pdf_method = methods[index];
-                                self.dirty = true;
+                        }
+                        let presets = [
+                            ("Авто", 65, PdfMethod::Auto),
+                            ("Максимум", 40, PdfMethod::Max),
+                            ("Качество", 95, PdfMethod::Quality),
+                            ("Оптимизация", 85, PdfMethod::Optimize),
+                        ];
+                        let selected = presets
+                            .iter()
+                            .position(|&(_, quality, method)| {
+                                if image {
+                                    quality == self.quality
+                                } else {
+                                    method == self.pdf_method
+                                }
+                            })
+                            .unwrap_or(0);
+                        let labels = presets.map(|(label, _, _)| label);
+                        let selector = ui.scope(|ui| theme::segmented(ui, &labels, selected));
+                        if image {
+                            selector.response.on_hover_ui(|ui| {
+                                for (label, quality, _) in presets {
+                                    ui.label(format!("{label} ({quality}%)"));
+                                }
+                            });
+                        }
+                        if let Some(index) = selector.inner {
+                            let (_, quality, method) = presets[index];
+                            if image {
+                                self.quality = quality;
+                            } else {
+                                self.pdf_method = method;
                             }
+                            self.dirty = true;
                         }
                     });
                     let mode = if self.compression_kind == CompressionKind::Image {
@@ -1500,6 +1518,12 @@ impl Desktop {
             results::Action::All(paths) => self.result_paths = Some(paths),
         }
     }
+    fn undo_rename(&mut self) {
+        if let Err(error) = self.app.undo_rename() {
+            self.error(error);
+        }
+    }
+
     fn result_shortcut(&mut self, folders: bool) {
         let paths = self
             .app
@@ -1661,12 +1685,30 @@ impl Desktop {
             {
                 self.results = true;
             }
+            if self.app.queue.filter.page == Page::Rename
+                && ui
+                    .add_enabled(
+                        self.app.can_undo_rename(),
+                        egui::Button::new("Откатить (F)")
+                            .min_size(Vec2::new(0.0, ACTION))
+                            .frame(false),
+                    )
+                    .on_disabled_hover_text("Доступно после переименования")
+                    .on_hover_text("Вернуть исходные имена последнего переименования")
+                    .clicked()
+            {
+                self.undo_rename();
+            }
         });
     }
     fn dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else {
             return;
         };
+        let escape = consume_key_press(ctx, egui::Key::Escape);
+        if escape && !matches!(&dialog, Dialog::Folders(_)) {
+            return;
+        }
         let mut keep = true;
         let title = match &dialog {
             Dialog::Message(title, _) => title.clone(),
@@ -1679,19 +1721,52 @@ impl Desktop {
         egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,[0.0,0.0]).show(ctx,|ui|{
             ui.set_max_width(500.0);
             match &mut dialog{
-                Dialog::Message(_,message)=>{ui.label(message.as_str());if ui.button("Закрыть").clicked(){keep=false;}}
+                Dialog::Message(_, message) => {
+                    ui.label(message.as_str());
+                    if ui.button("Закрыть (Enter / Esc)").clicked()
+                        || consume_key_press(ui.ctx(), egui::Key::Enter)
+                    {
+                        keep = false;
+                    }
+                }
                 Dialog::Folders(paths)=>{
                     ui.label("Добавьте саму папку для переименования или файлы из неё и всех вложенных папок.");
-                    for (mode,label) in [(FolderMode::Folder,"Добавить папку"),(FolderMode::Contents,"Добавить содержимое папок"),(FolderMode::SkipFolders,"Отмена")]{
-                        if ui.button(label).clicked(){if let Err(error)=self.app.import(std::mem::take(paths),mode){self.error(error);}keep=false;self.dirty=true;}
+                    let folder = ui.button("Добавить папку (Enter)").clicked();
+                    let contents = ui.button("Добавить содержимое папок (2)").clicked();
+                    let cancel = ui.button("Отмена (Esc)").clicked();
+                    let mode = if cancel || escape {
+                        Some(FolderMode::SkipFolders)
+                    } else if contents || consume_key_press(ui.ctx(), egui::Key::Num2) {
+                        Some(FolderMode::Contents)
+                    } else if folder || consume_key_press(ui.ctx(), egui::Key::Enter) {
+                        Some(FolderMode::Folder)
+                    } else {
+                        None
+                    };
+                    if let Some(mode) = mode {
+                        if let Err(error) = self.app.import(std::mem::take(paths), mode) {
+                            self.error(error);
+                        }
+                        keep = false;
+                        self.dirty = true;
                     }
                 }
                 Dialog::Confirm(prepared,message)=>{
                     ui.label(message.as_str());
                     if let Some(p)=prepared.as_ref(){if p.hidden_checked>0{ui.colored_label(self.palette.warning,format!("Скрытые отмеченные элементы не участвуют: {}",p.hidden_checked));}}
-                    ui.horizontal(|ui|{
-                        if ui.button("Подтвердить").clicked(){if let Some(p)=prepared.take(){if let Err(error)=self.app.start(p){self.error(error);}}keep=false;}
-                        if ui.button("Отмена").clicked(){keep=false;}
+                    ui.horizontal(|ui| {
+                        let confirm = ui.button("Подтвердить (Enter)").clicked();
+                        let cancel = ui.button("Отмена (Esc)").clicked();
+                        if cancel {
+                            keep = false;
+                        } else if confirm || consume_key_press(ui.ctx(), egui::Key::Enter) {
+                            if let Some(operation) = prepared.take() {
+                                if let Err(error) = self.app.start(operation) {
+                                    self.error(error);
+                                }
+                            }
+                            keep = false;
+                        }
                     });
                 }
                 Dialog::Remove(ids, files, folders) => {
@@ -1709,7 +1784,11 @@ impl Desktop {
                         }
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Убрать из списка").clicked() {
+                        let remove = ui.button("Убрать из списка (Enter)").clicked();
+                        let cancel = ui.button("Отмена (Esc)").clicked();
+                        if cancel {
+                            keep = false;
+                        } else if remove || consume_key_press(ui.ctx(), egui::Key::Enter) {
                             #[cfg(windows)]
                             if *files || *folders {
                                 self.recycle_requested = Some((ids.clone(), *files, *folders));
@@ -1724,41 +1803,45 @@ impl Desktop {
                             self.dirty = true;
                             keep = false;
                         }
-                        if ui.button("Отмена").clicked() {
-                            keep = false;
-                        }
                     });
                 }
                 Dialog::ManualRename(id,name)=>{
                     ui.label("Новое имя:");
-                    ui.text_edit_singleline(name);
+                    ui.add(egui::TextEdit::singleline(name).return_key(None));
                     ui.horizontal(|ui|{
-                        if ui.button("Переименовать").clicked(){
-                            match multifora_app::file_commands::manual_rename(&mut self.app.queue,*id,name){
-                                Ok(warnings)=>{
-                                    for warning in warnings{self.app.log(&warning,"WARN");}
-                                    self.app.status="Переименовано".into();self.dirty=true;
-                                }
+                        let rename = ui.button("Переименовать (Enter)").clicked();
+                        let cancel = ui.button("Отмена (Esc)").clicked();
+                        if cancel {
+                            keep = false;
+                        } else if rename || consume_key_press(ui.ctx(), egui::Key::Enter) {
+                            match self.app.manual_rename(*id,name){
+                                Ok(())=>self.dirty=true,
                                 Err(error)=>self.error(error),
                             }
                             keep=false;
                         }
-                        if ui.button("Отмена").clicked(){keep=false;}
                     });
                 }
                 Dialog::Close=>{
                     ui.label("Выполняется операция. Выберите действие перед закрытием.");
                     ui.horizontal(|ui|{
-                        if ui.button("Дождаться завершения").clicked(){self.closing=true;keep=false;}
-                        if ui.button("Отменить операцию и закрыть").clicked(){self.app.request_close();self.closing=true;keep=false;}
-                        if ui.button("Продолжить работу").clicked(){keep=false;}
+                        let wait = ui.button("Дождаться завершения (Enter)").clicked();
+                        let stop = ui.button("Отменить операцию и закрыть (2)").clicked();
+                        let resume = ui.button("Продолжить работу (Esc)").clicked();
+                        if resume {
+                            keep = false;
+                        } else if stop || consume_key_press(ui.ctx(), egui::Key::Num2) {
+                            self.app.request_close();
+                            self.closing = true;
+                            keep = false;
+                        } else if wait || consume_key_press(ui.ctx(), egui::Key::Enter) {
+                            self.closing = true;
+                            keep = false;
+                        }
                     });
                 }
             }
         });
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            keep = false;
-        }
         if keep && self.dialog.is_none() {
             self.dialog = Some(dialog);
         }
@@ -1865,7 +1948,8 @@ impl Desktop {
                                 .add_enabled(
                                     result.errors.iter().any(|error| {
                                         error.path.is_some() && error.retryable != Some(false)
-                                    }) && !self.app.busy(),
+                                    }) && self.app.last_request.is_some()
+                                        && !self.app.busy(),
                                     egui::Button::new("Повторить"),
                                 )
                                 .clicked()
@@ -1925,6 +2009,27 @@ enum RowAction {
     Remove(QueueId),
     Move(usize, isize),
 }
+fn consume_key_press(ctx: &egui::Context, key: egui::Key) -> bool {
+    ctx.input_mut(|input| {
+        let Some(index) = input.events.iter().position(|event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: event_key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                    ..
+                } if *event_key == key
+            )
+        }) else {
+            return false;
+        };
+        input.events.remove(index);
+        true
+    })
+}
+
 fn table_heading(palette: theme::Palette, label: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).strong().color(palette.text)).frame(false)
 }
@@ -2172,12 +2277,12 @@ impl eframe::App for Desktop {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
                 self.app.queue.highlighted = self.app.queue.visible_ids(true).into_iter().collect();
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Enter))
-                && !self.app.busy()
+            if !self.app.busy()
                 && !self.settings
                 && !self.help
                 && !self.results
                 && !self.logs
+                && consume_key_press(ctx, egui::Key::Enter)
             {
                 if self.visible_highlighted().is_empty() {
                     if self.launch_state().1 {
@@ -2188,6 +2293,25 @@ impl eframe::App for Desktop {
                 }
             }
             if !self.settings && !self.help && !self.results && !self.logs {
+                if self.app.queue.filter.page == Page::Rename
+                    && self.app.can_undo_rename()
+                    && ctx.input(|input| {
+                        input.events.iter().any(|event| {
+                            matches!(
+                                event,
+                                egui::Event::Key {
+                                    key: egui::Key::F,
+                                    pressed: true,
+                                    repeat: false,
+                                    modifiers: egui::Modifiers::NONE,
+                                    ..
+                                }
+                            )
+                        })
+                    })
+                {
+                    self.undo_rename();
+                }
                 let key = match self.app.queue.filter.page {
                     Page::Rename => Some(egui::Key::F5),
                     Page::Convert => Some(egui::Key::F6),
@@ -2472,6 +2596,154 @@ impl eframe::App for Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_confirmation_requires_a_fresh_enter_press() {
+        let ctx = egui::Context::default();
+        let scratch =
+            multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+        let resources = multifora_app::controller::Resources {
+            root: scratch.path().to_path_buf(),
+            engine_cache: scratch.path().to_path_buf(),
+        };
+        let mut controller = Controller::open(profile, resources).unwrap();
+        controller.queue.filter.page = Page::Rename;
+        let source = scratch.path().join("input.pdf");
+        std::fs::write(&source, b"example").unwrap();
+        controller
+            .queue
+            .append(multifora_platform::metadata::read_file_item(&source, true).unwrap())
+            .unwrap();
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            controller,
+            vec![],
+            true,
+        );
+        desktop.rename.rule = "Добавить текст".into();
+        desktop.rename.data.insert("text".into(), "new-".into());
+        desktop
+            .rename
+            .data
+            .insert("position".into(), "start".into());
+        desktop.refresh();
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut render = |desktop: &mut Desktop, events| {
+            let mut output = ctx.run_pass(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 550.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| ctx.root_ui(|ui| eframe::App::ui(desktop, ui, &mut frame)),
+            );
+            output.textures_delta.clear();
+        };
+        let enter = |pressed| egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        render(&mut desktop, vec![]);
+        render(&mut desktop, vec![enter(true)]);
+        assert!(matches!(desktop.dialog, Some(Dialog::Confirm(Some(_), _))));
+        assert!(!desktop.app.operating());
+        render(&mut desktop, vec![enter(true)]);
+        assert!(matches!(desktop.dialog, Some(Dialog::Confirm(Some(_), _))));
+        assert!(!desktop.app.operating());
+        render(&mut desktop, vec![enter(false), enter(true)]);
+        assert!(desktop.dialog.is_none());
+        assert!(desktop.app.operating());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while desktop.app.operating() {
+            assert!(std::time::Instant::now() < deadline);
+            desktop.app.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let renamed = scratch.path().join("new-input.pdf");
+        assert_eq!(std::fs::read(&renamed).unwrap(), b"example");
+
+        let id = desktop.app.queue.rows()[0].id;
+        desktop.dialog = Some(Dialog::Remove(HashSet::from([id]), false, false));
+        render(
+            &mut desktop,
+            vec![
+                enter(false),
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        assert!(desktop.dialog.is_none());
+        assert!(desktop.app.queue.row(id).is_some());
+
+        desktop.dialog = Some(Dialog::Remove(HashSet::from([id]), false, false));
+        render(&mut desktop, vec![enter(true)]);
+        assert!(desktop.dialog.is_none());
+        assert!(desktop.app.queue.row(id).is_none());
+        assert_eq!(std::fs::read(renamed).unwrap(), b"example");
+    }
+
+    #[test]
+    fn conversion_infers_docx_and_only_unambiguous_input_types() {
+        let ctx = egui::Context::default();
+        let scratch =
+            multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+        let resources = multifora_app::controller::Resources {
+            root: scratch.path().to_path_buf(),
+            engine_cache: scratch.path().to_path_buf(),
+        };
+        let mut controller = Controller::open(profile, resources).unwrap();
+        controller.queue.filter.page = Page::Convert;
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx),
+            controller,
+            vec![],
+            true,
+        );
+        for (paths, category, source) in [
+            (
+                &["first.docx", "second.DOCX"][..],
+                Some(Category::Document),
+                Some(Format::Docx),
+            ),
+            (
+                &["first.docx", "second.odt"][..],
+                Some(Category::Document),
+                None,
+            ),
+            (&["first.docx", "second.png"][..], None, None),
+            (&["first.html"][..], None, None),
+        ] {
+            desktop.app.queue.clear();
+            desktop.category = None;
+            desktop.source = None;
+            for path in paths {
+                desktop
+                    .app
+                    .queue
+                    .append(multifora_core::files::FileItem::from_parts(
+                        scratch.path().join(path),
+                        true,
+                        0,
+                    ))
+                    .unwrap();
+            }
+            desktop.refresh();
+            assert_eq!((desktop.category, desktop.source), (category, source));
+        }
+    }
 
     #[test]
     fn pdf_queue_defaults_to_word_and_requires_confirmation() {
@@ -2762,26 +3034,29 @@ mod tests {
                 "{page:?}: {launch:?}"
             );
             if page == Page::Compress {
-                let expected = [
-                    bounds("Изображения"),
-                    bounds("PDF документы"),
-                    bounds("40%"),
-                    bounds("Способ сохранения"),
+                let labels = [
+                    "Изображения",
+                    "PDF документы",
+                    "Авто",
+                    "Максимум",
+                    "Качество",
+                    "Оптимизация",
+                    "Способ сохранения",
                 ];
+                let expected = labels.map(bounds);
                 desktop.compression_kind = CompressionKind::Pdf;
                 let mut output = ctx.run_pass(input, |ctx| {
                     ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
                 });
                 output.textures_delta.clear();
                 let nodes = output.platform_output.accesskit_update.unwrap().nodes;
-                let actual =
-                    ["Изображения", "PDF документы", "Авто", "Способ сохранения"].map(|label| {
-                        nodes
-                            .iter()
-                            .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
-                            .and_then(|(_, node)| node.bounds())
-                            .unwrap_or_else(|| panic!("Missing control: {label}"))
-                    });
+                let actual = labels.map(|label| {
+                    nodes
+                        .iter()
+                        .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                        .and_then(|(_, node)| node.bounds())
+                        .unwrap_or_else(|| panic!("Missing control: {label}"))
+                });
                 assert_eq!(expected, actual);
             }
         }

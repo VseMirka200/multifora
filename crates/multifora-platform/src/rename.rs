@@ -1,13 +1,135 @@
 //! Пакетное переименование с поддержкой отмены и отката.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     hash::Hash,
     io,
     path::{Path, PathBuf},
 };
 
-use crate::filesystem::{lexists, move_without_overwriting, temporary_sibling, MAX_TEMP_ATTEMPTS};
+use multifora_core::{files::OperationFile, operations::OperationResult};
+
+use crate::{
+    filesystem::{lexists, move_without_overwriting, temporary_sibling, MAX_TEMP_ATTEMPTS},
+    metadata::{path_identity, PathIdentity},
+    paths::{absolute_path, normalized_path_key},
+};
+
+#[derive(Debug, Clone, Default)]
+pub struct RenameUndo {
+    pub(crate) entries: Vec<RenameChange>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RenameChange {
+    pub current: OperationFile,
+    pub original: PathBuf,
+    identity: Option<PathIdentity>,
+}
+
+impl RenameUndo {
+    pub fn record(
+        &mut self,
+        source: &OperationFile,
+        target: &Path,
+        identity: Option<PathIdentity>,
+    ) {
+        let original = absolute_path(&source.path).unwrap_or_else(|_| source.path.clone());
+        if original != target {
+            let mut change = RenameChange {
+                current: source.clone(),
+                original,
+                identity,
+            };
+            change.set_current(target);
+            self.entries.push(change);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn apply_result(&mut self, result: &OperationResult) {
+        let moved: HashMap<_, _> = result
+            .updated_files
+            .iter()
+            .map(|(source, target)| (source.path.as_path(), target.as_path()))
+            .collect();
+        self.entries.retain_mut(|entry| {
+            if let Some(target) = moved.get(entry.current.path.as_path()) {
+                entry.set_current(target);
+            }
+            entry.current.path != entry.original
+        });
+    }
+
+    pub(crate) fn check(&self) -> io::Result<()> {
+        let folders: HashMap<_, _> = self
+            .entries
+            .iter()
+            .filter(|entry| !entry.current.is_file)
+            .map(|entry| Ok((normalized_path_key(&entry.original)?, &entry.current.path)))
+            .collect::<io::Result<_>>()?;
+        // Если пакет переименовал и файл, и его папку, путь к файлу
+        // из результата снова станет доступен после восстановления имени папки.
+        let relocate = |path: &Path| -> io::Result<PathBuf> {
+            let mut relocated = path.to_owned();
+            if !folders.is_empty() {
+                for ancestor in path.ancestors().skip(1) {
+                    if let Some(folder) = folders.get(&normalized_path_key(ancestor)?) {
+                        let suffix: PathBuf = relocated
+                            .components()
+                            .skip(ancestor.components().count())
+                            .collect();
+                        relocated = folder.join(suffix);
+                    }
+                }
+            }
+            Ok(relocated)
+        };
+        let sources = self
+            .entries
+            .iter()
+            .map(|entry| relocate(&entry.current.path))
+            .collect::<io::Result<Vec<_>>>()?;
+        let vacated = sources
+            .iter()
+            .map(|path| normalized_path_key(path))
+            .collect::<io::Result<HashSet<_>>>()?;
+        for (entry, path) in self.entries.iter().zip(sources) {
+            let current = path_identity(&path).map_err(|error| {
+                io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+            })?;
+            if entry.identity != Some(current) {
+                return Err(io::Error::other(format!(
+                    "Не удалось подтвердить, что «{}» — исходный файл или папка",
+                    path.display()
+                )));
+            }
+            let target = relocate(&entry.original)?;
+            if !vacated.contains(&normalized_path_key(&target)?) && lexists(&target)? {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("Исходное имя уже занято: {}", entry.original.display()),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl RenameChange {
+    fn set_current(&mut self, target: &Path) {
+        self.current.path = target.to_owned();
+        if let Some(name) = target.file_name() {
+            self.current.name = name.to_owned();
+        }
+        if let Some(folder) = target.parent() {
+            self.current.folder = folder.to_owned();
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct RenameOutcome {

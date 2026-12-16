@@ -18,6 +18,7 @@ use multifora_core::{
         CompressionRequest, ConversionOutputMode, ConversionRequest, ImageOutputMode,
         OperationRequest, OperationResult, Outcome,
     },
+    queue::QueueId,
     settings::{normalize_settings, SavedSettings},
 };
 use multifora_platform::{
@@ -27,10 +28,11 @@ use multifora_platform::{
     paths::{absolute_path, normalized_path_key},
     profile::Profile,
     profile_backup::backup_initial_profile,
+    rename::RenameUndo,
     settings_store::{initialize_settings_path, read_settings, write_settings},
     worker::{
-        issue, run_rename, start_operation, start_scan, OperationEvent, ScanEvent, ScanReport,
-        ScanRequest, Worker,
+        issue, run_rename, run_rename_undo, start_operation, start_scan, OperationEvent, ScanEvent,
+        ScanReport, ScanRequest, Worker,
     },
 };
 use serde_json::{Map, Value};
@@ -120,7 +122,7 @@ struct ImportJob {
 struct ActiveOperation {
     worker: Worker<OperationEvent>,
     preparation_status: Receiver<String>,
-    request: OperationRequest,
+    request: Option<OperationRequest>,
     errors: Vec<String>,
 }
 
@@ -161,6 +163,7 @@ pub struct Controller {
     scan: Option<ImportJob>,
     pending_imports: VecDeque<(Vec<PathBuf>, FolderMode)>,
     operation: Option<ActiveOperation>,
+    rename_undo: RenameUndo,
 }
 
 impl Controller {
@@ -212,6 +215,7 @@ impl Controller {
             scan: None,
             pending_imports: VecDeque::new(),
             operation: None,
+            rename_undo: RenameUndo::default(),
         };
         this.log("Запуск Мультифоры", "INFO");
         for warning in startup_warnings {
@@ -542,7 +546,51 @@ impl Controller {
         self.operation = Some(ActiveOperation {
             worker,
             preparation_status,
-            request,
+            request: Some(request),
+            errors: Vec::new(),
+        });
+        Ok(())
+    }
+
+    pub fn manual_rename(&mut self, id: QueueId, name: &str) -> io::Result<()> {
+        if let Some(reason) = self.block_reason() {
+            return Err(invalid(reason));
+        }
+        let (warnings, undo) =
+            crate::file_commands::manual_rename_recorded(&mut self.queue, id, name)?;
+        for warning in warnings {
+            self.log(&warning, "WARNING");
+        }
+        if !undo.is_empty() {
+            self.rename_undo = undo;
+            self.status = "Переименовано".into();
+            self.log(&self.status, "INFO");
+        }
+        Ok(())
+    }
+
+    pub fn can_undo_rename(&self) -> bool {
+        !self.busy() && !self.rename_undo.is_empty()
+    }
+
+    pub fn undo_rename(&mut self) -> io::Result<()> {
+        if let Some(reason) = self.block_reason() {
+            return Err(invalid(reason));
+        }
+        if self.rename_undo.is_empty() {
+            return Err(invalid("Нет переименования для отката"));
+        }
+        let undo = self.rename_undo.clone();
+        let (_, preparation_status) = mpsc::channel();
+        let worker = start_operation(move |cancel, emit| run_rename_undo(&undo, cancel, emit))?;
+        self.status = "Подготовка отката переименования".into();
+        self.progress = Some(0);
+        self.last_request = None;
+        self.last_result = None;
+        self.operation = Some(ActiveOperation {
+            worker,
+            preparation_status,
+            request: None,
             errors: Vec::new(),
         });
         Ok(())
@@ -604,11 +652,12 @@ impl Controller {
             Outcome::Failed => ("не выполнена", "ERROR"),
             Outcome::Cancelled => ("отменена", "INFO"),
         };
-        let name = match job.request.kind() {
-            "rename" => "Переименование",
-            "convert" => "Конвертация",
-            "compress" => "Сжатие",
-            _ => "Объединение",
+        let name = match job.request.as_ref() {
+            Some(OperationRequest::Rename(_)) => "Переименование",
+            Some(OperationRequest::Convert(_)) => "Конвертация",
+            Some(OperationRequest::Compress(_)) => "Сжатие",
+            Some(OperationRequest::Merge(_)) => "Объединение",
+            None => "Откат переименования",
         };
         let summary = format!("Операция «{name}»: {status}. Новых файлов: {}, обновлено: {}, ошибок: {}, предупреждений: {}.",
             result.new_files.len(), result.updated_files.len(), result.errors.len(), result.warnings.len());
@@ -629,17 +678,20 @@ impl Controller {
                 );
             }
         }
-        let merge = matches!(&job.request, OperationRequest::Merge(_));
-        let sample = matches!(&job.request, OperationRequest::Convert(req) if req.sample);
+        let undo = job.request.is_none();
+        if undo {
+            self.rename_undo.apply_result(&result);
+        }
+        let merge = matches!(&job.request, Some(OperationRequest::Merge(_)));
+        let sample = matches!(&job.request, Some(OperationRequest::Convert(req)) if req.sample);
         let clear = outcome == Outcome::Success
             && !merge
             && !sample
             && self.settings.auto_clear_enabled
-            && self
-                .settings
-                .auto_clear_by_operation
-                .get(job.request.kind())
-                == Some(&Value::Bool(true));
+            && job.request.as_ref().is_some_and(|request| {
+                self.settings.auto_clear_by_operation.get(request.kind())
+                    == Some(&Value::Bool(true))
+            });
         if clear {
             self.queue.clear();
             self.status = "Операция завершена. Список очищен, файлы на диске сохранены.".into();
@@ -647,13 +699,23 @@ impl Controller {
             for message in self.queue.apply_result(&result, !merge) {
                 self.log(&message, "WARNING");
             }
-            self.status = summary;
+            self.status = if undo {
+                result.errors.first().map_or_else(
+                    || match outcome {
+                        Outcome::Success => "Исходные имена восстановлены".into(),
+                        _ => summary,
+                    },
+                    |error| format!("Откат: {}", error.message),
+                )
+            } else {
+                summary
+            };
         }
         self.successful_completion_status =
-            (outcome == Outcome::Success && !clear).then(|| self.status.clone());
+            (outcome == Outcome::Success && !clear && !undo).then(|| self.status.clone());
         self.progress = None;
         self.last_result = Some(result);
-        self.last_request = Some(job.request);
+        self.last_request = job.request;
     }
 
     fn poll_operation(&mut self) {
@@ -667,6 +729,7 @@ impl Controller {
             match job.worker.events.try_recv() {
                 Ok(OperationEvent::Progress(value)) => self.progress = Some(value),
                 Ok(OperationEvent::Status(value)) => self.status = value,
+                Ok(OperationEvent::RenameRecorded(undo)) => self.rename_undo = undo,
                 Ok(OperationEvent::Error(message)) => {
                     job.errors.push(message.clone());
                     self.log(&format!("Критическая ошибка операции: {message}"), "ERROR");

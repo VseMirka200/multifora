@@ -83,6 +83,16 @@ fn import_queue_summary_and_real_rename_lifecycle() {
     assert!(app.status_for_footer().is_empty());
     app.status = "Файл недоступен".into();
     assert_eq!(app.status_for_footer(), "Файл недоступен");
+
+    assert!(app.can_undo_rename());
+    app.undo_rename().unwrap();
+    assert!(app.undo_rename().is_err());
+    drain(&mut app);
+    assert!(!app.can_undo_rename());
+    assert_eq!(app.queue.row(id).unwrap().item.path, source);
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    assert!(!dir.path().join("b.pdf").exists());
+    assert!(app.journal_text().contains("Откат переименования"));
 }
 
 #[test]
@@ -113,7 +123,7 @@ fn automatic_clear_only_removes_queue_not_disk() {
     let files = app.queue.selected_files(true, false);
     app.start(PreparedOperation {
         request: OperationRequest::Rename(RenameRequest {
-            pairs: vec![(path, "new.pdf".into())],
+            pairs: vec![(path.clone(), "new.pdf".into())],
         }),
         files,
         hidden_checked: 0,
@@ -122,4 +132,28 @@ fn automatic_clear_only_removes_queue_not_disk() {
     drain(&mut app);
     assert!(app.queue.rows().is_empty());
     assert_eq!(fs::read(dir.path().join("new.pdf")).unwrap(), b"source");
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(fs::read(path).unwrap(), b"source");
+    assert!(app.queue.rows().is_empty());
+}
+
+#[test]
+fn undo_restores_only_the_last_manual_rename() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    let original = dir.path().join("first.pdf");
+    fs::write(&original, b"source").unwrap();
+    app.import(vec![original.clone()], FolderMode::Folder)
+        .unwrap();
+    drain(&mut app);
+    let id = app.queue.rows()[0].id;
+    app.manual_rename(id, "second.pdf").unwrap();
+    app.manual_rename(id, "third.pdf").unwrap();
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(app.queue.row(id).unwrap().item.name, "second.pdf");
+    assert!(!original.exists());
+    assert!(!dir.path().join("third.pdf").exists());
+    assert!(!app.can_undo_rename());
 }

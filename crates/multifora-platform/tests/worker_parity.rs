@@ -13,7 +13,10 @@ use multifora_core::{
 use multifora_platform::{
     metadata::read_file_item,
     paths::normalized_path_key,
-    worker::{start_rename, start_scan, OperationEvent, ScanEvent, ScanRequest},
+    worker::{
+        run_rename, run_rename_undo, start_rename, start_scan, Cancellation, OperationEvent,
+        ScanEvent, ScanRequest,
+    },
 };
 
 fn file(folder: &Path, name: &str) -> PathBuf {
@@ -114,9 +117,11 @@ fn background_rename_produces_updated_paths_and_progress() {
     };
     let worker = start_rename(request, files).unwrap();
     let mut progress = Vec::new();
+    let mut undo = None;
     loop {
         match worker.events.recv_timeout(Duration::from_secs(10)).unwrap() {
             OperationEvent::Progress(value) => progress.push(value),
+            OperationEvent::RenameRecorded(record) => undo = Some(record),
             OperationEvent::Finished(result) => {
                 assert_eq!(result.outcome(), Outcome::Success);
                 assert_eq!(result.updated_files.len(), 2);
@@ -127,6 +132,94 @@ fn background_rename_produces_updated_paths_and_progress() {
     }
     worker.join().unwrap();
     assert_eq!(progress, vec![50, 100]);
-    assert_eq!(fs::read_to_string(first).unwrap(), "second.pdf");
-    assert_eq!(fs::read_to_string(second).unwrap(), "first.pdf");
+    assert_eq!(fs::read_to_string(&first).unwrap(), "second.pdf");
+    assert_eq!(fs::read_to_string(&second).unwrap(), "first.pdf");
+
+    let mut undo = undo.unwrap();
+    let result = run_rename_undo(&undo, &Cancellation::default(), |_| {});
+    assert_eq!(result.outcome(), Outcome::Success);
+    undo.apply_result(&result);
+    assert!(undo.is_empty());
+    assert_eq!(fs::read_to_string(first).unwrap(), "first.pdf");
+    assert_eq!(fs::read_to_string(second).unwrap(), "second.pdf");
+}
+
+#[test]
+fn rename_undo_rejects_occupied_names_and_replaced_objects() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let original = dir.path().join("original");
+    fs::create_dir(&original).unwrap();
+    file(&original, "content");
+    let current = dir.path().join("renamed");
+    let held = dir.path().join("held");
+    let item = OperationFile::from(&read_file_item(&original, true).unwrap());
+    let request = RenameRequest {
+        pairs: vec![(original.clone(), "renamed".into())],
+    };
+    let cancel = Cancellation::default();
+    let mut undo = None;
+    let result = run_rename(&request, &[item], &cancel, |event| {
+        if let OperationEvent::RenameRecorded(record) = event {
+            undo = Some(record);
+        }
+    });
+    assert_eq!(result.outcome(), Outcome::Success);
+    let mut undo = undo.unwrap();
+
+    fs::write(&original, "occupied").unwrap();
+    let result = run_rename_undo(&undo, &cancel, |_| {});
+    assert_eq!(result.outcome(), Outcome::Failed);
+    undo.apply_result(&result);
+    assert!(!undo.is_empty());
+    assert_eq!(fs::read_to_string(&original).unwrap(), "occupied");
+    fs::remove_file(&original).unwrap();
+
+    fs::rename(&current, &held).unwrap();
+    fs::create_dir(&current).unwrap();
+    let result = run_rename_undo(&undo, &cancel, |_| {});
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(!original.exists());
+    fs::remove_dir(&current).unwrap();
+    fs::rename(held, &current).unwrap();
+
+    let result = run_rename_undo(&undo, &cancel, |_| {});
+    assert_eq!(result.outcome(), Outcome::Success);
+    undo.apply_result(&result);
+    assert!(undo.is_empty());
+    assert_eq!(
+        fs::read_to_string(original.join("content")).unwrap(),
+        "content"
+    );
+}
+
+#[test]
+fn rename_undo_restores_a_folder_and_its_renamed_child() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let folder = dir.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let child = file(&folder, "child");
+    let files =
+        [&child, &folder].map(|path| OperationFile::from(&read_file_item(path, true).unwrap()));
+    let request = RenameRequest {
+        pairs: vec![
+            (child.clone(), "new-child".into()),
+            (folder, "new-folder".into()),
+        ],
+    };
+    let cancel = Cancellation::default();
+    let mut undo = None;
+    let result = run_rename(&request, &files, &cancel, |event| {
+        if let OperationEvent::RenameRecorded(record) = event {
+            undo = Some(record);
+        }
+    });
+    assert_eq!(result.outcome(), Outcome::Success);
+    assert!(dir.path().join("new-folder").join("new-child").is_file());
+
+    let mut undo = undo.unwrap();
+    let result = run_rename_undo(&undo, &cancel, |_| {});
+    assert_eq!(result.outcome(), Outcome::Success, "{:?}", result.errors);
+    undo.apply_result(&result);
+    assert!(undo.is_empty());
+    assert_eq!(fs::read_to_string(child).unwrap(), "child");
 }

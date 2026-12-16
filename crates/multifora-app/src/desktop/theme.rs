@@ -18,6 +18,7 @@ const POPUP_INDICATOR_WIDTH: f32 = 10.0;
 pub const ACTION: f32 = 32.0;
 pub const ROW: f32 = 28.0;
 pub const SWITCH_WIDTH: f32 = 44.0;
+pub const SWITCH_HEIGHT: f32 = 24.0;
 pub const SIDEBAR_WIDTH: f32 = 164.0;
 pub const SECTION_TEXT_SIZE: f32 = 16.0;
 const CAPTION_TEXT_SIZE: f32 = 13.0;
@@ -610,7 +611,7 @@ pub fn checkbox<'a>(value: &'a mut bool, label: impl Into<String> + 'a) -> impl 
 
 pub fn switch(ui: &mut egui::Ui, p: Palette, value: &mut bool) -> egui::Response {
     let (track, mut response) =
-        ui.allocate_exact_size(Vec2::new(SWITCH_WIDTH, 24.0), egui::Sense::click());
+        ui.allocate_exact_size(Vec2::new(SWITCH_WIDTH, SWITCH_HEIGHT), egui::Sense::click());
     if response.clicked() {
         *value = !*value;
         response.mark_changed();

@@ -1,4 +1,4 @@
-use super::{motion, theme};
+use super::theme;
 use eframe::egui::{self, TextBuffer};
 use multifora_core::{
     template_library::migrate_rename_rule,
@@ -53,15 +53,8 @@ impl RenameEditor {
         let before_rule = self.rule.clone();
         let before_data = self.data.clone();
         let mut action = None;
-        let progress = motion::target(
-            ui.ctx(),
-            ui.make_persistent_id("numbering_reveal"),
-            f32::from(self.rule == "Нумерация"),
-            0.220,
-            motion::ease_in_out,
-            |from, to, t| egui::lerp(from..=to, t),
-        );
-        let share = egui::lerp(0.275..=0.32, progress);
+        let numbering = self.rule == "Нумерация";
+        let share = if numbering { 0.32 } else { 0.275 };
         let rule_width = (ui.available_width() * share).max(250.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -86,8 +79,8 @@ impl RenameEditor {
                 if self.rule != before_rule {
                     self.data = defaults(&self.rule);
                     self.numbering_values = [None; 3];
+                    ui.ctx().request_repaint();
                 }
-                self.numbering_mode(ui, progress);
             });
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
@@ -106,7 +99,7 @@ impl RenameEditor {
                             ui,
                             ["С начала", "С конца"],
                             |ui, data| {
-                                number(ui, data, "count", "Символов", 1..=100, 72.0, false);
+                                number(ui, data, "count", "Символов", 1..=100, false);
                             },
                         );
                     }
@@ -152,9 +145,18 @@ impl RenameEditor {
                         ],
                     ),
                     "Нумерация" => {
-                        ui.add_space(
-                            progress * (theme::CONTROL + ui.spacing().item_spacing.y) / 2.0,
-                        );
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(rule_width);
+                                theme::field_label(ui, "Режим");
+                                self.numbering_mode(ui);
+                            });
+                            ui.vertical(|ui| match self.numbering_index() {
+                                1 => text(ui, &mut self.data, "prefix", "Префикс:", "", usize::MAX),
+                                2 => date(ui, &mut self.data, "Формат даты:"),
+                                _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
+                            });
+                        });
                         self.numbering_fields(ui);
                     }
                     "Дата в начале названия" => {
@@ -190,39 +192,9 @@ impl RenameEditor {
         });
     }
 
-    fn numbering_mode(&mut self, ui: &mut egui::Ui, progress: f32) {
-        let visible = self.rule == "Нумерация";
-        let selection_id = ui.make_persistent_id("numbering_selection");
-        let current = if visible {
-            let current = self.numbering_index();
-            ui.data_mut(|data| data.insert_temp(selection_id, current));
-            current
-        } else {
-            ui.data(|data| data.get_temp(selection_id)).unwrap_or(0)
-        };
-        if progress <= 0.0 {
-            return;
-        }
-        let (clip, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), theme::CONTROL * progress),
-            egui::Sense::hover(),
-        );
-        let content = egui::Rect::from_min_max(
-            egui::pos2(clip.left(), clip.bottom() - theme::CONTROL),
-            clip.max,
-        );
-        let mut strip = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("numbering_modes")
-                .max_rect(content),
-        );
-        strip.shrink_clip_rect(clip);
-        strip.multiply_opacity(progress);
-        let Some(mode) = strip
-            .add_enabled_ui(visible && progress == 1.0, |ui| {
-                theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
-            })
-            .inner
+    fn numbering_mode(&mut self, ui: &mut egui::Ui) {
+        let current = self.numbering_index();
+        let Some(mode) = theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
         else {
             return;
         };
@@ -250,27 +222,13 @@ impl RenameEditor {
     }
 
     fn numbering_fields(&mut self, ui: &mut egui::Ui) {
-        let width = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x).max(0.0);
-        let number_width = (width * 0.20).floor();
-        let format_width = width - 3.0 * number_width;
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(format_width);
-                match self.numbering_index() {
-                    1 => text(ui, &mut self.data, "prefix", "Префикс:", "", usize::MAX),
-                    2 => date(ui, &mut self.data, "Формат даты:"),
-                    _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
-                }
-            });
-            for (key, label, range) in [
+        ui.columns_const::<3, _>(|columns| {
+            for (ui, (key, label, range)) in columns.iter_mut().zip([
                 ("start", "Начало", 1..=9999),
                 ("step", "Шаг", 1..=100),
                 ("digits", "Цифры", 1..=6),
-            ] {
-                ui.vertical(|ui| {
-                    ui.set_width(number_width);
-                    number(ui, &mut self.data, key, label, range, number_width, true);
-                });
+            ]) {
+                number(ui, &mut self.data, key, label, range, true);
             }
         });
     }
@@ -458,89 +416,43 @@ fn number(
     key: &str,
     label: &str,
     range: std::ops::RangeInclusive<i64>,
-    width: f32,
-    steppers: bool,
+    input_frame: bool,
 ) {
     let mut value = data[key].as_i64().unwrap_or(*range.start());
     let previous = value;
     ui.vertical(|ui| {
         let field_label = theme::field_label(ui, label);
-        let field_width = width.min(ui.available_width());
         let palette = theme::Palette::new(!ui.visuals().dark_mode);
-        let frame = steppers.then(|| ui.painter().add(egui::Shape::Noop));
-        let response = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let arrow_width = if steppers { 18.0 } else { 0.0 };
-            let value_size = egui::vec2((field_width - arrow_width).max(0.0), theme::CONTROL);
-            let value_response = ui
-                .allocate_ui_with_layout(
-                    value_size,
-                    egui::Layout::top_down_justified(egui::Align::Min),
-                    |ui| {
-                        if steppers {
-                            let visuals = ui.visuals_mut();
-                            visuals.text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
-                            visuals.selection.stroke.color = egui::Color32::TRANSPARENT;
-                            for widget in [
-                                &mut visuals.widgets.inactive,
-                                &mut visuals.widgets.hovered,
-                                &mut visuals.widgets.active,
-                            ] {
-                                widget.weak_bg_fill = egui::Color32::TRANSPARENT;
-                                widget.bg_stroke.color = egui::Color32::TRANSPARENT;
-                            }
-                        }
-                        ui.add(
-                            egui::DragValue::new(&mut value)
-                                .range(range.clone())
-                                .speed(1.0)
-                                .clip_text(true)
-                                .min_size(value_size),
-                        )
-                        .labelled_by(field_label.id)
-                    },
-                )
-                .inner;
-            if steppers {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                    ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let size = egui::vec2(arrow_width, theme::CONTROL / 2.0);
-                    for (step, action) in [(1, "Увеличить"), (-1, "Уменьшить")] {
-                        let next = value.saturating_add(step);
-                        let response = ui
-                            .add_enabled(
-                                range.contains(&next),
-                                egui::Button::new(egui::Atoms::default())
-                                    .frame(false)
-                                    .min_size(size),
-                            )
-                            .accessible_name(format!("{action} «{label}»"));
-                        let center = response.rect.center();
-                        let direction = -(step as f32);
-                        let color = if response.hovered() || response.has_focus() {
-                            palette.accent
-                        } else {
-                            palette.muted
-                        };
-                        ui.painter().add(egui::Shape::convex_polygon(
-                            vec![
-                                center + egui::vec2(-4.0, -2.0 * direction),
-                                center + egui::vec2(4.0, -2.0 * direction),
-                                center + egui::vec2(0.0, 2.0 * direction),
-                            ],
-                            color.gamma_multiply(if response.enabled() { 1.0 } else { 0.42 }),
-                            egui::Stroke::NONE,
-                        ));
-                        if response.clicked() {
-                            value = next;
-                        }
+        let frame = input_frame.then(|| ui.painter().add(egui::Shape::Noop));
+        let value_size = egui::vec2(ui.available_width(), theme::CONTROL);
+        let response = ui.allocate_ui_with_layout(
+            value_size,
+            egui::Layout::top_down_justified(egui::Align::Min),
+            |ui| {
+                if input_frame {
+                    let visuals = ui.visuals_mut();
+                    visuals.text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
+                    // Рамку рисуем сами, а цвет обводки egui использует и для выделенного текста.
+                    visuals.selection.stroke.width = 0.0;
+                    for widget in [
+                        &mut visuals.widgets.inactive,
+                        &mut visuals.widgets.hovered,
+                        &mut visuals.widgets.active,
+                    ] {
+                        widget.weak_bg_fill = egui::Color32::TRANSPARENT;
+                        widget.bg_stroke.color = egui::Color32::TRANSPARENT;
                     }
-                });
-            }
-            value_response
-        });
+                }
+                ui.add(
+                    egui::DragValue::new(&mut value)
+                        .range(range.clone())
+                        .speed(1.0)
+                        .clip_text(true)
+                        .min_size(value_size),
+                )
+                .labelled_by(field_label.id)
+            },
+        );
         if let Some(frame) = frame {
             let border = if response.inner.has_focus() {
                 palette.accent
@@ -643,6 +555,18 @@ mod tests {
         editor: &mut RenameEditor,
         events: Vec<egui::Event>,
     ) -> (Vec<(NodeId, Node)>, Option<TemplateAction>) {
+        let (output, action) = render(ctx, editor, events);
+        (
+            output.platform_output.accesskit_update.unwrap().nodes,
+            action,
+        )
+    }
+
+    fn render(
+        ctx: &egui::Context,
+        editor: &mut RenameEditor,
+        events: Vec<egui::Event>,
+    ) -> (egui::FullOutput, Option<TemplateAction>) {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -658,10 +582,7 @@ mod tests {
             });
         });
         output.textures_delta.clear();
-        (
-            output.platform_output.accesskit_update.unwrap().nodes,
-            action,
-        )
+        (output, action)
     }
 
     fn control<'a>(nodes: &'a [(NodeId, Node)], label: &str) -> &'a (NodeId, Node) {
@@ -793,29 +714,29 @@ mod tests {
         let mode = control(&nodes, "С датой");
         let separator = control(&nodes, "Разделитель:").1.bounds().unwrap();
         assert!(mode.1.bounds().unwrap().x1 < separator.x0);
-        let mut previous = separator;
-        for label in ["Начало", "Шаг", "Цифры"] {
-            let bounds = control(&nodes, label).1.bounds().unwrap();
-            assert!(previous.x1 < bounds.x0);
-            assert_eq!(separator.y0, bounds.y0);
-            previous = bounds;
+        let rule = control(&nodes, "Правило").1.bounds().unwrap();
+        let mode_label = control(&nodes, "Режим").1.bounds().unwrap();
+        assert!(rule.x1 < mode_label.x0);
+        assert_eq!(rule.y0, mode_label.y0);
+        assert_eq!(rule.y0, separator.y0);
+        let [start, step, digits] =
+            ["Начало", "Шаг", "Цифры"].map(|label| control(&nodes, label).1.bounds().unwrap());
+        assert_eq!(start.x0, mode_label.x0);
+        assert!(separator.y1 < start.y0);
+        for (left, right) in [(start, step), (step, digits)] {
+            assert!(left.x1 < right.x0);
+            assert_eq!(left.y0, right.y0);
         }
         let start_field = nodes
             .iter()
             .find(|(_, node)| node.numeric_value() == Some(12.0))
             .unwrap();
-        let value_bounds = start_field.1.bounds().unwrap();
-        let up = control(&nodes, "Увеличить «Начало»");
-        let down = control(&nodes, "Уменьшить «Начало»");
-        let up_bounds = up.1.bounds().unwrap();
-        let down_bounds = down.1.bounds().unwrap();
-        assert!(value_bounds.x1 <= up_bounds.x0 && up_bounds.x0 == down_bounds.x0);
-        assert!(up_bounds.y0 >= value_bounds.y0 && down_bounds.y1 <= value_bounds.y1);
-        assert!(up_bounds.y1 <= down_bounds.y0);
-        frame(&ctx, &mut editor, click(up.0));
-        assert_eq!(editor.data["start"], 13);
-        frame(&ctx, &mut editor, click(down.0));
-        assert_eq!(editor.data["start"], 12);
+        assert!(nodes.iter().all(|(_, node)| {
+            !matches!(
+                node.label(),
+                Some("Увеличить «Начало»" | "Уменьшить «Начало»")
+            )
+        }));
         frame(
             &ctx,
             &mut editor,
@@ -828,5 +749,46 @@ mod tests {
         control(&nodes, "2024-01-15");
         frame(&ctx, &mut editor, click(control(&nodes, "Простая").0));
         assert_eq!(editor.data["start"], 13);
+    }
+
+    #[test]
+    fn numbering_field_keeps_its_size_when_editing() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, "dark");
+        ctx.enable_accesskit();
+        let session = Map::from_iter([("selected_template".into(), json!("Нумерация"))]);
+        let mut editor = RenameEditor::restore(Some(&session));
+        let (nodes, _) = frame(&ctx, &mut editor, vec![]);
+        let (id, field) = nodes
+            .iter()
+            .find(|(_, node)| node.numeric_value() == Some(3.0))
+            .unwrap();
+        let bounds = field.bounds().unwrap();
+        frame(&ctx, &mut editor, click(*id));
+        let (output, _) = render(&ctx, &mut editor, vec![]);
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let edited = nodes.iter().find(|(node_id, _)| node_id == id).unwrap();
+        assert_eq!(edited.1.value(), Some("3"));
+        assert_eq!(edited.1.bounds(), Some(bounds));
+        let field_rect = egui::Rect::from_min_max(
+            egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+            egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+        );
+        let accent = theme::Palette::new(false).accent;
+        let focus_outlines: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.stroke.color == accent
+                        && rect.stroke.width > 0.0
+                        && rect.rect.intersects(field_rect) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(focus_outlines, [field_rect]);
     }
 }

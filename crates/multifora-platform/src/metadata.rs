@@ -130,6 +130,36 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathIdentity(u64, u128);
+
+/// Идентификатор самой записи, включая папки и ссылки.
+pub fn path_identity(path: &Path) -> io::Result<PathIdentity> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let file = fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        let (volume, id) = file_identity(&file)?;
+        Ok(PathIdentity(volume, id))
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let info = fs::symlink_metadata(path)?;
+        Ok(PathIdentity(info.dev(), u128::from(info.ino())))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+}
+
 /// Фиксирует состояние файла для проверки перед обработкой или публикацией.
 pub fn file_stamp(path: &Path) -> io::Result<FileStamp> {
     #[cfg(windows)]
