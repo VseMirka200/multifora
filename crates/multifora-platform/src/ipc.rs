@@ -370,10 +370,10 @@ mod tests {
         let invalid_queue = folder.join("queue_002.txt");
         let oversized_queue = folder.join("queue_003.txt");
         let last_queue = folder.join("queue_004.txt");
-        fs::write(&first_queue, format!("{}\\n", first.display())).unwrap();
+        fs::write(&first_queue, format!("{}\n", first.display())).unwrap();
         fs::write(&invalid_queue, [0xff]).unwrap();
         fs::write(&oversized_queue, vec![b'x'; MAX_PAYLOAD + 1]).unwrap();
-        fs::write(&last_queue, format!("{}\\n", last.display())).unwrap();
+        fs::write(&last_queue, format!("{}\n", last.display())).unwrap();
 
         let drained = drain_queued_files(&profile).unwrap();
 
