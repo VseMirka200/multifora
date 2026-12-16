@@ -932,6 +932,9 @@ body:has(.mf-home) #content {
     gap: 2rem;
   }
 }
+@media (max-width: 900px) {
+  #menu-bar .mf-topnav { display: none; }
+}
 @media (max-width: 760px) {
   .content main {
     padding: 1.4rem 1.1rem 3rem;
