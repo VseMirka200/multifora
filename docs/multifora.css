@@ -1047,3 +1047,55 @@ body:has(.mf-home) #content {
     transform: none;
   }
 }
+
+
+/* Readability and accessible controls for the plain-language guide. */
+.content main {
+  font-size: 1rem;
+  line-height: 1.78;
+}
+.content main h2 {
+  scroll-margin-top: 5rem;
+}
+.content main :target {
+  scroll-margin-top: 5rem;
+}
+.content main details {
+  margin: 1.2rem 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--mf-border);
+  border-radius: .75rem;
+  background: var(--mf-surface);
+}
+.content main summary {
+  color: var(--mf-accent-strong);
+  cursor: pointer;
+  font-weight: 750;
+}
+.content main summary:focus-visible {
+  outline: 2px solid var(--mf-accent);
+  outline-offset: 4px;
+}
+.content main details[open] summary {
+  margin-bottom: .85rem;
+}
+.content main .mf-feature-grid {
+  margin: 1.3rem 0 2rem;
+}
+.content main .mf-feature {
+  min-height: 12rem;
+}
+.content main .mf-feature:focus-visible,
+.content main .mf-link-grid a:focus-visible {
+  outline: 3px solid var(--mf-accent);
+  outline-offset: 3px;
+}
+.content main blockquote {
+  line-height: 1.7;
+}
+@media (max-width: 760px) {
+  .content main {
+    font-size: .98rem;
+    line-height: 1.72;
+  }
+}
