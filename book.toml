@@ -1,6 +1,6 @@
 [book]
-title = "Мультифора"
-description = "Руководство по пакетной обработке файлов"
+title = "Мультифора · Руководство"
+description = "Официальное руководство Multifora: пакетное переименование, конвертация, объединение и сжатие файлов в Windows."
 language = "ru"
 src = "docs"
 
@@ -14,6 +14,7 @@ no-section-label = true
 default-theme = "light"
 preferred-dark-theme = "navy"
 additional-css = ["docs/multifora.css"]
+additional-js = ["docs/multifora.js"]
 input-404 = "404.md"
 git-repository-url = "https://github.com/VseMirka200/multifora"
 edit-url-template = "https://github.com/VseMirka200/multifora/edit/main/docs/{path}"

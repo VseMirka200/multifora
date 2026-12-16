@@ -7,9 +7,9 @@
 Windows x64, Rust stable, MSVC Build Tools, Git и PowerShell 7. Для установщика — Inno Setup 6.
 
 ```powershell
-git clone --branch rust-migration https://github.com/VseMirka200/multifora.git
+git clone https://github.com/VseMirka200/multifora.git
 cd multifora
-rustup component add rustfmt clippy
+rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 cargo run --locked -p multifora-app --bin Multifora
 ```
 

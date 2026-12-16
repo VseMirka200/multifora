@@ -5,149 +5,127 @@
 <h1 align="center">Мультифора · Multifora</h1>
 
 <p align="center">
-  Пакетное переименование, конвертация, объединение и сжатие файлов в Windows.
+  Нативное приложение для пакетного переименования, конвертации, объединения и сжатия файлов в Windows.
 </p>
 
 <p align="center">
-  <a href="https://github.com/VseMirka200/multifora/releases"><img alt="Скачать" src="https://img.shields.io/badge/Скачать-GitHub%20Releases-2563EB?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
-  <a href="https://vsemirka200.github.io/multifora/"><img alt="Документация" src="https://img.shields.io/badge/Документация-mdBook-334155?style=for-the-badge"></a>
-  <a href="https://dalink.to/vsemirka200"><img alt="Поддержать проект" src="https://img.shields.io/badge/Поддержать-DonationAlerts-F57C00?style=for-the-badge"></a>
+  <a href="https://vsemirka200.github.io/multifora/">Документация</a> ·
+  <a href="https://github.com/VseMirka200/multifora/actions">Проверки GitHub Actions</a> ·
+  <a href="https://github.com/VseMirka200/multifora/releases">Опубликованные релизы</a> ·
+  <a href="https://dalink.to/vsemirka200">Поддержать проект</a>
 </p>
 
 <p align="center">
-  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4">
-  <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-000000">
-  <img alt="egui" src="https://img.shields.io/badge/GUI-egui-2563EB">
+  <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4">
+  <img alt="Rust 1.95+" src="https://img.shields.io/badge/Rust-1.95%2B-000000">
+  <img alt="GUI eframe/egui" src="https://img.shields.io/badge/GUI-eframe%20%2F%20egui-2563EB">
   <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/License-MIT-blue"></a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml"><img alt="Проверка качества" src="https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml/badge.svg?branch=rust-migration"></a>
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/security.yml"><img alt="Проверка безопасности" src="https://github.com/VseMirka200/multifora/actions/workflows/security.yml/badge.svg?branch=rust-migration"></a>
-  <a href="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml"><img alt="Сборка документации" src="https://github.com/VseMirka200/multifora/actions/workflows/docs.yml/badge.svg?branch=rust-migration"></a>
-</p>
+> **Статус проекта.** Ветка `main` содержит нативную Rust-версию приложения. Версия Cargo Workspace — `3.0.2`; текущая сборка относится к каналу **Rust Preview**, а официальный Rust-релиз пока не опубликован. Последний опубликованный релиз [v2.0.2](https://github.com/VseMirka200/multifora/releases/tag/v2.0.2) относится к предыдущей версии приложения до миграции на Rust и не является сборкой из текущего `main`. Чтобы запустить актуальный Rust-код, соберите приложение из исходников по инструкции ниже.
 
-Мультифора помогает обрабатывать большие наборы файлов в одном окне. Операции выполняются локально на компьютере: ваши документы и изображения не отправляются на внешние серверы. Для конвертации, объединения и сжатия используются CLI-движки ArtCraft; переименование не требует дополнительных движков.
+## Что такое Мультифора
 
-> **Rust Preview.** Предварительные сборки этой ветки доступны в [GitHub Actions](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml).
+Мультифора помогает обрабатывать большие наборы файлов в одном окне. Переименование выполняется самим приложением; для конвертации, объединения и сжатия используются локальные CLI-движки ArtCraft.
+
+Файлы обрабатываются на вашем компьютере и не отправляются на серверы проекта. Интернет нужен для загрузки отсутствующего движка из официального релиза ArtCraft и для проверки обновлений. После установки нужного движка соответствующая обработка может выполняться без сети.
 
 ## Возможности
 
-| Операция | Что можно сделать |
+| Операция | Возможности |
 | --- | --- |
-| [Переименование](docs/guide/rename.md) | Добавлять, удалять и заменять текст, менять регистр, добавлять даты и нумерацию; использовать собственные маски и сохранённые шаблоны с импортом и экспортом JSON. |
-| [Конвертация](docs/guide/conversion.md) | Преобразовывать документы, PDF, таблицы, презентации и изображения; например, DOCX → PDF, XLSX → CSV, PPTX → PNG и HEIC → JPG. |
-| [Объединение](docs/guide/optimize.md#объединение-документов) | Объединять PDF и DOCX в PDF, выбирать и переставлять страницы в предпросмотре; объединять целые DOCX в редактируемый DOCX. |
-| [Сжатие](docs/guide/optimize.md#сжатие-файлов) | Сжимать PDF и изображения, выбирать профиль или качество, сравнивать размеры до и после обработки. |
+| [Переименование](docs/guide/rename.md) | Добавление, удаление и замена текста; изменение регистра; даты и нумерация; пользовательские маски и сохранённые шаблоны с импортом и экспортом JSON. |
+| [Конвертация](docs/guide/conversion.md) | Преобразование документов, PDF, таблиц, презентаций и изображений. Доступные целевые форматы зависят от исходного файла и выбранной категории. |
+| [Объединение](docs/guide/optimize.md#объединение-документов) | Объединение PDF и DOCX; предпросмотр, выбор и перестановка страниц; сохранение результата в PDF или объединение целых DOCX в редактируемый DOCX. |
+| [Сжатие](docs/guide/optimize.md#сжатие-файлов) | Сжатие PDF и поддерживаемых изображений, выбор профиля качества и места сохранения, сравнение размеров до и после обработки. |
 
-Дополнительно:
+Дополнительно доступны:
 
-- Общая очередь файлов с перетаскиванием, поиском, фильтрами, сортировкой и отметками «В работу».
+- Общая очередь файлов и папок с перетаскиванием, поиском, фильтрами, сортировкой и отметками **«В работу»**.
 - Предпросмотр будущих имён и проверка конфликтов при переименовании.
-- Выбор места сохранения результатов, подтверждение замены исходников.
-- Отмена операции, сводка результатов, подробности ошибок и повтор поддерживаемых ошибок.
-- Светлая, тёмная и системная темы; ярлыки и интеграция с контекстным меню Проводника Windows.
+- Выбор папки результата и подтверждение замены исходных файлов.
+- Отмена операции, итоговая сводка, журнал, подробности ошибок и повтор поддерживаемых операций.
+- Светлая, тёмная и системная темы.
+- Ярлыки Windows и команда **«Добавить в Мультифору»** в контекстном меню Проводника.
 
 <p align="center">
   <img src="docs/assets/screenshots/rename.png" alt="Главное окно: предварительный просмотр пакетного переименования" width="900">
 </p>
 
-[Посмотреть GIF-инструкции на сайте документации](https://vsemirka200.github.io/multifora/guide/quick-start/) · [Открыть руководство в GitHub](docs/guide/quick-start.md)
+[Полное руководство с GIF-инструкциями](docs/guide/quick-start.md) · [Открыть сайт документации](https://vsemirka200.github.io/multifora/)
 
-## Установка
+## Поддерживаемые форматы
 
-Для запуска нужна Windows 10/11 x64. Скачайте установщик `Multifora-Rust-Preview-Setup-<версия>.exe` или архив `Multifora-Rust-Preview-Win64.zip` из артефактов успешного Rust CI. Распакуйте ZIP целиком. EXE должен находиться рядом с `engines/` и `licenses/`. Сверьте результат `Get-FileHash -Algorithm SHA256` с соответствующим файлом `.sha256`.
-
-### Обновление
-
-У Preview отдельная идентичность установщика и канал обновления. Проверка версии и SHA-256 реализована, но сквозной переход со старого установленного приложения и полный автоматический откат пока не подтверждены. Не устанавливайте Preview поверх старой версии вручную. См. [сборку и защиту профиля](docs/development/rust-preview.md).
-
-## Быстрый старт
-
-1. Добавьте файлы или папки перетаскиванием, через кнопки добавления либо контекстное меню Проводника.
-2. Выберите вкладку нужной операции: переименование, конвертация, объединение или сжатие.
-3. Поставьте флажки в первой колонке, проверьте счётчик **«В работу»** под таблицей и настройте параметры операции.
-4. Нажмите кнопку запуска под очередью, подтвердите операцию и проверьте результат.
-
-Если отметок нет, обрабатываются все подходящие файлы текущего видимого списка с учётом поиска и фильтров. Скрытые отметки сохраняются; если все отмеченные файлы скрыты, остальные не обрабатываются.
-
-> **Совет:** сначала обработайте 2–3 копии файлов. Проверяйте новые имена, содержимое, размеры и папку результата, особенно перед заменой исходников.
-
-## Форматы конвертации
+В таблице указаны маршруты конвертации, зарегистрированные в приложении. Интерфейс показывает только совместимые пары; наличие формата в одной строке не означает, что возможна любая комбинация входа и выхода.
 
 | Движок | Входные форматы | Выходные форматы |
 | --- | --- | --- |
-| WordCraft | DOC, DOCX, ODT, RTF, HTML, MD, TXT | DOCX, ODT, RTF, HTML, MD, TXT, PDF, PNG |
-| PdfCraft | PDF | DOCX, TXT, PNG, JPG/JPEG, TIFF, WebP, BMP |
-| DeckCraft | PPT, PPTX | PPTX, PDF, PNG, JPG/JPEG |
-| GridCraft | XLS, XLSX, XLSM, ODS, CSV, TSV, HTML | XLSX, CSV, TSV, HTML, PDF |
-| PhotoCraft | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, HEIC/HEIF | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, PDF |
-| VectorCraft | SVG | SVGZ, AI, EPS, DXF, EMF, WMF, PDF, PNG, JPG/JPEG, WebP, BMP, TIFF, GIF |
-| VectorCraft | SVGZ, AI, EPS, DXF, EMF, WMF, PDF | SVG (из многостраничного PDF — по страницам) |
+| [WordCraft](https://github.com/storytold/wordcraft) | DOC, DOCX, ODT, RTF, HTML, MD, TXT | DOCX, ODT, RTF, HTML, MD, TXT, PDF, PNG по страницам |
+| [PdfCraft](https://github.com/storytold/pdfcraft) | PDF | DOCX, TXT, PNG, JPG/JPEG, TIFF, WebP, BMP |
+| [DeckCraft](https://github.com/storytold/deckcraft) | PPT, PPTX | PPTX, PDF, PNG по слайдам, JPG/JPEG первого слайда |
+| [GridCraft](https://github.com/storytold/gridcraft) | XLS, XLSX, XLSM, ODS, CSV, TSV, HTML | XLSX, CSV, TSV, HTML, PDF |
+| [PhotoCraft](https://github.com/storytold/photocraft) | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, HEIC/HEIF | JPG/JPEG, PNG, WebP, BMP, TIFF, GIF, PDF |
+| [VectorCraft](https://github.com/storytold/vectorcraft) | SVG | SVGZ, AI, EPS, DXF, EMF, WMF, PDF, PNG, JPG/JPEG, WebP, BMP, TIFF, GIF |
+| [VectorCraft](https://github.com/storytold/vectorcraft) | SVGZ, AI, EPS, DXF, EMF, WMF, PDF | SVG |
 
-В интерфейсе доступны только совместимые пары исходного и целевого форматов. Для PDF → WebP/BMP также используется PhotoCraft. PNG из Word, PDF и презентаций может сохраняться по страницам или слайдам; JPG/JPEG из презентации — только первый слайд. При преобразовании GIF анимация может потеряться, а при XLSM → XLSX макросы не сохраняются.
+Особенности:
 
-[Подробный список форматов](docs/user/usage.md#форматы-конвертации) · [Реестр форматов и маршрутов](crates/multifora-core/src/formats.rs)
+- PDF можно экспортировать в DOCX, TXT, изображения и SVG. Страницы многостраничного PDF при экспорте в изображения или SVG сохраняются отдельно.
+- Для PPT/PPTX экспорт в PNG создаёт изображения отдельных слайдов; JPG/JPEG экспортируется для первого слайда.
+- При конвертации GIF анимация может потеряться. При преобразовании XLSM в XLSX макросы не сохраняются.
+- PDF и изображения сжимаются отдельно от конвертации. Для JPEG и WebP доступны настройки качества; PNG и TIFF оптимизируются автоматически.
+- Объединение поддерживает PDF и DOCX. Смешанные документы и выбранные страницы объединяются в PDF; целые DOCX можно объединить в редактируемый DOCX.
 
-## Локальные движки
+[Подробная справка по форматам](docs/user/usage.md#форматы-конвертации) · [Реестр форматов и маршрутов в исходном коде](crates/multifora-core/src/formats.rs)
+
+## Движки ArtCraft
+
+Приложение использует шесть официальных движков:
 
 | Движок | Назначение |
 | --- | --- |
-| [PdfCraft](https://github.com/storytold/pdfcraft) | Экспорт страниц и текста, объединение и сжатие PDF. |
-| [WordCraft](https://github.com/storytold/wordcraft) | Конвертация текстовых документов, объединение DOCX. |
-| [DeckCraft](https://github.com/storytold/deckcraft) | Конвертация презентаций. |
-| [GridCraft](https://github.com/storytold/gridcraft) | Конвертация таблиц. |
-| [PhotoCraft](https://github.com/storytold/photocraft) | Конвертация и сжатие изображений. |
-| [VectorCraft](https://github.com/storytold/vectorcraft) | Конвертация SVG и экспорт PDF в SVG. |
+| [PdfCraft](https://github.com/storytold/pdfcraft) | Обработка PDF: объединение, сжатие, экспорт страниц и текста. |
+| [WordCraft](https://github.com/storytold/wordcraft) | Конвертация текстовых документов и объединение DOCX. |
+| [DeckCraft](https://github.com/storytold/deckcraft) | Конвертация презентаций PowerPoint. |
+| [GridCraft](https://github.com/storytold/gridcraft) | Конвертация электронных таблиц. |
+| [PhotoCraft](https://github.com/storytold/photocraft) | Конвертация и сжатие растровых изображений. |
+| [VectorCraft](https://github.com/storytold/vectorcraft) | Конвертация векторной графики и экспорт PDF в SVG. |
 
-Недостающие официальные CLI скачиваются приложением по закреплённому манифесту. Настройки движков доступны в разделе «Настройки → Движки». После установки CLI обработка работает без интернета.
+Версии движков, адреса официальных архивов, ожидаемые размеры и SHA-256 закреплены в [`engines/releases.json`](engines/releases.json). Если нужного CLI ещё нет, приложение загружает его при первой операции, проверяет размер и контрольную сумму, затем сохраняет в пользовательский кеш.
 
-[Манифест движков](engines/releases.json) фиксирует версии, размеры и SHA-256 архивов. Загруженные CLI и их лицензионные файлы сохраняются в пользовательском кеше `%LOCALAPPDATA%\Multifora\engines`.
+**CLI-движки не входят в Rust Preview ZIP или установщик.** Они загружаются по требованию и хранятся в `%LOCALAPPDATA%\Multifora\engines`. После загрузки движок можно использовать без повторного скачивания. В разделе **«Настройки → Движки»** доступны проверка, установка и обновление; автоматическое обновление движков при запуске можно включить отдельно.
 
-## Документация
+## Установка и запуск
 
-**[Открыть сайт документации →](https://vsemirka200.github.io/multifora/)**
+### Готовые сборки
 
-Сайт собирается mdBook из Markdown-файлов в репозитории. В нём есть поиск, навигация, светлая и тёмная темы и восемь GIF-инструкций.
+Официальный Rust-релиз ещё не опубликован. Страница [GitHub Releases](https://github.com/VseMirka200/multifora/releases) пока содержит выпуски предыдущей версии приложения (`v2.0.2` и `v2.0.0`). Они не заменяют сборку Rust из текущей ветки `main`.
 
-| Раздел | Содержание |
-| --- | --- |
-| [Начало работы](docs/guide/README.md) | Оглавление, установка и обзор операций. |
-| [Полное руководство](docs/guide/quick-start.md) | Пошаговые инструкции с GIF-анимациями. |
-| [Справочник пользователя](docs/user/usage.md) | Очередь, сочетания клавиш, параметры операций и форматы. |
-| [Настройки](docs/reference/settings.md) | Темы, очередь, ярлыки, Проводник и движки. |
-| [Устранение неполадок](docs/user/troubleshooting.md) | Причины ошибок и способы их решения. |
-| [Обратная связь](docs/user/feedback.md) | Форма для ошибок, идей и вопросов. |
-| [Журнал изменений](docs/project/changelog.md) | Изменения в разработке и опубликованные выпуски. |
+До публикации Rust-релиза актуальную версию можно собрать из исходников. Rust Preview использует отдельные идентификатор установщика и каталог установки. Не копируйте новый EXE поверх старой установки вручную; перед экспериментами с профилем сделайте резервную копию пользовательских данных.
 
-## Разработка
+### Требования для сборки
 
-Cargo Workspace: multifora-core (правила и контракты), multifora-platform (файловые операции, Windows, движки, профиль, обновления), multifora-app (контроллер и eframe/egui).
+- Windows 10 или Windows 11, x64.
+- Rust stable версии **1.95 или новее** и Cargo.
+- Visual Studio Build Tools с компонентами C++ для MSVC x64.
+- PowerShell 7 для скриптов сборки.
+- Inno Setup 6 — только если требуется собрать установщик.
 
-### Локальный запуск исходников
-
-Windows x64, Rust stable, MSVC Build Tools, Git и PowerShell 7.
+### Запуск из исходников
 
 ```powershell
-git clone --branch rust-migration https://github.com/VseMirka200/multifora.git
+git clone https://github.com/VseMirka200/multifora.git
 cd multifora
-rustup component add rustfmt clippy
+
+rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 cargo run --locked -p multifora-app --bin Multifora
 ```
 
-### Проверки
+В корне репозитория также есть `start_multifora.bat`: он запускает release-сборку через Cargo и передаёт приложению аргументы командной строки.
 
-```powershell
-cargo fmt --all -- --check
-cargo check --workspace --all-targets --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo build --workspace --release --locked
-```
+### Сборка Rust Preview для Windows
 
-### Локальная сборка
-
-Для установщика — Inno Setup 6, для проверки DLL-импортов — MSVC dumpbin.
+Запустите PowerShell 7 из корня репозитория:
 
 ```powershell
 ./scripts/build/build_rust_app.ps1
@@ -155,47 +133,99 @@ cargo build --workspace --release --locked
 ./scripts/build/package_rust_preview.ps1
 ```
 
-Артефакты находятся в dist/rust-migration/. GUI, установка и ArtCraft проверяются отдельными Windows-процессами CI. Не публикуйте стабильный выпуск без разрешения.
+Последний шаг требует Inno Setup 6. Скрипты собирают Windows x64 EXE, проверяют нативные DLL-импорты и формируют Preview-установщик, переносимый ZIP и файлы SHA-256. Результаты находятся в `dist/rust-migration/`. CLI-движки при этом не встраиваются в пакет — они устанавливаются приложением по требованию.
 
-### Локальный просмотр документации
+## Быстрый старт
 
-Для локальной сборки сайта установите генератор командой `cargo install mdbook --version 0.5.4 --locked` и выполните `mdbook build` из корня репозитория. Готовый сайт находится в `site/`.
+1. Добавьте файлы или папки перетаскиванием, через кнопки добавления либо команду Проводника **«Добавить в Мультифору»**.
+2. Выберите вкладку **Переименование**, **Конвертация**, **Объединение** или **Сжатие**.
+3. При необходимости отметьте файлы флажками **«В работу»**, настройте фильтры и порядок.
+4. Задайте параметры операции и проверьте предпросмотр.
+5. Нажмите кнопку запуска, подтвердите действие и проверьте полученные файлы.
 
-### Сборка на GitHub
+Если ни один файл не отмечен, операция применяется ко всем подходящим файлам текущего видимого списка с учётом поиска и фильтров. Если есть отметки, обрабатываются только отмеченные и видимые файлы, подходящие для операции. Отметки сохраняются при переключении вкладок.
 
-[Rust CI](.github/workflows/rust-migration.yml) · [ArtCraft](.github/workflows/rust-artcraft-smoke.yml) · [Windows package](.github/workflows/rust-windows-package.yml) · [Cargo audit](.github/workflows/security.yml).
+> **Совет:** сначала проверьте операцию на копиях двух-трёх файлов. Убедитесь, что имена, содержимое, размеры и папка результата соответствуют ожиданиям, прежде чем обрабатывать весь набор или заменять оригиналы.
+
+## Данные пользователя и приватность
+
+- Настройки и журнал операций хранятся в профиле пользователя: `%APPDATA%\Multifora`.
+- Загруженные CLI-движки хранятся отдельно: `%LOCALAPPDATA%\Multifora\engines`.
+- Обработка пользовательских документов и изображений выполняется локально. Сетевые запросы используются для загрузки официальных движков и проверки обновлений.
+- Перед обновлением Preview сохраняйте резервную копию профиля. Автоматический откат всех файлов приложения при неудачном обновлении пока не подтверждён.
+
+## Документация
+
+**[Открыть сайт документации →](https://vsemirka200.github.io/multifora/)**
+
+Сайт собирается из Markdown-файлов с помощью mdBook. В документации есть GIF-инструкции, справочник операций, настройки и раздел устранения неполадок.
+
+| Раздел | Содержание |
+| --- | --- |
+| [Начало работы](docs/guide/README.md) | Установка, быстрый старт и обзор операций. |
+| [Полное руководство](docs/guide/quick-start.md) | Пошаговые инструкции с GIF-анимациями. |
+| [Переименование](docs/guide/rename.md) | Правила, пользовательские маски и шаблоны. |
+| [Конвертация](docs/guide/conversion.md) | Форматы и параметры преобразования. |
+| [Объединение и сжатие](docs/guide/optimize.md) | Предпросмотр страниц, объединение документов и сжатие. |
+| [Справочник пользователя](docs/user/usage.md) | Очередь, сочетания клавиш, параметры и форматы. |
+| [Настройки](docs/reference/settings.md) | Темы, очередь, Windows, движки и обновления. |
+| [Устранение неполадок](docs/user/troubleshooting.md) | Частые проблемы и способы их решения. |
+| [Обратная связь](docs/user/feedback.md) | Форма для ошибок, идей и вопросов. |
+| [Журнал изменений](docs/project/changelog.md) | Изменения разработки и опубликованные выпуски. |
+
+## Разработка
+
+### Архитектура
+
+Проект организован как Cargo Workspace из трёх пакетов:
+
+| Crate | Назначение |
+| --- | --- |
+| `multifora-core` | Независимые от GUI правила операций, реестр форматов, очередь, шаблоны и настройки. |
+| `multifora-platform` | Файловые операции, профиль и журнал, IPC, интеграция с Windows, ArtCraft CLI и обновления. |
+| `multifora-app` | Контроллер приложения, интерфейс eframe/egui, очередь, настройки, предпросмотр и результаты. |
+
+### Проверки перед отправкой изменений
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked --no-fail-fast
+cargo doc --workspace --no-deps --locked
+cargo build --workspace --release --locked
+```
+
+### GitHub Actions
+
+- [Rust checks](.github/workflows/rust-migration.yml) — форматирование, компиляция, Clippy, тесты, Rustdoc и release build на Windows и Linux; проверка минимальной версии Rust выполняется на Windows.
+- [Проверка безопасности](.github/workflows/security.yml) — CodeQL настроен на Rust, также запускаются `cargo audit` и `cargo deny`.
+- [Проверка зависимостей](.github/workflows/dependency-review.yml) — анализ новых и обновлённых зависимостей в Pull Request.
+- [Сборка и публикация документации](.github/workflows/docs.yml) — mdBook, проверка страниц, ссылок, якорей и ресурсов; публикация GitHub Pages из `main`.
 
 ### Структура репозитория
 
 | Путь | Назначение |
 | --- | --- |
-| crates/ | Три Rust-crate, интеграционные и модульные тесты |
-| assets/, design/ | Исходные ресурсы и принятый дизайн |
-| docs/, licenses/ | Документация, лицензии |
-| engines/ | Манифест официальных CLI |
-| scripts/build/ | Сборка, упаковка, Windows smoke |
-| .github/ | CI и правила участия |
+| `crates/` | Три Rust-пакета и их тесты. |
+| `assets/`, `design/` | Иконки, изображения интерфейса и материалы дизайна. |
+| `docs/` | Руководство пользователя и документация проекта. |
+| `engines/` | Манифест официальных ArtCraft CLI. |
+| `licenses/` | Лицензии и уведомления сторонних компонентов. |
+| `scripts/build/` | Сборка, проверка и упаковка Windows Preview. |
+| `.github/` | GitHub Actions, правила участия и политика безопасности. |
 
-[Архитектура](docs/architecture.md) · [Участие](docs/development/contributing.md) · [Стандарт кодирования](docs/development/coding-standard.md) · [Статус](docs/development/cleanup-status.md)
+Полезные документы: [архитектура](docs/architecture.md) · [участие в разработке](docs/development/contributing.md) · [стандарт кодирования](docs/development/coding-standard.md) · [сборка Windows и обновления](docs/development/rust-preview.md).
 
-## Документы проекта
+## Обратная связь и безопасность
 
-| Документ | GitHub | Сайт документации |
-| --- | --- | --- |
-| Кодекс поведения (Code of conduct) | [Открыть](.github/CODE_OF_CONDUCT.md) | [Открыть](https://vsemirka200.github.io/multifora/project/code-of-conduct/) |
-| Участие в разработке (Contributing) | [Открыть](.github/CONTRIBUTING.md) | [Открыть](https://vsemirka200.github.io/multifora/development/contributing/) |
-| Лицензия MIT | [Оригинал LICENSE](LICENSE) | [Лицензия и авторство](https://vsemirka200.github.io/multifora/project/license/) |
-| Политика безопасности (Security) | [Открыть](.github/SECURITY.md) | [Открыть](https://vsemirka200.github.io/multifora/project/security/) |
-
-## Обратная связь
-
-- Ошибки, идеи и вопросы можно отправить через [форму на сайте Мультифоры](https://vsemirka200.github.io/multifora/user/feedback/).
-- Уязвимости сообщайте конфиденциально согласно [политике безопасности](docs/project/security.md).
+- Ошибки, идеи и вопросы отправляйте через [форму обратной связи](https://vsemirka200.github.io/multifora/user/feedback/).
+- Потенциальные уязвимости сообщайте конфиденциально согласно [политике безопасности](docs/project/security.md).
 - При участии в проекте соблюдайте [кодекс поведения](docs/project/code-of-conduct.md).
 
 ## Поддержать проект
 
-Мультифора — проект с открытым исходным кодом. Вы можете помочь его развитию: сообщать об ошибках, предлагать улучшения, тестировать новые версии, исправлять документацию или код.
+Мультифора — проект с открытым исходным кодом. Можно помочь тестированием, сообщениями об ошибках, улучшением документации или кода.
 
 <p>
   <a href="https://dalink.to/vsemirka200"><img alt="Поддержать проект на DonationAlerts" src="https://img.shields.io/badge/DonationAlerts-Поддержать%20проект-F57C00?style=for-the-badge"></a>
@@ -205,8 +235,8 @@ cargo build --workspace --release --locked
 
 ## Лицензия и авторство
 
-Мультифора © 2026 VseMirka200 распространяется по [лицензии MIT](LICENSE). CLI разработаны командой ArtCraft и авторами соответствующих движков; код движков доступен по MIT или Apache License 2.0 по выбору получателя. Шрифты, значки, словари и другие сторонние ресурсы сохраняют собственные лицензии.
+Мультифора © 2026 VseMirka200 распространяется по [лицензии MIT](LICENSE).
 
-Оригинальные уведомления сохраняются рядом с загруженными CLI. Приложение восстанавливает недостающие файлы из комплекта или тега установленной версии, включая BSD-3-Clause для шрифтов Foxit из PdfCraft. Сведения об авторстве доступны в окне **«О программе»** и в установщике.
+CLI-движки ArtCraft доступны по MIT или Apache License 2.0 по выбору получателя. Шрифты, значки, словари и другие сторонние ресурсы сохраняют собственные лицензии. При распространении сохраняйте оригинальные уведомления из каталога `licenses/`.
 
-[Лицензии и авторство](licenses/Multifora-and-ArtCraft.txt)
+[Лицензии и уведомления Multifora и ArtCraft](licenses/Multifora-and-ArtCraft.txt)

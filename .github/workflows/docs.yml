@@ -2,14 +2,14 @@ name: Документация
 
 on:
   pull_request:
-    branches: [main, rust-migration]
+    branches: [main]
     paths:
       - 'docs/**'
       - 'book.toml'
       - 'scripts/build/verify_docs_links.ps1'
       - '.github/workflows/docs.yml'
   push:
-    branches: [main, rust-migration]
+    branches: [main]
     paths:
       - 'docs/**'
       - 'book.toml'
@@ -47,6 +47,9 @@ jobs:
           test -s site/404.html
           test -s site/guide/quick-start.html
           test -s site/guide/quick-start/index.html
+          test -s site/assets/screenshots/rename.png
+          test -s site/multifora.js
+          grep -q 'mf-hero' site/index.html
           grep -q 'multifora.*\.css' site/index.html
       - name: Проверить ссылки и якоря
         shell: pwsh
