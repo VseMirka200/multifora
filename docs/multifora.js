@@ -10,12 +10,11 @@
     const pathname = location.pathname;
     const home = pathname === base || pathname === base + "index.html";
     const items = [
-      {label: "Главная", href: base, active: home && !location.hash, match: () => home && !location.hash},
-      {label: "Возможности", href: base + "#features", match: () => home && location.hash === "#features"},
-      {label: "Руководство", href: base + "guide/quick-start.html", match: () => pathname.includes("/guide/") && !pathname.includes("/guide/conversion.html")},
-      {label: "Форматы", href: base + "guide/conversion.html", match: () => pathname.includes("/guide/conversion.html")},
+      {label: "Главная", href: base, match: () => home},
+      {label: "Начать", href: base + "guide/quick-start.html", match: () => pathname.includes("/guide/quick-start")},
+      {label: "Выбрать задачу", href: base + "guide/README.html", match: () => pathname.includes("/guide/") && !pathname.includes("/guide/quick-start")},
       {label: "Помощь", href: base + "user/troubleshooting.html", match: () => pathname.includes("/user/") || pathname.includes("/reference/")},
-      {label: "Разработка", href: base + "development/contributing.html", match: () => pathname.includes("/development/") || pathname.includes("/architecture.html")}
+      {label: "Разработчикам", href: base + "development/contributing.html", match: () => pathname.includes("/development/") || pathname.includes("/architecture.html")}
     ];
 
     const nav = document.createElement("nav");
