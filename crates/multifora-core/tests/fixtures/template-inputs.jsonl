@@ -1,0 +1,239 @@
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"start","text":"новый_"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Добавить текст","data":{"position":"end","text":"_copy"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"start","count":2},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Удалить символы","data":{"position":"end","count":2},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Удалить определенный текст","data":{"remove_text":"a"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Заменить текст другим","data":{"find":".","replace":"_"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":0},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Дата в начале названия","data":{"date_format":1},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Простая нумерация","data":{"start":2,"step":3,"digits":4,"separator":"_"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Нумерация с префиксом","data":{"start":1,"step":2,"digits":3,"prefix":"фото_"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Нумерация с датой","data":{"start":9,"step":2,"digits":2,"date_format":1},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"lower"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"upper"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"title"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"sentence"},"name":"ΌΣ.txt","offset":8}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"report.pdf","offset":0}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"Фото_ЁЛКА.JPG","offset":1}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"my FILE.txt","offset":2}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"a.b.c","offset":3}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":".gitignore","offset":4}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"ß ǆ ΟΣ.txt","offset":5}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"__01_ёЛКА и ДОГОВОР","offset":6}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"a{date}.jpg","offset":7}
+{"kind":"standard","rule":"Изменить регистр","data":{"case_mode":"swap"},"name":"ΌΣ.txt","offset":8}
+{"kind":"custom","pattern":"{name}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"фото_{num:04d,start=10,step=2}_{name}.{ext}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"фото_{num:04d,start=10,step=2}_{name}.{ext}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"фото_{num:04d,start=10,step=2}_{name}.{ext}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"фото_{num:04d,start=10,step=2}_{name}.{ext}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"фото_{num:04d,start=10,step=2}_{name}.{ext}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{{num:width=4,start=10,step=2}}}_{num}_{num:2d}_{name}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num,start=3,step=2:03d}_{num}_{num:width=1}_{name}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{parent}_{size}_{date:dmy}_{num:1d}_{name:lower}_{name:upper}_{name:title}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{exif_date:compact}_{width}x{height}_{name}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{exif_date:compact}_{width}x{height}_{name}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{exif_date:compact}_{width}x{height}_{name}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{exif_date:compact}_{width}x{height}_{name}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{exif_date:compact}_{width}x{height}_{name}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{created:dmy}_{modified:compact}_{file_date}_{name}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{created:dmy}_{modified:compact}_{file_date}_{name}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{created:dmy}_{modified:compact}_{file_date}_{name}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{created:dmy}_{modified:compact}_{file_date}_{name}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{created:dmy}_{modified:compact}_{file_date}_{name}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}{exif_date:compact}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}{exif_date:compact}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}{exif_date:compact}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}{exif_date:compact}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}{exif_date:compact}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}.{ext}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}.{ext}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}.{ext}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}.{ext}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name}.{ext}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{name}}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{name}}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{name}}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{name}}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{{name}}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{unknown}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{unknown}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{unknown}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{unknown}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{unknown}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:999999999d}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:999999999d}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:999999999d}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:999999999d}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:999999999d}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:step=0}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:step=0}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:step=0}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:step=0}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:step=0}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name:bad}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name:bad}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name:bad}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name:bad}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name:bad}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{size:compact}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{size:compact}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{size:compact}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{size:compact}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{size:compact}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name!r}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name!r}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name!r}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name!r}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{name!r}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:digits=33}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:digits=33}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:digits=33}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:digits=33}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"{num:digits=33}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"}","name":"report.pdf","offset":0,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"}","name":"Фото_ЁЛКА.JPG","offset":1,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"}","name":"my FILE.txt","offset":2,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"}","name":"a.b.c","offset":3,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}
+{"kind":"custom","pattern":"}","name":".gitignore","offset":4,"metadata":{"parent":"Archive","size":"42","exif_date":"2024-02-03","width":"16","height":"9","created":"2025-01-02","modified":"2025-03-04","file_date":"2025-03-04"}}

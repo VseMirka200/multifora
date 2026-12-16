@@ -1,0 +1,159 @@
+use std::{
+    fs,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
+
+use multifora_app::{
+    controller::{Controller, FolderMode, PreparedOperation, Resources},
+    queue::Page,
+};
+use multifora_core::{
+    files::OperationFile,
+    operations::{OperationRequest, Outcome, RenameRequest},
+};
+use multifora_platform::{filesystem::ScratchDir, profile::Profile};
+
+fn controller(dir: &ScratchDir) -> Controller {
+    Controller::open(
+        Profile::from_home(dir.path().join("profile")),
+        Resources {
+            root: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            engine_cache: dir.path().join("cache"),
+        },
+    )
+    .unwrap()
+}
+fn drain(controller: &mut Controller) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        controller.poll();
+        if !controller.busy() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "background task did not finish");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn import_queue_summary_and_real_rename_lifecycle() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    let source = dir.path().join("a.pdf");
+    let ignored = dir.path().join("a.unknown");
+    fs::write(&source, b"original").unwrap();
+    fs::write(&ignored, b"ignored").unwrap();
+    app.import(
+        vec![source.clone(), source.clone(), ignored],
+        FolderMode::Folder,
+    )
+    .unwrap();
+    drain(&mut app);
+    let summary = app.last_import.unwrap();
+    assert_eq!(
+        (summary.added, summary.duplicates, summary.unsupported),
+        (1, 1, 1)
+    );
+    let row = &app.queue.rows()[0];
+    let id = row.id;
+    let file = OperationFile::from(&row.item);
+    app.queue.filter.page = Page::Rename;
+    app.start(PreparedOperation {
+        request: OperationRequest::Rename(RenameRequest {
+            pairs: vec![(source.clone(), "b.pdf".into())],
+        }),
+        files: vec![file],
+        hidden_checked: 0,
+    })
+    .unwrap();
+    drain(&mut app);
+    assert_eq!(
+        app.last_result.as_ref().unwrap().outcome(),
+        Outcome::Success
+    );
+    assert!(!source.exists());
+    assert_eq!(fs::read(dir.path().join("b.pdf")).unwrap(), b"original");
+    assert_eq!(app.queue.row(id).unwrap().item.name, "b.pdf");
+    assert!(app
+        .journal_text()
+        .contains("Операция «Переименование»: успешно завершена"));
+    assert!(app.status.contains("успешно завершена"));
+    assert!(app.status_for_footer().is_empty());
+    app.status = "Файл недоступен".into();
+    assert_eq!(app.status_for_footer(), "Файл недоступен");
+
+    assert!(app.can_undo_rename());
+    app.undo_rename().unwrap();
+    assert!(app.undo_rename().is_err());
+    drain(&mut app);
+    assert!(!app.can_undo_rename());
+    assert_eq!(app.queue.row(id).unwrap().item.path, source);
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    assert!(!dir.path().join("b.pdf").exists());
+    assert!(app.journal_text().contains("Откат переименования"));
+}
+
+#[test]
+fn damaged_profile_is_not_overwritten() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = Profile::from_home(dir.path().join("profile"));
+    fs::create_dir_all(profile.directory()).unwrap();
+    let path = profile.settings_path();
+    fs::write(&path, b"{bad").unwrap();
+    let mut app = controller(&dir);
+    assert!(app.profile_error.is_some());
+    assert!(app.save_settings().is_err());
+    assert_eq!(fs::read(path).unwrap(), b"{bad");
+}
+
+#[test]
+fn automatic_clear_only_removes_queue_not_disk() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    app.settings.auto_clear_enabled = true;
+    app.settings
+        .auto_clear_by_operation
+        .insert("rename".into(), true.into());
+    let path = dir.path().join("a.pdf");
+    fs::write(&path, b"source").unwrap();
+    app.import(vec![path.clone()], FolderMode::Folder).unwrap();
+    drain(&mut app);
+    let files = app.queue.selected_files(true, false);
+    app.start(PreparedOperation {
+        request: OperationRequest::Rename(RenameRequest {
+            pairs: vec![(path.clone(), "new.pdf".into())],
+        }),
+        files,
+        hidden_checked: 0,
+    })
+    .unwrap();
+    drain(&mut app);
+    assert!(app.queue.rows().is_empty());
+    assert_eq!(fs::read(dir.path().join("new.pdf")).unwrap(), b"source");
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(fs::read(path).unwrap(), b"source");
+    assert!(app.queue.rows().is_empty());
+}
+
+#[test]
+fn undo_restores_only_the_last_manual_rename() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    let original = dir.path().join("first.pdf");
+    fs::write(&original, b"source").unwrap();
+    app.import(vec![original.clone()], FolderMode::Folder)
+        .unwrap();
+    drain(&mut app);
+    let id = app.queue.rows()[0].id;
+    app.manual_rename(id, "second.pdf").unwrap();
+    app.manual_rename(id, "third.pdf").unwrap();
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(app.queue.row(id).unwrap().item.name, "second.pdf");
+    assert!(!original.exists());
+    assert!(!dir.path().join("third.pdf").exists());
+    assert!(!app.can_undo_rename());
+}

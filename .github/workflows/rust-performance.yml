@@ -1,0 +1,53 @@
+name: Compare native Rust builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [rust-migration]
+    paths: ['scripts/performance/**', '.github/workflows/rust-performance.yml', 'Cargo.toml', 'Cargo.lock']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 557873c600499b15100af3a46e9d0e385aa57928
+          path: baseline
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+          rustc --version
+      - name: Build and package both revisions
+        shell: pwsh
+        run: |
+          ./scripts/build/build_rust_app.ps1
+          ./scripts/build/package_rust_preview.ps1
+          rustup component add llvm-tools-preview
+          cargo install cargo-bloat --locked
+          cargo bloat --release --crates --bin Multifora | Tee-Object -FilePath bloat.txt
+          ./scripts/performance/tree_metrics.ps1 -Output after-tree.json
+          Push-Location baseline
+          try {
+            ./scripts/build/build_rust_app.ps1
+            ./scripts/build/package_rust_preview.ps1
+            ../scripts/performance/tree_metrics.ps1 -Output ../before-tree.json
+          } finally { Pop-Location }
+      - name: Measure comparable Windows launches
+        shell: pwsh
+        run: |
+          $renderer = ./scripts/build/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-performance-opengl')
+          ./scripts/performance/measure_windows.ps1 -BeforeExecutable baseline/dist/rust-migration/Multifora/Multifora.exe -AfterExecutable dist/rust-migration/Multifora/Multifora.exe -RendererDirectory $renderer -Output performance.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: Rust-comparison
+          path: |
+            before-tree.json
+            after-tree.json
+            performance.json
+            bloat.txt
+          if-no-files-found: error

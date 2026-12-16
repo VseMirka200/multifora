@@ -1,0 +1,53 @@
+use multifora_core::settings::normalize_settings;
+use serde_json::json;
+
+#[test]
+fn legacy_profile_and_defaults() {
+    let data = json!({
+        "auto_clear": true, "operations_tab_index": 2,
+        "window_size": [1024, 600], "main_splitter_sizes": [0, -4],
+        "theme_mode": " DARK ", "window_pos": ["-١_٢", 13.9],
+        "auto_update_engines": 1, "skip_copy_confirmations": "true",
+        "file_list_view_state": {"sort_column": "2", "sort_order": "descending"}
+    });
+    let settings = normalize_settings(data.as_object().unwrap());
+    assert!(settings.auto_clear_enabled);
+    assert_eq!(settings.auto_clear_by_operation["rename"], true);
+    assert_eq!(settings.operations_tab_label, "Объединение");
+    assert_eq!(settings.operations_tab_index, Some(0));
+    assert_eq!(settings.main_splitter_sizes, Some([1, 1]));
+    assert_eq!(settings.window_pos, Some([-12, 13]));
+    assert_eq!(settings.theme_mode, "dark");
+    assert!(!settings.auto_update_engines);
+    assert!(!settings.skip_copy_confirmations);
+    assert_eq!(settings.sort_column, Some(2));
+    assert!(settings.sort_descending);
+}
+
+#[test]
+fn roundtrip_preserves_unknown_fields_and_template_order() {
+    let data = json!({
+        "operations_tab_id": "compress", "operations_tab_label": "Объединение",
+        "future_field": {"value": 42}, "window_geometry": "01ff",
+        "custom_templates": {
+            "First": {"type":"Добавить текст", "data":{"position":"start","text":"a"}},
+            "Second": {"data":{"template":"{name}"}}
+        },
+        "file_list_view_state": {"sort_column": 1, "sort_order":"descending"},
+        "window_size": [0, 1000]
+    });
+    let original = data.as_object().unwrap();
+    let settings = normalize_settings(original);
+    assert_eq!(settings.operations_tab_label, "compress");
+    assert_eq!(settings.window_size, None);
+    assert_eq!(settings.window_geometry.as_deref(), Some("01ff"));
+    let saved = settings.profile_json(original);
+    assert_eq!(saved["future_field"], original["future_field"]);
+    assert_eq!(normalize_settings(&saved), settings);
+    let names = saved["custom_templates"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec!["First", "Second"]);
+}

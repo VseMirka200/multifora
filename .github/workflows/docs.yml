@@ -2,13 +2,18 @@ name: Документация
 
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+    branches: [main, rust-migration]
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
-      - 'requirements/docs.txt'
+      - 'book.toml'
+      - 'scripts/build/verify_docs_links.ps1'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [main, rust-migration]
+    paths:
+      - 'docs/**'
+      - 'book.toml'
+      - 'scripts/build/verify_docs_links.ps1'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -31,35 +36,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Настроить Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements/docs.txt
+      - name: Установить mdBook
+        run: cargo install mdbook --version 0.5.4 --locked
 
-      - name: Установить зависимости документации
+      - name: Собрать сайт
+        run: mdbook build
+      - name: Проверить страницы и ресурсы
         run: |
-          python -m pip install --disable-pip-version-check -r requirements/docs.txt
-          python -m pip check
-
-      - name: Собрать сайт и проверить ссылки
-        run: python -m mkdocs build --strict
-
-      - name: Проверить наличие всех GIF в сборке
+          test -s site/index.html
+          test -s site/404.html
+          test -s site/guide/quick-start.html
+          test -s site/guide/quick-start/index.html
+          grep -q 'multifora.*\.css' site/index.html
+      - name: Проверить ссылки и якоря
+        shell: pwsh
+        run: ./scripts/build/verify_docs_links.ps1
+      - name: Проверить сохранность GIF
+        shell: bash
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          source = Path("docs/assets/animations")
-          target = Path("site/assets/animations")
-          files = sorted(source.glob("*.gif"))
-          if len(files) != 8:
-              raise SystemExit(f"Ожидалось 8 GIF, найдено {len(files)}")
-          for file in files:
-              output = target / file.name
-              if not output.is_file() or file.read_bytes() != output.read_bytes():
-                  raise SystemExit(f"GIF потерян или изменён: {file.name}")
-          PY
+          set -euo pipefail
+          shopt -s nullglob
+          files=(docs/assets/animations/*.gif)
+          test "${#files[@]}" -eq 8
+          for file in "${files[@]}"; do
+            cmp "$file" "site/assets/animations/$(basename "$file")"
+          done
 
       - name: Подготовить артефакт GitHub Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
