@@ -2,140 +2,116 @@
 <section class="mf-hero">
   <div class="mf-hero__grid">
     <div class="mf-hero__copy">
-      <p class="mf-eyebrow">MULTIFORA · WINDOWS FILE WORKSPACE</p>
-      <p class="mf-hero__badge"><span></span> Rust Preview · Windows 10/11 x64</p>
-      <h1>Порядок в файлах.<br>Без лишней рутины.</h1>
-      <p class="mf-hero__lead">Переименовывайте, конвертируйте, объединяйте и сжимайте файлы в одном нативном приложении. Очередь, фильтры, предпросмотр и результаты — в одном рабочем пространстве.</p>
+      <p class="mf-eyebrow">МУЛЬТИФОРА · ПРОСТОЕ РУКОВОДСТВО</p>
+      <p class="mf-hero__badge"><span></span> Для Windows 10 и 11</p>
+      <h1>Работать с файлами проще.</h1>
+      <p class="mf-hero__lead">Переименуйте фотографии, сохраните документы в PDF, объедините несколько файлов или уменьшите их размер. Выберите задачу — мы покажем, что делать шаг за шагом.</p>
       <div class="mf-actions">
-        <a class="mf-button mf-button--primary" href="guide/install.html">Сборка и запуск <span aria-hidden="true">↗</span></a>
-        <a class="mf-button" href="guide/quick-start.html">Быстрый старт</a>
+        <a class="mf-button mf-button--primary" href="guide/quick-start.html">Начать с нуля <span aria-hidden="true">↗</span></a>
+        <a class="mf-button" href="guide/README.html">Выбрать задачу</a>
       </div>
-      <p class="mf-hero__meta">Windows 10 / 11 <span>·</span> x64 <span>·</span> Локальная обработка файлов</p>
+      <p class="mf-hero__meta">Понятные инструкции <span>·</span> Примеры <span>·</span> Ответы на вопросы</p>
     </div>
     <div class="mf-hero__visual">
       <div class="mf-window">
         <div class="mf-window__bar">
-          <span class="mf-window__brand"><span class="mf-window__mark">M</span> Multifora</span>
+          <span class="mf-window__brand"><span class="mf-window__mark">М</span> Мультифора</span>
           <span class="mf-window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
-        <img src="assets/screenshots/rename.png" alt="Интерфейс Multifora: очередь файлов и предпросмотр пакетного переименования">
+        <img src="assets/screenshots/rename.png" alt="Окно Мультифоры: список файлов и предварительный просмотр новых названий">
       </div>
-      <div class="mf-float mf-float--top"><span class="mf-float__icon" aria-hidden="true">↗</span><span><strong>Пакетная обработка</strong><small>Много файлов · одна операция</small></span></div>
-      <div class="mf-float mf-float--bottom"><span class="mf-float__icon" aria-hidden="true">⇄</span><span><strong>Форматы под контролем</strong><small>PDF · DOCX · изображения</small></span></div>
+      <div class="mf-float mf-float--top"><span class="mf-float__icon" aria-hidden="true">✓</span><span><strong>Сначала проверьте</strong><small>Посмотрите результат до запуска</small></span></div>
+      <div class="mf-float mf-float--bottom"><span class="mf-float__icon" aria-hidden="true">↗</span><span><strong>Несколько файлов сразу</strong><small>Одна операция вместо многих</small></span></div>
     </div>
   </div>
 </section>
 
 <div class="mf-home__body">
-  <div class="mf-stat-grid" aria-label="Кратко о Multifora">
-    <div class="mf-stat"><strong>04</strong><span>основные операции</span></div>
-    <div class="mf-stat"><strong>06</strong><span>движков ArtCraft</span></div>
-    <div class="mf-stat"><strong>Windows</strong><span>10 / 11 · x64</span></div>
-  </div>
-
   <section class="mf-section" id="features">
     <div class="mf-section__heading">
-      <span class="mf-eyebrow">01 / ВОЗМОЖНОСТИ</span>
-      <h2>Четыре инструмента. Одна очередь.</h2>
-      <p>Добавьте документы и изображения один раз, выберите нужную операцию и проверьте результат до запуска.</p>
+      <span class="mf-eyebrow">ВЫБЕРИТЕ ЗАДАЧУ</span>
+      <h2>Что вы хотите сделать?</h2>
+      <p>Не нужно знать специальные термины. Просто выберите то, что вам нужно.</p>
     </div>
     <div class="mf-feature-grid">
       <a class="mf-feature" href="guide/rename.html">
         <span class="mf-feature__icon" aria-hidden="true">01</span>
-        <strong>Переименование</strong>
-        <span>Шаблоны, нумерация, даты, текстовые замены и предварительный просмотр новых имён.</span>
-        <span class="mf-feature__link">Открыть руководство <b aria-hidden="true">↗</b></span>
+        <strong>Переименовать файлы</strong>
+        <span>Например, дать фотографиям понятные названия и номера по порядку.</span>
+        <span class="mf-feature__link">Показать, как <b aria-hidden="true">↗</b></span>
       </a>
       <a class="mf-feature" href="guide/conversion.html">
         <span class="mf-feature__icon" aria-hidden="true">02</span>
-        <strong>Конвертация</strong>
-        <span>Документы, PDF, таблицы, презентации и изображения. Только совместимые пары форматов.</span>
-        <span class="mf-feature__link">Форматы и инструкции <b aria-hidden="true">↗</b></span>
+        <strong>Изменить формат</strong>
+        <span>Например, преобразовать документ Word в PDF или PNG в JPG.</span>
+        <span class="mf-feature__link">Показать, как <b aria-hidden="true">↗</b></span>
       </a>
-      <a class="mf-feature" href="guide/optimize.html#объединение-документов">
+      <a class="mf-feature" href="guide/optimize.html#объединить-документы">
         <span class="mf-feature__icon" aria-hidden="true">03</span>
-        <strong>Объединение</strong>
-        <span>Сборка PDF и DOCX, предпросмотр страниц, выбор и изменение порядка документов.</span>
-        <span class="mf-feature__link">Как объединять <b aria-hidden="true">↗</b></span>
+        <strong>Объединить документы</strong>
+        <span>Собрать несколько PDF или DOCX в один документ.</span>
+        <span class="mf-feature__link">Показать, как <b aria-hidden="true">↗</b></span>
       </a>
-      <a class="mf-feature" href="guide/optimize.html#сжатие-файлов">
+      <a class="mf-feature" href="guide/optimize.html#уменьшить-размер-файла">
         <span class="mf-feature__icon" aria-hidden="true">04</span>
-        <strong>Сжатие</strong>
-        <span>Оптимизация PDF и изображений, профили качества и сравнение размеров до и после.</span>
-        <span class="mf-feature__link">Как сжимать <b aria-hidden="true">↗</b></span>
+        <strong>Уменьшить размер</strong>
+        <span>Сделать PDF или изображение меньше, чтобы его было легче отправить.</span>
+        <span class="mf-feature__link">Показать, как <b aria-hidden="true">↗</b></span>
       </a>
     </div>
   </section>
 
   <section class="mf-section" id="workflow">
     <div class="mf-section__heading">
-      <span class="mf-eyebrow">02 / РАБОЧИЙ ПРОЦЕСС</span>
-      <h2>От файлов к результату — три шага.</h2>
+      <span class="mf-eyebrow">ВСЁ ПО ПОРЯДКУ</span>
+      <h2>Как пользоваться программой?</h2>
+      <p>Для любой задачи порядок почти одинаковый.</p>
     </div>
     <div class="mf-steps">
-      <div class="mf-step"><span class="mf-step__number">01</span><strong>Добавьте файлы</strong><p>Перетащите файлы и папки, используйте Проводник Windows, поиск и фильтры очереди.</p></div>
-      <div class="mf-step"><span class="mf-step__number">02</span><strong>Настройте операцию</strong><p>Выберите действие, задайте параметры и проверьте будущие имена или настройки результата.</p></div>
-      <div class="mf-step"><span class="mf-step__number">03</span><strong>Проверьте результат</strong><p>Запустите обработку, изучите сводку и журнал, откройте готовые файлы.</p></div>
+      <div class="mf-step"><span class="mf-step__number">ШАГ 1</span><strong>Добавьте файлы</strong><p>Перетащите файлы в окно программы или выберите их через кнопку «Добавить файлы».</p></div>
+      <div class="mf-step"><span class="mf-step__number">ШАГ 2</span><strong>Выберите действие</strong><p>Укажите, что нужно сделать, и задайте параметры. Подсказки есть в каждой инструкции.</p></div>
+      <div class="mf-step"><span class="mf-step__number">ШАГ 3</span><strong>Проверьте результат</strong><p>Посмотрите, куда сохранятся файлы, запустите обработку и откройте готовые документы.</p></div>
     </div>
+    <p><a href="guide/quick-start.html">Посмотреть подробную инструкцию для первого раза →</a></p>
   </section>
 
   <section class="mf-local-panel">
-    <div class="mf-local-panel__icon" aria-hidden="true">⌁</div>
+    <div class="mf-local-panel__icon" aria-hidden="true">i</div>
     <div>
-      <span class="mf-eyebrow">ЛОКАЛЬНАЯ ОБРАБОТКА</span>
-      <h2>Ваши файлы остаются на вашем компьютере.</h2>
-      <p>Документы и изображения не отправляются на серверы проекта. Для конвертации, объединения и сжатия используются локальные CLI-движки ArtCraft. Если нужного движка ещё нет, Multifora скачивает его из официального релиза, проверяет размер и SHA-256 и сохраняет в пользовательский кеш.</p>
-      <a href="reference/settings.html#движки-artcraft">Как работают движки ArtCraft <span aria-hidden="true">↗</span></a>
-    </div>
-  </section>
-
-  <section class="mf-section" id="engines">
-    <div class="mf-section__heading">
-      <span class="mf-eyebrow">03 / ЭКОСИСТЕМА ARTCRAFT</span>
-      <h2>Специализированные движки для разных форматов.</h2>
-      <p>Шесть CLI-инструментов подключаются по требованию. Они не входят в Rust Preview ZIP или установщик.</p>
-    </div>
-    <div class="mf-engine-grid">
-      <a href="https://github.com/storytold/pdfcraft"><strong>PdfCraft</strong><span>PDF · страницы · сжатие</span><b aria-hidden="true">↗</b></a>
-      <a href="https://github.com/storytold/wordcraft"><strong>WordCraft</strong><span>Документы · DOCX · PDF</span><b aria-hidden="true">↗</b></a>
-      <a href="https://github.com/storytold/deckcraft"><strong>DeckCraft</strong><span>PowerPoint · слайды</span><b aria-hidden="true">↗</b></a>
-      <a href="https://github.com/storytold/gridcraft"><strong>GridCraft</strong><span>Таблицы · CSV · XLSX</span><b aria-hidden="true">↗</b></a>
-      <a href="https://github.com/storytold/photocraft"><strong>PhotoCraft</strong><span>Растровые изображения</span><b aria-hidden="true">↗</b></a>
-      <a href="https://github.com/storytold/vectorcraft"><strong>VectorCraft</strong><span>SVG · векторная графика</span><b aria-hidden="true">↗</b></a>
+      <span class="mf-eyebrow">ПЕРЕД НАЧАЛОМ</span>
+      <h2>Сначала попробуйте на копиях.</h2>
+      <p>Если файлы важные, сделайте их копии и проверьте действие на двух-трёх примерах. Не заменяйте оригиналы, пока не убедитесь, что результат вам подходит.</p>
+      <a href="guide/quick-start.html">Как безопасно обработать первые файлы <span aria-hidden="true">↗</span></a>
     </div>
   </section>
 
   <section class="mf-status-panel">
-    <div class="mf-status-panel__label"><span class="mf-status-dot"></span> ТЕКУЩИЙ СТАТУС</div>
+    <div class="mf-status-panel__label"><span class="mf-status-dot"></span> ДОСТУПНОСТЬ ПРОГРАММЫ</div>
     <div>
-      <strong>Нативная Rust-версия · 3.0.2</strong>
-      <p>Ветка <code>main</code> содержит Rust Preview. Официальный Rust-релиз ещё не опубликован. Последний опубликованный релиз v2.0.2 относится к предыдущей версии приложения и не является сборкой текущего <code>main</code>.</p>
-      <a href="guide/install.html">Как запустить актуальную версию <span aria-hidden="true">↗</span></a>
+      <strong>Новая версия пока находится в разработке</strong>
+      <p>Новая версия Мультифоры на Rust пока не выпущена как обычный установщик. На странице загрузок есть предыдущая версия 2.0.2 — она отличается от новой. Если вы хотите попробовать именно новую версию, сейчас её нужно собрать самостоятельно.</p>
+      <a href="guide/install.html">Какие версии можно получить сейчас <span aria-hidden="true">↗</span></a>
     </div>
   </section>
 
-  <section class="mf-section" id="documentation">
+  <section class="mf-section" id="help">
     <div class="mf-section__heading">
-      <span class="mf-eyebrow">04 / ДОКУМЕНТАЦИЯ</span>
-      <h2>Найдите нужный раздел.</h2>
-      <p>Подробные инструкции, справочники и материалы для пользователей и разработчиков.</p>
+      <span class="mf-eyebrow">ЕСЛИ НУЖНА ПОМОЩЬ</span>
+      <h2>Ответы на частые вопросы</h2>
     </div>
     <div class="mf-link-grid">
-      <a href="guide/install.html"><strong>Установка и запуск</strong><span>Сборка Rust Preview и требования</span><b aria-hidden="true">↗</b></a>
-      <a href="guide/quick-start.html"><strong>Полное руководство</strong><span>Пошаговые инструкции с GIF</span><b aria-hidden="true">↗</b></a>
-      <a href="user/usage.html"><strong>Справочник пользователя</strong><span>Очередь, форматы и сочетания клавиш</span><b aria-hidden="true">↗</b></a>
-      <a href="reference/settings.html"><strong>Настройки</strong><span>Темы, Windows и движки ArtCraft</span><b aria-hidden="true">↗</b></a>
-      <a href="user/troubleshooting.html"><strong>Устранение неполадок</strong><span>Частые вопросы и решения</span><b aria-hidden="true">↗</b></a>
-      <a href="architecture.html"><strong>Архитектура</strong><span>Устройство Rust-приложения</span><b aria-hidden="true">↗</b></a>
+      <a href="user/troubleshooting.html"><strong>Не работает кнопка?</strong><span>Проверим файлы, фильтры и настройки.</span><b aria-hidden="true">↗</b></a>
+      <a href="reference/settings.html"><strong>Как изменить настройки?</strong><span>Темы, ярлыки и меню Проводника.</span><b aria-hidden="true">↗</b></a>
+      <a href="user/usage.html"><strong>Как выбрать нужные файлы?</strong><span>Очередь, галочки, поиск и фильтры.</span><b aria-hidden="true">↗</b></a>
+      <a href="user/feedback.html"><strong>Нужен ответ человека?</strong><span>Задайте вопрос или сообщите об ошибке.</span><b aria-hidden="true">↗</b></a>
     </div>
   </section>
 
   <section class="mf-bottom-cta">
-    <div><span class="mf-eyebrow">MULTIFORA · OPEN SOURCE</span><h2>Помогите сделать Мультифору лучше.</h2><p>Сообщайте об ошибках, предлагайте идеи, изучайте исходный код или поддержите развитие проекта.</p></div>
+    <div><span class="mf-eyebrow">МУЛЬТИФОРА · ОТКРЫТЫЙ ПРОЕКТ</span><h2>Остались вопросы или есть идея?</h2><p>Напишите нам. Мы будем рады вопросам, предложениям и сообщениям об ошибках.</p></div>
     <div class="mf-actions">
-      <a class="mf-button mf-button--primary" href="https://github.com/VseMirka200/multifora">Исходный код <span aria-hidden="true">↗</span></a>
-      <a class="mf-button" href="user/feedback.html">Обратная связь</a>
-      <a class="mf-button" href="https://dalink.to/vsemirka200">Поддержать проект</a>
+      <a class="mf-button mf-button--primary" href="user/feedback.html">Связаться с нами</a>
+      <a class="mf-button" href="https://github.com/VseMirka200/multifora">Страница проекта <span aria-hidden="true">↗</span></a>
     </div>
   </section>
 </div>
