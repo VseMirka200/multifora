@@ -44,20 +44,31 @@ pub struct PageOrder {
 }
 impl PageOrder {
     pub fn move_page(&mut self, from: usize, to: usize) {
-        if from < self.pages.len() && to < self.pages.len() && from != to {
-            let page = self.pages.remove(from);
-            self.pages.insert(to, page);
+        if from.max(to) >= self.pages.len() {
+            return;
+        }
+        match from.cmp(&to) {
+            std::cmp::Ordering::Less => self.pages[from..=to].rotate_left(1),
+            std::cmp::Ordering::Greater => self.pages[to..=from].rotate_right(1),
+            std::cmp::Ordering::Equal => {}
         }
     }
 
     /// Выбор учитывается при наличии двух или более выбранных страниц.
     /// Пустой список обозначает естественный порядок всех страниц.
     pub fn custom_order(&self) -> Vec<PageIndex> {
+        if self.selected.len() < 2 {
+            return if self.pages.windows(2).all(|pair| pair[0] < pair[1]) {
+                Vec::new()
+            } else {
+                self.pages.clone()
+            };
+        }
         let pages: Vec<_> = self
             .pages
             .iter()
             .copied()
-            .filter(|page| self.selected.len() < 2 || self.selected.contains(page))
+            .filter(|page| self.selected.contains(page))
             .collect();
         if pages.len() == self.pages.len() && pages.windows(2).all(|pair| pair[0] < pair[1]) {
             Vec::new()

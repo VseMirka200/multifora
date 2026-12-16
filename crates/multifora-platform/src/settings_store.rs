@@ -8,19 +8,28 @@ use std::{
     time::SystemTime,
 };
 
+/// Читает объект JSON, включая поля, неизвестные этой версии приложения.
+///
+/// Возвращает `Ok(None)`, если файла нет.
+///
+/// # Errors
+///
+/// Возвращает ошибку ввода-вывода или `InvalidData`, если файл не содержит объект JSON.
 pub fn read_settings(path: &Path) -> io::Result<Option<Map<String, Value>>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    let value: Value = serde_json::from_reader(BufReader::new(file))
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let value: Value = serde_json::from_reader(BufReader::new(file)).map_err(|error| {
+        let kind = error.io_error_kind().unwrap_or(io::ErrorKind::InvalidData);
+        io::Error::new(kind, error)
+    })?;
     match value {
         Value::Object(data) => Ok(Some(data)),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Settings root must be an object",
+            "Корневое значение настроек должно быть объектом JSON",
         )),
     }
 }
@@ -120,31 +129,7 @@ pub fn initialize_settings_path(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    struct TestDir(PathBuf);
-    impl TestDir {
-        fn new() -> Self {
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-            loop {
-                let path = std::env::temp_dir().join(format!(
-                    "multifora-settings-{}-{}",
-                    std::process::id(),
-                    NEXT.fetch_add(1, Ordering::Relaxed)
-                ));
-                match fs::create_dir(&path) {
-                    Ok(()) => return Self(path),
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                    Err(error) => panic!("{error}"),
-                }
-            }
-        }
-    }
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::filesystem::ScratchDir;
 
     fn data(value: i32) -> Map<String, Value> {
         Map::from_iter([("value".into(), Value::from(value))])
@@ -152,8 +137,8 @@ mod tests {
 
     #[test]
     fn read_write_and_failed_publication_preserves_profile() {
-        let dir = TestDir::new();
-        let path = dir.0.join("profile.json");
+        let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let path = dir.path().join("profile.json");
         assert!(read_settings(&path).unwrap().is_none());
         write_settings(&path, &data(1)).unwrap();
         let error = write_settings_with(&path, &data(2), |_, _| {
@@ -162,7 +147,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(read_settings(&path).unwrap(), Some(data(1)));
-        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         write_settings(&path, &data(3)).unwrap();
         assert_eq!(read_settings(&path).unwrap(), Some(data(3)));
         fs::write(&path, b"[]").unwrap();
@@ -179,8 +164,8 @@ mod tests {
 
     #[test]
     fn migration_skips_bad_newest_and_never_deletes_legacy() {
-        let dir = TestDir::new();
-        let profile = Profile::from_home(&dir.0);
+        let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(dir.path());
         let candidates = profile.legacy_settings();
         for path in &candidates {
             fs::create_dir_all(path.parent().unwrap()).unwrap();

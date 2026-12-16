@@ -7,7 +7,7 @@ use multifora_app::{
 };
 use multifora_core::{formats::supports_merge, merge::PageIndex};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::mpsc::TryRecvError,
     time::{Duration, Instant},
@@ -59,18 +59,7 @@ impl Default for Pages {
 }
 impl Pages {
     pub fn clear(&mut self) {
-        self.job = None;
-        self.signature.clear();
-        self.order = PageOrder::default();
-        self.thumbnails.clear();
-        self.images.clear();
-        self.ready = false;
-        self.error = None;
-        self.source_error = false;
-        self.changed = false;
-        self.anchor = None;
-        self.dragging = None;
-        self.next_check = Instant::now();
+        *self = Self::default();
     }
     fn paths(app: &Controller) -> Vec<PathBuf> {
         app.queue
@@ -262,7 +251,6 @@ impl Pages {
                 .id_salt("merge_pages_scroll")
                 .show_rows(ui, CARD_HEIGHT, count.div_ceil(columns), |ui, range| {
                     let start = range.start * columns;
-                    let end = (range.end * columns).min(count);
                     let origin = ui.cursor().min;
                     let drop_target = from.and_then(|from| {
                         let pointer = pointer.filter(|&point| ui.clip_rect().contains(point))?;
@@ -282,11 +270,7 @@ impl Pages {
                         drop_target
                             .map_or(position, |(from, to)| index_before_move(from, to, position))
                     };
-                    let visible_pages = (start..end)
-                        .map(|position| self.order.pages[page_at(position)])
-                        .collect::<std::collections::HashSet<_>>();
-                    self.images
-                        .retain(|page, _| visible_pages.contains(page) || dragged == Some(*page));
+                    let mut visible_pages = HashSet::new();
                     for line in range {
                         ui.horizontal(|ui| {
                             for column in 0..columns {
@@ -328,10 +312,16 @@ impl Pages {
                                         }
                                         return;
                                     }
+                                    let card_rect = cell.translate(animated_slot - target_slot);
+                                    // show_rows включает запасную строку за краем области прокрутки.
+                                    if !ui.is_rect_visible(card_rect) {
+                                        return;
+                                    }
+                                    visible_pages.insert(page);
                                     let mut card = ui.new_child(
                                         egui::UiBuilder::new()
                                             .id_salt("card")
-                                            .max_rect(cell.translate(animated_slot - target_slot))
+                                            .max_rect(card_rect)
                                             .layout(egui::Layout::top_down(egui::Align::Min)),
                                     );
                                     let (fill, border) = if self.order.selected.contains(&page) {
@@ -424,6 +414,9 @@ impl Pages {
                             }
                         });
                     }
+                    self.images.retain(|page, _| {
+                        visible_pages.contains(page) || self.dragging == Some(*page)
+                    });
                     drop_target
                 })
                 .inner;
@@ -644,13 +637,6 @@ mod tests {
             pages.order.pages.push(page);
             pages.thumbnails.insert(page, bytes.to_vec());
         }
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(740.0, 360.0),
-            )),
-            ..Default::default()
-        };
         let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
         let profile = multifora_platform::profile::Profile::from_home(root.path());
         let resources = multifora_app::controller::Resources {
@@ -658,18 +644,26 @@ mod tests {
             engine_cache: root.path().to_path_buf(),
         };
         let app = Controller::open(profile, resources).unwrap();
-        let mut output = ctx.run_pass(input, |ctx| {
-            ctx.root_ui(|ui| {
-                egui::CentralPanel::default().show(ui, |ui| pages.show(ui, &app));
+        for (height, visible_pages) in [(360.0, 15), (320.0, 12)] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(740.0, height),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_pass(input, |ctx| {
+                ctx.root_ui(|ui| {
+                    egui::CentralPanel::default().show(ui, |ui| pages.show(ui, &app));
+                });
             });
-        });
-        output.textures_delta.clear();
+            output.textures_delta.clear();
+            assert_eq!(
+                pages.images.keys().copied().collect::<HashSet<_>>(),
+                (0..visible_pages).map(|page| (0, page)).collect()
+            );
+        }
         assert_eq!(pages.thumbnails.len(), 250);
-        assert!(
-            (1..=12).contains(&pages.images.len()),
-            "{}",
-            pages.images.len()
-        );
         pages.clear();
         assert!(pages.images.is_empty());
         assert!(pages.thumbnails.is_empty());

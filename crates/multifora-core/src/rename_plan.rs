@@ -61,6 +61,29 @@ impl RenameIssue {
 }
 
 /// Проверяет запрошенные имена и возвращает замечания для предпросмотра.
+///
+/// Для каждого входа сохраняет порядок замечаний. Неверное имя не передаётся
+/// в функции сравнения и проверки целевых путей.
+///
+/// # Errors
+///
+/// Возвращает первую ошибку вычисления ключа или проверки наличия цели.
+///
+/// # Examples
+///
+/// ```
+/// use std::path::PathBuf;
+/// use multifora_core::rename_plan::{analyze_rename_plan, RenameInput, RenameIssueKind};
+///
+/// let request = RenameInput {
+///     source: PathBuf::from("a.txt"),
+///     folder: PathBuf::new(),
+///     requested_name: "b.txt".into(),
+/// };
+/// let issues = analyze_rename_plan(&[request], |path| Ok(path.to_owned()), |_| Ok(true))?;
+/// assert_eq!(issues[0].kind, RenameIssueKind::ExistingTarget { in_batch: false });
+/// # Ok::<(), std::io::Error>(())
+/// ```
 pub fn analyze_rename_plan<K: Eq + Hash>(
     inputs: &[RenameInput],
     key: impl Fn(&Path) -> io::Result<K>,
@@ -70,38 +93,45 @@ pub fn analyze_rename_plan<K: Eq + Hash>(
     let target_keys: Vec<_> = inputs
         .iter()
         .zip(&targets)
-        .map(|(input, target)| {
-            if validate_windows_name(&input.requested_name).is_ok() {
-                key(target).map(Some)
-            } else {
-                Ok(None)
-            }
-        })
+        .map(
+            |(input, target)| match validate_windows_name(&input.requested_name) {
+                Ok(()) => key(target).map(Ok),
+                Err(error) => Ok(Err(error)),
+            },
+        )
         .collect::<io::Result<_>>()?;
     let mut counts = HashMap::new();
-    for target in target_keys.iter().flatten() {
+    for target in target_keys.iter().filter_map(|target| target.as_ref().ok()) {
         *counts.entry(target).or_insert(0_usize) += 1;
     }
-    let sources: HashSet<_> = inputs
+    let source_keys: Vec<_> = inputs
         .iter()
         .map(|input| key(&input.source))
         .collect::<io::Result<_>>()?;
+    let sources: HashSet<_> = source_keys.iter().collect();
     let mut issues = Vec::new();
-    for ((input, target), target_key) in inputs.iter().zip(&targets).zip(&target_keys) {
+    for (((input, target), target_key), source_key) in inputs
+        .iter()
+        .zip(targets)
+        .zip(&target_keys)
+        .zip(&source_keys)
+    {
         let issue = |kind| RenameIssue {
             kind,
             source: input.source.clone(),
             target: target.clone(),
         };
-        if let Err(error) = validate_windows_name(&input.requested_name) {
-            issues.push(issue(RenameIssueKind::InvalidName(error)));
-            continue;
-        }
-        let target_key = target_key.as_ref().expect("validated name has a key");
+        let target_key = match target_key {
+            Ok(key) => key,
+            Err(error) => {
+                issues.push(issue(RenameIssueKind::InvalidName(*error)));
+                continue;
+            }
+        };
         if counts[target_key] > 1 {
             issues.push(issue(RenameIssueKind::DuplicateTarget));
         }
-        if *target_key != key(&input.source)? && exists(target)? {
+        if target_key != source_key && exists(&target)? {
             issues.push(issue(RenameIssueKind::ExistingTarget {
                 in_batch: sources.contains(target_key),
             }));

@@ -74,10 +74,18 @@ impl fmt::Display for UnsupportedMergeOutput {
 impl Error for UnsupportedMergeOutput {}
 
 impl MergePlan {
+    /// Использует формат из расширения выходного пути и переносит в запрос
+    /// выбранный порядок страниц и снимки входных файлов.
+    ///
+    /// # Errors
+    ///
+    /// Возвращает [`UnsupportedMergeOutput`], если расширение не подходит для плана.
     pub fn request(&self, output_path: PathBuf) -> Result<MergeRequest, UnsupportedMergeOutput> {
         let output_format = MergeFormat::from_path(&output_path)
-            .filter(|format| self.output_formats.contains(format))
-            .ok_or_else(|| UnsupportedMergeOutput(output_path.clone()))?;
+            .filter(|format| self.output_formats.contains(format));
+        let Some(output_format) = output_format else {
+            return Err(UnsupportedMergeOutput(output_path));
+        };
         Ok(MergeRequest {
             output_format,
             output_path,

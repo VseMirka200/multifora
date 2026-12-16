@@ -30,6 +30,11 @@ pub fn lexists(path: &Path) -> io::Result<bool> {
 }
 
 /// Перемещает объект на том же томе без замены цели.
+///
+/// # Errors
+///
+/// Возвращает ошибку, если исходная запись отсутствует, цель занята
+/// или файловая система не поддерживает такое перемещение.
 pub fn move_without_overwriting(source: &Path, target: &Path) -> io::Result<()> {
     if source == target {
         fs::symlink_metadata(source)?;
@@ -101,6 +106,12 @@ impl AtomicOutput {
 
     /// До публикации нужно закрыть все дескрипторы записи.
     /// Любой существующий целевой файл, даже пустой, сохраняется.
+    ///
+    /// # Errors
+    ///
+    /// Возвращает `InvalidData` для промежуточного объекта неподходящего типа
+    /// или пустого файла при `allow_empty == false`. Ошибка перемещения
+    /// передаётся вызывающей стороне.
     pub fn publish(self, allow_empty: bool) -> io::Result<()> {
         let metadata = fs::symlink_metadata(&self.temporary)?;
         if !metadata.file_type().is_file() || (!allow_empty && metadata.len() == 0) {
