@@ -47,6 +47,10 @@ jobs:
           test -s site/404.html
           test -s site/guide/quick-start.html
           test -s site/guide/quick-start/index.html
+          test -s site/guide/rename.html
+          test -s site/guide/conversion.html
+          test -s site/guide/optimize.html
+          test -s site/user/troubleshooting.html
           test -s site/assets/screenshots/rename.png
           test -s site/multifora.js
           grep -q 'mf-hero' site/index.html
