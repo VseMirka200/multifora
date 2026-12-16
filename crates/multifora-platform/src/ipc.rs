@@ -356,6 +356,7 @@ mod tests {
         assert_eq!(drain_queued_files(&profile).unwrap().paths, vec![a, b]);
         assert!(drain_queued_files(&profile).unwrap().paths.is_empty());
     }
+
     #[test]
     fn queue_drain_returns_valid_paths_and_keeps_failed_entries() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
