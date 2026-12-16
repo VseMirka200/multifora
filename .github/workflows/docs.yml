@@ -6,12 +6,14 @@ on:
     paths:
       - 'docs/**'
       - 'book.toml'
+      - 'scripts/build/verify_docs_links.ps1'
       - '.github/workflows/docs.yml'
   push:
     branches: [main, rust-migration]
     paths:
       - 'docs/**'
       - 'book.toml'
+      - 'scripts/build/verify_docs_links.ps1'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -46,6 +48,9 @@ jobs:
           test -s site/guide/quick-start.html
           test -s site/guide/quick-start/index.html
           grep -q 'multifora.*\.css' site/index.html
+      - name: Проверить ссылки и якоря
+        shell: pwsh
+        run: ./scripts/build/verify_docs_links.ps1
       - name: Проверить сохранность GIF
         shell: bash
         run: |

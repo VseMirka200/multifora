@@ -47,7 +47,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         if: ${{ !cancelled() }}
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Rustdoc
         if: ${{ !cancelled() }}
         env:
@@ -56,6 +56,20 @@ jobs:
       - name: Release build
         if: ${{ !cancelled() }}
         run: cargo build --workspace --release --locked
+      - name: Проверить минимальную версию Rust
+        if: runner.os == 'Windows'
+        run: |
+          $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $versions = @($metadata.packages.rust_version | Sort-Object -Unique)
+          if ($versions.Count -ne 1 -or $versions[0] -notmatch '^\d+\.\d+(\.\d+)?$') {
+            throw 'В crates workspace должна быть указана единая минимальная версия Rust.'
+          }
+          $toolchain = $versions[0]
+          if ($toolchain -match '^\d+\.\d+$') { $toolchain += '.0' }
+          rustup toolchain install $toolchain --profile minimal --no-self-update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo "+$toolchain" check --workspace --all-targets --locked --target-dir target/msrv
   package:
     # Упаковка начинается после проверок на Windows и Linux.
     needs: rust
