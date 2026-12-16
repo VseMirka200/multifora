@@ -1,8 +1,8 @@
 //! Цвета, размеры и значки оформления.
 use super::motion;
-use eframe::egui::{self, AtomExt as _, Color32, CornerRadius, FontId, Stroke, TextStyle, Vec2};
 #[cfg(windows)]
 use eframe::egui::FontFamily;
+use eframe::egui::{self, AtomExt as _, Color32, CornerRadius, FontId, Stroke, TextStyle, Vec2};
 
 pub const CONTROL: f32 = 28.0;
 pub const CHECKBOX_SIZE: f32 = 16.0;
