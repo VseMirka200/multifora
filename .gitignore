@@ -3,6 +3,7 @@
 /dist/
 /build/
 /site/
+__pycache__/
 .native-build/
 /engines/*/
 logs/

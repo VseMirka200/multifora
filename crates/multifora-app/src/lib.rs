@@ -1,7 +1,8 @@
 //! Состояние приложения для интерфейса и тестов без GUI.
 pub mod controller;
 pub mod engine_settings;
-pub mod file_commands;
-pub mod merge_preview;
+pub mod preview;
 pub mod queue;
-pub mod rename_preview;
+
+pub use preview::{merge as merge_preview, rename as rename_preview};
+pub use queue::commands as file_commands;

@@ -5,15 +5,19 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
-      - 'book.toml'
-      - 'scripts/build/verify_docs_links.ps1'
+      - 'docs-overrides/**'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
+      - 'scripts/checks/docs/**'
       - '.github/workflows/docs.yml'
   push:
     branches: [main]
     paths:
       - 'docs/**'
-      - 'book.toml'
-      - 'scripts/build/verify_docs_links.ps1'
+      - 'docs-overrides/**'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
+      - 'scripts/checks/docs/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -36,28 +40,54 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Установить mdBook
-        run: cargo install mdbook --version 0.5.4 --locked
+      - name: Установить Material for MkDocs
+        run: |
+          python3 -m venv .venv-docs
+          .venv-docs/bin/python -m pip install -r requirements-docs.txt
 
       - name: Собрать сайт
-        run: mdbook build
+        env:
+          MULTIFORA_DOCS_OFFLINE: 'false'
+        run: .venv-docs/bin/python -m mkdocs build
       - name: Проверить страницы и ресурсы
         run: |
           test -s site/index.html
           test -s site/404.html
+          test -s site/guide/install/index.html
           test -s site/guide/quick-start.html
           test -s site/guide/quick-start/index.html
-          test -s site/guide/rename.html
-          test -s site/guide/conversion.html
-          test -s site/guide/optimize.html
-          test -s site/user/troubleshooting.html
+          test -s site/guide/rename/index.html
+          test -s site/guide/conversion/index.html
+          test -s site/guide/optimize/index.html
+          test -s site/user/troubleshooting/index.html
+          test -s site/user/feedback/index.html
           test -s site/assets/screenshots/rename.png
-          test -s site/multifora.js
-          grep -q 'mf-hero' site/index.html
-          grep -q 'multifora.*\.css' site/index.html
+          test -s site/assets/multifora-logo.png
+          test -s site/assets/licenses/mkdocs-material.txt
+          test -s site/search/search_index.json
+          grep -q 'theme/multifora.css' site/index.html
+          grep -q 'guide/install/' site/index.html
+          grep -q '/edit/main/docs/guide/quick-start.md' site/guide/quick-start/index.html
+          if grep -ER 'src="[^"]+\.gif"' site --include='*.html'; then
+            exit 1
+          fi
       - name: Проверить ссылки и якоря
         shell: pwsh
-        run: ./scripts/build/verify_docs_links.ps1
+        run: ./scripts/checks/docs/verify_docs_links.ps1
+      - name: Проверить сборку для открытия из файла
+        shell: pwsh
+        run: |
+          $offline = Join-Path $env:RUNNER_TEMP 'multifora-docs-offline'
+          & './.venv-docs/bin/python' -m mkdocs build --site-dir $offline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/checks/docs/verify_docs_links.ps1 -Site $offline
+          $homeHtml = Get-Content -LiteralPath (Join-Path $offline 'index.html') -Raw
+          if ($homeHtml -notmatch 'href="guide/rename\.html"') {
+            throw 'В локальной сборке ссылки должны вести на HTML-файлы.'
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $offline 'search/search_index.js'))) {
+            throw 'Индекс поиска локальной сборки отсутствует.'
+          }
       - name: Проверить сохранность GIF
         shell: bash
         run: |

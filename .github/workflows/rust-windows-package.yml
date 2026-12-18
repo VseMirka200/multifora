@@ -25,12 +25,12 @@ jobs:
       - name: Prepare software OpenGL for smoke tests
         shell: pwsh
         run: |
-          $renderer = ./scripts/build/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-test-opengl')
+          $renderer = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-test-opengl')
           "MULTIFORA_TEST_OPENGL_DIR=$renderer" | Add-Content -LiteralPath $env:GITHUB_ENV
       - name: Launch bundled GUI using a fresh profile
         shell: pwsh
         run: |
-          . ./scripts/build/test_rust_gui.ps1
+          . ./scripts/checks/windows/test_rust_gui.ps1
           $exe = (Resolve-Path 'dist/rust-migration/Multifora/Multifora.exe').Path
           $profile = Join-Path $env:RUNNER_TEMP ("multifora-smoke-" + [guid]::NewGuid())
           Invoke-RustGuiTest $exe $profile
@@ -40,13 +40,13 @@ jobs:
       - name: Launch extracted portable ZIP
         shell: pwsh
         run: |
-          . ./scripts/build/test_rust_gui.ps1
+          . ./scripts/checks/windows/test_rust_gui.ps1
           $portable = Join-Path $env:RUNNER_TEMP ("multifora-portable-" + [guid]::NewGuid())
           Expand-Archive -LiteralPath dist/rust-migration/Multifora-Rust-Preview-Win64.zip -DestinationPath $portable
           Invoke-RustGuiTest (Join-Path $portable "Multifora/Multifora.exe") (Join-Path $portable "test-profile")
       - name: Exercise install, launch, uninstall and reinstall
         shell: pwsh
-        run: ./scripts/build/test_rust_installer.ps1
+        run: ./scripts/checks/windows/test_rust_installer.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Multifora-Rust-Migration-Preview-Win64

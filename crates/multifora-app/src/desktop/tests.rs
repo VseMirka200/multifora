@@ -1,0 +1,388 @@
+use super::*;
+
+#[test]
+fn rename_confirmation_requires_a_fresh_enter_press() {
+    let ctx = egui::Context::default();
+    let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+    let resources = multifora_app::controller::Resources {
+        root: scratch.path().to_path_buf(),
+        engine_cache: scratch.path().to_path_buf(),
+    };
+    let mut controller = Controller::open(profile, resources).unwrap();
+    controller.queue.filter.page = Page::Rename;
+    let source = scratch.path().join("input.pdf");
+    std::fs::write(&source, b"example").unwrap();
+    controller
+        .queue
+        .append(multifora_platform::metadata::read_file_item(&source, true).unwrap())
+        .unwrap();
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        controller,
+        vec![],
+        true,
+    );
+    desktop.rename.rule = "Добавить текст".into();
+    desktop.rename.data.insert("text".into(), "new-".into());
+    desktop
+        .rename
+        .data
+        .insert("position".into(), "start".into());
+    desktop.refresh();
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut render = |desktop: &mut Desktop, events| {
+        let mut output = ctx.run_pass(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 550.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| ctx.root_ui(|ui| eframe::App::ui(desktop, ui, &mut frame)),
+        );
+        output.textures_delta.clear();
+    };
+    let enter = |pressed| egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    render(&mut desktop, vec![]);
+    render(&mut desktop, vec![enter(true)]);
+    assert!(matches!(desktop.dialog, Some(Dialog::Confirm(Some(_), _))));
+    assert!(!desktop.app.operating());
+    render(&mut desktop, vec![enter(true)]);
+    assert!(matches!(desktop.dialog, Some(Dialog::Confirm(Some(_), _))));
+    assert!(!desktop.app.operating());
+    render(&mut desktop, vec![enter(false), enter(true)]);
+    assert!(desktop.dialog.is_none());
+    assert!(desktop.app.operating());
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while desktop.app.operating() {
+        assert!(std::time::Instant::now() < deadline);
+        desktop.app.poll();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let renamed = scratch.path().join("new-input.pdf");
+    assert_eq!(std::fs::read(&renamed).unwrap(), b"example");
+
+    let id = desktop.app.queue.rows()[0].id;
+    desktop.dialog = Some(Dialog::Remove(HashSet::from([id]), false, false));
+    render(
+        &mut desktop,
+        vec![
+            enter(false),
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    assert!(desktop.dialog.is_none());
+    assert!(desktop.app.queue.row(id).is_some());
+
+    desktop.dialog = Some(Dialog::Remove(HashSet::from([id]), false, false));
+    render(&mut desktop, vec![enter(true)]);
+    assert!(desktop.dialog.is_none());
+    assert!(desktop.app.queue.row(id).is_none());
+    assert_eq!(std::fs::read(renamed).unwrap(), b"example");
+}
+
+#[test]
+fn conversion_infers_docx_and_only_unambiguous_input_types() {
+    let ctx = egui::Context::default();
+    let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+    let resources = multifora_app::controller::Resources {
+        root: scratch.path().to_path_buf(),
+        engine_cache: scratch.path().to_path_buf(),
+    };
+    let mut controller = Controller::open(profile, resources).unwrap();
+    controller.queue.filter.page = Page::Convert;
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx),
+        controller,
+        vec![],
+        true,
+    );
+    for (paths, category, source) in [
+        (
+            &["first.docx", "second.DOCX"][..],
+            Some(Category::Document),
+            Some(Format::Docx),
+        ),
+        (
+            &["first.docx", "second.odt"][..],
+            Some(Category::Document),
+            None,
+        ),
+        (&["first.docx", "second.png"][..], None, None),
+        (&["first.html"][..], None, None),
+    ] {
+        desktop.app.queue.clear();
+        desktop.category = None;
+        desktop.source = None;
+        for path in paths {
+            desktop
+                .app
+                .queue
+                .append(multifora_core::files::FileItem::from_parts(
+                    scratch.path().join(path),
+                    true,
+                    0,
+                ))
+                .unwrap();
+        }
+        desktop.refresh();
+        assert_eq!((desktop.category, desktop.source), (category, source));
+    }
+}
+
+#[test]
+fn pdf_queue_defaults_to_word_and_requires_confirmation() {
+    let ctx = egui::Context::default();
+    let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+    let resources = multifora_app::controller::Resources {
+        root: scratch.path().to_path_buf(),
+        engine_cache: scratch.path().to_path_buf(),
+    };
+    let mut controller = Controller::open(profile, resources).unwrap();
+    controller.queue.filter.page = Page::Convert;
+    let pdf = scratch.path().join("input.pdf");
+    let row_id = controller
+        .queue
+        .append(multifora_core::files::FileItem::from_parts(pdf, true, 0))
+        .unwrap()
+        .unwrap();
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx),
+        controller,
+        vec![],
+        true,
+    );
+    desktop.conversion_mode = ConversionOutputMode::Alongside;
+    desktop.refresh();
+    let request = desktop.conversion().unwrap();
+    assert_eq!(request.conversion_type, Category::Document);
+    assert_eq!(request.source_format, Some(Format::Pdf));
+    assert_eq!(request.target_format, Format::Docx);
+    assert_eq!(
+        desktop
+            .app
+            .queue
+            .row(row_id)
+            .unwrap()
+            .preview
+            .conversion_target,
+        Some(Format::Docx)
+    );
+    let prepared = desktop.app.prepare_conversion(request).unwrap();
+    assert_eq!(prepared.files.len(), 1);
+    desktop.app.settings.skip_copy_confirmations = true;
+    desktop.confirm(prepared, "Конвертировать файл?".into());
+    assert!(matches!(
+        desktop.dialog.as_ref(),
+        Some(Dialog::Confirm(Some(_), message))
+            if message.contains("оформление может измениться")
+    ));
+
+    desktop.target = Some(Format::Png);
+    desktop.refresh();
+    assert_eq!(desktop.conversion().unwrap().target_format, Format::Png);
+}
+
+#[test]
+fn empty_operation_pages_keep_the_queue_and_actions_visible() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(root.path());
+    let resources = multifora_app::controller::Resources {
+        root: root.path().to_path_buf(),
+        engine_cache: root.path().to_path_buf(),
+    };
+    let controller = Controller::open(profile, resources).unwrap();
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        controller,
+        vec![],
+        true,
+    );
+    let mut frame = eframe::Frame::_new_kittest();
+
+    for (page, heading, action) in [
+        (Page::Rename, "Старое имя", "Переименовать (Enter)"),
+        (
+            Page::Convert,
+            "Формат → результат",
+            "Конвертировать (Enter)",
+        ),
+        (Page::Compress, "Размер", "Сжать файлы (Enter)"),
+        (Page::Merge, "Исходные документы", "Объединить (Enter)"),
+    ] {
+        desktop.set_page(page);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 550.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_pass(input.clone(), |ctx| {
+            ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+        });
+        assert!(
+            output.shapes.iter().any(|item| matches!(
+                &item.shape, egui::Shape::Rect(badge)
+                    if badge.fill == desktop.palette.raised
+                        && badge.rect.size() == egui::vec2(52.0, 42.0)
+            )),
+            "{page:?}: missing compact empty-queue badge"
+        );
+        assert!(
+            !output.shapes.iter().any(|item| matches!(
+                &item.shape, egui::Shape::LineSegment { points: [top, bottom], .. }
+                    if (top.x - bottom.x).abs() < 0.1 && (top.y - bottom.y).abs() > 100.0
+            )),
+            "{page:?}: resize guides cross the empty queue"
+        );
+        output.textures_delta.clear();
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let bounds = |label| {
+            nodes
+                .iter()
+                .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("Missing control: {label}"))
+        };
+        let heading = bounds(heading);
+        if page == Page::Rename {
+            let columns = [
+                heading,
+                bounds("Новое имя"),
+                bounds("Тип файла"),
+                bounds("Исходная папка"),
+                bounds("Статус"),
+            ];
+            let width = columns[1].x0 - columns[0].x0;
+            assert!(width > 0.0);
+            for pair in columns.windows(2) {
+                assert!(
+                    (pair[1].x0 - pair[0].x0 - width).abs() <= 1.0,
+                    "{columns:?}"
+                );
+            }
+        }
+        let add = bounds("Добавить файлы");
+        let in_work = bounds("В работу: 0 файлов");
+        let launch = bounds(action);
+        assert!(heading.y1 < add.y0 && add.y1 < launch.y0);
+        assert!(add.y1 < in_work.y0 && in_work.y1 < launch.y0);
+        assert!(
+            launch.x1 <= 900.0 && launch.y1 <= 550.0,
+            "{page:?}: {launch:?}"
+        );
+        if page == Page::Compress {
+            let labels = [
+                "Изображения",
+                "PDF документы",
+                "Авто",
+                "Максимум",
+                "Качество",
+                "Оптимизация",
+                "Способ сохранения",
+            ];
+            let expected = labels.map(bounds);
+            desktop.compression_kind = CompressionKind::Pdf;
+            let mut output = ctx.run_pass(input, |ctx| {
+                ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+            });
+            output.textures_delta.clear();
+            let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+            let actual = labels.map(|label| {
+                nodes
+                    .iter()
+                    .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                    .and_then(|(_, node)| node.bounds())
+                    .unwrap_or_else(|| panic!("Missing control: {label}"))
+            });
+            assert_eq!(expected, actual);
+        }
+    }
+
+    let input = |events| egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(900.0, 550.0),
+        )),
+        events,
+        ..Default::default()
+    };
+    let mut render = |events| {
+        let mut output = ctx.run_pass(input(events), |ctx| {
+            ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+        });
+        output.textures_delta.clear();
+        output.platform_output.accesskit_update.unwrap().nodes
+    };
+    let merge = render(vec![])
+        .into_iter()
+        .find(|(_, node)| node.label() == Some("Объединение"))
+        .unwrap()
+        .0;
+    render(vec![egui::Event::AccessKitActionRequest(
+        egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            target_node: merge,
+            data: None,
+        },
+    )]);
+    render(vec![egui::Event::Key {
+        key: egui::Key::ArrowLeft,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(desktop.app.queue.filter.page, Page::Compress);
+
+    desktop.help = true;
+    let mut render_help = |events| {
+        let mut output = ctx.run_pass(input(events), |ctx| {
+            ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
+        });
+        output.textures_delta.clear();
+        output.platform_output
+    };
+    let feedback = render_help(vec![])
+        .accesskit_update
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.label() == Some("Обратная связь"))
+        .unwrap()
+        .0;
+    let output = render_help(vec![egui::Event::AccessKitActionRequest(
+        egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            target_node: feedback,
+            data: None,
+        },
+    )]);
+    assert!(output.commands.iter().any(|command| matches!(
+        command,
+        egui::OutputCommand::OpenUrl(link)
+            if link.url == "https://vsemirka200.github.io/multifora/user/feedback/"
+    )));
+}

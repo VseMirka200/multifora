@@ -4,17 +4,13 @@
 pub mod craft;
 pub mod filesystem;
 pub mod ipc;
-pub mod journal;
-pub mod metadata;
-pub mod paths;
 pub mod profile;
-pub mod profile_backup;
-pub mod rename;
-pub mod settings_store;
 #[cfg(windows)]
 pub mod shell;
 pub mod updates;
 pub mod worker;
 
-mod native_move;
+pub use filesystem::{metadata, paths, rename};
+pub use profile::{backup as profile_backup, journal, settings_store};
+
 mod version;

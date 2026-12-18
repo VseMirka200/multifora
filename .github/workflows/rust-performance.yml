@@ -39,7 +39,7 @@ jobs:
       - name: Measure comparable Windows launches
         shell: pwsh
         run: |
-          $renderer = ./scripts/build/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-performance-opengl')
+          $renderer = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-performance-opengl')
           ./scripts/performance/measure_windows.ps1 -BeforeExecutable baseline/dist/rust-migration/Multifora/Multifora.exe -AfterExecutable dist/rust-migration/Multifora/Multifora.exe -RendererDirectory $renderer -Output performance.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}

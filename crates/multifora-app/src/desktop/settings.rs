@@ -245,8 +245,8 @@ impl Desktop {
                 .striped(true)
                 .cell_layout(Layout::left_to_right(Align::Center))
                 .column(Column::auto())
-                .column(Column::exact(version_width))
                 .column(Column::remainder().clip(true))
+                .column(Column::exact(version_width))
                 .column(Column::auto())
                 .body(|mut body| {
                     for ((engine, (name, description)), (version, color)) in ENGINES
@@ -284,17 +284,17 @@ impl Desktop {
                             });
                             row.col(|ui| {
                                 ui.add(
-                                    egui::Label::new(RichText::new(version).small().color(color))
-                                        .truncate()
-                                        .show_tooltip_when_elided(false),
-                                );
-                            });
-                            row.col(|ui| {
-                                ui.add(
                                     egui::Label::new(
                                         RichText::new(description).small().color(p.muted),
                                     )
                                     .wrap(),
+                                );
+                            });
+                            row.col(|ui| {
+                                ui.add(
+                                    egui::Label::new(RichText::new(version).small().color(color))
+                                        .truncate()
+                                        .show_tooltip_when_elided(false),
                                 );
                             });
                             row.col(|ui| {
@@ -481,6 +481,56 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_description_is_before_the_version() {
+        use multifora_app::{
+            controller::{Controller, Resources},
+            engine_settings::EngineState,
+        };
+        use multifora_platform::{filesystem::ScratchDir, profile::Profile};
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let root = scratch.path().to_path_buf();
+        let profile = Profile::from_home(&root);
+        let resources = Resources {
+            root: root.clone(),
+            engine_cache: root.clone(),
+        };
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Controller::open(profile, resources).unwrap(),
+            vec![],
+            true,
+        );
+        desktop.engines_opened = true;
+        desktop.engines.states.insert(
+            multifora_core::formats::Engine::PdfCraft,
+            EngineState {
+                path: Some(root.join("pdfcraft.exe")),
+                version: Some("0.23.2".into()),
+                ..Default::default()
+            },
+        );
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|ui| desktop.engine_settings(ui));
+        });
+        output.textures_delta.clear();
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let left = |label| {
+            nodes
+                .iter()
+                .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("Missing control: {label}"))
+                .x0
+        };
+        let description = left("Сжатие PDF и экспорт в Word, текст или изображения");
+        assert!(left("PdfCraft") < description);
+        assert!(description < left("0.23.2"));
+    }
 
     #[test]
     fn settings_switches_center_on_their_text() {

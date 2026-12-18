@@ -29,16 +29,16 @@ ArtCraft smoke и Windows-пакетирование описаны в [инст
 
 ## Сайт документации
 
-Редактируйте исходники в `docs/`. Оглавление задаётся в `docs/SUMMARY.md`, адрес сайта и перенаправления — в `book.toml`. Между страницами используйте относительные ссылки на `.md`, чтобы они работали и в GitHub, и после сборки.
+Редактируйте страницы в `docs/`. Адрес сайта, тема и меню задаются в `mkdocs.yml`. Между страницами используйте относительные ссылки на `.md`, чтобы они работали и в GitHub, и после сборки.
 
-Установите `mdBook` и соберите сайт из корня репозитория.
+Установите зависимости в окружение Python и соберите сайт из корня репозитория.
 
 ```powershell
-cargo install mdbook --version 0.5.4 --locked
-mdbook build
+python -m pip install -r requirements-docs.txt
+python -m mkdocs build
 ```
 
-Готовый сайт находится в `site/`. Для предпросмотра в браузере запустите `mdbook serve --open`. Поиск, темы, копирование примеров и навигацию по заголовкам предоставляет mdBook. Стили карточек и ссылок находятся в `docs/multifora.css`. Сборка документации проверяется в GitHub Actions, а публикация на GitHub Pages выполняется из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
+Откройте `site/index.html` прямо в браузере. Для предпросмотра с автоматическим обновлением запустите `python -m mkdocs serve` и откройте `http://127.0.0.1:8000/multifora/`. GitHub Actions проверяет обе сборки и публикует версию для GitHub Pages из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
 
 ## Подготовка Pull Request
 

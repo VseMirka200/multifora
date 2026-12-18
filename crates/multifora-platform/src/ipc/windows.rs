@@ -182,8 +182,6 @@ impl LocalFileServer {
                 let mut connection = None;
                 let mut handled = false;
                 let mut buffer = Vec::new();
-                let mut pending = Vec::new();
-                let mut flush_at = None;
                 let mut bytes = [0u8; 8192];
                 while !stopped.is_cancelled() {
                     if connection.is_none() {
@@ -239,9 +237,9 @@ impl LocalFileServer {
                                         .and_then(|token| decode_payload(&token, body))
                                     {
                                         Ok(paths) if !paths.is_empty() => {
-                                            pending.extend(paths);
-                                            flush_at =
-                                                Some(Instant::now() + Duration::from_millis(350));
+                                            if send.send(paths).is_err() {
+                                                break;
+                                            }
                                             let mut written = 0;
                                             // SAFETY: канал открыт, буфер ACK и счётчик записанных байтов действительны.
                                             unsafe {
@@ -280,10 +278,9 @@ impl LocalFileServer {
                                             .and_then(|token| decode_payload(&token, &buffer))
                                         {
                                             Ok(paths) if !paths.is_empty() => {
-                                                pending.extend(paths);
-                                                flush_at = Some(
-                                                    Instant::now() + Duration::from_millis(350),
-                                                );
+                                                if send.send(paths).is_err() {
+                                                    break;
+                                                }
                                             }
                                             Ok(_) => {
                                                 let _ = report
@@ -305,12 +302,6 @@ impl LocalFileServer {
                                 }
                             }
                         }
-                    }
-                    if flush_at.is_some_and(|at| Instant::now() >= at) {
-                        if send.send(std::mem::take(&mut pending)).is_err() {
-                            break;
-                        }
-                        flush_at = None;
                     }
                     thread::sleep(Duration::from_millis(10));
                 }

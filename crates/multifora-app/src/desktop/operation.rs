@@ -1,0 +1,202 @@
+use multifora_app::{controller::PreparedOperation, queue::Page};
+use multifora_core::{
+    formats::Format,
+    operations::{ConversionOutputMode, OperationRequest},
+};
+
+use super::{Desktop, Dialog};
+
+impl Desktop {
+    pub(super) fn confirm(&mut self, prepared: PreparedOperation, mut message: String) {
+        let pdf_to_word = matches!(
+            &prepared.request,
+            OperationRequest::Convert(request) if request.target_format == Format::Docx
+        ) && prepared
+            .files
+            .iter()
+            .any(|file| Format::Pdf.matches_path(&file.path));
+        if pdf_to_word {
+            message.push_str(
+                "\n\nПри преобразовании PDF в Word оформление может измениться. Проверьте текст, таблицы и расположение изображений после конвертации.",
+            );
+        }
+        if !pdf_to_word && !prepared.changes_sources() && self.app.settings.skip_copy_confirmations
+        {
+            if let Err(error) = self.app.start(prepared) {
+                self.error(error);
+            }
+        } else {
+            self.dialog = Some(Dialog::Confirm(Some(prepared), message));
+        }
+    }
+    pub(super) fn launch(&mut self) {
+        if self.app.busy() {
+            return;
+        }
+        if self.dirty {
+            self.refresh();
+        }
+        match self.app.queue.filter.page {
+            Page::Rename => {
+                if !self.preview.can_start() {
+                    return;
+                }
+                let request = self.preview.request.clone().expect("validated preview");
+                let message = format!(
+                    "Изменятся имена {} файлов или папок в их исходных папках.",
+                    request.pairs.len()
+                );
+                self.confirm(
+                    PreparedOperation {
+                        request: OperationRequest::Rename(request),
+                        files: self.preview.files.clone(),
+                        hidden_checked: self.preview.hidden_checked,
+                    },
+                    message,
+                );
+            }
+            Page::Convert => {
+                let Some(mut req) = self.conversion() else {
+                    return;
+                };
+                if req.output_mode == ConversionOutputMode::Ask {
+                    let choice = rfd::MessageDialog::new()
+                        .set_title("Куда сохранить результаты")
+                        .set_description(
+                            "Сохранить рядом с исходниками? Выберите «Нет», чтобы указать папку.",
+                        )
+                        .set_buttons(rfd::MessageButtons::YesNoCancel)
+                        .show();
+                    match choice {
+                        rfd::MessageDialogResult::Yes => {
+                            req.output_mode = ConversionOutputMode::Alongside
+                        }
+                        rfd::MessageDialogResult::No => {
+                            let Some(folder) = rfd::FileDialog::new()
+                                .set_title("Папка результатов")
+                                .pick_folder()
+                            else {
+                                return;
+                            };
+                            req.output_mode = ConversionOutputMode::Custom;
+                            req.output_dir = folder;
+                        }
+                        _ => return,
+                    }
+                }
+                if req.output_mode == ConversionOutputMode::Custom
+                    && req.output_dir.as_os_str().is_empty()
+                {
+                    let Some(folder) = rfd::FileDialog::new()
+                        .set_title("Папка результатов")
+                        .pick_folder()
+                    else {
+                        return;
+                    };
+                    req.output_dir = folder;
+                }
+                match self.app.prepare_conversion(req) {
+                    Ok(p) => {
+                        let message = format!("Конвертировать файлов: {}?", p.files.len());
+                        self.confirm(p, message);
+                    }
+                    Err(error) => self.error(error),
+                }
+            }
+            Page::Compress => match self.app.prepare_compression(self.compression()) {
+                Ok(p) => {
+                    let message = format!(
+                        "Сжать файлов: {}?{}",
+                        p.files.len(),
+                        if p.changes_sources() {
+                            "\nИсходные файлы будут заменены только меньшими результатами."
+                        } else {
+                            ""
+                        }
+                    );
+                    self.confirm(p, message);
+                }
+                Err(error) => self.error(error),
+            },
+            Page::Merge => {
+                self.pages.sync(&self.app, true);
+                let order = match self.pages.order_for(&self.app) {
+                    Ok(order) => order,
+                    Err(error) => {
+                        self.error(error);
+                        return;
+                    }
+                };
+                match self.app.merge_plan(&order) {
+                    Ok((plan, files, hidden_checked)) => {
+                        if !self.pages.matches_plan(&plan) {
+                            self.error("Исходные файлы изменились. Обновите предпросмотр.");
+                            return;
+                        }
+                        let mut dialog = rfd::FileDialog::new()
+                            .set_title("Куда сохранить объединенный документ");
+                        if let Some(first) = files.first() {
+                            dialog = dialog.set_directory(&first.folder);
+                        }
+                        let ext = plan.output_formats[0].id();
+                        for format in &plan.output_formats {
+                            dialog = dialog.add_filter(format.id().to_uppercase(), &[format.id()]);
+                        }
+                        let Some(mut path) = dialog
+                            .set_file_name(format!("Объединенный_документ.{ext}"))
+                            .save_file()
+                        else {
+                            return;
+                        };
+                        if path.extension().is_none() {
+                            path.set_extension(ext);
+                        }
+                        if path.exists() {
+                            self.error(
+                                "Выберите новое имя: существующие файлы не перезаписываются.",
+                            );
+                            return;
+                        }
+                        match plan.request(path) {
+                            Ok(request) => {
+                                let message = format!(
+                                    "Объединить документы в {}?\n{}",
+                                    request.output_format.id().to_uppercase(),
+                                    request.output_path.display()
+                                );
+                                self.confirm(
+                                    PreparedOperation {
+                                        request: OperationRequest::Merge(request),
+                                        files,
+                                        hidden_checked,
+                                    },
+                                    message,
+                                );
+                            }
+                            Err(error) => self.error(error),
+                        }
+                    }
+                    Err(error) => self.error(error),
+                }
+            }
+            Page::Home => {}
+        }
+    }
+    pub(super) fn launch_state(&self) -> (&'static str, bool) {
+        let counts = self.app.queue.counts();
+        let (label, ready) = match self.app.queue.filter.page {
+            Page::Rename => ("Переименовать", self.preview.can_start()),
+            Page::Convert => (
+                "Конвертировать",
+                self.target.is_some() && self.category.is_some() && counts.visible > 0,
+            ),
+            Page::Compress => ("Сжать файлы", counts.visible > 0),
+            Page::Merge => (
+                "Объединить",
+                self.app.queue.selected_files(true, true).len() >= 2,
+            ),
+            Page::Home => ("Обработка", false),
+        };
+        (label, ready && !self.app.busy())
+    }
+}
