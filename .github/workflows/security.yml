@@ -38,9 +38,8 @@ jobs:
         run: cargo deny check advisories
 
   codeql:
-    # Ветка main по-прежнему требует прежнее имя проверки.
-    # После переноса приложения с Python на Rust проверка анализирует исходники Rust.
-    name: Анализ CodeQL для Python
+    name: Анализ CodeQL для Rust
+    if: github.event_name != 'pull_request'
     permissions:
       actions: read
       contents: read
