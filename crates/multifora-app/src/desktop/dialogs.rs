@@ -4,7 +4,9 @@ use eframe::egui;
 use multifora_app::controller::{ConfirmedOperation, FolderMode};
 use multifora_core::queue::QueueId;
 
-use super::{consume_key_press, theme, Desktop};
+#[cfg(windows)]
+use super::theme;
+use super::{consume_key_press, Desktop};
 
 pub(super) enum Dialog {
     Message(String, String),
