@@ -172,9 +172,9 @@ jobs:
           subject=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
           {
             printf 'Автоматическая сборка Multifora Preview для Windows x64.\n\n'
-            printf 'Установщик — `%s`. Переносимая сборка — `%s`. Контрольные суммы SHA-256 приложены.\n\n' "${installer##*/}" "$portable"
+            printf "Установщик — \`%s\`. Переносимая сборка — \`%s\`. Контрольные суммы SHA-256 приложены.\n\n" "${installer##*/}" "$portable"
             printf '### Изменение в этой сборке\n\n> %s\n\n' "$subject"
-            printf '[Коммит `%s`](%s/%s/commit/%s) · [Сборка и проверки](%s/%s/actions/runs/%s)\n' \
+            printf "[Коммит \`%s\`](%s/%s/commit/%s) · [Сборка и проверки](%s/%s/actions/runs/%s)\n" \
               "${GITHUB_SHA:0:12}" "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_SHA" \
               "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
           } > "$notes"
