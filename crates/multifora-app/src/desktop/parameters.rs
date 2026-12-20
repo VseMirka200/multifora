@@ -234,7 +234,7 @@ impl Desktop {
     fn compression_parameters(&mut self, ui: &mut egui::Ui) {
         let width = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
         let kind_width = (width * 0.26).floor();
-        let method_width = (width * 0.47).floor();
+        let method_width = (width * 0.47).floor() + 16.0;
         let output_width = width - kind_width - method_width;
         let height = ui.text_style_height(&egui::TextStyle::Small)
             + ui.spacing().item_spacing.y
@@ -389,6 +389,7 @@ mod tests {
     use super::*;
     use multifora_app::controller::Controller;
 
+    // Проверяет сохранение режима сжатия при переключении между типами файлов.
     #[test]
     fn compression_preset_is_shared_when_switching_file_types() {
         let ctx = egui::Context::default();

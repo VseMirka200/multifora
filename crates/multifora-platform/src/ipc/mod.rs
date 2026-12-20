@@ -381,6 +381,7 @@ mod tests {
     use super::*;
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
+    // Проверяет Unicode, порядок путей и отклонение неверного токена в исходном протоколе IPC.
     #[test]
     fn original_protocol_preserves_unicode_order_and_rejects_bad_token() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -393,6 +394,7 @@ mod tests {
         assert!(decode_payload("ffffffffffffffffffffffffffffffff", &payload).is_err());
         assert!(decode_payload(TOKEN, &vec![0; MAX_PAYLOAD + 1]).is_err());
     }
+    // Проверяет обработку аргументов запуска и сохранение очереди между запусками.
     #[test]
     fn startup_args_and_persistent_queue() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -417,6 +419,7 @@ mod tests {
         assert!(drain_queued_files(&profile).unwrap().paths.is_empty());
     }
 
+    // Проверяет сохранение заявки импорта после чтения до подтверждения.
     #[test]
     fn queued_import_survives_read_until_acknowledged() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -433,6 +436,7 @@ mod tests {
         assert!(read_queued_files(&profile, 1).unwrap().is_empty());
     }
 
+    // Проверяет выдачу корректных путей и сохранение необработанных записей в очереди.
     #[test]
     fn queue_drain_returns_valid_paths_and_keeps_failed_entries() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

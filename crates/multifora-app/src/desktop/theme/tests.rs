@@ -2,6 +2,7 @@ use super::icons::IconTone;
 use super::*;
 use eframe::egui::{self, Color32, Stroke, TextStyle, Vec2};
 
+// Проверяет контраст текста палитры с фоновыми поверхностями.
 #[test]
 fn palette_text_contrasts_with_its_surfaces() {
     let luminance = |color: Color32| {
@@ -35,6 +36,7 @@ fn palette_text_contrasts_with_its_surfaces() {
     }
 }
 
+// Проверяет, что индикатор проверки обновлений помещается в кнопку.
 #[test]
 fn update_check_spinner_stays_inside_the_button() {
     let ctx = egui::Context::default();
@@ -71,6 +73,7 @@ fn update_check_spinner_stays_inside_the_button() {
             && checking.contains_rect(item.shape.visual_bounding_rect())));
 }
 
+// Проверяет загрузку встроенных значков в размерах элементов управления и для высокого DPI.
 #[test]
 fn bundled_icons_load_at_control_and_high_dpi_sizes() {
     let ctx = egui::Context::default();
@@ -150,6 +153,7 @@ fn bundled_icons_load_at_control_and_high_dpi_sizes() {
     output.textures_delta.clear();
 }
 
+// Проверяет приоритет явно выбранной темы программы над системной.
 #[test]
 fn explicit_multifora_theme_overrides_the_host_theme() {
     let ctx = egui::Context::default();

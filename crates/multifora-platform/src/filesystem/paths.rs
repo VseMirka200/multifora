@@ -246,6 +246,7 @@ pub(crate) fn wide_api_path(path: &Path) -> io::Result<Vec<u16>> {
 mod tests {
     use super::*;
 
+    // Проверяет удаление расширенного префикса Windows на месте только для безопасных компонентов пути.
     #[test]
     fn strips_verbatim_prefix_in_place_only_for_safe_components() {
         for (original, expected) in [
@@ -272,6 +273,7 @@ mod tests {
         }
     }
 
+    // Проверяет согласованность ключей ASCII-путей с инвариантным сопоставлением регистра Windows.
     #[test]
     fn ascii_path_key_agrees_with_windows_invariant_mapping() {
         // Включаем префиксы, разделители и служебные символы ASCII, кроме NUL.

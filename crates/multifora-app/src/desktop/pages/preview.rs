@@ -259,6 +259,7 @@ mod tests {
     use multifora_platform::{filesystem::ScratchDir, metadata::read_file_item, profile::Profile};
     use std::fs;
 
+    // Проверяет, что отчёт об ошибках объединения включает нечитаемые исходники после изменённого документа.
     #[test]
     fn merge_order_reports_unreadable_sources_even_after_a_changed_document() {
         let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();

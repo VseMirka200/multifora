@@ -2,6 +2,7 @@ use super::*;
 use eframe::egui;
 use std::time::Duration;
 
+// Проверяет, что подтверждение переименования требует нового нажатия Enter.
 #[test]
 fn rename_confirmation_requires_a_fresh_enter_press() {
     let ctx = egui::Context::default();
@@ -55,6 +56,8 @@ fn rename_confirmation_requires_a_fresh_enter_press() {
         modifiers: egui::Modifiers::NONE,
     };
     render(&mut desktop, vec![]);
+    let id = desktop.app.queue.rows()[0].id;
+    desktop.app.queue.highlighted.insert(id);
     render(&mut desktop, vec![enter(true)]);
     assert!(matches!(desktop.dialog, Some(Dialog::Confirm(Some(_), _))));
     assert!(!desktop.app.operating());
@@ -73,7 +76,6 @@ fn rename_confirmation_requires_a_fresh_enter_press() {
     let renamed = scratch.path().join("new-input.pdf");
     assert_eq!(std::fs::read(&renamed).unwrap(), b"example");
 
-    let id = desktop.app.queue.rows()[0].id;
     desktop.dialog = Some(Dialog::Remove(HashSet::from([id]), false, false));
     render(
         &mut desktop,
@@ -98,6 +100,7 @@ fn rename_confirmation_requires_a_fresh_enter_press() {
     assert_eq!(std::fs::read(renamed).unwrap(), b"example");
 }
 
+// Проверяет автоматическое определение DOCX и других однозначных исходных форматов.
 #[test]
 fn conversion_infers_docx_and_only_unambiguous_input_types() {
     let ctx = egui::Context::default();
@@ -148,6 +151,7 @@ fn conversion_infers_docx_and_only_unambiguous_input_types() {
     }
 }
 
+// Проверяет выбор Word по умолчанию для очереди PDF и обязательное подтверждение.
 #[test]
 fn pdf_queue_defaults_to_word_and_requires_confirmation() {
     let ctx = egui::Context::default();
@@ -202,6 +206,7 @@ fn pdf_queue_defaults_to_word_and_requires_confirmation() {
     assert_eq!(desktop.conversion().unwrap().target_format, Format::Png);
 }
 
+// Проверяет отображение очереди и действий на страницах операций без файлов.
 #[test]
 fn empty_operation_pages_keep_the_queue_and_actions_visible() {
     let ctx = egui::Context::default();
@@ -221,15 +226,11 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
     );
     let mut frame = eframe::Frame::_new_kittest();
 
-    for (page, heading, action) in [
-        (Page::Rename, "Старое имя", "Переименовать (Enter)"),
-        (
-            Page::Convert,
-            "Формат → результат",
-            "Конвертировать (Enter)",
-        ),
-        (Page::Compress, "Размер", "Сжать файлы (Enter)"),
-        (Page::Merge, "Исходные документы", "Объединить (Enter)"),
+    for (page, action) in [
+        (Page::Rename, "Переименовать (Enter)"),
+        (Page::Convert, "Конвертировать (Enter)"),
+        (Page::Compress, "Сжать файлы (Enter)"),
+        (Page::Merge, "Объединить (Enter)"),
     ] {
         desktop.set_page(page);
         let mut input = egui::RawInput {
@@ -269,16 +270,19 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         let bounds = |label| {
             nodes
                 .iter()
-                .find(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
-                .and_then(|(_, node)| node.bounds())
+                .filter(|(_, node)| node.label().or_else(|| node.value()) == Some(label))
+                .filter_map(|(_, node)| node.bounds())
+                .max_by(|first, second| first.y0.total_cmp(&second.y0))
                 .unwrap_or_else(|| panic!("Missing control: {label}"))
         };
-        let heading = bounds(heading);
-        if page == Page::Rename {
+        let heading = if page == Page::Merge {
+            bounds("Исходные документы")
+        } else {
             let columns = [
-                heading,
+                bounds("Старое имя"),
                 bounds("Новое имя"),
                 bounds("Тип файла"),
+                bounds("Размер файла"),
                 bounds("Исходная папка"),
                 bounds("Статус"),
             ];
@@ -290,10 +294,14 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
                     "{columns:?}"
                 );
             }
-        }
+            columns[0]
+        };
         let add = bounds("Добавить файлы");
         let in_work = bounds("Будет обработано 0 файлов");
         let launch = bounds(action);
+        let summary = bounds("Новых файлов: 0 · Обновлено: 0 · Ошибок: 0 · Предупреждений: 0");
+        let details = bounds("Подробности (Ctrl+3)");
+        assert!(add.y1 < summary.y0 && summary.y1 <= details.y0 && details.y1 <= 550.0);
         assert!(heading.y1 < add.y0 && add.y1 < launch.y0);
         assert!(add.y1 < in_work.y0 && in_work.y1 <= launch.y0);
         assert!(
@@ -408,4 +416,58 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         egui::OutputCommand::OpenUrl(link)
             if link.url == "https://vsemirka200.github.io/multifora/user/feedback/"
     )));
+}
+
+// Проверяет отсутствие панели последнего результата в настройках и справке.
+#[test]
+fn last_result_is_hidden_in_settings_and_help() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(root.path());
+    let resources = multifora_app::controller::Resources {
+        root: root.path().to_path_buf(),
+        engine_cache: root.path().to_path_buf(),
+    };
+    let mut controller = Controller::open(profile, resources).unwrap();
+    controller.last_result = Some(multifora_core::operations::OperationResult {
+        new_files: vec![multifora_core::files::FileItem::from_parts(
+            root.path().join("result.pdf"),
+            true,
+            7,
+        )],
+        ..Default::default()
+    });
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        controller,
+        vec![],
+        true,
+    );
+    let mut frame = eframe::Frame::_new_kittest();
+    for (settings, help) in [(true, false), (false, true), (false, false)] {
+        desktop.settings = settings;
+        desktop.help = help;
+        let mut output = ctx.run_pass(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 550.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame)),
+        );
+        output.textures_delta.clear();
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        for label in [
+            "Новых файлов: 1 · Обновлено: 0 · Ошибок: 0 · Предупреждений: 0",
+            "Подробности (Ctrl+3)",
+        ] {
+            let visible = nodes
+                .iter()
+                .any(|(_, node)| node.label().or_else(|| node.value()) == Some(label));
+            assert_eq!(visible, !settings && !help, "{label}");
+        }
+    }
 }

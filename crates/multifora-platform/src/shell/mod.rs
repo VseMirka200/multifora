@@ -422,6 +422,7 @@ mod tests {
     use super::*;
     use crate::filesystem::ScratchDir;
 
+    // Проверяет запись и чтение настроек в выделенном тестовом разделе реестра.
     #[test]
     fn registry_roundtrip_in_isolated_test_key() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -451,6 +452,7 @@ mod tests {
         assert!(!registration_matches(&[&root], &executable, true).unwrap());
     }
 
+    // Проверяет кодировку UTF-16 и двойной нулевой терминатор данных для буфера обмена.
     #[test]
     fn clipboard_payload_uses_utf16_and_double_nul() {
         let path = PathBuf::from(r"C:\Фото\файл.txt");

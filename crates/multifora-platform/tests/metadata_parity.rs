@@ -6,6 +6,7 @@ use multifora_platform::metadata::{
     file_stamp, read_file_item, refresh_file_item, RenameMetadataCache,
 };
 
+// Проверяет чтение снимка метаданных и признаков версии файла.
 #[test]
 fn reads_file_snapshot_and_stamp() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -29,6 +30,7 @@ fn reads_file_snapshot_and_stamp() {
     assert!(!refresh_file_item(&mut item).unwrap());
 }
 
+// Проверяет чтение заголовков и EXIF изображений и обновление кеша при изменении файла.
 #[test]
 fn actual_image_headers_exif_and_revision_cache() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -55,6 +57,7 @@ fn actual_image_headers_exif_and_revision_cache() {
     assert!(!invalid.contains_key(&Height));
 }
 
+// Проверяет доступные метаданные каталогов и обработку отсутствующих файлов.
 #[test]
 fn missing_and_folder_metadata_remain_best_effort() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -73,6 +76,7 @@ fn missing_and_folder_metadata_remain_best_effort() {
     );
 }
 
+// Проверяет размеры и даты съёмки тестовых изображений.
 #[test]
 fn image_fixtures_preserve_dimensions_and_capture_dates() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

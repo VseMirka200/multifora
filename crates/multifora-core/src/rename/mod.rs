@@ -73,6 +73,7 @@ pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
 mod tests {
     use super::*;
 
+    // Проверяет ограничения Windows на зарезервированные имена и длину в единицах UTF-16.
     #[test]
     fn validates_device_names_and_utf16_length() {
         for name in ["COM¹.txt", "lpt²", "LPT³.txt"] {

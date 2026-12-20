@@ -49,7 +49,7 @@ impl Queue {
             let cached = &mut views[usize::from(apply_operation)];
             if cached
                 .as_ref()
-                .is_some_and(|view| view.filter != self.filter)
+                .is_some_and(|view| !view.filter.same_view(&self.filter, apply_operation))
             {
                 *cached = None;
             }
@@ -144,8 +144,8 @@ impl Queue {
         }
     }
 
-    pub fn check_visible(&mut self, value: bool) {
-        let visible = self.visible_rows(true);
+    pub fn check_visible(&mut self, value: bool, apply_operation: bool) {
+        let visible = self.visible_rows(apply_operation);
         let mut visible = visible.iter().peekable();
         let mut changed = false;
         for row in &mut self.rows {

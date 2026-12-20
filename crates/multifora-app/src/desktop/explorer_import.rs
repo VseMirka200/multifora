@@ -244,6 +244,7 @@ impl Drop for Desktop {
 mod tests {
     use super::*;
 
+    // Проверяет сохранение только недоставленного пакета импорта до следующего запуска.
     #[test]
     fn disconnected_import_retains_only_its_batch_for_the_next_launch() {
         let scratch =
@@ -269,6 +270,7 @@ mod tests {
         let remaining = read_queued_files_excluding(&profile, 16, &HashSet::new()).unwrap();
         assert_eq!(remaining.paths, [first]);
     }
+    // Проверяет передачу одного пути с использованием исходного буфера.
     #[test]
     fn dispatches_a_single_path_using_the_original_buffer() {
         let mut import = ExplorerImport::default();
@@ -284,6 +286,7 @@ mod tests {
         assert!(import.take_ready(start + IMPORT_DELAY).is_empty());
     }
 
+    // Проверяет общую сортировку путей, переданных при запуске и в последующих сообщениях.
     #[test]
     fn sorts_paths_received_at_startup_and_in_later_messages_as_one_group() {
         let mut import = ExplorerImport::default();

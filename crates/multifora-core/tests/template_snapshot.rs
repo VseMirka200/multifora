@@ -35,6 +35,7 @@ fn render(case: &Value) -> Result<String, TemplateError> {
     .render(name, true, offset, today, &metadata)
 }
 
+// Проверяет соответствие шаблонов архивному эталону.
 #[test]
 fn templates_match_archived_contract() {
     let mut hash = 0xcbf29ce484222325_u64;

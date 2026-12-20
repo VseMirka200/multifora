@@ -36,6 +36,7 @@ impl Desktop {
         }
     }
     pub(super) fn launch(&mut self) {
+        self.compression_estimates.cancel();
         if self.app.busy() {
             return;
         }

@@ -33,6 +33,7 @@ fn names(queue: &Queue) -> Vec<String> {
         .collect()
 }
 
+// Проверяет, что фильтр сохраняет отметки скрытых строк независимо от подсветки.
 #[test]
 fn filters_keep_hidden_checks_and_highlights_independent() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -57,7 +58,7 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
         ),
         (3, 2, 0, 1)
     );
-    queue.check_visible(true);
+    queue.check_visible(true, true);
     assert_eq!(queue.selected_ids(true, false), (vec![a, c], 1));
     let counts = queue.counts();
     assert_eq!((counts.checked, counts.hidden_checked), (2, 1));
@@ -74,6 +75,7 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
     assert_eq!(queue.selected_ids(true, true), (vec![a, c], 1));
 }
 
+// Проверяет обновление кешированных представлений очереди при изменении элементов и отметок.
 #[test]
 fn cached_queue_views_follow_check_and_item_changes() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -100,6 +102,7 @@ fn cached_queue_views_follow_check_and_item_changes() {
     assert!(queue.selected_ids(true, true).0.is_empty());
 }
 
+// Проверяет фильтрацию известных расширений, каталогов и остальных файлов.
 #[test]
 fn extension_filter_handles_known_suffixes_folders_and_other_files() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -127,6 +130,7 @@ fn extension_filter_handles_known_suffixes_folders_and_other_files() {
     assert_eq!(queue.visible_ids(true), vec![pdf, other, folder]);
 }
 
+// Проверяет три состояния естественной сортировки и перестановку при скрытых строках.
 #[test]
 fn natural_sort_three_clicks_and_hidden_row_reorder() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -135,8 +139,8 @@ fn natural_sort_three_clicks_and_hidden_row_reorder() {
     let hidden = add(&mut queue, dir.path(), "photo.jpg");
     let b = add(&mut queue, dir.path(), "file2.pdf");
     queue.filter.page = Page::Merge;
-    assert!(!queue.reorder_visible(&[a, hidden]));
-    assert!(queue.reorder_visible(&[b, a]));
+    assert!(!queue.reorder_visible(&[a, hidden], true));
+    assert!(queue.reorder_visible(&[b, a], true));
     assert_eq!(names(&queue), ["file2.pdf", "photo.jpg", "file10.pdf"]);
     queue.toggle_sort(SortColumn::Name);
     assert_eq!(names(&queue), ["file2.pdf", "file10.pdf", "photo.jpg"]);
@@ -147,6 +151,7 @@ fn natural_sort_three_clicks_and_hidden_row_reorder() {
     assert_eq!(names(&queue), ["photo.jpg", "file10.pdf", "file2.pdf"]);
 }
 
+// Проверяет одновременное обновление при обмене путями с сохранением идентификаторов и отметок.
 #[test]
 fn swap_updates_are_simultaneous_and_preserve_ids_and_checks() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -171,6 +176,7 @@ fn swap_updates_are_simultaneous_and_preserve_ids_and_checks() {
     assert_eq!(queue.keys().len(), 2);
 }
 
+// Проверяет разрешение реальных конфликтов имён в предпросмотре без изменения файлов.
 #[test]
 fn preview_resolves_real_conflicts_without_touching_files() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -203,6 +209,7 @@ fn preview_resolves_real_conflicts_without_touching_files() {
     assert!(dir.path().join("b.pdf").exists());
 }
 
+// Проверяет сохранение отсутствующих файлов в очереди объединения и их удаление в остальных режимах.
 #[test]
 fn missing_files_are_retained_in_merge_and_removed_elsewhere() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -217,6 +224,7 @@ fn missing_files_are_retained_in_merge_and_removed_elsewhere() {
     assert!(queue.rows().is_empty());
 }
 
+// Проверяет согласованность индекса строк после изменений очереди.
 #[test]
 fn row_index_stays_consistent_after_mutations() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -227,7 +235,7 @@ fn row_index_stays_consistent_after_mutations() {
     queue.toggle_sort(SortColumn::Name);
     assert_eq!(queue.row(a).unwrap().item.name, "z.pdf");
     assert_eq!(queue.rows()[0].id, b);
-    assert!(queue.reorder_visible(&[c, a, b]));
+    assert!(queue.reorder_visible(&[c, a, b], false));
     queue.set_checked(a, true);
     assert!(queue.row(a).unwrap().checked);
     queue.remove(&HashSet::from([c]));

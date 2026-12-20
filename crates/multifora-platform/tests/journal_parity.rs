@@ -5,6 +5,7 @@ use multifora_platform::{
 };
 use std::fs;
 
+// Проверяет полноту истории при чтении старого журнала и при экспорте.
 #[test]
 fn legacy_journal_and_export_keep_full_history() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -30,6 +31,7 @@ fn legacy_journal_and_export_keep_full_history() {
     assert_eq!(normalize_log_value("  а\nб\rв  "), "а б в");
 }
 
+// Проверяет сохранение записи журнала в памяти при ошибке записи на диск.
 #[test]
 fn failed_disk_append_preserves_the_record_in_memory() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

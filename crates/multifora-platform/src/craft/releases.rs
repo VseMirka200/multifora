@@ -227,6 +227,7 @@ mod tests {
         }]})
     }
 
+    // Проверяет принятие только стабильного официального релиза с контрольной суммой.
     #[test]
     fn only_stable_official_release_with_digest_is_accepted() {
         let mut value = pdf_release();
@@ -238,6 +239,7 @@ mod tests {
         assert!(parse_release(Engine::PdfCraft, &value).is_err());
     }
 
+    // Проверяет повтор запроса после обрыва ответа с данными релиза.
     #[test]
     fn retries_an_interrupted_release_response() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

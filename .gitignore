@@ -3,6 +3,12 @@
 /dist/
 /build/
 /site/
+/.venv-docs/
+/performance.json
+/tree-metrics.json
+/before-tree.json
+/after-tree.json
+/bloat.txt
 __pycache__/
 .native-build/
 /engines/*/

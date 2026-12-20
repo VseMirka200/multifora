@@ -118,6 +118,7 @@ fn certificate_digest(_path: &Path, _file: &File) -> io::Result<String> {
 mod tests {
     use super::*;
 
+    // Проверяет отказ Windows при проверке неподписанного установщика.
     #[test]
     fn windows_rejects_an_unsigned_installer() {
         let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();

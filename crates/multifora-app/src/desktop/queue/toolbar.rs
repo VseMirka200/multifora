@@ -95,7 +95,7 @@ impl Desktop {
             theme::paint_popup_indicator(ui, &filters);
             self.queue_filters(ui, &filters);
 
-            let mut visible = self.app.queue.visible_ids(true);
+            let mut visible = self.queue_view_ids();
             if filter_active {
                 ui.add_sized(
                     [count_width, theme::CONTROL],
@@ -111,7 +111,7 @@ impl Desktop {
                 {
                     self.app.queue.filter.reset();
                     self.dirty = true;
-                    visible = self.app.queue.visible_ids(true);
+                    visible = self.queue_view_ids();
                 }
             }
 

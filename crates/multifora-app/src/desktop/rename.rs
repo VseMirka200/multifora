@@ -148,9 +148,11 @@ impl RenameEditor {
                         "Нумерация" => {
                             let mode_changed = ui
                                 .horizontal_top(|ui| {
+                                    let mode_width =
+                                        (ui.available_width() - ui.spacing().item_spacing.x) * 0.56;
                                     let mode = ui
                                         .vertical(|ui| {
-                                            ui.set_width(rule_width);
+                                            ui.set_width(mode_width);
                                             theme::field_label(ui, "Режим");
                                             self.numbering_mode(ui)
                                         })
@@ -662,6 +664,7 @@ mod tests {
         vec![request(target, Action::Click)]
     }
 
+    // Проверяет, что поле нумерации сообщает об изменении только после правки значения.
     #[test]
     fn reports_changes_only_when_the_numbering_value_is_edited() {
         let ctx = egui::Context::default();
@@ -688,6 +691,7 @@ mod tests {
         assert!(!response.changed);
     }
 
+    // Проверяет, что панель правил оставляет место для очереди.
     #[test]
     fn rule_panel_leaves_space_for_the_queue() {
         let ctx = egui::Context::default();
@@ -719,6 +723,7 @@ mod tests {
         }
     }
 
+    // Проверяет расположение кнопок под маской и вставку полей в пользовательский шаблон.
     #[test]
     fn custom_template_actions_are_below_the_mask_and_insert_fields() {
         let ctx = egui::Context::default();
@@ -761,6 +766,7 @@ mod tests {
         assert!(editor.typed().is_ok());
     }
 
+    // Проверяет выбор компактного префикса с датой и восстановление этого выбора.
     #[test]
     fn compact_date_prefix_is_selectable_and_restored() {
         let ctx = egui::Context::default();
@@ -784,6 +790,7 @@ mod tests {
         control(&nodes, "20240115");
     }
 
+    // Проверяет, что поля нумерации соответствуют выбранному режиму.
     #[test]
     fn numbering_controls_follow_the_selected_mode() {
         let ctx = egui::Context::default();
@@ -834,6 +841,7 @@ mod tests {
         assert_eq!(editor.data["start"], 13);
     }
 
+    // Проверяет сохранение размера поля нумерации при редактировании.
     #[test]
     fn numbering_field_keeps_its_size_when_editing() {
         let ctx = egui::Context::default();

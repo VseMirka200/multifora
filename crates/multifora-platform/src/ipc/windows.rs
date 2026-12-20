@@ -442,6 +442,7 @@ pub fn send_files_to_running_instance(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Проверяет блокировку экземпляра мьютексом Windows и обмен через реальный именованный канал.
     #[test]
     fn windows_mutex_and_real_named_pipe() {
         let unique = ScratchDir::new(&std::env::temp_dir()).unwrap();

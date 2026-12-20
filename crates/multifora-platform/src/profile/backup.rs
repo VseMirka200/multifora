@@ -81,6 +81,7 @@ fn snapshot_profile(profile: &Profile, destination: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    // Проверяет точное сохранение исходных байтов и защиту резервной копии от перезаписи.
     #[test]
     fn preserves_original_bytes_and_never_replaces_backup() {
         let root = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -119,6 +120,7 @@ mod tests {
         assert!(legacy.is_file());
     }
 
+    // Проверяет создание отдельной резервной копии текущего профиля при каждом обновлении.
     #[test]
     fn each_update_preserves_the_current_profile_separately() {
         let root = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -153,6 +155,7 @@ mod tests {
         );
     }
 
+    // Проверяет отклонение неполной резервной копии с сохранением её содержимого.
     #[test]
     fn rejects_incomplete_backup_without_overwriting_it() {
         let root = ScratchDir::new(&std::env::temp_dir()).unwrap();

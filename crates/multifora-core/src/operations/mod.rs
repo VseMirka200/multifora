@@ -230,6 +230,8 @@ impl Outcome {
 /// Изменения файлов, замечания и статистика выполненной операции.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct OperationResult {
+    /// Исходники, для которых фоновый исполнитель завершил обработку.
+    pub completed_inputs: Vec<PathBuf>,
     pub new_files: Vec<FileItem>,
     pub updated_files: Vec<(OperationFile, PathBuf)>,
     pub errors: Vec<OperationIssue>,

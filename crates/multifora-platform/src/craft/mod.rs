@@ -10,7 +10,8 @@ pub use locator::{find_cli, EngineLocator, EngineRelease, Installation, ENGINES}
 pub use process::{execute_cli, CliOutput, CraftRunner, InstalledRunner};
 
 pub use operations::{
-    run_craft, run_craft_with_recovery, run_craft_with_source_revisions, start_craft,
+    measure_compression, run_craft, run_craft_with_recovery, run_craft_with_source_revisions,
+    start_craft,
 };
 
 mod install;

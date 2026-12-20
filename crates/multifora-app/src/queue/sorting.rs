@@ -1,6 +1,6 @@
 //! Стабильная сортировка и ручная перестановка видимых строк.
 
-use super::{Page, Queue};
+use super::Queue;
 use multifora_core::{files::natural_sort_key, queue::QueueId, unicode::casefold};
 use std::collections::HashSet;
 
@@ -10,6 +10,7 @@ pub enum SortColumn {
     NewName,
     Type,
     Folder,
+    Size,
 }
 impl SortColumn {
     pub fn from_index(index: i32) -> Option<Self> {
@@ -18,6 +19,7 @@ impl SortColumn {
             1 => Some(Self::NewName),
             2 => Some(Self::Type),
             3 => Some(Self::Folder),
+            4 => Some(Self::Size),
             _ => None,
         }
     }
@@ -27,6 +29,7 @@ impl SortColumn {
             Self::NewName => 1,
             Self::Type => 2,
             Self::Folder => 3,
+            Self::Size => 4,
         }
     }
 }
@@ -59,7 +62,6 @@ impl Queue {
         let Some(sort) = self.sort else {
             return;
         };
-        let page = self.filter.page;
         // Ключи вычисляются один раз для каждой строки, чтобы не повторять свёртку регистра при сравнении.
         self.rows.sort_by_cached_key(|row| {
             let original = || natural_sort_key(&row.item.name.to_string_lossy());
@@ -72,9 +74,6 @@ impl Queue {
                     Vec::new(),
                     path(),
                 ),
-                SortColumn::Type if page == Page::Compress => {
-                    (row.item.size, original(), Vec::new(), String::new())
-                }
                 SortColumn::Type => (
                     0,
                     natural_sort_key(&row.item.type_label()),
@@ -83,10 +82,11 @@ impl Queue {
                 ),
                 SortColumn::Folder => (
                     0,
-                    natural_sort_key(&row.preview.folder.to_string_lossy()),
+                    natural_sort_key(&row.item.folder.to_string_lossy()),
                     original(),
                     String::new(),
                 ),
+                SortColumn::Size => (row.item.size, original(), Vec::new(), path()),
             };
             // Обратное сравнение ключей сохраняет порядок строк с равными ключами.
             let key = (size, first, second, tie);
@@ -100,9 +100,9 @@ impl Queue {
 
     /// Переставляет видимые строки, сохраняя позиции скрытых.
     /// Проверяет полноту и актуальность перестановки до изменения очереди.
-    pub fn reorder_visible(&mut self, order: &[QueueId]) -> bool {
+    pub fn reorder_visible(&mut self, order: &[QueueId], apply_operation: bool) -> bool {
         let positions: Vec<_> = self
-            .visible_rows(true)
+            .visible_rows(apply_operation)
             .iter()
             .map(|id| self.row_indices[id])
             .collect();

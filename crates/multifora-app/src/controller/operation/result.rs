@@ -105,6 +105,9 @@ impl Controller {
 
     /// Восстанавливает запрос повторной попытки по последнему результату.
     pub fn retry(&self) -> io::Result<PreparedOperation> {
+        if self.operating() {
+            return Err(invalid("Дождитесь завершения текущей операции"));
+        }
         let mut request = self
             .last_request
             .clone()

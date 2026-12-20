@@ -82,6 +82,7 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    // Проверяет выдачу обработанных пакетов в порядке их отправки.
     #[test]
     fn returns_inspected_batches_in_submission_order() {
         let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();

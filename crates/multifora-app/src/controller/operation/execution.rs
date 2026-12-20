@@ -92,8 +92,6 @@ impl Controller {
         })?;
         self.status = "Подготовка операции".into();
         self.progress = Some(0);
-        self.last_request = Some(request.as_ref().clone());
-        self.last_result = None;
         self.operation = Some(ActiveOperation {
             worker,
             preparation_status,
@@ -139,8 +137,6 @@ impl Controller {
         })?;
         self.status = "Подготовка отката переименования".into();
         self.progress = Some(0);
-        self.last_request = None;
-        self.last_result = None;
         self.operation = Some(ActiveOperation {
             worker,
             preparation_status,

@@ -501,6 +501,7 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    // Проверяет расположение описания движка перед номером версии.
     #[test]
     fn engine_description_is_before_the_version() {
         use multifora_app::{
@@ -551,6 +552,7 @@ mod tests {
         assert!(description < left("0.23.2"));
     }
 
+    // Проверяет центрирование переключателей относительно их подписей.
     #[test]
     fn settings_switches_center_on_their_text() {
         let ctx = egui::Context::default();

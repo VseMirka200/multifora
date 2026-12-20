@@ -17,6 +17,7 @@ pub(crate) fn version_key(version: &str) -> Option<[u64; 3]> {
 mod tests {
     use super::version_key;
 
+    // Проверяет, что стабильная версия состоит из трёх числовых компонентов с цифрами ASCII.
     #[test]
     fn stable_release_versions_require_three_ascii_components() {
         assert_eq!(version_key("002.10.0"), Some([2, 10, 0]));

@@ -1,6 +1,7 @@
 use multifora_core::settings::normalize_settings;
 use serde_json::json;
 
+// Проверяет чтение старого профиля и применение значений по умолчанию.
 #[test]
 fn legacy_profile_and_defaults() {
     let data = json!({
@@ -24,6 +25,7 @@ fn legacy_profile_and_defaults() {
     assert!(settings.sort_descending);
 }
 
+// Проверяет сохранение неизвестных полей JSON и порядка шаблонов при чтении и записи.
 #[test]
 fn roundtrip_preserves_unknown_fields_and_template_order() {
     let data = json!({

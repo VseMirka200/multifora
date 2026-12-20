@@ -25,6 +25,7 @@ fn file(folder: &Path, name: &str) -> PathBuf {
     path
 }
 
+// Проверяет порядок сканирования и ограничение размера пакетов результатов.
 #[test]
 fn scans_in_order_in_bounded_batches() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -52,6 +53,7 @@ fn scans_in_order_in_bounded_batches() {
     assert_eq!(sizes, vec![128, 128, 128, 128, 88]);
 }
 
+// Проверяет порядок смешанного ввода, фильтрацию и дубликаты при сканировании каталогов.
 #[test]
 fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -91,6 +93,7 @@ fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
     assert_eq!(collected, vec![first, inside, nested]);
 }
 
+// Проверяет завершение отменённого фонового сканирования при заполненном буфере.
 #[test]
 fn cancelled_scan_can_join_without_draining_a_full_buffer() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -100,6 +103,7 @@ fn cancelled_scan_can_join_without_draining_a_full_buffer() {
     worker.join().unwrap();
 }
 
+// Проверяет передачу новых путей и прогресса фонового переименования.
 #[test]
 fn background_rename_produces_updated_paths_and_progress() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -144,6 +148,7 @@ fn background_rename_produces_updated_paths_and_progress() {
     assert_eq!(fs::read_to_string(second).unwrap(), "second.pdf");
 }
 
+// Проверяет отказ при отмене переименования, если имя занято или объект был заменён.
 #[test]
 fn rename_undo_rejects_occupied_names_and_replaced_objects() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -192,6 +197,7 @@ fn rename_undo_rejects_occupied_names_and_replaced_objects() {
     );
 }
 
+// Проверяет восстановление имён каталога и вложенного объекта.
 #[test]
 fn rename_undo_restores_a_folder_and_its_renamed_child() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

@@ -16,6 +16,7 @@ fn read_varint(bytes: &mut impl Iterator<Item = u8>) -> Option<u32> {
     panic!("invalid range");
 }
 
+// Проверяет сопоставление регистра всех назначенных символов Unicode по архивному эталону.
 #[test]
 fn assigned_scalars_match_archived_casefold() {
     let mut bytes = include_bytes!("fixtures/unicode-15.1-ranges.bin")

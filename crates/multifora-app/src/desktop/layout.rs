@@ -96,13 +96,38 @@ impl Desktop {
             active.and_then(|index| underlines[index])
         });
     }
-    pub(super) fn footer_controls_height(&self, ui: &egui::Ui) -> f32 {
+    pub(super) fn show_footer(&mut self, ui: &mut egui::Ui, dialog_open: bool) {
+        if self.settings || self.help {
+            return;
+        }
+        const BOTTOM_MARGIN: i8 = 10;
+        let height = (self.footer_controls_height(ui)
+            + theme::GAP
+            + ui.spacing().item_spacing.y
+            + f32::from(BOTTOM_MARGIN))
+        .ceil();
+        egui::Panel::bottom("result_footer")
+            .exact_size(height)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(self.palette.window)
+                    .inner_margin(egui::Margin {
+                        left: theme::APP_INSET,
+                        right: theme::APP_INSET,
+                        top: 0,
+                        bottom: BOTTOM_MARGIN,
+                    }),
+            )
+            .show(ui, |ui| {
+                ui.add_enabled_ui(!dialog_open, |ui| self.footer(ui));
+            });
+    }
+
+    fn footer_controls_height(&self, ui: &egui::Ui) -> f32 {
         let spacing = ui.spacing().item_spacing.y;
-        let result_height = if self.app.last_result.is_some() {
-            ui.text_style_height(&egui::TextStyle::Body) + spacing
-        } else {
-            0.0
-        };
+        let result_height = ui.text_style_height(&egui::TextStyle::Body) + spacing;
         let status_height = if !self.app.status_for_footer().is_empty()
             || self.app.queue.counts().hidden_checked > 0
         {
@@ -114,7 +139,7 @@ impl Desktop {
         (ACTION + status_height + result_height).max(launch_height)
     }
 
-    pub(super) fn footer(&mut self, ui: &mut egui::Ui) {
+    fn footer(&mut self, ui: &mut egui::Ui) {
         ui.add(egui::Separator::default().spacing(theme::GAP));
 
         let icon = match self.app.queue.filter.page {
@@ -188,7 +213,7 @@ impl Desktop {
                 |ui| {
                     if hidden_checked > 0 {
                         ui.label(
-                            RichText::new(format!("Скрыто отмеченных: {hidden_checked}"))
+                            RichText::new(format!("Не участвуют из отмеченных: {hidden_checked}"))
                                 .small()
                                 .color(self.palette.warning),
                         );
@@ -205,11 +230,9 @@ impl Desktop {
                 },
             );
         }
-        if let Some(result) = &self.app.last_result {
-            let summary = results::summary(result);
-            ui.add(egui::Label::new(&summary).truncate())
-                .on_hover_text(summary);
-        }
+        let summary = results::summary(self.app.last_result.as_ref());
+        ui.add(egui::Label::new(summary.as_ref()).truncate())
+            .on_hover_text(summary.as_ref());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let files = self

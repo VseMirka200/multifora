@@ -1,3 +1,4 @@
+mod compression_estimate;
 mod dialogs;
 #[cfg(windows)]
 mod explorer_import;
@@ -60,6 +61,7 @@ pub struct Desktop {
     conversion_path: String,
     compression_kind: CompressionKind,
     compression_preset: usize,
+    compression_estimates: compression_estimate::Estimates,
     image_mode: ImageOutputMode,
     image_path: String,
     pdf_mode: ImageOutputMode,
@@ -81,6 +83,7 @@ pub struct Desktop {
     dirty: bool,
     selection_anchor: Option<QueueId>,
     queue_gestures: queue::QueueGestures,
+    queue_viewport_width: Option<f32>,
     closing: bool,
     smoke_frames: Option<u32>,
     #[cfg(windows)]
@@ -142,6 +145,7 @@ impl Desktop {
             conversion_path,
             compression_kind: CompressionKind::Image,
             compression_preset: DEFAULT_COMPRESSION_PRESET,
+            compression_estimates: compression_estimate::Estimates::default(),
             image_mode,
             image_path,
             pdf_mode: ImageOutputMode::Alongside,
@@ -163,6 +167,7 @@ impl Desktop {
             dirty: true,
             selection_anchor: None,
             queue_gestures: queue::QueueGestures::default(),
+            queue_viewport_width: None,
             closing: false,
             smoke_frames: smoke.then_some(0),
             #[cfg(windows)]

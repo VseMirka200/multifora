@@ -136,6 +136,7 @@ mod tests {
         Map::from_iter([("value".into(), Value::from(value))])
     }
 
+    // Проверяет чтение, запись и сохранность профиля при неудачной публикации.
     #[test]
     fn read_write_and_failed_publication_preserves_profile() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -163,6 +164,7 @@ mod tests {
         );
     }
 
+    // Проверяет пропуск повреждённого свежего профиля и сохранение старых файлов при миграции.
     #[test]
     fn migration_skips_bad_newest_and_never_deletes_legacy() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

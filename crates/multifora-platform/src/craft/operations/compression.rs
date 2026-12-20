@@ -1,7 +1,7 @@
 //! Сжатие и безопасная замена исходного файла.
 
 use super::{
-    super::{frames::multiple_frames, CraftOperation, CraftRunner},
+    super::{frames::multiple_frames, CraftBridge, CraftOperation, CraftResult, CraftRunner},
     invalid, name, unchanged, unique, Operations,
 };
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
     },
     metadata::{file_stamp, path_identity},
     paths::absolute_path,
+    worker::Cancellation,
 };
 use multifora_core::{
     files::OperationFile,
@@ -105,18 +106,83 @@ fn replace_source(
     Ok(None)
 }
 
+fn check_format(path: &Path, kind: CompressionKind) -> io::Result<()> {
+    if kind.supports(path) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "Формат {} не подходит для выбранного типа сжатия",
+            extension(path).unwrap_or("без расширения")
+        )))
+    }
+}
+
+fn compress_candidate<R: CraftRunner>(
+    bridge: &mut CraftBridge<R>,
+    path: &Path,
+    req: &CompressionRequest,
+    scratch: &ScratchDir,
+    cancel: &Cancellation,
+) -> io::Result<(PathBuf, u64, CraftResult)> {
+    let ext = if matches!(Format::from_path(path), Some(Format::Jpg | Format::Jpeg)) {
+        ".jpg".into()
+    } else {
+        extension(path).unwrap_or("").to_ascii_lowercase()
+    };
+    let candidate = scratch.path().join(format!("output{ext}"));
+    let (engine, operation) = match req.compression_type {
+        CompressionKind::Image => (
+            Engine::PhotoCraft,
+            CraftOperation::CompressImage {
+                input: path,
+                quality: supports_image_quality(path).then_some(req.level),
+            },
+        ),
+        CompressionKind::Pdf => (
+            Engine::PdfCraft,
+            CraftOperation::CompressPdf {
+                input: path,
+                method: req.pdf_method,
+            },
+        ),
+    };
+    let result = bridge.produce(engine, operation, &candidate, cancel)?;
+    let size = fs::metadata(&candidate)?.len();
+    Ok((candidate, size, result))
+}
+
+/// Измеряет размер во временном каталоге, не публикуя результат и не меняя исходник.
+pub fn measure_compression<R: CraftRunner>(
+    bridge: &mut CraftBridge<R>,
+    item: &OperationFile,
+    req: &CompressionRequest,
+    cancel: &Cancellation,
+) -> io::Result<(u64, u64)> {
+    cancel.checkpoint()?;
+    let before = file_stamp(&item.path)?;
+    check_format(&item.path, req.compression_type)?;
+    let after = if req.compression_type == CompressionKind::Image && multiple_frames(&item.path)? {
+        before.size
+    } else {
+        name(item)?;
+        let scratch = ScratchDir::new(&std::env::temp_dir())?;
+        let (_, size, _) = compress_candidate(bridge, &item.path, req, &scratch, cancel)?;
+        size.min(before.size)
+    };
+    cancel.checkpoint()?;
+    if file_stamp(&item.path)? != before {
+        return Err(invalid("Исходный файл изменился во время оценки."));
+    }
+    Ok((before.size, after))
+}
+
 impl<R: CraftRunner> Operations<'_, R> {
     pub(super) fn compress(
         &mut self,
         item: &OperationFile,
         req: &CompressionRequest,
     ) -> io::Result<()> {
-        if !req.compression_type.supports(&item.path) {
-            return Err(invalid(format!(
-                "Формат {} не подходит для выбранного типа сжатия",
-                extension(&item.path).unwrap_or("без расширения")
-            )));
-        }
+        check_format(&item.path, req.compression_type)?;
         let source = file_stamp(&item.path)?;
         if self
             .source_revisions
@@ -125,9 +191,7 @@ impl<R: CraftRunner> Operations<'_, R> {
         {
             return Err(invalid("Исходник изменился после подтверждения операции"));
         }
-        let ext = extension(&item.path).unwrap_or("").to_ascii_lowercase();
-        let image = req.compression_type == CompressionKind::Image;
-        if image && multiple_frames(&item.path)? {
+        if req.compression_type == CompressionKind::Image && multiple_frames(&item.path)? {
             self.warning(
                 Some(item),
                 "Сжатие изображения с несколькими кадрами пропущено; оригинал сохранён.".into(),
@@ -144,37 +208,12 @@ impl<R: CraftRunner> Operations<'_, R> {
         let dest = if replace {
             absolute_path(&item.path)?
         } else {
+            let ext = extension(&item.path).unwrap_or("").to_ascii_lowercase();
             unique(folder.join(compressed_name(name(item)?, &ext)))?
         };
         let scratch = ScratchDir::new(&folder)?;
-        let out_ext = if matches!(
-            Format::from_path(&item.path),
-            Some(Format::Jpg | Format::Jpeg)
-        ) {
-            ".jpg"
-        } else {
-            &ext
-        };
-        let candidate = scratch.path().join(format!("output{out_ext}"));
-        let (engine, op) = if image {
-            (
-                Engine::PhotoCraft,
-                CraftOperation::CompressImage {
-                    input: &item.path,
-                    quality: supports_image_quality(&item.path).then_some(req.level),
-                },
-            )
-        } else {
-            (
-                Engine::PdfCraft,
-                CraftOperation::CompressPdf {
-                    input: &item.path,
-                    method: req.pdf_method,
-                },
-            )
-        };
-        let result = self.bridge.produce(engine, op, &candidate, self.cancel)?;
-        let after = fs::metadata(&candidate)?.len();
+        let (candidate, after, result) =
+            compress_candidate(self.bridge, &item.path, req, &scratch, self.cancel)?;
         if after >= source.size {
             self.warning(Some(item), "Файл не стал меньше; оригинал сохранён.".into());
             self.result.compression_sizes.push(CompressionSize {
@@ -219,6 +258,7 @@ mod tests {
     use super::*;
     use crate::filesystem::rename::recovery_reports;
 
+    // Проверяет наличие обязательной записи восстановления при замене и её удаление после восстановления.
     #[test]
     fn replacement_requires_a_recovery_record_and_cleans_it_after_restore() {
         let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();

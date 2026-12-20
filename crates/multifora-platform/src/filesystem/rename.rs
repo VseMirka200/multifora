@@ -481,6 +481,7 @@ pub(crate) fn execute_batch_checked(
 mod tests {
     use super::*;
 
+    // Проверяет, что откат сохраняет содержимое целевого пути, заменённое параллельной операцией.
     #[test]
     fn rollback_leaves_a_concurrently_replaced_destination_alone() {
         let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -513,6 +514,7 @@ mod tests {
         assert_eq!(recovery_reports(&recovery).unwrap().len(), 1);
     }
 
+    // Проверяет сохранение сопоставления путей и исходных байтов при прерывании пакета.
     #[test]
     fn interrupted_batch_leaves_mapping_and_original_bytes() {
         let dir = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();

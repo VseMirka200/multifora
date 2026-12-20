@@ -125,6 +125,7 @@ impl ProgressWindow {
 mod tests {
     use super::*;
 
+    // Проверяет хранение последних уникальных статусов и очистку перед следующей операцией.
     #[test]
     fn keeps_only_recent_distinct_statuses_and_resets_for_the_next_operation() {
         let mut window = ProgressWindow::default();

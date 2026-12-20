@@ -591,6 +591,7 @@ mod tests {
         }
     }
 
+    // Проверяет точный размер и контрольную сумму загрузки, а также обработку отмены.
     #[test]
     fn download_checks_exact_size_digest_and_cancellation() {
         let bytes = b"official bytes";
@@ -654,6 +655,7 @@ mod tests {
         File::open(path).unwrap()
     }
 
+    // Проверяет исключение GUI из архива и отклонение недопустимых путей и псевдонимов.
     #[test]
     fn archive_filters_gui_and_rejects_traversal_and_aliases() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -694,6 +696,7 @@ mod tests {
         assert!(!dir.path().join("escape").exists());
     }
 
+    // Проверяет включение лицензий, на которые ссылаются материалы пакета.
     #[test]
     fn licenses_follow_references() {
         assert_eq!(

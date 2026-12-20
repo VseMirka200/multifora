@@ -1,10 +1,12 @@
-//! Команды очереди и список документов для объединения.
+//! Команды общей очереди и выделение строк.
 
 use super::{open_file, theme, Desktop, Dialog};
 use eframe::egui::{self, Vec2};
 use multifora_app::queue::Page;
 use multifora_core::queue::QueueId;
-use std::{collections::HashSet, path::PathBuf};
+use std::collections::HashSet;
+#[cfg(windows)]
+use std::path::PathBuf;
 
 mod gestures;
 mod table;
@@ -14,6 +16,12 @@ pub(super) use gestures::QueueGestures;
 use gestures::QueueInput;
 
 impl Desktop {
+    pub(super) fn queue_view_ids(&self) -> Vec<QueueId> {
+        self.app
+            .queue
+            .visible_ids(self.app.queue.filter.page == Page::Merge)
+    }
+
     fn removal_selection(&self, visible: &[QueueId]) -> (&'static str, HashSet<QueueId>) {
         let queue = &self.app.queue;
         let highlighted: HashSet<_> = visible
@@ -33,7 +41,7 @@ impl Desktop {
     }
 
     pub(super) fn request_queue_removal(&mut self) {
-        let (_, ids) = self.removal_selection(&self.app.queue.visible_ids(true));
+        let (_, ids) = self.removal_selection(&self.queue_view_ids());
         if !ids.is_empty() {
             self.dialog = Some(Dialog::Remove(ids, false, false));
         }
@@ -47,9 +55,7 @@ impl Desktop {
     }
 
     pub(super) fn visible_highlighted(&self) -> HashSet<QueueId> {
-        self.app
-            .queue
-            .visible_ids(true)
+        self.queue_view_ids()
             .into_iter()
             .filter(|id| self.app.queue.highlighted.contains(id))
             .collect()
@@ -61,33 +67,20 @@ impl Desktop {
             HashSet::from([id])
         }
     }
+    #[cfg(windows)]
     pub(super) fn highlighted_paths(&self) -> Vec<PathBuf> {
-        self.app
-            .queue
-            .visible_ids(true)
+        self.queue_view_ids()
             .into_iter()
             .filter(|id| self.app.queue.highlighted.contains(id))
             .filter_map(|id| self.app.queue.row(id))
             .map(|row| row.item.path.clone())
             .collect()
     }
-    pub(super) fn open_highlighted(&mut self) {
-        let mut opened = 0;
-        for path in self.highlighted_paths() {
-            match open_file(&path) {
-                Ok(()) => {
-                    opened += 1;
-                    self.app
-                        .log(&format!("Открыт файл: {}", path.display()), "INFO");
-                }
-                Err(error) => self.app.log(
-                    &format!("Ошибка открытия {}: {error}", path.display()),
-                    "ERROR",
-                ),
+    fn open_queue_file(&mut self, id: QueueId) {
+        if let Some(row) = self.app.queue.row(id) {
+            if let Err(error) = open_file(&row.item.path) {
+                self.error(error);
             }
-        }
-        if opened > 0 {
-            self.app.status = format!("Открыто: {opened}");
         }
     }
     pub(super) fn begin_manual_rename(&mut self, id: QueueId) {
@@ -130,7 +123,9 @@ impl Desktop {
     pub(super) fn merge_sources(&mut self, ui: &mut egui::Ui, ids: &[QueueId]) {
         let mut input = QueueInput::new(ui);
         let enabled = ui.is_enabled() && !self.app.busy();
-        let mut clicked = None;
+        let modifiers = ui.input(|input| input.modifiers);
+        let mut selected = None;
+        let mut opened = None;
         egui::ScrollArea::vertical()
             .id_salt("merge_sources")
             .show(ui, |ui| {
@@ -157,8 +152,10 @@ impl Desktop {
                                 ),
                             );
                             input.file_name(index, &name);
-                            if name.clicked() {
-                                clicked = Some(id);
+                            if name.double_clicked() {
+                                opened = Some(id);
+                            } else if name.clicked() && (modifiers.command || modifiers.shift) {
+                                selected = Some(id);
                             }
                         })
                         .response;
@@ -166,9 +163,11 @@ impl Desktop {
                 }
             });
         self.apply_queue_input(ui, ids, input);
-        if let Some(id) = clicked {
-            let modifiers = ui.input(|i| i.modifiers);
+        if let Some(id) = selected {
             self.select_queue_row(ids, id, modifiers.command, modifiers.shift);
+        }
+        if let Some(id) = opened {
+            self.open_queue_file(id);
         }
     }
 }

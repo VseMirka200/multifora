@@ -1,6 +1,7 @@
 //! Координация пакета ArtCraft, прогресс и учёт результатов.
 
 mod compression;
+pub use compression::measure_compression;
 mod conversion;
 mod merge;
 
@@ -16,7 +17,7 @@ use multifora_core::{
     operations::{OperationRequest, OperationResult, PageExportProgress},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
 };
@@ -152,13 +153,21 @@ pub fn run_craft_with_recovery<R: CraftRunner>(
         recovery_root,
     };
     match request {
-        OperationRequest::Merge(req) => {
-            if let Err(error) = ops.merge(req, files) {
-                if error.kind() != io::ErrorKind::Interrupted {
-                    ops.report_error(None, error);
-                }
+        OperationRequest::Merge(req) => match ops.merge(req, files) {
+            Ok(()) => {
+                let sources: HashSet<_> =
+                    req.page_order.iter().map(|&(source, _)| source).collect();
+                ops.result.completed_inputs.extend(
+                    files
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| sources.is_empty() || sources.contains(index))
+                        .map(|(_, file)| file.path.clone()),
+                );
             }
-        }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => ops.report_error(None, error),
+        },
         OperationRequest::Convert(_) | OperationRequest::Compress(_) => {
             if matches!(request, OperationRequest::Convert(_)) {
                 ops.status(format!("Получено файлов: {}", files.len()));
@@ -179,11 +188,10 @@ pub fn run_craft_with_recovery<R: CraftRunner>(
                     OperationRequest::Compress(req) => ops.compress(item, req),
                     _ => unreachable!(),
                 };
-                if let Err(error) = work {
-                    if error.kind() == io::ErrorKind::Interrupted {
-                        break;
-                    }
-                    ops.report_error(Some(item), error);
+                match work {
+                    Ok(()) => ops.result.completed_inputs.push(item.path.clone()),
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => break,
+                    Err(error) => ops.report_error(Some(item), error),
                 }
                 ops.progress((i + 1) * 100 / files.len());
                 if matches!(request,OperationRequest::Convert(req) if req.sample) {

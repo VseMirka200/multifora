@@ -374,6 +374,7 @@ impl EngineLocator {
 mod tests {
     use super::*;
 
+    // Проверяет выявление изменённого исполняемого файла CLI в проверенной установке.
     #[test]
     fn verified_installation_detects_changed_cli() {
         let temp = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();

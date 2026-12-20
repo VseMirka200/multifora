@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use eframe::egui::{self, Pos2, Rect, Vec2};
 use multifora_core::queue::QueueId;
 
-use super::{theme, Desktop};
+use super::{theme, Desktop, Page};
 
 enum Gesture {
     Check { last: QueueId, value: bool },
@@ -205,15 +205,15 @@ impl Desktop {
                     if input.released {
                         if let Some((before, _)) = target {
                             let order = moved_order(ids, group, before);
-                            if order != ids && self.app.queue.reorder_visible(&order) {
+                            let merge = self.app.queue.filter.page == Page::Merge;
+                            if order != ids && self.app.queue.reorder_visible(&order, merge) {
                                 self.dirty = true;
                                 self.save();
                             }
                         }
                     } else if input.down {
                         if let Some((_, y)) = target {
-                            let painter = ui.painter().with_clip_rect(input.bounds);
-                            painter.hline(input.bounds.x_range(), y, (2.0, self.palette.accent));
+                            self.paint_queue_drop_target(ui, input.bounds, y);
                         }
                         self.paint_queue_drag(ui, *lead, group.len(), pointer);
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -233,6 +233,34 @@ impl Desktop {
             self.app.queue.set_checked(id, value);
         }
         self.dirty = true;
+    }
+
+    fn paint_queue_drop_target(&self, ui: &egui::Ui, bounds: Rect, y: f32) {
+        const MARKER_RADIUS: f32 = 4.0;
+        // У границы области прокрутки оставляем весь указатель внутри видимой части.
+        let marker = bounds.shrink(MARKER_RADIUS);
+        if !marker.is_positive() {
+            return;
+        }
+        let y = y.clamp(marker.top(), marker.bottom());
+        let painter = ui
+            .ctx()
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                ui.make_persistent_id("file_queue_drop_target"),
+            ))
+            .with_clip_rect(bounds);
+        let x = marker.x_range();
+        painter.hline(x, y, (6.0, self.palette.window));
+        painter.hline(x, y, (3.0, self.palette.accent));
+        for endpoint in [x.min, x.max] {
+            painter.circle(
+                egui::pos2(endpoint, y),
+                MARKER_RADIUS - 0.5,
+                self.palette.accent,
+                (1.0, self.palette.window),
+            );
+        }
     }
 
     fn paint_queue_drag(&self, ui: &egui::Ui, lead: QueueId, count: usize, pointer: Pos2) {
@@ -280,6 +308,7 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    // Проверяет перенос несмежных строк группой с сохранением исходного порядка.
     #[test]
     fn moves_non_adjacent_rows_as_a_group_in_queue_order() {
         let ids = [0, 1, 2, 3, 4, 5].map(QueueId);

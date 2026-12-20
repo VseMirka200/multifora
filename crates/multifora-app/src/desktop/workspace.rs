@@ -1,7 +1,7 @@
 //! Компоновка основной области приложения и панели навигации.
 
 use super::{theme, Desktop};
-use eframe::egui::{self, Align, Layout, RichText};
+use eframe::egui::{self, RichText};
 use multifora_app::queue::Page;
 
 impl Desktop {
@@ -20,6 +20,7 @@ impl Desktop {
             .show(ui, |ui| {
                 ui.add_enabled_ui(!dialog_open, |ui| self.toolbar(ui));
             });
+        self.show_footer(ui, dialog_open);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -41,9 +42,8 @@ impl Desktop {
                         ui.scope(|ui| self.support(ui, ctx));
                         return;
                     }
-                    if !self.collapsed
-                        && !matches!(self.app.queue.filter.page, Page::Merge | Page::Home)
-                    {
+                    let page = self.app.queue.filter.page;
+                    if !self.collapsed && !matches!(page, Page::Merge | Page::Home) {
                         theme::card(self.palette).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));
@@ -52,48 +52,16 @@ impl Desktop {
                     }
                     ui.scope(|ui| self.queue_toolbar(ui));
                     ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
-                    let footer_height =
-                        self.footer_controls_height(ui) + theme::GAP + ui.spacing().item_spacing.y;
-                    let merge = self.app.queue.filter.page == Page::Merge;
+                    let merge = page == Page::Merge;
                     let queue_card = theme::card(self.palette).inner_margin(if merge {
                         theme::CARD_INSET
                     } else {
                         0
                     });
-                    let queue_spacing = queue_card.total_margin().sum().y + theme::SECTION_GAP;
-                    let height = (ui.available_height() - footer_height - queue_spacing).max(120.0);
+                    let height =
+                        (ui.available_height() - queue_card.total_margin().sum().y).max(120.0);
                     let queue_rect = if merge {
-                        let ids = self.app.queue.visible_ids(true);
-                        ui.horizontal_top(|ui| {
-                            theme::card(self.palette).show(ui, |ui| {
-                                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                    ui.set_width(176.0);
-                                    ui.set_height(height);
-                                    ui.label(
-                                        RichText::new("Исходные документы")
-                                            .size(theme::SECTION_TEXT_SIZE)
-                                            .strong(),
-                                    );
-                                    self.merge_sources(ui, &ids);
-                                })
-                            });
-                            theme::card(self.palette)
-                                .fill(self.palette.nav)
-                                .show(ui, |ui| {
-                                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.set_height(height);
-                                        if ids.is_empty() {
-                                            self.table(ui);
-                                        } else {
-                                            self.pages.show(ui, &self.app);
-                                        }
-                                    })
-                                })
-                                .response
-                                .rect
-                        })
-                        .inner
+                        self.show_merge_workspace(ui, height)
                     } else {
                         queue_card
                             .show(ui, |ui| {
@@ -105,7 +73,11 @@ impl Desktop {
                                 ui.set_width(width);
                                 ui.set_height(height);
                                 ui.shrink_clip_rect(bounds);
-                                self.table(ui);
+                                ui.scope_builder(
+                                    egui::UiBuilder::new()
+                                        .scope_id(egui::Id::unique("shared_file_queue")),
+                                    |ui| self.table(ui),
+                                );
                             })
                             .response
                             .rect
@@ -113,9 +85,45 @@ impl Desktop {
                     if !dialog_open && !self.app.busy() {
                         theme::drop_outline(ui, queue_rect, self.palette.accent);
                     }
-                    ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
-                    ui.scope(|ui| self.footer(ui));
                 });
             });
+    }
+
+    fn show_merge_workspace(&mut self, ui: &mut egui::Ui, height: f32) -> egui::Rect {
+        let ids = self.app.queue.visible_rows(true);
+        ui.horizontal_top(|ui| {
+            theme::card(self.palette).show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(176.0);
+                    ui.set_height(height);
+                    ui.shrink_clip_rect(ui.available_rect_before_wrap());
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            RichText::new("Исходные документы")
+                                .size(theme::SECTION_TEXT_SIZE)
+                                .strong(),
+                        );
+                    });
+                    ui.add(egui::Separator::default().spacing(theme::GAP));
+                    self.merge_sources(ui, &ids);
+                });
+            });
+            theme::card(self.palette)
+                .fill(self.palette.nav)
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        ui.set_height(height);
+                        ui.shrink_clip_rect(ui.available_rect_before_wrap());
+                        if ids.is_empty() {
+                            self.empty_queue(ui);
+                        } else {
+                            self.pages.show(ui, &self.app);
+                        }
+                    });
+                });
+        })
+        .response
+        .rect
     }
 }

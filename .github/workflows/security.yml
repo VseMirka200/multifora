@@ -2,7 +2,7 @@ name: Проверка безопасности
 
 on:
   push:
-    branches: [rust-migration]
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Зафиксировать проверяемую ревизию
         run: git rev-parse HEAD
       - name: Настроить Rust
@@ -30,13 +32,9 @@ jobs:
           rustup override set stable
           rustc --version
           cargo --version
-      - name: Установить cargo-audit
-        run: cargo install cargo-audit --locked
-      - name: Проверить уязвимости Cargo-зависимостей
-        run: cargo audit --file Cargo.lock
       - name: Установить cargo-deny
         run: cargo install cargo-deny --locked
-      - name: Проверить политику advisories
+      - name: Проверить уязвимости зависимостей для Windows и Linux
         run: cargo deny check advisories
 
   codeql:
@@ -52,6 +50,8 @@ jobs:
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Настроить анализ CodeQL для Rust
         uses: github/codeql-action/init@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
         with:

@@ -99,6 +99,7 @@ mod tests {
     use super::*;
     use multifora_platform::{filesystem::ScratchDir, metadata::read_file_item};
 
+    // Проверяет сохранение строк с ошибками и защиту каталогов от удаления по умолчанию.
     #[test]
     fn removal_keeps_failed_rows_and_does_not_recycle_folders_by_default() {
         let temp = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -139,6 +140,7 @@ mod tests {
         assert!(folder.exists());
     }
 
+    // Проверяет отказ при конфликте ручного переименования и сохранение идентичности объекта.
     #[test]
     fn manual_rename_refuses_conflicts_and_preserves_identity() {
         let temp = ScratchDir::new(&std::env::temp_dir()).unwrap();

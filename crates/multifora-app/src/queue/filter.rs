@@ -5,7 +5,7 @@ use multifora_core::{
     formats::{extension, supports_merge, Category, FileType, Format},
     unicode::casefold,
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::LazyLock};
 
 pub const FILE_TYPES: [FileType; 7] = [
     FileType::Document,
@@ -27,6 +27,9 @@ pub fn extension_options() -> Vec<String> {
     options.extend(["__folder__".into(), "__otherext__".into()]);
     options
 }
+
+static DEFAULT_EXTENSIONS: LazyLock<HashSet<String>> =
+    LazyLock::new(|| extension_options().into_iter().collect());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -65,7 +68,6 @@ pub struct QueueFilter {
     pub query: String,
     pub types: HashSet<FileType>,
     pub extensions: HashSet<String>,
-    known_extensions: HashSet<String>,
     pub page: Page,
     pub category: Option<Category>,
     pub source: Option<Format>,
@@ -73,12 +75,10 @@ pub struct QueueFilter {
 
 impl Default for QueueFilter {
     fn default() -> Self {
-        let known_extensions: HashSet<_> = extension_options().into_iter().collect();
         Self {
             query: String::new(),
             types: FILE_TYPES.into_iter().collect(),
-            extensions: known_extensions.clone(),
-            known_extensions,
+            extensions: DEFAULT_EXTENSIONS.clone(),
             page: Page::Home,
             category: None,
             source: None,
@@ -87,16 +87,26 @@ impl Default for QueueFilter {
 }
 
 impl QueueFilter {
+    pub(super) fn same_view(&self, other: &Self, apply_operation: bool) -> bool {
+        self.query == other.query
+            && self.types == other.types
+            && self.extensions == other.extensions
+            && (!apply_operation
+                || (self.page == other.page
+                    && self.category == other.category
+                    && self.source == other.source))
+    }
+
     pub fn is_active(&self) -> bool {
         !self.query.trim().is_empty()
             || self.types.len() != FILE_TYPES.len()
-            || self.extensions != self.known_extensions
+            || self.extensions != *DEFAULT_EXTENSIONS
     }
 
     pub fn reset(&mut self) {
         self.query.clear();
         self.types = FILE_TYPES.into_iter().collect();
-        self.extensions = self.known_extensions.clone();
+        self.extensions.clone_from(&DEFAULT_EXTENSIONS);
     }
 
     /// Проверяет видимость элемента с учётом текущих фильтров.
@@ -106,7 +116,7 @@ impl QueueFilter {
 
     pub(super) fn matcher(&self, apply_operation: bool) -> impl Fn(&FileItem) -> bool + '_ {
         let query = casefold(self.query.trim());
-        let filter_extensions = self.extensions != self.known_extensions;
+        let filter_extensions = self.extensions != *DEFAULT_EXTENSIONS;
         move |item| self.matches_prepared(item, apply_operation, &query, filter_extensions)
     }
 
@@ -152,7 +162,7 @@ impl QueueFilter {
             "__folder__"
         } else {
             let suffix = extension(&item.path).unwrap_or("").to_ascii_lowercase();
-            if self.known_extensions.contains(&suffix) {
+            if DEFAULT_EXTENSIONS.contains(&suffix) {
                 return self.extensions.contains(&suffix);
             } else {
                 "__otherext__"

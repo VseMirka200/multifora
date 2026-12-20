@@ -9,6 +9,7 @@ use multifora_core::{
     },
 };
 
+// Проверяет учёт десятичных цифр и полное сопоставление регистра в естественной сортировке.
 #[test]
 fn natural_sort_uses_decimal_digits_and_full_fold() {
     assert!(natural_sort_key("file2") < natural_sort_key("file10"));
@@ -21,6 +22,7 @@ fn natural_sort_uses_decimal_digits_and_full_fold() {
     assert!(natural_sort_key("2") < natural_sort_key("a"));
 }
 
+// Проверяет обработку пустых сегментов и последовательностей нулей в естественной сортировке.
 #[test]
 fn natural_sort_preserves_empty_segments_and_zero_runs() {
     use NaturalPart::{Number, Text};
@@ -40,6 +42,7 @@ fn natural_sort_preserves_empty_segments_and_zero_runs() {
     );
 }
 
+// Проверяет снимки данных о файлах и подписи для интерфейса.
 #[test]
 fn file_snapshots_and_display_labels() {
     let file = FileItem::from_parts(PathBuf::from("folder/report.PDF"), true, 42);
@@ -55,6 +58,7 @@ fn file_snapshots_and_display_labels() {
     assert_eq!(folder.type_label(), "Папка");
 }
 
+// Проверяет сохранение порядка запрошенных путей при повторной операции.
 #[test]
 fn retry_preserves_requested_path_order() {
     let request = RenameRequest {
@@ -77,6 +81,7 @@ fn retry_preserves_requested_path_order() {
     );
 }
 
+// Проверяет приоритет итоговых состояний и их названия.
 #[test]
 fn outcome_precedence_and_names() {
     let issue = OperationIssue {

@@ -35,10 +35,13 @@ ArtCraft smoke и Windows-пакетирование описаны в [инст
 
 ```powershell
 python -m pip install -r requirements-docs.txt
-python -m mkdocs build
+python -m mkdocs build --strict
+./scripts/checks/docs/verify_docs_links.ps1
 ```
 
 Откройте `site/index.html` прямо в браузере. Для предпросмотра с автоматическим обновлением запустите `python -m mkdocs serve` и откройте `http://127.0.0.1:8000/multifora/`. GitHub Actions проверяет обе сборки и публикует версию для GitHub Pages из `main`. [Процесс сборки и публикации](https://github.com/VseMirka200/multifora/actions/workflows/docs.yml).
+
+Критические исправления и обновления безопасности Material for MkDocs выпускаются до 5 мая 2027 года. При переходе на другой генератор проверьте сборку для GitHub Pages, открытие локальных HTML-файлов, поиск и перенаправления со старых адресов. [Объявление разработчиков Material for MkDocs](https://github.com/squidfunk/mkdocs-material/issues/8523).
 
 ## Подготовка Pull Request
 

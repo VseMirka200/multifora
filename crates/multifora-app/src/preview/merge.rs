@@ -367,6 +367,7 @@ mod tests {
     use super::*;
 
     #[cfg(windows)]
+    // Проверяет, что исходник можно удалить, пока движок держит открытой его копию для предпросмотра.
     #[test]
     fn preview_engine_lock_allows_deleting_original_document() {
         use multifora_platform::craft::CliOutput;
@@ -409,6 +410,7 @@ mod tests {
         }
     }
 
+    // Проверяет выбор документа целиком в исходном порядке при выделенной одиночной странице.
     #[test]
     fn original_order_is_whole_document_and_single_selection_does_not_limit() {
         let mut order = PageOrder {
@@ -425,6 +427,7 @@ mod tests {
         order.selected.clear();
         assert_eq!(order.custom_order(), vec![(1, 0), (0, 0), (0, 1)]);
     }
+    // Проверяет отказ при обнаружении изменённого исходного файла.
     #[test]
     fn changed_input_is_rejected() {
         let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();

@@ -453,6 +453,7 @@ mod tests {
     use multifora_app::merge_preview::{sources, PreviewEvent};
     use std::{sync::mpsc, time::Duration};
 
+    // Проверяет освобождение данных миниатюр за пределами видимой области.
     #[test]
     fn visible_thumbnail_requests_drop_offscreen_data() {
         let ctx = egui::Context::default();
@@ -471,6 +472,7 @@ mod tests {
         assert!(pages.thumbnails.contains_key(&(0, 1)));
     }
 
+    // Проверяет отображение индикатора загрузки поверх предпросмотра до получения страниц.
     #[test]
     fn loading_covers_the_preview_while_pages_arrive() {
         use super::super::Desktop;
@@ -561,6 +563,7 @@ mod tests {
         assert!(text_position(&ready, "Страница 1").is_some());
     }
 
+    // Проверяет порядок страниц в предпросмотре после перетаскивания.
     #[test]
     fn preview_order_matches_the_order_after_dropping() {
         let original: Vec<_> = (0..5).map(|page| (0, page)).collect();
@@ -577,6 +580,7 @@ mod tests {
         }
     }
 
+    // Проверяет центрирование содержимого карточки предпросмотра.
     #[test]
     fn preview_card_centers_its_contents() {
         let ctx = egui::Context::default();
@@ -651,6 +655,7 @@ mod tests {
         }
     }
 
+    // Проверяет создание текстур видимых строк и освобождение при закрытии.
     #[test]
     fn allocates_textures_for_visible_rows_and_releases_them_on_close() {
         let ctx = egui::Context::default();

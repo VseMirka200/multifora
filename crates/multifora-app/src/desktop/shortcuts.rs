@@ -54,7 +54,7 @@ impl Desktop {
             self.dirty = true;
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
-            self.app.queue.highlighted = self.app.queue.visible_ids(true).into_iter().collect();
+            self.app.queue.highlighted = self.queue_view_ids().into_iter().collect();
         }
         if !self.app.busy()
             && !self.settings
@@ -62,14 +62,9 @@ impl Desktop {
             && !self.results
             && !self.logs
             && consume_key_press(ctx, egui::Key::Enter)
+            && self.launch_state().1
         {
-            if self.visible_highlighted().is_empty() {
-                if self.launch_state().1 {
-                    self.launch();
-                }
-            } else {
-                self.open_highlighted();
-            }
+            self.launch();
         }
         if !self.settings && !self.help && !self.results && !self.logs {
             if self.app.queue.filter.page == Page::Rename
@@ -101,6 +96,8 @@ impl Desktop {
             if key.is_some_and(|key| ctx.input(|i| i.key_pressed(key))) && self.launch_state().1 {
                 self.launch();
             }
+        }
+        if !self.results && !self.logs {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Num1)) {
                 self.result_shortcut(false);
             }
@@ -115,9 +112,7 @@ impl Desktop {
         }
         if ctx.input(|i| i.key_pressed(egui::Key::F2)) && !self.app.busy() {
             let ids: Vec<_> = self
-                .app
-                .queue
-                .visible_ids(true)
+                .queue_view_ids()
                 .into_iter()
                 .filter(|id| self.app.queue.highlighted.contains(id))
                 .collect();

@@ -159,6 +159,7 @@ impl Desktop {
             self.pages.sync(&self.app, false);
             self.pages.poll();
         }
+        self.update_compression_estimates();
     }
 
     fn show_windows(&mut self, ctx: &egui::Context) {
@@ -231,6 +232,7 @@ impl Desktop {
         if self.dirty
             || self.path_intake.busy()
             || self.rename_preview_task.busy()
+            || self.compression_estimates.busy()
             || self.app.busy()
             || self.engines.busy()
             || self.pages.busy()

@@ -2,6 +2,7 @@
 use multifora_core::settings::normalize_settings;
 use serde_json::{Map, Value};
 
+// Проверяет совместимость настроек с архивным эталоном.
 #[test]
 fn settings_match_archived_contract() {
     let mut hash = 0xcbf29ce484222325_u64;

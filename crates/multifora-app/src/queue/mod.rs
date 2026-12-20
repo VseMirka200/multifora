@@ -20,7 +20,7 @@ use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +68,15 @@ pub struct Row {
     pub item: FileItem,
     pub checked: bool,
     pub preview: Preview,
+    pub status: Option<RowStatus>,
+}
+
+#[derive(Debug, Clone)]
+pub enum RowStatus {
+    Done,
+    Unchanged(String),
+    Warning(String),
+    Error(String),
 }
 
 #[derive(Debug, Default)]
@@ -127,6 +136,7 @@ impl Queue {
             item,
             checked: false,
             preview,
+            status: None,
         });
         self.invalidate_visibility();
         Ok(Some(id))
@@ -191,6 +201,43 @@ impl Queue {
     /// Это сохраняет отметки при циклическом переименовании и обмене именами.
     pub fn apply_result(&mut self, result: &OperationResult, add_outputs: bool) -> Vec<String> {
         let mut problems = Vec::new();
+        let mut statuses: HashMap<&Path, RowStatus> = result
+            .completed_inputs
+            .iter()
+            .map(|path| (path.as_path(), RowStatus::Done))
+            .chain(
+                result
+                    .updated_files
+                    .iter()
+                    .map(|(file, _)| (file.path.as_path(), RowStatus::Done)),
+            )
+            .collect();
+        for warning in &result.warnings {
+            if let Some(path) = &warning.path {
+                statuses.insert(path, RowStatus::Warning(warning.message.clone()));
+            }
+        }
+        for size in &result.compression_sizes {
+            if size.before == size.after {
+                let detail = match statuses.remove(size.path.as_path()) {
+                    Some(RowStatus::Warning(detail)) => detail,
+                    _ => "Исходный размер сохранён.".into(),
+                };
+                statuses.insert(&size.path, RowStatus::Unchanged(detail));
+            }
+        }
+        for error in &result.errors {
+            if let Some(path) = &error.path {
+                statuses.insert(path, RowStatus::Error(error.message.clone()));
+            }
+        }
+        if !statuses.is_empty() {
+            for row in &mut self.rows {
+                if let Some(status) = statuses.remove(row.item.path.as_path()) {
+                    row.status = Some(status);
+                }
+            }
+        }
         let rows: HashMap<_, _> = if result.updated_files.is_empty() {
             HashMap::new()
         } else {
@@ -229,8 +276,13 @@ impl Queue {
         }
         if add_outputs {
             for item in &result.new_files {
-                if let Err(error) = self.append(item.clone()) {
-                    problems.push(format!("{}: {error}", item.path.display()));
+                match self.append(item.clone()) {
+                    Ok(Some(id)) => {
+                        let row = &mut self.rows[self.row_indices[&id]];
+                        row.status = Some(RowStatus::Done);
+                    }
+                    Ok(None) => {}
+                    Err(error) => problems.push(format!("{}: {error}", item.path.display())),
                 }
             }
         }

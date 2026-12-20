@@ -547,6 +547,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    // Проверяет подготовку проверенных полных загрузок и очистку после сбоя.
     #[test]
     fn stages_only_complete_verified_preview_downloads_and_cleans_failed_attempts() {
         let sandbox = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -619,6 +620,7 @@ mod tests {
         assert_eq!(offline.err().unwrap().kind(), io::ErrorKind::NotConnected);
         assert_eq!(fs::read_dir(sandbox.path()).unwrap().count(), 0);
     }
+    // Проверяет правила разбора версий и контрольных сумм.
     #[test]
     fn version_and_checksum_contract() {
         assert_eq!(compare_versions("2.0.2", "v2.0.10"), Some(Ordering::Less));
@@ -641,6 +643,7 @@ mod tests {
         )
         .is_err());
     }
+    // Проверяет отклонение старых пакетов и перенаправлений на недоверенные адреса.
     #[test]
     fn rust_channels_refuse_legacy_packages_and_untrusted_redirects() {
         let release = json!({"tag_name":"v3.0.0","draft":false,"prerelease":false,"assets":[
@@ -663,6 +666,7 @@ mod tests {
         ));
     }
 
+    // Проверяет выбор установщика Rust нужного выпуска и соответствующей контрольной суммы.
     #[test]
     fn recognizes_only_the_matching_rust_installer_and_checksum() {
         for (channel, other) in [

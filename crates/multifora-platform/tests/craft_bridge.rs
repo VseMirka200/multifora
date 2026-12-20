@@ -1,7 +1,8 @@
 use multifora_core::{formats::Engine, operations::PdfMethod};
 use multifora_platform::{
     craft::{
-        execute_cli, CliOutput, CraftBridge, CraftOperation, CraftRunner, EngineLocator, ENGINES,
+        execute_cli, measure_compression, CliOutput, CraftBridge, CraftOperation, CraftRunner,
+        EngineLocator, ENGINES,
     },
     filesystem::ScratchDir,
     worker::Cancellation,
@@ -111,6 +112,7 @@ impl CraftRunner for Recorder {
     }
 }
 
+// Проверяет команды шести движков и соглашение о нумерации страниц.
 #[test]
 fn six_engines_and_page_numbering_follow_original_contract() {
     let dir = scratch();
@@ -177,6 +179,7 @@ fn six_engines_and_page_numbering_follow_original_contract() {
     }
 }
 
+// Проверяет передачу параметров скриптов PDF, шрифтов и сжатия.
 #[test]
 fn pdf_scripts_font_and_compression_preserve_parameters() {
     let dir = scratch();
@@ -243,6 +246,7 @@ fn pdf_scripts_font_and_compression_preserve_parameters() {
     assert!(args.iter().any(|a| a == "--tiff-layers"));
 }
 
+// Проверяет порядок извлечённых при объединении страниц и кодировку UTF-8 для текста.
 #[test]
 fn merge_extracts_requested_pages_in_order_and_text_is_utf8() {
     let dir = scratch();
@@ -302,6 +306,7 @@ fn merge_extracts_requested_pages_in_order_and_text_is_utf8() {
         .any(|arg| arg.starts_with("insert.textFromFile=")));
 }
 
+// Проверяет отсутствие публикации при ошибке, отмене или уже существующем целевом файле.
 #[test]
 fn failure_cancel_and_existing_empty_output_never_publish() {
     let dir = scratch();
@@ -349,6 +354,7 @@ fn failure_cancel_and_existing_empty_output_never_publish() {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 
+// Проверяет приоритет полного свежего обновления над встроенной версией и кешем.
 #[test]
 fn locator_prefers_newer_complete_update_over_bundled_then_cache() {
     let dir = scratch();
@@ -398,8 +404,8 @@ fn locator_prefers_newer_complete_update_over_bundled_then_cache() {
     assert!(locator.require(engine).is_err());
 }
 
-// Вспомогательный дочерний процесс собирается вместе с тестом.
-// Обычный прогон его пропускает, а следующий тест запускает явно.
+// Имитирует дочерний процесс, который пишет в оба потока вывода и ждёт.
+// Обычный прогон пропускает этот тест. Проверки CLI запускают его явно.
 #[test]
 #[ignore]
 fn child_process_fixture() {
@@ -408,6 +414,7 @@ fn child_process_fixture() {
     thread::sleep(Duration::from_millis(300));
 }
 
+// Запускает вспомогательный дочерний процесс для проверки отмены всего дерева процессов.
 #[test]
 #[ignore]
 fn process_with_child_fixture() {
@@ -424,6 +431,7 @@ fn process_with_child_fixture() {
     child.wait().unwrap();
 }
 
+// Проверяет чтение обоих потоков вывода реального процесса и остановку по тайм-ауту.
 #[test]
 fn real_process_drains_both_pipes_and_times_out() {
     let executable = std::env::current_exe().unwrap();
@@ -462,6 +470,7 @@ fn real_process_drains_both_pipes_and_times_out() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
 
+// Проверяет отмену работы CLI вместе с дочерним процессом.
 #[test]
 fn cancellation_applies_to_cli_with_a_child_process() {
     let executable = std::env::current_exe().unwrap();
@@ -530,6 +539,7 @@ fn compression(replace: bool) -> OperationRequest {
     })
 }
 
+// Проверяет сверку ранее созданных файлов при повторном экспорте и защиту от перезаписи.
 #[test]
 fn export_retry_checks_completed_file_stamps_and_does_not_overwrite() {
     let dir = scratch();
@@ -578,6 +588,40 @@ fn export_retry_checks_completed_file_stamps_and_does_not_overwrite() {
     assert_eq!(fs::read(page).unwrap(), b"user edited");
 }
 
+// Проверяет, что оценка сжатия сохраняет исходник, учитывает отсутствие выигрыша и отклоняет изменённый файл.
+#[test]
+fn compression_estimate_keeps_original_and_rejects_changed_source() {
+    let dir = scratch();
+    let pdf = input(dir.path(), "file.pdf");
+    let original = vec![42; 100];
+    fs::write(&pdf, &original).unwrap();
+    let cancel = Cancellation::default();
+    let mut bridge = CraftBridge::new(Recorder::default());
+    let OperationRequest::Compress(request) = compression(true) else {
+        unreachable!();
+    };
+    let operation_file = item(&pdf);
+
+    assert_eq!(
+        measure_compression(&mut bridge, &operation_file, &request, &cancel).unwrap(),
+        (100, 5)
+    );
+    assert_eq!(fs::read(&pdf).unwrap(), original);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+
+    fs::write(&pdf, b"tiny").unwrap();
+    assert_eq!(
+        measure_compression(&mut bridge, &operation_file, &request, &cancel).unwrap(),
+        (4, 4)
+    );
+
+    bridge.runner.mutate = Some(pdf.clone());
+    let error = measure_compression(&mut bridge, &operation_file, &request, &cancel).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    assert_eq!(fs::read(&pdf).unwrap(), b"source changed during command");
+}
+
+// Проверяет публикацию только уменьшившихся файлов и сверку исходника перед заменой.
 #[test]
 fn compression_only_publishes_smaller_files_and_checks_source_before_replace() {
     let dir = scratch();
@@ -629,6 +673,7 @@ fn compression_only_publishes_smaller_files_and_checks_source_before_replace() {
     assert_eq!(fs::read(&pdf).unwrap(), b"small");
 }
 
+// Проверяет повторную сверку исходников после работы CLI и их сохранность.
 #[test]
 fn merge_rechecks_stamps_after_cli_and_preserves_input() {
     let dir = scratch();

@@ -1,4 +1,4 @@
-name: Stable Windows release candidate
+name: Подготовка кандидата стабильного выпуска Windows
 
 on:
   workflow_dispatch:
@@ -8,9 +8,13 @@ permissions:
 
 jobs:
   revision:
+    name: Проверка тега выпуска
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Проверить тег и коммит
         shell: pwsh
         run: |
@@ -20,12 +24,15 @@ jobs:
           }
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
   quality:
+    name: Проверка качества выпуска
     needs: revision
     uses: ./.github/workflows/rust-migration.yml
   artcraft:
+    name: Проверка движков выпуска
     needs: revision
     uses: ./.github/workflows/rust-artcraft-smoke.yml
   security:
+    name: Проверка безопасности выпуска
     needs: revision
     uses: ./.github/workflows/security.yml
     permissions:
@@ -33,6 +40,7 @@ jobs:
       contents: read
       security-events: write
   package:
+    name: Подписание и проверка стабильного пакета
     needs: [quality, artcraft, security]
     runs-on: windows-2022
     timeout-minutes: 60
@@ -40,7 +48,10 @@ jobs:
     env:
       MULTIFORA_PUBLISHER_SHA256: ${{ vars.MULTIFORA_PUBLISHER_SHA256 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Получить исходный код выпуска
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Проверить SHA и настроить Rust
         shell: pwsh
         run: |
@@ -53,7 +64,7 @@ jobs:
         run: |
           ./scripts/build/build_rust_app.ps1 -Channel production
           ./scripts/build/verify_rust_imports.ps1 -Executable dist/rust-release/Multifora/Multifora.exe
-      - name: Импортировать сертификат в хранилище изолированного runner
+      - name: Импортировать сертификат в хранилище изолированной среды
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.MULTIFORA_SIGNING_PFX_BASE64 }}
@@ -91,7 +102,8 @@ jobs:
           Expand-Archive -LiteralPath dist/rust-release/Multifora-Rust-Win64.zip -DestinationPath $portable
           Invoke-RustGuiTest (Join-Path $portable 'Multifora/Multifora.exe') (Join-Path $portable 'profile')
           ./scripts/checks/windows/test_rust_installer.ps1 -Channel production
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Сохранить подписанный пакет
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Multifora-Stable-Windows-x64
           path: |

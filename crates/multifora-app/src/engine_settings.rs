@@ -251,6 +251,7 @@ impl EngineSettings {
 mod tests {
     use super::*;
 
+    // Проверяет, что установить можно только более свежий официальный релиз.
     #[test]
     fn only_newer_official_release_is_installable() {
         let mut state = EngineState {
