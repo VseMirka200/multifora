@@ -68,9 +68,15 @@ jobs:
           grep -q 'theme/multifora.css' site/index.html
           grep -q 'guide/install/' site/index.html
           grep -q '/edit/main/docs/guide/quick-start.md' site/guide/quick-start/index.html
-          if grep -ER 'src="[^"]+\.gif"' site --include='*.html'; then
-            exit 1
-          fi
+          check_animation() {
+            grep -Eq "<img [^>]*src=\"../../assets/animations/$2\.gif\"" "site/$1/index.html"
+          }
+          check_animation guide/rename rename
+          check_animation guide/conversion conversion
+          check_animation guide/optimize merge
+          check_animation guide/optimize compression
+          check_animation reference/settings windows-context-menu
+          check_animation user/usage drag-files-1
       - name: Проверить ссылки и якоря
         shell: pwsh
         run: ./scripts/checks/docs/verify_docs_links.ps1

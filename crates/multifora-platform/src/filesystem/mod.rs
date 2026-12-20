@@ -5,6 +5,7 @@ pub mod paths;
 pub mod rename;
 
 mod native_move;
+pub(crate) use native_move::remove_checked;
 
 use std::{
     fs::{self, File},
@@ -35,7 +36,7 @@ pub fn lexists(path: &Path) -> io::Result<bool> {
 
 /// Перемещает объект на том же томе без замены цели.
 ///
-/// # Errors
+/// # Ошибки
 ///
 /// Возвращает ошибку, если исходная запись отсутствует, цель занята
 /// или файловая система не поддерживает такое перемещение.
@@ -45,6 +46,20 @@ pub fn move_without_overwriting(source: &Path, target: &Path) -> io::Result<()> 
         return Ok(());
     }
     native_move::move_new(source, target)
+}
+
+pub(crate) fn move_checked(
+    source: &Path,
+    target: &Path,
+    expected: metadata::PathIdentity,
+) -> io::Result<()> {
+    if source == target {
+        if metadata::path_identity(source)? != expected {
+            return Err(io::Error::other("Файловый объект изменился"));
+        }
+        return Ok(());
+    }
+    native_move::move_checked(source, target, expected)
 }
 
 pub(crate) fn create_staging_dir(folder: &Path) -> io::Result<PathBuf> {
@@ -111,7 +126,7 @@ impl AtomicOutput {
     /// До публикации нужно закрыть все дескрипторы записи.
     /// Любой существующий целевой файл, даже пустой, сохраняется.
     ///
-    /// # Errors
+    /// # Ошибки
     ///
     /// Возвращает `InvalidData` для промежуточного объекта неподходящего типа
     /// или пустого файла при `allow_empty == false`. Ошибка перемещения

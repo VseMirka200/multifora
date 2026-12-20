@@ -29,3 +29,25 @@ fn legacy_journal_and_export_keep_full_history() {
     assert!(journal.read().contains("Ошибка"));
     assert_eq!(normalize_log_value("  а\nб\rв  "), "а б в");
 }
+
+#[test]
+fn failed_disk_append_preserves_the_record_in_memory() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = Profile::from_home(dir.path());
+    let journal = Journal::open(&profile, 1).unwrap();
+    journal.log("Запуск", "INFO").unwrap();
+    fs::remove_file(journal.path()).unwrap();
+    fs::create_dir(journal.path()).unwrap();
+
+    assert!(journal.log("Новая запись", "WARNING").is_err());
+    let recent = journal.read_recent();
+    assert!(recent.ends_with("[WARNING] Новая запись"));
+    assert_eq!(recent.lines().count(), 1);
+    assert!(!recent.contains("Запуск"));
+
+    fs::remove_dir(journal.path()).unwrap();
+    journal.log("Запись восстановлена", "INFO").unwrap();
+    let written = fs::read_to_string(journal.path()).unwrap();
+    assert!(written.ends_with("[INFO] Запись восстановлена\n"));
+    assert_eq!(written.lines().count(), 1);
+}

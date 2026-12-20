@@ -13,7 +13,7 @@ use std::{
 ///
 /// Возвращает `Ok(None)`, если файла нет.
 ///
-/// # Errors
+/// # Ошибки
 ///
 /// Возвращает ошибку ввода-вывода или `InvalidData`, если файл не содержит объект JSON.
 pub fn read_settings(path: &Path) -> io::Result<Option<Map<String, Value>>> {

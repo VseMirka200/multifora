@@ -6,7 +6,7 @@ use std::{
 };
 
 use multifora_app::{
-    controller::{Controller, FolderMode, PreparedOperation, Resources},
+    controller::{ConfirmedOperation, Controller, FolderMode, PreparedOperation, Resources},
     queue::Page,
 };
 use multifora_core::{
@@ -106,6 +106,35 @@ fn damaged_profile_is_not_overwritten() {
     assert!(app.profile_error.is_some());
     assert!(app.save_settings().is_err());
     assert_eq!(fs::read(path).unwrap(), b"{bad");
+}
+
+#[test]
+fn confirmed_rename_refuses_a_replaced_source() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    let source = dir.path().join("source.pdf");
+    let preserved = dir.path().join("saved.pdf");
+    let target = dir.path().join("renamed.pdf");
+    fs::write(&source, b"original").unwrap();
+    app.import(vec![source.clone()], FolderMode::Folder)
+        .unwrap();
+    drain(&mut app);
+    let confirmed = ConfirmedOperation::capture(PreparedOperation {
+        request: OperationRequest::Rename(RenameRequest {
+            pairs: vec![(source.clone(), "renamed.pdf".into())],
+        }),
+        files: app.queue.selected_files(true, false),
+        hidden_checked: 0,
+    })
+    .unwrap();
+    fs::rename(&source, &preserved).unwrap();
+    fs::write(&source, b"replacement").unwrap();
+    app.start_confirmed(confirmed).unwrap();
+    drain(&mut app);
+    assert_eq!(app.last_result.as_ref().unwrap().outcome(), Outcome::Failed);
+    assert!(!target.exists());
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
+    assert_eq!(fs::read(preserved).unwrap(), b"original");
 }
 
 #[test]

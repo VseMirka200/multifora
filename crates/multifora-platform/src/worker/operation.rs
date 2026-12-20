@@ -1,4 +1,10 @@
-use std::{collections::HashMap, io, path::PathBuf, sync::mpsc, thread};
+use std::{
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+};
 
 use multifora_core::{
     files::OperationFile,
@@ -7,8 +13,8 @@ use multifora_core::{
 };
 
 use crate::filesystem::{
-    metadata::path_identity,
-    rename::{execute_batch, resolve_plan, RenameUndo},
+    metadata::{path_identity, PathIdentity},
+    rename::{execute_batch_checked, resolve_plan, RenameUndo},
 };
 
 use super::{Cancellation, Worker};
@@ -75,6 +81,28 @@ pub fn run_rename(
     request: &RenameRequest,
     files: &[OperationFile],
     cancel: &Cancellation,
+    emit: impl FnMut(OperationEvent),
+) -> OperationResult {
+    run_rename_with_recovery(request, files, cancel, None, emit)
+}
+
+pub fn run_rename_with_recovery(
+    request: &RenameRequest,
+    files: &[OperationFile],
+    cancel: &Cancellation,
+    recovery_root: Option<&Path>,
+    emit: impl FnMut(OperationEvent),
+) -> OperationResult {
+    run_rename_verified(request, files, &[], cancel, recovery_root, emit)
+}
+
+/// Сохраняет идентичность исходников, подтверждённую интерфейсом до запуска потока.
+pub fn run_rename_verified(
+    request: &RenameRequest,
+    files: &[OperationFile],
+    expected: &[Option<PathIdentity>],
+    cancel: &Cancellation,
+    recovery_root: Option<&Path>,
     mut emit: impl FnMut(OperationEvent),
 ) -> OperationResult {
     let mut result = OperationResult::default();
@@ -108,20 +136,37 @@ pub fn run_rename(
             return result;
         }
     };
+    let identities: Vec<_> = files
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            expected
+                .get(index)
+                .copied()
+                .flatten()
+                .or_else(|| path_identity(&file.path).ok())
+        })
+        .collect();
+    let result = move_files(
+        files,
+        &targets,
+        &identities,
+        cancel,
+        "Переименование",
+        recovery_root,
+        &mut emit,
+    );
+    let mut undo = RenameUndo::default();
     let identities: HashMap<_, _> = files
         .iter()
-        .zip(&targets)
-        .filter(|(file, target)| file.path != **target)
-        .take_while(|_| !cancel.is_cancelled())
-        .map(|(file, _)| (file.path.as_path(), path_identity(&file.path).ok()))
+        .zip(identities)
+        .map(|(file, identity)| (&file.path, identity))
         .collect();
-    let result = move_files(files, &targets, cancel, "Переименование", &mut emit);
-    let mut undo = RenameUndo::default();
     for (source, target) in &result.updated_files {
         undo.record(
             source,
             target,
-            identities.get(source.path.as_path()).copied().flatten(),
+            identities.get(&source.path).copied().flatten(),
         );
     }
     if !undo.is_empty() {
@@ -133,6 +178,15 @@ pub fn run_rename(
 pub fn run_rename_undo(
     undo: &RenameUndo,
     cancel: &Cancellation,
+    emit: impl FnMut(OperationEvent),
+) -> OperationResult {
+    run_rename_undo_with_recovery(undo, cancel, None, emit)
+}
+
+pub fn run_rename_undo_with_recovery(
+    undo: &RenameUndo,
+    cancel: &Cancellation,
+    recovery_root: Option<&Path>,
     mut emit: impl FnMut(OperationEvent),
 ) -> OperationResult {
     if let Err(error) = undo.check() {
@@ -149,11 +203,14 @@ pub fn run_rename_undo(
     for group in entries.chunk_by(|first, second| depth(first) == depth(second)) {
         let files: Vec<_> = group.iter().map(|entry| entry.current.clone()).collect();
         let targets: Vec<_> = group.iter().map(|entry| entry.original.clone()).collect();
+        let identities: Vec<_> = group.iter().map(|entry| entry.identity).collect();
         let batch = move_files(
             &files,
             &targets,
+            &identities,
             cancel,
             "Откат переименования",
+            recovery_root,
             |event| match event {
                 OperationEvent::Progress(value) => emit(OperationEvent::Progress(
                     ((completed * 100 + usize::from(value) * group.len()) / entries.len()) as u8,
@@ -175,15 +232,19 @@ pub fn run_rename_undo(
 fn move_files(
     files: &[OperationFile],
     targets: &[PathBuf],
+    identities: &[Option<PathIdentity>],
     cancel: &Cancellation,
     label: &str,
+    recovery_root: Option<&Path>,
     mut emit: impl FnMut(OperationEvent),
 ) -> OperationResult {
     let sources: Vec<_> = files.iter().map(|file| file.path.clone()).collect();
     let mut result = OperationResult::default();
-    match execute_batch(
+    match execute_batch_checked(
         &sources,
         targets,
+        recovery_root,
+        identities,
         || cancel.is_cancelled(),
         |index| {
             emit(OperationEvent::Status(format!(
@@ -223,18 +284,27 @@ fn move_files(
 }
 
 /// Итоговый результат может быть больше остальных сообщений.
-/// Пока исполнитель владеет транзакцией, он не ждёт освобождения буфера.
+/// Частые статусы могут пропускаться при заполнении буфера.
 pub fn start_operation(
     run: impl FnOnce(&Cancellation, &mut dyn FnMut(OperationEvent)) -> OperationResult + Send + 'static,
 ) -> io::Result<Worker<OperationEvent>> {
     let cancellation = Cancellation::default();
     let cancel = cancellation.clone();
-    let (sender, events) = mpsc::channel();
+    let (sender, events) = mpsc::sync_channel(256);
     let thread = thread::Builder::new()
         .name("multifora-operation".into())
         .spawn(move || {
             let mut emit = |event| {
-                if sender.send(event).is_err() {
+                let disconnected = match event {
+                    OperationEvent::Progress(_) | OperationEvent::Status(_) => {
+                        matches!(
+                            sender.try_send(event),
+                            Err(mpsc::TrySendError::Disconnected(_))
+                        )
+                    }
+                    _ => sender.send(event).is_err(),
+                };
+                if disconnected {
                     cancel.cancel();
                 }
             };

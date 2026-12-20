@@ -7,9 +7,7 @@ use multifora_core::{
     rename::validate_windows_name,
 };
 use multifora_platform::{
-    filesystem::{lexists, move_without_overwriting},
-    metadata::path_identity,
-    rename::RenameUndo,
+    filesystem::move_without_overwriting, metadata::path_identity, rename::RenameUndo,
 };
 
 use crate::queue::Queue;
@@ -34,16 +32,16 @@ pub(crate) fn manual_rename_recorded(
     }
     let source = OperationFile::from(&row.item);
     let target = source.folder.join(name);
-    if lexists(&target)? {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "Файл с таким именем уже существует",
-        ));
-    }
-    let identity = path_identity(&source.path).ok();
-    move_without_overwriting(&source.path, &target)?;
+    let identity = path_identity(&source.path)?;
+    move_without_overwriting(&source.path, &target).map_err(|error| {
+        if error.kind() == io::ErrorKind::AlreadyExists {
+            io::Error::new(error.kind(), "Файл с таким именем уже существует")
+        } else {
+            error
+        }
+    })?;
     let mut undo = RenameUndo::default();
-    undo.record(&source, &target, identity);
+    undo.record(&source, &target, Some(identity));
     let result = OperationResult {
         updated_files: vec![(source, target)],
         ..Default::default()
@@ -158,6 +156,12 @@ mod tests {
         assert!(manual_rename(&mut queue, id, "../escape.txt").is_err());
         assert_eq!(std::fs::read(&source).unwrap(), b"source");
         assert_eq!(std::fs::read(&taken).unwrap(), b"taken");
+        manual_rename(&mut queue, id, "SOURCE.txt").unwrap();
+        assert_eq!(queue.row(id).unwrap().item.name, "SOURCE.txt");
+        assert_eq!(
+            std::fs::read(temp.path().join("SOURCE.txt")).unwrap(),
+            b"source"
+        );
         manual_rename(&mut queue, id, "новое.txt").unwrap();
         assert_eq!(
             queue.row(id).unwrap().item.path,

@@ -9,7 +9,9 @@ pub use bridge::{CraftBridge, CraftOperation, CraftResult};
 pub use locator::{find_cli, EngineLocator, EngineRelease, Installation, ENGINES};
 pub use process::{execute_cli, CliOutput, CraftRunner, InstalledRunner};
 
-pub use operations::{run_craft, start_craft};
+pub use operations::{
+    run_craft, run_craft_with_recovery, run_craft_with_source_revisions, start_craft,
+};
 
 mod install;
 mod releases;

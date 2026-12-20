@@ -1,24 +1,32 @@
 //! Сетка страниц, фоновая загрузка и устойчивые идентификаторы страниц.
+mod preview;
+
 use super::{motion, theme};
 use eframe::egui;
 use multifora_app::{
     controller::Controller,
-    merge_preview::{sources, start_preview, PageOrder, PreviewEvent, PreviewJob, Source},
+    merge_preview::{PageOrder, PreviewJob, Source},
 };
-use multifora_core::{formats::supports_merge, merge::PageIndex};
+use multifora_core::merge::PageIndex;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::mpsc::TryRecvError,
-    time::{Duration, Instant},
+    sync::{
+        mpsc::{Receiver, SyncSender},
+        Arc,
+    },
+    time::Instant,
 };
 
 pub struct Pages {
-    signature: Vec<Source>,
+    signature: Arc<[Source]>,
     order: PageOrder,
     thumbnails: HashMap<PageIndex, Vec<u8>>,
     images: HashMap<PageIndex, egui::TextureHandle>,
     job: Option<PreviewJob>,
+    requests: Option<SyncSender<Vec<PageIndex>>>,
+    requested: HashSet<PageIndex>,
+    source_probe: Option<SourceProbe>,
     ready: bool,
     error: Option<String>,
     source_error: bool,
@@ -26,6 +34,11 @@ pub struct Pages {
     next_check: Instant,
     anchor: Option<PageIndex>,
     dragging: Option<PageIndex>,
+}
+
+struct SourceProbe {
+    paths: Arc<[PathBuf]>,
+    result: Receiver<std::io::Result<Arc<[Source]>>>,
 }
 
 fn index_before_move(from: usize, to: usize, index: usize) -> usize {
@@ -42,11 +55,14 @@ fn index_before_move(from: usize, to: usize, index: usize) -> usize {
 impl Default for Pages {
     fn default() -> Self {
         Self {
-            signature: Vec::new(),
+            signature: Arc::default(),
             order: PageOrder::default(),
             thumbnails: HashMap::new(),
             images: HashMap::new(),
             job: None,
+            requests: None,
+            requested: HashSet::new(),
+            source_probe: None,
             ready: false,
             error: None,
             source_error: false,
@@ -61,148 +77,15 @@ impl Pages {
     pub fn clear(&mut self) {
         *self = Self::default();
     }
-    fn paths(app: &Controller) -> Vec<PathBuf> {
-        app.queue
-            .selected_files(true, true)
-            .into_iter()
-            .filter(|file| supports_merge(&file.path))
-            .map(|file| file.path)
-            .collect()
-    }
-    pub fn sync(&mut self, app: &Controller, force: bool) {
-        if !force && Instant::now() < self.next_check {
-            return;
-        }
-        self.next_check = Instant::now() + Duration::from_secs(1);
-        let paths = Self::paths(app);
-        let signature = match sources(&paths) {
-            Ok(signature) => signature,
-            Err(error) => {
-                self.clear();
-                self.source_error = true;
-                self.error = Some(format!("Нет доступа к исходным документам: {error}"));
-                return;
-            }
-        };
-        if signature == self.signature && !self.source_error {
-            return;
-        }
-        let changed = signature
-            .iter()
-            .map(|s| &s.path)
-            .eq(self.signature.iter().map(|s| &s.path))
-            && (self.changed || !self.order.custom_order().is_empty());
-        self.clear();
-        self.changed = changed;
-        self.signature = signature;
-        if self.signature.is_empty() {
-            return;
-        }
-        match start_preview(app.resources.clone(), self.signature.clone()) {
-            Ok(job) => self.job = Some(job),
-            Err(error) => self.error = Some(error.to_string()),
-        }
-    }
-    pub fn busy(&self) -> bool {
-        self.job.is_some()
-    }
-
-    pub fn poll(&mut self) {
-        let Some(job) = self.job.as_ref() else {
-            return;
-        };
-        let mut finished = None;
-        for _ in 0..12 {
-            match job.events.try_recv() {
-                Ok(PreviewEvent::Page(page)) => {
-                    self.thumbnails.insert(page.index, page.png);
-                    self.order.pages.push(page.index);
-                }
-                Ok(PreviewEvent::Finished(result)) => {
-                    finished = Some(result.map_err(|error| error.to_string()));
-                    break;
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    finished = Some(Err("Предпросмотр прерван".into()));
-                    break;
-                }
-            }
-        }
-        if let Some(result) = finished {
-            self.job = None;
-            self.ready = result.is_ok() && !self.order.pages.is_empty();
-            if let Err(error) = result {
-                self.thumbnails.clear();
-                self.images.clear();
-                self.order = PageOrder::default();
-                self.error = Some(error);
-            }
-        }
-    }
-
-    fn image(&mut self, ctx: &egui::Context, page: PageIndex) -> Option<&egui::TextureHandle> {
-        match self.images.entry(page) {
-            std::collections::hash_map::Entry::Occupied(entry) => Some(entry.into_mut()),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let bytes = self.thumbnails.get(&page)?;
-                let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-                    .ok()?
-                    .into_rgba8();
-                let pixels = egui::ColorImage::from_rgba_unmultiplied(
-                    [image.width() as usize, image.height() as usize],
-                    image.as_raw(),
-                );
-                Some(entry.insert(ctx.load_texture(
-                    format!("merge-{page:?}"),
-                    pixels,
-                    egui::TextureOptions::LINEAR,
-                )))
-            }
-        }
-    }
-    pub fn order_for(&self, app: &Controller) -> Result<Vec<PageIndex>, String> {
-        if self.source_error {
-            return Err(self.error.clone().unwrap_or_default());
-        }
-        let current = sources(&Self::paths(app)).map_err(|error| error.to_string())?;
-        if current != self.signature {
-            return Err("Исходные файлы изменились. Обновите предпросмотр.".into());
-        }
-        if self.changed && self.job.is_some() {
-            return Err("Дождитесь обновления предпросмотра.".into());
-        }
-        if self.ready {
-            Ok(self.order.custom_order())
-        } else {
-            Ok(Vec::new())
-        }
-    }
-    pub fn matches_plan(&self, plan: &multifora_core::merge::MergePlan) -> bool {
-        self.signature.iter().map(|s| &s.path).eq(plan.paths.iter())
-            && self
-                .signature
-                .iter()
-                .map(|s| &s.stamp)
-                .eq(plan.source_stamps.iter())
-    }
     pub fn show(&mut self, ui: &mut egui::Ui, app: &Controller) {
         let palette = theme::Palette::new(!ui.visuals().dark_mode);
         if !self.ready || !ui.is_enabled() {
             self.dragging = None;
         }
         let can_retry = self.error.is_some() && !self.source_error;
-        if self.job.is_some() || can_retry {
-            ui.horizontal(|ui| {
-                if self.job.is_some() {
-                    ui.spinner();
-                    ui.label("Загрузка всех страниц");
-                }
-                if can_retry && ui.button("Повторить предпросмотр").clicked() {
-                    self.signature.clear();
-                    self.sync(app, true);
-                }
-            });
+        if can_retry && ui.button("Повторить предпросмотр").clicked() {
+            self.signature = Arc::default();
+            self.sync(app, true);
         }
         if let Some(error) = &self.error {
             ui.colored_label(
@@ -217,8 +100,14 @@ impl Pages {
         if self.changed {
             ui.colored_label(ui.visuals().warn_fg_color,"Исходные файлы изменились. Проверьте предпросмотр и заново выберите или переставьте страницы.");
         }
+        let loading_rect = (!self.ready && self.job.is_some())
+            .then(|| ui.available_rect_before_wrap().intersect(ui.clip_rect()));
         if self.order.pages.is_empty() {
-            ui.label("Добавьте PDF или DOCX для объединения.");
+            if let Some(rect) = loading_rect {
+                show_loading(ui, rect, palette);
+            } else if self.error.is_none() {
+                ui.label("Добавьте PDF или DOCX для объединения.");
+            }
             return;
         }
         ui.add_enabled_ui(self.ready, |ui| {
@@ -417,6 +306,7 @@ impl Pages {
                     self.images.retain(|page, _| {
                         visible_pages.contains(page) || self.dragging == Some(*page)
                     });
+                    self.request_visible(ui.ctx(), visible_pages);
                     drop_target
                 })
                 .inner;
@@ -470,6 +360,9 @@ impl Pages {
                 }
             }
         });
+        if let Some(rect) = loading_rect {
+            show_loading(ui, rect, palette);
+        }
     }
 
     fn paint_drag_preview(&self, ui: &egui::Ui, page: PageIndex, pointer: egui::Pos2, lift: f32) {
@@ -533,9 +426,140 @@ impl Pages {
     }
 }
 
+fn show_loading(ui: &mut egui::Ui, rect: egui::Rect, palette: theme::Palette) {
+    if !rect.is_positive() {
+        return;
+    }
+    ui.painter()
+        .rect_filled(rect, 6, palette.window.gamma_multiply(0.55));
+    let spinner_size = 28.0;
+    let content_height =
+        spinner_size + ui.spacing().item_spacing.y + ui.text_style_height(&egui::TextStyle::Body);
+    let mut overlay = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("merge_loading")
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Center)),
+    );
+    overlay.shrink_clip_rect(rect);
+    overlay.add_space(((rect.height() - content_height) / 2.0).max(0.0));
+    overlay.add(egui::Spinner::new().size(spinner_size));
+    overlay.label("Загрузка всех страниц");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use multifora_app::merge_preview::{sources, PreviewEvent};
+    use std::{sync::mpsc, time::Duration};
+
+    #[test]
+    fn visible_thumbnail_requests_drop_offscreen_data() {
+        let ctx = egui::Context::default();
+        let (sender, requested) = mpsc::sync_channel(1);
+        let mut pages = Pages {
+            requests: Some(sender),
+            ..Pages::default()
+        };
+        pages.thumbnails.insert((0, 0), vec![1]);
+        pages.request_visible(&ctx, HashSet::from([(0, 2), (0, 1)]));
+        assert_eq!(requested.try_recv().unwrap(), [(0, 1), (0, 2)]);
+        assert!(pages.thumbnails.is_empty());
+        pages.thumbnails.insert((0, 1), vec![1]);
+        pages.request_visible(&ctx, HashSet::from([(0, 1), (0, 3)]));
+        assert_eq!(requested.try_recv().unwrap(), [(0, 3)]);
+        assert!(pages.thumbnails.contains_key(&(0, 1)));
+    }
+
+    #[test]
+    fn loading_covers_the_preview_while_pages_arrive() {
+        use super::super::Desktop;
+        use multifora_app::merge_preview::Thumbnail;
+        use multifora_platform::{filesystem::ScratchDir, profile::Profile};
+
+        let ctx = egui::Context::default();
+        let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(scratch.path());
+        let resources = multifora_app::controller::Resources {
+            root: scratch.path().to_path_buf(),
+            engine_cache: scratch.path().to_path_buf(),
+        };
+        let mut controller = Controller::open(profile, resources).unwrap();
+        controller.queue.filter.page = multifora_app::queue::Page::Merge;
+        let path = scratch.path().join("input.pdf");
+        std::fs::write(&path, b"example").unwrap();
+        controller
+            .queue
+            .append(multifora_platform::metadata::read_file_item(&path, true).unwrap())
+            .unwrap();
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            controller,
+            vec![],
+            true,
+        );
+        desktop.pages.signature = sources(&[path]).unwrap().into();
+        desktop.pages.next_check = Instant::now() + Duration::from_secs(30);
+        let (sender, events) = std::sync::mpsc::channel();
+        desktop.pages.job = Some(PreviewJob {
+            events,
+            cancel: Default::default(),
+        });
+        let overlay_color = desktop.palette.window.gamma_multiply(0.55);
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut render = || {
+            let mut output = ctx.run_pass(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 550.0),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame)),
+            );
+            output.textures_delta.clear();
+            output.shapes
+        };
+        let loading_rect = |shapes: &[egui::epaint::ClippedShape]| {
+            shapes.iter().find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) if rect.fill == overlay_color => Some(rect.rect),
+                _ => None,
+            })
+        };
+        let text_position = |shapes: &[egui::epaint::ClippedShape], label| {
+            shapes.iter().position(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == label))
+        };
+
+        render();
+        let initial = render();
+        let rect = loading_rect(&initial).unwrap();
+        assert!(rect.left() > 176.0 && rect.width() > 600.0 && rect.height() > 300.0);
+        let label = text_position(&initial, "Загрузка всех страниц").unwrap();
+        if let egui::Shape::Text(text) = &initial[label].shape {
+            let bounds = text.visual_bounding_rect();
+            assert!((bounds.center().x - rect.center().x).abs() <= 2.0);
+            assert!((bounds.center().y - rect.center().y).abs() <= 30.0);
+        }
+
+        sender
+            .send(PreviewEvent::Page(Thumbnail {
+                index: (0, 0),
+                png: include_bytes!("../../../multifora-platform/tests/fixtures/other.png")
+                    .to_vec(),
+            }))
+            .unwrap();
+        let partial = render();
+        assert_eq!(loading_rect(&partial), Some(rect));
+        let page = text_position(&partial, "Страница 1").unwrap();
+        let overlay = partial.iter().position(|shape| matches!(&shape.shape, egui::Shape::Rect(shape) if shape.fill == overlay_color)).unwrap();
+        assert!(page < overlay);
+
+        sender.send(PreviewEvent::Finished(Ok(()))).unwrap();
+        let ready = render();
+        assert!(loading_rect(&ready).is_none());
+        assert!(text_position(&ready, "Страница 1").is_some());
+    }
 
     #[test]
     fn preview_order_matches_the_order_after_dropping() {
@@ -560,7 +584,7 @@ mod tests {
         let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../multifora-platform/tests/fixtures/other.png");
         let mut pages = Pages {
-            signature: sources(&[fixture]).unwrap(),
+            signature: sources(&[fixture]).unwrap().into(),
             ready: true,
             ..Pages::default()
         };

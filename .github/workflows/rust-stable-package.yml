@@ -1,0 +1,103 @@
+name: Stable Windows release candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  revision:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Проверить тег и коммит
+        shell: pwsh
+        run: |
+          $match = Select-String -LiteralPath Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$'
+          if ($match.Count -ne 1 -or $env:GITHUB_REF -ne ('refs/tags/v' + $match.Matches[0].Groups[1].Value)) {
+            throw 'Запустите workflow на теге vX.Y.Z, совпадающем с версией workspace.'
+          }
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+  quality:
+    needs: revision
+    uses: ./.github/workflows/rust-migration.yml
+  artcraft:
+    needs: revision
+    uses: ./.github/workflows/rust-artcraft-smoke.yml
+  security:
+    needs: revision
+    uses: ./.github/workflows/security.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+  package:
+    needs: [quality, artcraft, security]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    environment: production-signing
+    env:
+      MULTIFORA_PUBLISHER_SHA256: ${{ vars.MULTIFORA_PUBLISHER_SHA256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Проверить SHA и настроить Rust
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup override set stable
+      - name: Собрать EXE стабильного канала
+        shell: pwsh
+        run: |
+          ./scripts/build/build_rust_app.ps1 -Channel production
+          ./scripts/build/verify_rust_imports.ps1 -Executable dist/rust-release/Multifora/Multifora.exe
+      - name: Импортировать сертификат в хранилище изолированного runner
+        shell: pwsh
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.MULTIFORA_SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.MULTIFORA_SIGNING_PFX_PASSWORD }}
+        run: |
+          if (!$env:SIGNING_PFX_BASE64 -or !$env:SIGNING_PFX_PASSWORD) { throw 'Настройте сертификат подписания в production-signing.' }
+          $pfx = Join-Path $env:RUNNER_TEMP ("multifora-signing-" + [guid]::NewGuid() + ".pfx")
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+            $password = ConvertTo-SecureString $env:SIGNING_PFX_PASSWORD -AsPlainText -Force
+            $certs = @(Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My)
+            $signing = @($certs | Where-Object {
+              $_.HasPrivateKey -and $_.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -eq $env:MULTIFORA_PUBLISHER_SHA256
+            })
+            if ($signing.Count -ne 1) { throw 'Сертификат подписания не совпадает с закреплённым издателем.' }
+            "MULTIFORA_SIGNING_THUMBPRINT=$($signing[0].Thumbprint)" | Add-Content -LiteralPath $env:GITHUB_ENV
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+          }
+      - name: Подписать приложение, установщик и деинсталлятор
+        shell: pwsh
+        run: ./scripts/build/package_rust_preview.ps1 -Channel production -SigningThumbprint $env:MULTIFORA_SIGNING_THUMBPRINT
+      - name: Проверить установщик механизмом автообновления
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem 'dist/rust-release/installer/Multifora-Rust-Setup-*.exe')
+          if ($installers.Count -ne 1) { throw 'Ожидается один установщик.' }
+          cargo run --release --locked -p multifora-platform --example verify_update_signature -- $installers[0].FullName
+      - name: Проверить переносимый пакет и установленную версию
+        shell: pwsh
+        run: |
+          $env:MULTIFORA_TEST_OPENGL_DIR = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-stable-opengl')
+          . ./scripts/checks/windows/test_rust_gui.ps1
+          $portable = Join-Path $env:RUNNER_TEMP ('multifora-stable-' + [guid]::NewGuid())
+          Expand-Archive -LiteralPath dist/rust-release/Multifora-Rust-Win64.zip -DestinationPath $portable
+          Invoke-RustGuiTest (Join-Path $portable 'Multifora/Multifora.exe') (Join-Path $portable 'profile')
+          ./scripts/checks/windows/test_rust_installer.ps1 -Channel production
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Multifora-Stable-Windows-x64
+          path: |
+            dist/rust-release/*.zip
+            dist/rust-release/*.sha256
+            dist/rust-release/native-imports.txt
+            dist/rust-release/installer/Multifora-Rust-Setup-*.exe
+            dist/rust-release/installer/Multifora-Rust-Setup-*.sha256
+          if-no-files-found: error

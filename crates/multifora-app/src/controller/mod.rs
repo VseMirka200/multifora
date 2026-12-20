@@ -5,6 +5,7 @@ mod operation;
 mod resources;
 
 use std::{
+    cell::RefCell,
     collections::VecDeque,
     io,
     path::{Path, PathBuf},
@@ -28,14 +29,14 @@ use serde_json::{Map, Value};
 use crate::queue::{Page, Queue, Sort, SortColumn};
 
 use import::ImportJob;
-use operation::ActiveOperation;
+use operation::{ActiveOperation, EligibleRows};
 
 pub use crate::preview::output::{
     refresh_compression_preview, refresh_conversion_preview, source_formats,
 };
 pub use crate::queue::format_size;
 pub use import::{FolderMode, ImportSummary};
-pub use operation::PreparedOperation;
+pub use operation::{ConfirmedOperation, PreparedOperation};
 pub use resources::Resources;
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -60,6 +61,7 @@ pub struct Controller {
     scan: Option<ImportJob>,
     pending_imports: VecDeque<(Vec<PathBuf>, FolderMode)>,
     operation: Option<ActiveOperation>,
+    eligible: RefCell<Option<EligibleRows>>,
     rename_undo: RenameUndo,
 }
 
@@ -90,6 +92,13 @@ impl Controller {
                 error
             })
             .ok();
+        match multifora_platform::rename::recovery_reports(&profile.rename_recovery_directory()) {
+            Ok(reports) => startup_warnings.extend(reports.iter().map(|path| format!(
+                "Найден план прерванной файловой операции. Проверьте исходные, временные и конечные имена в {}",
+                path.display()
+            ))),
+            Err(error) => startup_warnings.push(format!("Не удалось прочитать планы восстановления: {error}")),
+        }
         let status = profile_error
             .clone()
             .or_else(|| startup_warnings.last().cloned())
@@ -112,6 +121,7 @@ impl Controller {
             scan: None,
             pending_imports: VecDeque::new(),
             operation: None,
+            eligible: RefCell::default(),
             rename_undo: RenameUndo::default(),
         };
         this.log("Запуск Мультифоры", "INFO");
@@ -170,7 +180,7 @@ impl Controller {
             job.worker.cancellation.cancel();
         }
         if let Some(job) = &self.operation {
-            job.worker.cancellation.cancel();
+            job.cancel();
         }
         if self.busy() {
             self.status = "Отмена операции".into();
@@ -218,7 +228,10 @@ impl Controller {
     }
 
     pub fn journal_text(&self) -> String {
-        self.journal.as_ref().map(Journal::read).unwrap_or_default()
+        self.journal
+            .as_ref()
+            .map(Journal::read_recent)
+            .unwrap_or_default()
     }
     pub fn export_journal(&self, destination: &Path) -> io::Result<PathBuf> {
         self.journal

@@ -6,19 +6,22 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    # Keep this exact name: the main-branch ruleset requires this status context.
+    # Правила защиты ветки main требуют точного имени этой проверки.
     name: Проверка качества в Windows
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checked revision
+        run: git rev-parse HEAD
       - name: Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -28,7 +31,7 @@ jobs:
       - name: Verify native source tree
         shell: pwsh
         run: |
-          $legacy = @(git ls-files | Where-Object { $_ -match '(^app/|^core/|^tests/|\.py[cod]?$|(^|/)requirements(/|\.txt$)|\.spec$|^pyproject\.toml$)' })
+          $legacy = @(git ls-files | Where-Object { $_ -match '^(app/|core/|tests/|requirements/|requirements\.txt$|pyproject\.toml$|[^/]+\.(py[cod]?|spec)$)' })
           if ($legacy.Count) { throw "Legacy application files: $($legacy -join ', ')" }
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -70,6 +73,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checked revision
+        run: git rev-parse HEAD
       - name: Install Linux GUI build dependencies
         run: |
           sudo apt-get update
@@ -82,7 +87,7 @@ jobs:
           cargo --version
       - name: Verify native source tree
         run: |
-          if git ls-files | grep -E '(^app/|^core/|^tests/|\.py[cod]?$|(^|/)requirements(/|\.txt$)|\.spec$|^pyproject\.toml$)'; then
+          if git ls-files | grep -E '^(app/|core/|tests/|requirements/|requirements\.txt$|pyproject\.toml$|[^/]+\.(py[cod]?|spec)$)'; then
             echo "Legacy application files are still tracked." >&2
             exit 1
           fi

@@ -1,5 +1,6 @@
 use eframe::egui::{self, RichText, Vec2};
 use multifora_platform::{
+    profile::Profile,
     updates::{self, Channel, PreparedInstaller, UpdateCheck},
     worker::Cancellation,
 };
@@ -17,6 +18,7 @@ enum Event {
     Check(io::Result<UpdateCheck>),
     Status(String),
     Download(io::Result<PreparedInstaller>),
+    Applied(io::Result<String>),
 }
 struct Job {
     events: Receiver<Event>,
@@ -35,10 +37,32 @@ pub struct Support {
     result: Option<UpdateCheck>,
     job: Option<Job>,
     silent: bool,
+    applying: bool,
+    pub applied: Option<io::Result<String>>,
 }
 impl Support {
     pub fn busy(&self) -> bool {
         self.job.is_some()
+    }
+    pub fn applying(&self) -> bool {
+        self.applying
+    }
+
+    pub fn apply(&mut self, installer: PreparedInstaller, profile: Profile) -> io::Result<()> {
+        let executable = std::env::current_exe()?;
+        let (sender, events) = mpsc::channel();
+        let cancel = Cancellation::default();
+        thread::Builder::new()
+            .name("multifora-update-apply".into())
+            .spawn(move || {
+                let result = multifora_platform::profile_backup::backup_before_update(&profile)
+                    .and_then(|_| installer.launch(&executable));
+                let _ = sender.send(Event::Applied(result));
+            })?;
+        self.feedback = "Резервное копирование профиля и проверка установщика".into();
+        self.applying = true;
+        self.job = Some(Job { events, cancel });
+        Ok(())
     }
     pub fn check(&mut self, silent: bool) -> io::Result<()> {
         if self.busy() {
@@ -151,9 +175,18 @@ impl Support {
                     }
                     break;
                 }
+                Ok(Event::Applied(result)) => {
+                    self.applied = Some(result);
+                    finished = true;
+                    break;
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.feedback = "Поток обновления прерван".into();
+                    if self.applying {
+                        self.applied =
+                            Some(Err(io::Error::other("Поток подготовки установки прерван")));
+                    }
                     finished = true;
                     break;
                 }
@@ -161,6 +194,7 @@ impl Support {
         }
         if finished {
             self.job = None;
+            self.applying = false;
         }
         installer
     }
@@ -199,7 +233,7 @@ impl Desktop {
                         ui.set_width(ui.available_width());
                         ui.label(&self.support_state.feedback);
                         if self.support_state.busy() {
-                            if ui.button("Отмена").clicked() {
+                            if !self.support_state.applying() && ui.button("Отмена").clicked() {
                                 self.support_state.cancel();
                             }
                             return;
@@ -212,6 +246,10 @@ impl Desktop {
                         let Ok(exe) = std::env::current_exe() else {
                             return;
                         };
+                        if !updates::publisher_configured() {
+                            ui.label("Проверка сертификата издателя не настроена в этой сборке.");
+                            return;
+                        }
                         if Channel::installed(&exe).is_some()
                             && ui
                                 .add_enabled(!self.app.busy(), egui::Button::new("Установить обновление"))

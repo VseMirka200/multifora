@@ -62,6 +62,9 @@ impl Profile {
     pub fn journal_path(&self) -> PathBuf {
         self.directory().join("logs").join(LOG_FILENAME)
     }
+    pub fn rename_recovery_directory(&self) -> PathBuf {
+        self.directory().join("rename-recovery")
+    }
     pub fn home(&self) -> &Path {
         &self.home
     }

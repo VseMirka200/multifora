@@ -1,4 +1,7 @@
-use multifora_app::{controller::PreparedOperation, queue::Page};
+use multifora_app::{
+    controller::{ConfirmedOperation, PreparedOperation},
+    queue::Page,
+};
 use multifora_core::{
     formats::Format,
     operations::{ConversionOutputMode, OperationRequest},
@@ -26,7 +29,10 @@ impl Desktop {
                 self.error(error);
             }
         } else {
-            self.dialog = Some(Dialog::Confirm(Some(prepared), message));
+            match ConfirmedOperation::capture(prepared) {
+                Ok(operation) => self.dialog = Some(Dialog::Confirm(Some(operation), message)),
+                Err(error) => self.error(error),
+            }
         }
     }
     pub(super) fn launch(&mut self) {
@@ -182,21 +188,35 @@ impl Desktop {
             Page::Home => {}
         }
     }
-    pub(super) fn launch_state(&self) -> (&'static str, bool) {
-        let counts = self.app.queue.counts();
-        let (label, ready) = match self.app.queue.filter.page {
-            Page::Rename => ("Переименовать", self.preview.can_start()),
+    pub(super) fn launch_state(&self) -> (&'static str, bool, usize) {
+        let (label, count, minimum) = match self.app.queue.filter.page {
+            Page::Rename => (
+                "Переименовать",
+                if self.preview.can_start() {
+                    self.preview.files.len()
+                } else {
+                    0
+                },
+                1,
+            ),
             Page::Convert => (
                 "Конвертировать",
-                self.target.is_some() && self.category.is_some() && counts.visible > 0,
+                self.conversion()
+                    .map_or(0, |request| self.app.conversion_count(&request)),
+                1,
             ),
-            Page::Compress => ("Сжать файлы", counts.visible > 0),
+            Page::Compress => (
+                "Сжать файлы",
+                self.app.compression_count(self.compression_kind),
+                1,
+            ),
             Page::Merge => (
                 "Объединить",
-                self.app.queue.selected_files(true, true).len() >= 2,
+                self.app.queue.selected_rows(true, true).0.len(),
+                2,
             ),
-            Page::Home => ("Обработка", false),
+            Page::Home => ("Обработка", 0, 1),
         };
-        (label, ready && !self.app.busy())
+        (label, count >= minimum && !self.app.busy(), count)
     }
 }

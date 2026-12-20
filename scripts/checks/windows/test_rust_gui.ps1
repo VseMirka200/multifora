@@ -24,7 +24,7 @@ function Invoke-RustGuiTest {
             }
             $env:GALLIUM_DRIVER = 'llvmpipe'
         }
-        $process = Start-Process -FilePath $Executable -ArgumentList $quoted -PassThru -RedirectStandardError $stderr
+        $process = Start-Process -FilePath $Executable -ArgumentList $quoted -WindowStyle Hidden -PassThru -RedirectStandardError $stderr
         # Удерживаем дескриптор процесса, чтобы прочитать ExitCode после закрытия окна.
         $null = $process.Handle
         if (-not $process.WaitForExit(60000)) {

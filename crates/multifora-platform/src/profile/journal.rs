@@ -1,11 +1,14 @@
 //! Текстовый журнал с миграцией из lods, ограничением памяти и экспортом.
-use crate::{filesystem::move_without_overwriting, profile::Profile};
+use crate::{
+    filesystem::{move_without_overwriting, AtomicOutput},
+    profile::Profile,
+};
 use jiff::Zoned;
 use std::{
     collections::VecDeque,
     ffi::OsString,
-    fs::{self, OpenOptions},
-    io::{self, Write},
+    fs::{self, File, OpenOptions},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -61,17 +64,20 @@ impl Journal {
         if message.is_empty() {
             return Ok(());
         }
-        let line = format_log_line_at(message, level, Zoned::now());
+        let mut line = format_log_line_at(message, level, Zoned::now());
         let mut lines = self.memory.lock().unwrap_or_else(|e| e.into_inner());
-        lines.push_back(line.clone());
+        line.push('\n');
+        let result = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+            .and_then(|mut file| file.write_all(line.as_bytes()));
+        line.pop();
+        lines.push_back(line);
         if self.max_lines != 0 && lines.len() > self.max_lines {
             lines.pop_front();
         }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)?;
-        file.write_all(format!("{line}\n").as_bytes())
+        result
     }
 
     pub fn read(&self) -> String {
@@ -82,12 +88,49 @@ impl Journal {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .iter()
-                .cloned()
+                .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join("\n")
                 .trim()
                 .to_owned(),
         }
+    }
+
+    /// Возвращает конец журнала с ограничением чтения по размеру.
+    pub fn read_recent(&self) -> String {
+        const LIMIT: u64 = 512 * 1024;
+        let read = || -> io::Result<String> {
+            let mut file = File::open(&self.path)?;
+            let length = file.metadata()?.len();
+            file.seek(SeekFrom::Start(length.saturating_sub(LIMIT)))?;
+            let mut data = Vec::new();
+            file.take(LIMIT).read_to_end(&mut data)?;
+            let start = if length > LIMIT {
+                data.iter()
+                    .position(|&byte| byte == b'\n')
+                    .map_or(0, |offset| offset + 1)
+            } else {
+                0
+            };
+            let text = String::from_utf8_lossy(&data[start..]);
+            Ok(if length > LIMIT {
+                format!(
+                    "Показаны последние записи. Полный журнал доступен при экспорте.\n\n{}",
+                    text.trim()
+                )
+            } else {
+                text.trim().to_owned()
+            })
+        };
+        read().unwrap_or_else(|_| {
+            self.memory
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
     }
 
     pub fn suggested_export_name() -> String {
@@ -99,13 +142,6 @@ impl Journal {
 
     /// Экспортирует журнал после явного выбора пути вызывающей стороной.
     pub fn export(&self, path: &Path) -> io::Result<PathBuf> {
-        let logs = self.read();
-        if logs.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Нет логов для сохранения.",
-            ));
-        }
         let target = if path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
@@ -116,7 +152,46 @@ impl Journal {
             name.push(".txt");
             PathBuf::from(name)
         };
-        fs::write(&target, format!("{logs}\n"))?;
+        let output = AtomicOutput::new(&target)?;
+        let file = File::create(output.path())?;
+        let mut writer = BufWriter::new(file);
+        let mut length = 0_u64;
+        let mut end = 0_u64;
+        let mut append = |text: &str| -> io::Result<()> {
+            let text = if length == 0 { text.trim_start() } else { text };
+            if !text.trim_end().is_empty() {
+                end = length + text.trim_end().len() as u64;
+            }
+            writer.write_all(text.as_bytes())?;
+            length += text.len() as u64;
+            Ok(())
+        };
+        if let Ok(file) = File::open(&self.path) {
+            let mut reader = BufReader::new(file);
+            let mut line = Vec::new();
+            while reader.read_until(b'\n', &mut line)? != 0 {
+                append(&String::from_utf8_lossy(&line))?;
+                line.clear();
+            }
+        } else {
+            let memory = self.memory.lock().unwrap_or_else(|e| e.into_inner());
+            for line in memory.iter() {
+                append(line)?;
+                append("\n")?;
+            }
+        }
+        if end == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Нет логов для сохранения.",
+            ));
+        }
+        writer.seek(SeekFrom::Start(end))?;
+        writer.write_all(b"\n")?;
+        writer.flush()?;
+        writer.get_ref().set_len(end + 1)?;
+        drop(writer);
+        output.publish(false)?;
         Ok(target)
     }
 }

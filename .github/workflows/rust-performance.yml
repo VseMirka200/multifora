@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [rust-migration]
-    paths: ['scripts/performance/**', '.github/workflows/rust-performance.yml', 'Cargo.toml', 'Cargo.lock']
+    paths: ['crates/**', 'assets/**', 'scripts/performance/**', '.github/workflows/rust-performance.yml', 'Cargo.toml', 'Cargo.lock']
 permissions:
   contents: read
 jobs:

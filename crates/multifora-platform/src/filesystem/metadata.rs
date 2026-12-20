@@ -133,6 +133,12 @@ fn file_identity(file: &File) -> io::Result<(u64, u128)> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PathIdentity(u64, u128);
 
+#[cfg(windows)]
+pub(super) fn identity_for_handle(file: &File) -> io::Result<PathIdentity> {
+    let (volume, id) = file_identity(file)?;
+    Ok(PathIdentity(volume, id))
+}
+
 /// Идентификатор самой записи, включая папки и ссылки.
 pub fn path_identity(path: &Path) -> io::Result<PathIdentity> {
     #[cfg(windows)]
@@ -144,8 +150,7 @@ pub fn path_identity(path: &Path) -> io::Result<PathIdentity> {
             .access_mode(0)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;
-        let (volume, id) = file_identity(&file)?;
-        Ok(PathIdentity(volume, id))
+        identity_for_handle(&file)
     }
     #[cfg(unix)]
     {

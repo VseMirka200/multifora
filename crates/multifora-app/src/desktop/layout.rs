@@ -110,17 +110,11 @@ impl Desktop {
         } else {
             0.0
         };
-        ACTION + status_height + result_height
+        let launch_height = ACTION + ui.text_style_height(&egui::TextStyle::Small) + spacing;
+        (ACTION + status_height + result_height).max(launch_height)
     }
 
     pub(super) fn footer(&mut self, ui: &mut egui::Ui) {
-        let counts = self.app.queue.counts();
-        let in_work = if counts.checked + counts.hidden_checked == 0 {
-            counts.visible
-        } else {
-            counts.checked
-        };
-        ui.small(format!("В работу: {in_work} {}", file_count_label(in_work)));
         ui.add(egui::Separator::default().spacing(theme::GAP));
 
         let icon = match self.app.queue.filter.page {
@@ -133,12 +127,32 @@ impl Desktop {
                 return;
             }
         };
-        let (label, enabled) = self.launch_state();
+        let (label, enabled, count) = self.launch_state();
         let label = format!("{label} (Enter)");
         let action_width = theme::icon_button_width(ui, &label);
+        let includes_folders = self.app.queue.filter.page == Page::Rename
+            && self.preview.files.iter().any(|file| !file.is_file);
+        let noun = file_count_label(count, includes_folders);
+        let verb = if matches!(noun, "файл" | "элемент") {
+            "Будет обработан"
+        } else {
+            "Будет обработано"
+        };
+        let count_label = format!("{verb} {count} {noun}");
+        let count_width = ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(
+                    count_label.clone(),
+                    egui::TextStyle::Small.resolve(ui.style()),
+                    self.palette.muted,
+                )
+                .size()
+                .x
+        });
+        let launch_width = action_width.max(count_width);
         let height = self.footer_controls_height(ui);
         let info_width =
-            (ui.available_width() - action_width - ui.spacing().item_spacing.x).max(0.0);
+            (ui.available_width() - launch_width - ui.spacing().item_spacing.x).max(0.0);
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
                 Vec2::new(info_width, height),
@@ -149,9 +163,10 @@ impl Desktop {
                 },
             );
             ui.allocate_ui_with_layout(
-                Vec2::new(action_width, height),
-                Layout::right_to_left(Align::Center),
+                Vec2::new(launch_width, height),
+                Layout::top_down(Align::Max),
                 |ui| {
+                    ui.small(count_label);
                     let button = theme::primary_button(ui, self.palette, icon, label, enabled)
                         .min_size(Vec2::new(action_width, ACTION));
                     if ui.add_enabled(enabled, button).clicked() {
@@ -245,10 +260,15 @@ impl Desktop {
     }
 }
 
-fn file_count_label(count: usize) -> &'static str {
+fn file_count_label(count: usize, includes_folders: bool) -> &'static str {
+    let forms = if includes_folders {
+        ["элемент", "элемента", "элементов"]
+    } else {
+        ["файл", "файла", "файлов"]
+    };
     match (count % 10, count % 100) {
-        (1, tail) if tail != 11 => "файл",
-        (2..=4, tail) if !(12..=14).contains(&tail) => "файла",
-        _ => "файлов",
+        (1, tail) if tail != 11 => forms[0],
+        (2..=4, tail) if !(12..=14).contains(&tail) => forms[1],
+        _ => forms[2],
     }
 }

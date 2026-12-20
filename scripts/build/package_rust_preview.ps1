@@ -1,10 +1,22 @@
-param([string]$InnoCompiler)
+param(
+    [string]$InnoCompiler,
+    [ValidateSet('preview','production')][string]$Channel = 'preview',
+    [string]$SigningThumbprint,
+    [string]$SignTool
+)
 
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '../..')
 try {
-    if (-not (Test-Path -LiteralPath 'dist/rust-migration/Multifora/Multifora.exe' -PathType Leaf)) {
+    $production = $Channel -eq 'production'
+    $output = if ($production) { 'dist/rust-release' } else { 'dist/rust-migration' }
+    $bundle = "$output/Multifora"
+    $exe = "$bundle/Multifora.exe"
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
         throw 'Build the Windows EXE with scripts/build/build_rust_app.ps1 first.'
+    }
+    if ((Get-Content -LiteralPath "$bundle/rust-release-channel.txt" -Raw).Trim() -ne $Channel) {
+        throw 'Маркер канала не совпадает с запрошенным пакетом.'
     }
     if (-not $InnoCompiler) {
         $InnoCompiler = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
@@ -17,12 +29,46 @@ try {
         Where-Object name -eq 'multifora-app' | Select-Object -ExpandProperty version
     if (-not $version) { throw 'Could not read the multifora-app version.' }
 
-    & (Resolve-Path -LiteralPath $InnoCompiler).Path /Qp "/DMyAppVersion=$version" scripts/build/rust_installer.iss
+    $innoArgs = @('/Qp', "/DMyAppVersion=$version")
+    $stem = if ($production) { 'Multifora-Rust' } else { 'Multifora-Rust-Preview' }
+    $installer = "$output/installer/$stem-Setup-$version.exe"
+    if ($production) {
+        if ($env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$' -or $SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$') {
+            throw 'Для стабильного пакета нужны SHA-256 издателя и отпечаток сертификата в хранилище Windows.'
+        }
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Нужна стабильная версия X.Y.Z.' }
+        if (-not $SignTool) {
+            $SignTool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -File |
+                Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+        }
+        $signer = (Resolve-Path -LiteralPath $SignTool).Path
+        $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$SigningThumbprint"
+        $pin = $certificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+        if ($pin -ne $env:MULTIFORA_PUBLISHER_SHA256 -or -not $certificate.HasPrivateKey) {
+            throw 'Сертификат подписания не соответствует издателю сборки.'
+        }
+        $signArgs = @('sign','/sha1',$SigningThumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256')
+        & $signer @signArgs $exe
+        if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать приложение.' }
+        $innoArgs += '/DProduction'
+        $innoArgs += ('-smultifora=$q' + $signer + '$q ' + ($signArgs -join ' ') + ' $f')
+    }
+    & (Resolve-Path -LiteralPath $InnoCompiler).Path @innoArgs scripts/build/rust_installer.iss
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
-    $zip = 'dist/rust-migration/Multifora-Rust-Preview-Win64.zip'
-    Compress-Archive -Path 'dist/rust-migration/Multifora' -DestinationPath $zip -Force
-    foreach ($path in "dist/rust-migration/Multifora/Multifora.exe", $zip, "dist/rust-migration/installer/Multifora-Rust-Preview-Setup-$version.exe") {
+    if ($production) {
+        foreach ($signed in $exe, $installer) {
+            & $signer verify /pa /tw $signed
+            if ($LASTEXITCODE -ne 0) { throw "Подпись не прошла проверку: $signed" }
+            $signature = Get-AuthenticodeSignature -FilePath $signed
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $pin) {
+                throw "Неожиданный издатель: $signed"
+            }
+        }
+    }
+    $zip = "$output/$stem-Win64.zip"
+    Compress-Archive -LiteralPath $bundle -DestinationPath $zip -Force
+    foreach ($path in $exe, $zip, $installer) {
         $file = Get-Item -LiteralPath $path
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($file.Name)" | Set-Content -Encoding ascii -LiteralPath ($file.FullName + '.sha256')

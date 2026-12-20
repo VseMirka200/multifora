@@ -53,16 +53,19 @@ pub fn migrate_rename_rule(
         data.insert(field.into(), value);
         rule = name.into();
     }
+    let mut folded = casefold(&rule);
     for mode in NUMBERING_MODES {
-        if casefold(&rule) == casefold(mode) {
+        if folded == casefold(mode) {
             rule = "Нумерация".into();
+            folded.clear();
+            folded.push_str("нумерация");
             data.insert("numbering_mode".into(), Value::from(mode));
             break;
         }
     }
     if let Some(name) = RENAME_RULES
         .into_iter()
-        .find(|name| casefold(name) == casefold(&rule))
+        .find(|name| casefold(name) == folded)
     {
         rule = name.into();
         data.retain(|key, value| match key.as_str() {

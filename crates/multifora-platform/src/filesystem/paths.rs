@@ -61,15 +61,16 @@ fn prefix(value: &[u16], prefix: &str) -> bool {
 /// Обычное и длинное написание пути Windows обозначают один объект,
 /// пока префикс длинного пути не меняет интерпретацию компонентов.
 #[cfg(windows)]
-fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
-    let tail = if prefix(&value, r"\\?\UNC\") || prefix(&value, r"\\?\unc\") {
-        &value[8..]
+fn strip_safe_verbatim(mut value: Vec<u16>) -> Vec<u16> {
+    let unc = prefix(&value, r"\\?\UNC\") || prefix(&value, r"\\?\unc\");
+    let start = if unc {
+        8
     } else if prefix(&value, r"\\?\") && value.get(5) == Some(&58) && value.get(6) == Some(&92) {
-        &value[4..]
+        4
     } else {
         return value;
     };
-    if tail.split(|unit| *unit == 92).any(|component| {
+    if value[start..].split(|unit| *unit == 92).any(|component| {
         component
             .last()
             .is_some_and(|last| *last == 32 || *last == 46)
@@ -77,11 +78,10 @@ fn strip_safe_verbatim(value: Vec<u16>) -> Vec<u16> {
     }) {
         return value;
     }
-    if prefix(&value, r"\\?\UNC\") || prefix(&value, r"\\?\unc\") {
-        [vec![92, 92], tail.to_vec()].concat()
-    } else {
-        tail.to_vec()
-    }
+    let keep = if unc { 2 } else { 0 };
+    value.copy_within(start.., keep);
+    value.truncate(value.len() - start + keep);
+    value
 }
 
 /// Перед полной свёрткой регистра применяет инвариантное понижение регистра Windows.
@@ -152,6 +152,7 @@ fn fold_wide(value: &[u16]) -> Vec<u16> {
     let mut buffer = String::new();
     for decoded in char::decode_utf16(value.iter().copied()) {
         match decoded {
+            Ok(ch) if ch.is_ascii() => result.push(u16::from((ch as u8).to_ascii_lowercase())),
             Ok(ch) => {
                 buffer.clear();
                 multifora_core::unicode::push_casefold(ch, &mut buffer);
@@ -170,12 +171,19 @@ pub fn normalized_path_key(path: &Path) -> io::Result<PathKey> {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStringExt;
-        let value = strip_safe_verbatim(encode(&full));
-        let separators: Vec<_> = value
-            .into_iter()
-            .map(|u| if u == 47 { 92 } else { u })
-            .collect();
-        let lower = invariant_lower(&separators)?;
+        let mut value = strip_safe_verbatim(encode(&full));
+        for unit in &mut value {
+            if *unit == 47 {
+                *unit = 92;
+            }
+        }
+        if value.iter().all(|&unit| unit <= 127) {
+            for unit in &mut value {
+                *unit = u16::from((*unit as u8).to_ascii_lowercase());
+            }
+            return Ok(PathKey(OsString::from_wide(&value)));
+        }
+        let lower = invariant_lower(&value)?;
         Ok(PathKey(OsString::from_wide(&fold_wide(&lower))))
     }
     #[cfg(unix)]
@@ -232,4 +240,51 @@ pub(crate) fn wide_api_path(path: &Path) -> io::Result<Vec<u16>> {
     };
     result.push(0);
     Ok(result)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_verbatim_prefix_in_place_only_for_safe_components() {
+        for (original, expected) in [
+            (r"\\?\C:\Документы\отчёт.pdf", r"C:\Документы\отчёт.pdf"),
+            (
+                r"\\?\UNC\сервер\папка\отчёт.pdf",
+                r"\\сервер\папка\отчёт.pdf",
+            ),
+            (r"\\?\unc\server\share\file.pdf", r"\\server\share\file.pdf"),
+            (r"\\?\C:\папка.\отчёт.pdf", r"\\?\C:\папка.\отчёт.pdf"),
+            (r"\\?\C:\папка \отчёт.pdf", r"\\?\C:\папка \отчёт.pdf"),
+            (r"\\?\C:\папка/отчёт.pdf", r"\\?\C:\папка/отчёт.pdf"),
+            (r"C:\папка\отчёт.pdf", r"C:\папка\отчёт.pdf"),
+        ] {
+            let path: Vec<u16> = original.encode_utf16().collect();
+            let allocation = path.as_ptr();
+            let normalized = strip_safe_verbatim(path);
+            assert_eq!(
+                normalized,
+                expected.encode_utf16().collect::<Vec<_>>(),
+                "{original}"
+            );
+            assert_eq!(normalized.as_ptr(), allocation, "{original}");
+        }
+    }
+
+    #[test]
+    fn ascii_path_key_agrees_with_windows_invariant_mapping() {
+        // Включаем префиксы, разделители и служебные символы ASCII, кроме NUL.
+        let ascii: Vec<u16> = (1..=127).collect();
+        let expected = fold_wide(&invariant_lower(&ascii).unwrap());
+        let actual: Vec<_> = ascii
+            .iter()
+            .map(|&unit| u16::from((unit as u8).to_ascii_lowercase()))
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(
+            normalized_path_key(Path::new(r"C:\TEMP\Folder\REPORT.XLSX")).unwrap(),
+            normalized_path_key(Path::new("c:/temp/folder/report.xlsx")).unwrap(),
+        );
+    }
 }

@@ -21,7 +21,7 @@ impl fmt::Display for WindowsNameError {
             Self::EmptyOrSpecial => "пустое или служебное имя",
             Self::ForbiddenCharacter => "имя содержит запрещённые Windows символы",
             Self::TrailingSpaceOrDot => "имя оканчивается пробелом или точкой",
-            Self::TooLong => "имя длиннее 255 символов",
+            Self::TooLong => "имя длиннее 255 кодовых единиц UTF-16",
             Self::Reserved => "имя зарезервировано Windows",
         })
     }
@@ -29,8 +29,8 @@ impl fmt::Display for WindowsNameError {
 
 impl Error for WindowsNameError {}
 
-/// Сохраняет порядок проверок и ограничивает длину в скалярных значениях Unicode.
-/// При записи дополнительно действуют ограничения файловой системы, включая длину в UTF-16.
+/// Проверяет ограничения Win32 на отдельный компонент пути.
+/// На конкретном томе может действовать более строгий предел.
 pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
     use WindowsNameError::*;
     if name.is_empty() || matches!(name, "." | "..") {
@@ -44,7 +44,7 @@ pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
     if name.ends_with([' ', '.']) {
         return Err(TrailingSpaceOrDot);
     }
-    if name.chars().count() > 255 {
+    if name.encode_utf16().count() > 255 {
         return Err(TooLong);
     }
     let stem = name
@@ -53,13 +53,35 @@ pub fn validate_windows_name(name: &str) -> Result<(), WindowsNameError> {
         .unwrap_or("")
         .trim_end_matches([' ', '.']);
     let stem = stem.to_uppercase();
-    let bytes = stem.as_bytes();
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (bytes.len() == 4
-            && matches!(&bytes[..3], b"COM" | b"LPT")
-            && (b'1'..=b'9').contains(&bytes[3]))
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
     {
         return Err(Reserved);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_device_names_and_utf16_length() {
+        for name in ["COM¹.txt", "lpt²", "LPT³.txt"] {
+            assert_eq!(validate_windows_name(name), Err(WindowsNameError::Reserved));
+        }
+        assert!(validate_windows_name(&format!("{}x", "😀".repeat(127))).is_ok());
+        assert_eq!(
+            validate_windows_name(&"😀".repeat(128)),
+            Err(WindowsNameError::TooLong)
+        );
+    }
 }

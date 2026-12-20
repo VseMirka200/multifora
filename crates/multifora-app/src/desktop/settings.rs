@@ -2,7 +2,24 @@ use super::{theme, Desktop};
 use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::engine_settings::Action;
+use multifora_core::settings::SavedSettings;
 use multifora_platform::craft::ENGINES;
+
+fn settings_switches(settings: &SavedSettings) -> [bool; 11] {
+    [
+        settings.disable_warning_dialogs,
+        settings.skip_copy_confirmations,
+        settings.auto_check_updates,
+        settings.auto_clear_enabled,
+        settings.auto_clear_for("rename"),
+        settings.auto_clear_for("convert"),
+        settings.auto_clear_for("compress"),
+        settings.auto_update_engines,
+        settings.desktop_shortcut,
+        settings.start_menu_shortcut,
+        settings.windows_context_menu,
+    ]
+}
 
 fn section(
     ui: &mut egui::Ui,
@@ -67,7 +84,8 @@ fn switch_row(
 
 impl Desktop {
     pub(super) fn settings_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let before = self.app.settings.clone();
+        let before = settings_switches(&self.app.settings);
+        let mut theme_changed = false;
         let p = self.palette;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(theme::SIDEBAR_WIDTH, 0.0), Layout::top_down(Align::Min), |ui| {
@@ -121,8 +139,9 @@ impl Desktop {
                                         (preview_rect.bottom() + rect.bottom()) / 2.0,
                                     );
                                     column.painter().text(label_center, egui::Align2::CENTER_CENTER, label, egui::TextStyle::Small.resolve(column.style()), if selected { p.accent } else { p.text });
-                                    if response.clicked() {
+                                    if response.clicked() && !selected {
                                         self.app.settings.theme_mode = id.into();
+                                        theme_changed = true;
                                     }
                                 }
                             });
@@ -143,9 +162,9 @@ impl Desktop {
                             ui.add_enabled_ui(self.app.settings.auto_clear_enabled, |ui| {
                                 ui.label("После каких операций очищать очередь");
                                 for (id,label) in [("rename","Переименование"),("convert","Конвертация"),("compress","Сжатие")] {
-                                    let mut value=self.app.settings.auto_clear_by_operation.get(id).and_then(serde_json::Value::as_bool).unwrap_or(false);
+                                    let mut value=self.app.settings.auto_clear_for(id);
                                     if ui.add(theme::checkbox(&mut value, label)).changed() {
-                                        self.app.settings.auto_clear_by_operation.insert(id.into(),value.into());
+                                        self.app.settings.set_auto_clear_for(id,value);
                                     }
                                 }
                             });
@@ -154,16 +173,16 @@ impl Desktop {
                     2 => self.windows_settings(ui),
                     _ => self.engine_settings(ui),
                 }
-                    if before != self.app.settings && !self.app.status.is_empty() {
+                    if (theme_changed || before != settings_switches(&self.app.settings)) && !self.app.status.is_empty() {
                         ui.label(RichText::new(&self.app.status).small().color(p.muted));
                     }
                 });
             });
         });
-        if before.theme_mode != self.app.settings.theme_mode {
+        if theme_changed {
             self.palette = theme::apply(ctx, &self.app.settings.theme_mode);
         }
-        if before != self.app.settings {
+        if theme_changed || before != settings_switches(&self.app.settings) {
             self.save();
         }
     }

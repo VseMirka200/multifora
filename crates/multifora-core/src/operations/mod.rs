@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     files::{FileItem, OperationFile},
-    formats::{Category, CompressionKind, Format},
+    formats::{route, Category, CompressionKind, Format, Route},
 };
 use merge::{FileStamp, MergeRequest};
 
@@ -114,6 +114,24 @@ pub struct ConversionRequest {
     pub page_exports: Vec<PageExportProgress>,
 }
 
+impl ConversionRequest {
+    pub fn accepts_source(&self, path: &Path) -> bool {
+        self.source_format
+            .is_none_or(|format| format.matches_path(path))
+    }
+
+    pub fn route(&self, path: &Path) -> Option<Route> {
+        let format = Format::from_path(path)?;
+        if self
+            .source_format
+            .is_some_and(|expected| expected != format)
+        {
+            return None;
+        }
+        route(format, self.target_format, Some(self.conversion_type))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompressionRequest {
     pub level: u8,
@@ -123,6 +141,32 @@ pub struct CompressionRequest {
     pub image_output_mode: ImageOutputMode,
     pub image_output_dir: PathBuf,
     pub pdf_output_dir: PathBuf,
+}
+
+impl CompressionRequest {
+    pub fn replaces_source(&self) -> bool {
+        match self.compression_type {
+            CompressionKind::Image => self.image_output_mode == ImageOutputMode::Replace,
+            CompressionKind::Pdf => self.replace_pdf,
+        }
+    }
+
+    pub fn directory<'a>(&'a self, source: &'a Path) -> &'a Path {
+        match self.compression_type {
+            CompressionKind::Image
+                if self.image_output_mode == ImageOutputMode::Custom
+                    && !self.image_output_dir.as_os_str().is_empty() =>
+            {
+                &self.image_output_dir
+            }
+            CompressionKind::Pdf
+                if !self.replace_pdf && !self.pdf_output_dir.as_os_str().is_empty() =>
+            {
+                &self.pdf_output_dir
+            }
+            _ => source,
+        }
+    }
 }
 
 /// Параметры операции, передаваемые фоновому исполнителю.

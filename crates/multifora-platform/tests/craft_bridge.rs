@@ -409,6 +409,22 @@ fn child_process_fixture() {
 }
 
 #[test]
+#[ignore]
+fn process_with_child_fixture() {
+    let exe = std::env::current_exe().unwrap();
+    let mut child = std::process::Command::new(exe)
+        .args([
+            "--ignored",
+            "--exact",
+            "child_process_fixture",
+            "--nocapture",
+        ])
+        .spawn()
+        .unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
 fn real_process_drains_both_pipes_and_times_out() {
     let executable = std::env::current_exe().unwrap();
     let args = [
@@ -444,6 +460,34 @@ fn real_process_drains_both_pipes_and_times_out() {
     let error = execute_cli(&executable, &args, Duration::from_secs(5), &cancel).unwrap_err();
     thread.join().unwrap();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+}
+
+#[test]
+fn cancellation_applies_to_cli_with_a_child_process() {
+    let executable = std::env::current_exe().unwrap();
+    let args = [
+        "--ignored",
+        "--exact",
+        "process_with_child_fixture",
+        "--nocapture",
+    ]
+    .map(OsString::from);
+    let output = execute_cli(
+        &executable,
+        &args,
+        Duration::from_secs(10),
+        &Cancellation::default(),
+    )
+    .unwrap();
+    assert!(output.stdout.contains("stdout fixture"));
+    let error = execute_cli(
+        &executable,
+        &args,
+        Duration::from_millis(100),
+        &Cancellation::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
 }
 
 use multifora_core::{

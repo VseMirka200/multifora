@@ -2,15 +2,16 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    fs::{self, File},
     hash::Hash,
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use multifora_core::{files::OperationFile, operations::OperationResult};
 
 use crate::{
-    filesystem::{lexists, move_without_overwriting, temporary_sibling, MAX_TEMP_ATTEMPTS},
+    filesystem::{lexists, move_checked, temporary_sibling, AtomicOutput, MAX_TEMP_ATTEMPTS},
     metadata::{path_identity, PathIdentity},
     paths::{absolute_path, normalized_path_key},
 };
@@ -24,7 +25,7 @@ pub struct RenameUndo {
 pub(crate) struct RenameChange {
     pub current: OperationFile,
     pub original: PathBuf,
-    identity: Option<PathIdentity>,
+    pub(crate) identity: Option<PathIdentity>,
 }
 
 impl RenameUndo {
@@ -139,22 +140,75 @@ pub struct RenameOutcome {
     pub cancelled: bool,
 }
 
-fn move_to_temporary(source: &Path) -> io::Result<PathBuf> {
+fn temporary_path(source: &Path) -> io::Result<PathBuf> {
     let folder = source.parent().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "rename source has no parent")
     })?;
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let candidate = temporary_sibling(folder);
-        match move_without_overwriting(source, &candidate) {
-            Ok(()) => return Ok(candidate),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
+        if !lexists(&candidate)? {
+            return Ok(candidate);
         }
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
         "cannot find a temporary rename path",
     ))
+}
+
+pub(crate) fn write_recovery(
+    root: &Path,
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    temporary: &[Option<PathBuf>],
+) -> io::Result<PathBuf> {
+    fs::create_dir_all(root)?;
+    let report = temporary_path(&root.join("report"))?.with_extension("rename.json");
+    let output = AtomicOutput::new(&report)?;
+    let mut file = File::create(output.path())?;
+    let entries = sources
+        .iter()
+        .zip(targets)
+        .zip(temporary)
+        .filter_map(|((source, target), temp)| {
+            temp.as_ref().map(|temp| {
+                serde_json::json!({
+                    "source": source.to_string_lossy(),
+                    "temporary": temp.to_string_lossy(),
+                    "target": target.to_string_lossy(),
+                })
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::to_writer_pretty(&mut file, &entries)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    drop(file);
+    output.publish(false)?;
+    Ok(report)
+}
+
+/// Находит планы, которые могли остаться после аварийного завершения приложения.
+pub fn recovery_reports(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut reports = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_file()
+            && entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".rename.json")
+        {
+            reports.push(entry.path());
+        }
+    }
+    reports.sort();
+    Ok(reports)
 }
 
 /// Независимые переименования сохраняют выполненные изменения при отмене.
@@ -165,6 +219,18 @@ pub fn rename_batch<K: Eq + Hash>(
     sources: &[PathBuf],
     targets: &[PathBuf],
     key: impl Fn(&Path) -> io::Result<K>,
+    cancelled: impl FnMut() -> bool,
+    on_done: impl FnMut(usize),
+) -> io::Result<RenameOutcome> {
+    rename_batch_inner(sources, targets, key, None, &[], cancelled, on_done)
+}
+
+fn rename_batch_inner<K: Eq + Hash>(
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    key: impl Fn(&Path) -> io::Result<K>,
+    recovery_root: Option<&Path>,
+    expected: &[Option<PathIdentity>],
     mut cancelled: impl FnMut() -> bool,
     mut on_done: impl FnMut(usize),
 ) -> io::Result<RenameOutcome> {
@@ -184,6 +250,23 @@ pub fn rename_batch<K: Eq + Hash>(
         .collect();
     let vacated: HashSet<_> = moves.iter().map(|(source, _)| source).collect();
     let dependent = moves.iter().any(|(_, target)| vacated.contains(target));
+    let identities: Vec<_> = sources
+        .iter()
+        .enumerate()
+        .map(|(index, source)| {
+            expected
+                .get(index)
+                .copied()
+                .flatten()
+                .map_or_else(|| path_identity(source), Ok)
+        })
+        .collect();
+    let move_entry = |index: usize, source: &Path, target: &Path| {
+        let identity = identities[index]
+            .as_ref()
+            .map_err(|error| io::Error::new(error.kind(), error.to_string()))?;
+        move_checked(source, target, *identity)
+    };
     let mut outcome = RenameOutcome::default();
     if !dependent {
         for (index, (source, target)) in sources.iter().zip(targets).enumerate() {
@@ -191,7 +274,7 @@ pub fn rename_batch<K: Eq + Hash>(
                 outcome.cancelled = true;
                 break;
             }
-            match move_without_overwriting(source, target) {
+            match move_entry(index, source, target) {
                 Ok(()) => outcome.successes.push((index, target.clone())),
                 Err(error) => outcome.errors.push((index, error)),
             }
@@ -200,19 +283,31 @@ pub fn rename_batch<K: Eq + Hash>(
         return Ok(outcome);
     }
 
+    let planned = sources
+        .iter()
+        .zip(targets)
+        .map(|(source, target)| {
+            (source != target)
+                .then(|| temporary_path(source))
+                .transpose()
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let recovery = recovery_root
+        .map(|root| write_recovery(root, sources, targets, &planned))
+        .transpose()?;
     let mut temporary = vec![None; sources.len()];
     let mut placed = Vec::new();
     let mut failure = None;
-    for (index, (source, target)) in sources.iter().zip(targets).enumerate() {
+    for (index, (source, target)) in sources.iter().zip(planned).enumerate() {
         if cancelled() {
             outcome.cancelled = true;
             break;
         }
-        if source == target {
+        let Some(target) = target else {
             continue;
-        }
-        match move_to_temporary(source) {
-            Ok(path) => temporary[index] = Some(path),
+        };
+        match move_entry(index, source, &target) {
+            Ok(()) => temporary[index] = Some(target),
             Err(error) => {
                 failure = Some((index, error));
                 break;
@@ -227,7 +322,7 @@ pub fn rename_batch<K: Eq + Hash>(
                 break;
             }
             if let Some(path) = &temporary[index] {
-                match move_without_overwriting(path, target) {
+                match move_entry(index, path, target) {
                     Ok(()) => placed.push(index),
                     Err(error) => {
                         failure = Some((index, error));
@@ -241,18 +336,20 @@ pub fn rename_batch<K: Eq + Hash>(
     }
 
     if failure.is_none() && !outcome.cancelled {
+        remove_recovery(recovery, &mut outcome);
         return Ok(outcome);
     }
     if let Some(error) = failure {
         outcome.errors.push(error);
     }
+    let initial_errors = outcome.errors.len();
 
     // Сначала освобождаем конечные пути для восстановления исходных имён.
     outcome.successes.clear();
     let mut remaining_targets = HashSet::new();
     for index in placed.into_iter().rev() {
         if let Some(path) = &temporary[index] {
-            if let Err(error) = move_without_overwriting(&targets[index], path) {
+            if let Err(error) = move_entry(index, &targets[index], path) {
                 outcome.errors.push((index, error));
                 remaining_targets.insert(index);
             }
@@ -262,7 +359,7 @@ pub fn rename_batch<K: Eq + Hash>(
         if let Some(path) = temp {
             match lexists(path) {
                 Ok(false) => {}
-                Ok(true) => match move_without_overwriting(path, &sources[index]) {
+                Ok(true) => match move_entry(index, path, &sources[index]) {
                     Ok(()) => *temp = None,
                     Err(error) => outcome.errors.push((index, error)),
                 },
@@ -277,14 +374,37 @@ pub fn rename_batch<K: Eq + Hash>(
             temp.as_ref()
         };
         if let Some(path) = actual {
-            match lexists(path) {
-                Ok(true) => outcome.successes.push((index, path.clone())),
-                Ok(false) => {}
+            match path_identity(path) {
+                Ok(identity) if identities[index].as_ref().ok() == Some(&identity) => {
+                    outcome.successes.push((index, path.clone()));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                 Err(error) => outcome.errors.push((index, error)),
             }
         }
     }
+    if outcome.successes.is_empty() && outcome.errors.len() == initial_errors {
+        remove_recovery(recovery, &mut outcome);
+    }
     Ok(outcome)
+}
+
+fn remove_recovery(recovery: Option<PathBuf>, outcome: &mut RenameOutcome) {
+    if let Some(path) = recovery {
+        if let Err(error) = fs::remove_file(&path) {
+            outcome.errors.push((
+                0,
+                io::Error::new(
+                    error.kind(),
+                    format!(
+                        "Не удалось очистить план восстановления {}: {error}",
+                        path.display()
+                    ),
+                ),
+            ));
+        }
+    }
 }
 
 /// Проверяет пакет с теми же правилами сравнения путей, что и исполнитель.
@@ -317,6 +437,27 @@ pub fn execute_batch(
     cancelled: impl FnMut() -> bool,
     on_done: impl FnMut(usize),
 ) -> io::Result<RenameOutcome> {
+    execute_batch_with_recovery(sources, targets, None, cancelled, on_done)
+}
+
+pub(crate) fn execute_batch_with_recovery(
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    recovery_root: Option<&Path>,
+    cancelled: impl FnMut() -> bool,
+    on_done: impl FnMut(usize),
+) -> io::Result<RenameOutcome> {
+    execute_batch_checked(sources, targets, recovery_root, &[], cancelled, on_done)
+}
+
+pub(crate) fn execute_batch_checked(
+    sources: &[PathBuf],
+    targets: &[PathBuf],
+    recovery_root: Option<&Path>,
+    expected: &[Option<PathIdentity>],
+    cancelled: impl FnMut() -> bool,
+    on_done: impl FnMut(usize),
+) -> io::Result<RenameOutcome> {
     let sources = sources
         .iter()
         .map(|p| crate::paths::absolute_path(p))
@@ -325,11 +466,80 @@ pub fn execute_batch(
         .iter()
         .map(|p| crate::paths::absolute_path(p))
         .collect::<io::Result<Vec<_>>>()?;
-    rename_batch(
+    rename_batch_inner(
         &sources,
         &targets,
         crate::paths::normalized_path_key,
+        recovery_root,
+        expected,
         cancelled,
         on_done,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rollback_leaves_a_concurrently_replaced_destination_alone() {
+        let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let first = scratch.path().join("first.txt");
+        let second = scratch.path().join("second.txt");
+        let saved = scratch.path().join("saved.txt");
+        fs::write(&first, b"first").unwrap();
+        fs::write(&second, b"second").unwrap();
+        let recovery = scratch.path().join("recovery");
+        let cancel = std::cell::Cell::new(false);
+        let result = execute_batch_with_recovery(
+            &[first.clone(), second.clone()],
+            &[second.clone(), first.clone()],
+            Some(&recovery),
+            || cancel.get(),
+            |_| {
+                crate::filesystem::move_without_overwriting(&second, &saved).unwrap();
+                fs::write(&second, b"other").unwrap();
+                cancel.set(true);
+            },
+        )
+        .unwrap();
+        assert!(result.cancelled);
+        assert_eq!(fs::read(&second).unwrap(), b"other");
+        assert_eq!(fs::read(&saved).unwrap(), b"first");
+        assert!(!result
+            .successes
+            .iter()
+            .any(|(index, path)| *index == 0 && path == &second));
+        assert_eq!(recovery_reports(&recovery).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn interrupted_batch_leaves_mapping_and_original_bytes() {
+        let dir = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let first = dir.path().join("first.txt");
+        let second = dir.path().join("second.txt");
+        let recovery = dir.path().join("recovery");
+        fs::write(&first, b"first").unwrap();
+        fs::write(&second, b"second").unwrap();
+        let interrupted = std::panic::catch_unwind(|| {
+            let _ = execute_batch_with_recovery(
+                &[first.clone(), second.clone()],
+                &[second.clone(), first.clone()],
+                Some(&recovery),
+                || false,
+                |_| panic!("имитация прерывания"),
+            );
+        });
+        assert!(interrupted.is_err());
+        let reports = recovery_reports(&recovery).unwrap();
+        assert_eq!(reports.len(), 1);
+        let plan: serde_json::Value =
+            serde_json::from_slice(&fs::read(&reports[0]).unwrap()).unwrap();
+        assert_eq!(fs::read(&second).unwrap(), b"first");
+        assert_eq!(
+            fs::read(plan[1]["temporary"].as_str().unwrap()).unwrap(),
+            b"second"
+        );
+        assert!(!first.exists());
+    }
 }

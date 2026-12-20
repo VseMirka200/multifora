@@ -77,7 +77,7 @@ impl MergePlan {
     /// Использует формат из расширения выходного пути и переносит в запрос
     /// выбранный порядок страниц и снимки входных файлов.
     ///
-    /// # Errors
+    /// # Ошибки
     ///
     /// Возвращает [`UnsupportedMergeOutput`], если расширение не подходит для плана.
     pub fn request(&self, output_path: PathBuf) -> Result<MergeRequest, UnsupportedMergeOutput> {

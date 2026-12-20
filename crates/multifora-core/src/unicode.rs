@@ -100,6 +100,9 @@ pub fn push_casefold(ch: char, output: &mut String) {
 }
 
 pub fn casefold(value: &str) -> String {
+    if value.is_ascii() {
+        return value.to_ascii_lowercase();
+    }
     let mut result = String::with_capacity(value.len());
     for ch in value.chars() {
         push_casefold(ch, &mut result);

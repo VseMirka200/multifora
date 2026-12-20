@@ -8,7 +8,7 @@ use std::{
 };
 
 use multifora_core::files::{
-    formats::{extension, known_extensions},
+    formats::{extension, is_known_extension},
     FileItem,
 };
 
@@ -38,6 +38,12 @@ fn send_batch<T>(sender: &SyncSender<T>, mut event: T, cancel: &Cancellation) ->
 #[derive(Debug)]
 pub enum ScanRequest {
     Paths(Vec<PathBuf>),
+    Import {
+        paths: Vec<PathBuf>,
+        existing: HashSet<PathKey>,
+        allow_directories: bool,
+        expand_directories: bool,
+    },
     Contents {
         entries: Vec<(PathBuf, bool)>,
         existing: HashSet<PathKey>,
@@ -64,6 +70,57 @@ fn scan_candidates(
     mut emit: impl FnMut(PathBuf, &mut ScanReport) -> bool,
 ) -> ScanReport {
     let mut report = ScanReport::default();
+    let request = match request {
+        ScanRequest::Import {
+            paths,
+            existing,
+            allow_directories,
+            expand_directories,
+        } => {
+            let entries = paths
+                .into_iter()
+                .take_while(|_| !cancel.is_cancelled())
+                .map(|path| {
+                    let directory = path.is_dir();
+                    (path, directory)
+                });
+            if expand_directories {
+                ScanRequest::Contents {
+                    entries: entries.collect(),
+                    existing,
+                }
+            } else {
+                let mut existing = existing;
+                for (path, directory) in entries {
+                    if directory && !allow_directories {
+                        continue;
+                    }
+                    let key = match normalized_path_key(&path) {
+                        Ok(key) => key,
+                        Err(error) => {
+                            report.errors.push((path, error.to_string()));
+                            continue;
+                        }
+                    };
+                    if existing.contains(&key) {
+                        report.duplicates += 1;
+                        continue;
+                    }
+                    if !directory && !extension(&path).is_some_and(is_known_extension) {
+                        report.unsupported_paths.push(path);
+                        continue;
+                    }
+                    existing.insert(key);
+                    if !emit(path, &mut report) {
+                        break;
+                    }
+                }
+                report.cancelled = cancel.is_cancelled();
+                return report;
+            }
+        }
+        other => other,
+    };
     match request {
         ScanRequest::Paths(paths) => {
             for path in paths {
@@ -76,7 +133,6 @@ fn scan_candidates(
             entries,
             mut existing,
         } => {
-            let extensions = known_extensions();
             let mut visit = |path: PathBuf, report: &mut ScanReport| {
                 let key = match normalized_path_key(&path) {
                     Ok(key) => key,
@@ -89,9 +145,13 @@ fn scan_candidates(
                     report.duplicates += 1;
                     return true;
                 }
-                if !extension(&path)
-                    .is_some_and(|ext| extensions.contains(ext.to_lowercase().as_str()))
-                {
+                if !extension(&path).is_some_and(|ext| {
+                    if ext.is_ascii() {
+                        is_known_extension(ext)
+                    } else {
+                        is_known_extension(&ext.to_lowercase())
+                    }
+                }) {
                     report.unsupported_paths.push(path);
                     return true;
                 }
@@ -114,28 +174,58 @@ fn scan_candidates(
                     if cancel.is_cancelled() {
                         break 'entries;
                     }
-                    let Ok(children) = fs::read_dir(&folder) else {
-                        // Пропуск недоступных каталогов сохраняет поведение os.walk.
-                        continue;
+                    let children = match fs::read_dir(&folder) {
+                        Ok(children) => children,
+                        Err(error) => {
+                            report.errors.push((folder, error.to_string()));
+                            continue;
+                        }
                     };
                     let mut directories = Vec::new();
-                    for entry in children.flatten() {
+                    for entry in children {
                         if cancel.is_cancelled() {
                             break 'entries;
                         }
+                        let entry = match entry {
+                            Ok(entry) => entry,
+                            Err(error) => {
+                                report.errors.push((folder.clone(), error.to_string()));
+                                continue;
+                            }
+                        };
                         let path = entry.path();
-                        if path.is_dir() {
-                            if entry.file_type().is_ok_and(|kind| !kind.is_symlink()) {
+                        match entry.file_type() {
+                            Ok(kind) if kind.is_dir() => {
+                                #[cfg(windows)]
+                                {
+                                    use std::os::windows::fs::MetadataExt;
+                                    match entry.metadata() {
+                                        Ok(metadata) if metadata.file_attributes() & 0x400 != 0 => {
+                                            continue
+                                        }
+                                        Err(error) => {
+                                            report.errors.push((path, error.to_string()));
+                                            continue;
+                                        }
+                                        Ok(_) => {}
+                                    }
+                                }
                                 directories.push(path);
                             }
-                        } else if !visit(path, &mut report) {
-                            break 'entries;
+                            Ok(kind) if kind.is_symlink() && path.is_dir() => {}
+                            Ok(_) => {
+                                if !visit(path, &mut report) {
+                                    break 'entries;
+                                }
+                            }
+                            Err(error) => report.errors.push((path, error.to_string())),
                         }
                     }
                     pending.extend(directories.into_iter().rev());
                 }
             }
         }
+        ScanRequest::Import { .. } => unreachable!("запрос импорта уже разобран"),
     }
     report.cancelled = cancel.is_cancelled();
     report
@@ -143,14 +233,23 @@ fn scan_candidates(
 
 pub fn start_scan(request: ScanRequest, batch_size: usize) -> io::Result<Worker<ScanEvent>> {
     let batch_size = batch_size.max(1);
-    let allow_directories = matches!(&request, ScanRequest::Paths(_));
+    let allow_directories = matches!(
+        &request,
+        ScanRequest::Paths(_)
+            | ScanRequest::Import {
+                allow_directories: true,
+                expand_directories: false,
+                ..
+            }
+    );
     let cancellation = Cancellation::default();
     let cancel = cancellation.clone();
     let (sender, events) = mpsc::sync_channel(4);
     let thread = thread::Builder::new()
         .name("multifora-metadata".into())
         .spawn(move || {
-            let mut batch = Vec::new();
+            let capacity = batch_size.min(128);
+            let mut batch = Vec::with_capacity(capacity);
             let mut report = scan_candidates(request, &cancel, |path, report| {
                 match read_file_item(&path, allow_directories) {
                     Ok(item) => batch.push(item),
@@ -159,7 +258,10 @@ pub fn start_scan(request: ScanRequest, batch_size: usize) -> io::Result<Worker<
                 batch.len() < batch_size
                     || send_batch(
                         &sender,
-                        ScanEvent::Batch(std::mem::take(&mut batch)),
+                        ScanEvent::Batch(std::mem::replace(
+                            &mut batch,
+                            Vec::with_capacity(capacity),
+                        )),
                         &cancel,
                     )
             });

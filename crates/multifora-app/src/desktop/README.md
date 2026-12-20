@@ -2,7 +2,8 @@
 
 | Где смотреть | Что менять |
 | --- | --- |
-| [mod.rs](mod.rs) и [layout.rs](layout.rs) | Главное окно, навигацию и расположение панелей. |
+| [mod.rs](mod.rs), [frame.rs](frame.rs), [workspace.rs](workspace.rs) и [layout.rs](layout.rs) | Состояние окна, порядок обработки кадра, компоновку основной области и панели. |
+| [shortcuts.rs](shortcuts.rs) | Клавиатурные команды основной области, очереди и результатов. |
 | [queue/](queue/README.md) и [explorer_import.rs](explorer_import.rs) | Таблицу, поиск, фильтры, выделение и группировку путей из Проводника. |
 | [parameters.rs](parameters.rs) и [operation.rs](operation.rs) | Параметры, подготовку запуска и подтверждение операций. |
 | [dialogs.rs](dialogs.rs), [windows.rs](windows.rs) и [progress.rs](progress.rs) | Диалоги, дополнительные окна и ход обработки. |

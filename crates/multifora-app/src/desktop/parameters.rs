@@ -11,11 +11,57 @@ use multifora_core::{
 
 use super::{motion, rename::TemplateAction, theme, Desktop};
 
-const COMPRESSION_PRESETS: [(&str, u8, PdfMethod); 4] = [
-    ("Авто", 65, PdfMethod::Auto),
-    ("Максимум", 40, PdfMethod::Max),
-    ("Качество", 95, PdfMethod::Quality),
-    ("Оптимизация", 85, PdfMethod::Optimize),
+struct CompressionPreset {
+    label: &'static str,
+    image_quality: u8,
+    pdf_method: PdfMethod,
+    image_description: &'static str,
+    pdf_description: &'static str,
+}
+
+impl CompressionPreset {
+    fn tooltip(&self, kind: CompressionKind) -> String {
+        match kind {
+            CompressionKind::Image => format!(
+                "{} Качество JPEG и WebP — {}%. Для PNG и TIFF параметры подбираются автоматически.",
+                self.image_description, self.image_quality
+            ),
+            CompressionKind::Pdf => self.pdf_description.into(),
+        }
+    }
+}
+
+const COMPRESSION_PRESETS: [CompressionPreset; 4] = [
+    CompressionPreset {
+        label: "Авто",
+        image_quality: 65,
+        pdf_method: PdfMethod::Auto,
+        image_description: "Баланс размера и качества.",
+        pdf_description: "Умеренно снижает разрешение и качество изображений в PDF.",
+    },
+    CompressionPreset {
+        label: "Максимум",
+        image_quality: 40,
+        pdf_method: PdfMethod::Max,
+        image_description: "Меньше размер, сильнее потери качества.",
+        pdf_description: "Сильнее снижает разрешение и качество изображений в PDF.",
+    },
+    CompressionPreset {
+        label: "Качество",
+        image_quality: 95,
+        pdf_method: PdfMethod::Quality,
+        image_description: "Высокое качество, сжатие слабее.",
+        pdf_description:
+            "Сжимает цветные и серые изображения методом ZIP с сохранением разрешения.",
+    },
+    CompressionPreset {
+        label: "Оптимизация",
+        image_quality: 85,
+        pdf_method: PdfMethod::Optimize,
+        image_description: "Умеренное сжатие с приоритетом качества.",
+        pdf_description:
+            "Оптимизирует PDF с сохранением разрешения и исходного способа сжатия изображений.",
+    },
 ];
 pub(super) const DEFAULT_COMPRESSION_PRESET: usize = 3; // Оптимизация
 
@@ -32,11 +78,11 @@ impl Desktop {
         })
     }
     pub(super) fn compression(&self) -> CompressionRequest {
-        let (_, level, pdf_method) = COMPRESSION_PRESETS[self.compression_preset];
+        let preset = &COMPRESSION_PRESETS[self.compression_preset];
         CompressionRequest {
-            level,
+            level: preset.image_quality,
             compression_type: self.compression_kind,
-            pdf_method,
+            pdf_method: preset.pdf_method,
             replace_pdf: self.pdf_mode == ImageOutputMode::Replace,
             image_output_mode: self.image_mode,
             image_output_dir: PathBuf::from(&self.image_path),
@@ -50,16 +96,15 @@ impl Desktop {
     pub(super) fn parameters(&mut self, ui: &mut egui::Ui) {
         match self.app.queue.filter.page {
             Page::Rename => {
-                let previous_rule = self.rename.rule.clone();
-                let (changed, action) = self.rename.show(ui);
-                if changed {
-                    if self.rename.rule != previous_rule {
+                let response = self.rename.show(ui);
+                if response.changed {
+                    if response.rule_changed {
                         self.library.rule_changed();
                     }
                     self.dirty = true;
                     self.save();
                 }
-                match action {
+                match response.action {
                     Some(TemplateAction::Save) => self.library.begin_save(&self.rename, &self.app),
                     Some(TemplateAction::Manage) => self.library.begin_manage(),
                     None => {}
@@ -181,84 +226,80 @@ impl Desktop {
                     self.dirty = true;
                 }
             }
-            Page::Compress => {
-                let width = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
-                let kind_width = (width * 0.26).floor();
-                let method_width = (width * 0.47).floor();
-                let output_width = width - kind_width - method_width;
-                let height = ui.text_style_height(&egui::TextStyle::Small)
-                    + ui.spacing().item_spacing.y
-                    + theme::CONTROL;
-                let layout = Layout::top_down(Align::Min);
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(kind_width, height), layout, |ui| {
-                        theme::field_label(ui, "Тип файлов");
-                        let kinds = [CompressionKind::Image, CompressionKind::Pdf];
-                        let selected = usize::from(self.compression_kind == CompressionKind::Pdf);
-                        if let Some(index) =
-                            theme::segmented(ui, &["Изображения", "PDF документы"], selected)
-                        {
-                            self.compression_kind = kinds[index];
-                            self.dirty = true;
-                        }
-                    });
-                    ui.allocate_ui_with_layout(Vec2::new(method_width, height), layout, |ui| {
-                        theme::field_label(ui, "Параметры сжатия");
-                        let labels = COMPRESSION_PRESETS.map(|(label, _, _)| label);
-                        let selector =
-                            ui.scope(|ui| theme::segmented(ui, &labels, self.compression_preset));
-                        if self.compression_kind == CompressionKind::Image {
-                            selector.response.on_hover_ui(|ui| {
-                                for (label, quality, _) in COMPRESSION_PRESETS {
-                                    ui.label(format!("{label} ({quality}%)"));
-                                }
-                                ui.label("Для PNG и TIFF параметры выбираются автоматически.");
-                            });
-                        }
-                        if let Some(index) = selector.inner {
-                            self.compression_preset = index;
-                            self.dirty = true;
-                        }
-                    });
-                    let mode = if self.compression_kind == CompressionKind::Image {
-                        &mut self.image_mode
-                    } else {
-                        &mut self.pdf_mode
-                    };
-                    ui.allocate_ui_with_layout(Vec2::new(output_width, height), layout, |ui| {
-                        theme::field_label(ui, "Способ сохранения");
-                        theme::combo_box("compression_output", ui.available_width())
-                            .selected_text(image_label(*mode))
-                            .show_ui(ui, |ui| {
-                                for choice in [
-                                    ImageOutputMode::Replace,
-                                    ImageOutputMode::Alongside,
-                                    ImageOutputMode::Custom,
-                                ] {
-                                    if ui
-                                        .selectable_value(mode, choice, image_label(choice))
-                                        .changed()
-                                    {
-                                        self.dirty = true;
-                                    }
-                                }
-                            });
-                    });
-                });
-                let (mode, path) = match self.compression_kind {
-                    CompressionKind::Image => (self.image_mode, &mut self.image_path),
-                    CompressionKind::Pdf => (self.pdf_mode, &mut self.pdf_path),
-                };
-                if folder_field(
-                    ui,
-                    "compression_folder",
-                    path,
-                    mode == ImageOutputMode::Custom,
-                ) {
+            Page::Compress => self.compression_parameters(ui),
+            Page::Merge | Page::Home => {}
+        }
+    }
+
+    fn compression_parameters(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
+        let kind_width = (width * 0.26).floor();
+        let method_width = (width * 0.47).floor();
+        let output_width = width - kind_width - method_width;
+        let height = ui.text_style_height(&egui::TextStyle::Small)
+            + ui.spacing().item_spacing.y
+            + theme::CONTROL;
+        let layout = Layout::top_down(Align::Min);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(kind_width, height), layout, |ui| {
+                theme::field_label(ui, "Тип файлов");
+                let kinds = [CompressionKind::Image, CompressionKind::Pdf];
+                let selected = usize::from(self.compression_kind == CompressionKind::Pdf);
+                if let Some(index) = theme::segmented(ui, &["Изображения", "PDF"], selected)
+                {
+                    self.compression_kind = kinds[index];
                     self.dirty = true;
                 }
-            }
-            Page::Merge | Page::Home => {}
+            });
+            ui.allocate_ui_with_layout(Vec2::new(method_width, height), layout, |ui| {
+                theme::field_label(ui, "Режим сжатия");
+                let labels = COMPRESSION_PRESETS.each_ref().map(|preset| preset.label);
+                let tooltips = COMPRESSION_PRESETS
+                    .each_ref()
+                    .map(|preset| preset.tooltip(self.compression_kind));
+                if let Some(index) =
+                    theme::segmented_with_tooltips(ui, &labels, self.compression_preset, &tooltips)
+                {
+                    self.compression_preset = index;
+                    self.dirty = true;
+                }
+            });
+            let mode = if self.compression_kind == CompressionKind::Image {
+                &mut self.image_mode
+            } else {
+                &mut self.pdf_mode
+            };
+            ui.allocate_ui_with_layout(Vec2::new(output_width, height), layout, |ui| {
+                theme::field_label(ui, "Способ сохранения");
+                theme::combo_box("compression_output", ui.available_width())
+                    .selected_text(image_label(*mode))
+                    .show_ui(ui, |ui| {
+                        for choice in [
+                            ImageOutputMode::Replace,
+                            ImageOutputMode::Alongside,
+                            ImageOutputMode::Custom,
+                        ] {
+                            if ui
+                                .selectable_value(mode, choice, image_label(choice))
+                                .changed()
+                            {
+                                self.dirty = true;
+                            }
+                        }
+                    });
+            });
+        });
+        let (mode, path) = match self.compression_kind {
+            CompressionKind::Image => (self.image_mode, &mut self.image_path),
+            CompressionKind::Pdf => (self.pdf_mode, &mut self.pdf_path),
+        };
+        if folder_field(
+            ui,
+            "compression_folder",
+            path,
+            mode == ImageOutputMode::Custom,
+        ) {
+            self.dirty = true;
         }
     }
 }
@@ -369,13 +410,21 @@ mod tests {
                 0,
             ))
             .unwrap();
+        controller
+            .queue
+            .append(multifora_core::files::FileItem::from_parts(
+                scratch.path().join("input.pdf"),
+                true,
+                0,
+            ))
+            .unwrap();
         let mut desktop = Desktop::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             controller,
             vec![],
             true,
         );
-        let render = |desktop: &mut Desktop, events| {
+        let render = |desktop: &mut Desktop, events, time| {
             let mut output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -383,17 +432,40 @@ mod tests {
                         egui::vec2(900.0, 550.0),
                     )),
                     events,
+                    time: Some(time),
                     ..Default::default()
                 },
                 |ctx| ctx.root_ui(|ui| desktop.parameters(ui)),
             );
             output.textures_delta.clear();
-            output.platform_output.accesskit_update.unwrap().nodes
+            let tooltip_shown = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text().starts_with("Меньше размер"))
+            });
+            (
+                output.platform_output.accesskit_update.unwrap().nodes,
+                tooltip_shown,
+            )
         };
 
+        let target = render(&mut desktop, vec![], 0.0)
+            .0
+            .into_iter()
+            .find(|(_, node)| node.label() == Some("Максимум"))
+            .and_then(|(_, node)| node.bounds())
+            .unwrap();
+        let pointer = egui::pos2(
+            ((target.x0 + target.x1) / 2.0) as f32,
+            ((target.y0 + target.y1) / 2.0) as f32,
+        );
+        assert!(!render(&mut desktop, vec![egui::Event::PointerMoved(pointer)], 0.1).1);
+        assert!(!render(&mut desktop, vec![], 0.2).1);
+        render(&mut desktop, vec![], 0.8);
+        assert!(render(&mut desktop, vec![], 0.82).1);
+
+        let mut time = 1.0;
         for (label, kind, level, method) in [
             ("Максимум", CompressionKind::Image, 40, PdfMethod::Max),
-            ("PDF документы", CompressionKind::Pdf, 40, PdfMethod::Max),
+            ("PDF", CompressionKind::Pdf, 40, PdfMethod::Max),
             ("Качество", CompressionKind::Pdf, 95, PdfMethod::Quality),
             (
                 "Изображения",
@@ -402,7 +474,8 @@ mod tests {
                 PdfMethod::Quality,
             ),
         ] {
-            let (button, _) = render(&mut desktop, vec![])
+            let (button, _) = render(&mut desktop, vec![egui::Event::PointerGone], time)
+                .0
                 .into_iter()
                 .find(|(_, node)| node.label() == Some(label))
                 .unwrap();
@@ -416,11 +489,14 @@ mod tests {
                         data: None,
                     },
                 )],
+                time + 0.01,
             );
             let request = desktop.compression();
             assert_eq!(request.compression_type, kind);
             assert_eq!(request.level, level);
             assert_eq!(request.pdf_method, method);
+            assert_eq!(desktop.launch_state().2, 1);
+            time += 0.1;
         }
     }
 }

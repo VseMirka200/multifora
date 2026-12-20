@@ -1,6 +1,7 @@
 //! Установка закреплённых версий ArtCraft из проверенных архивов по требованию.
 use super::{
-    execute_cli, find_cli, CliOutput, CraftRunner, EngineLocator, EngineRelease, Installation,
+    execute_cli, find_cli, locator::write_install_record, CliOutput, CraftRunner, EngineLocator,
+    EngineRelease, Installation,
 };
 use crate::version::version_key;
 use crate::{
@@ -481,6 +482,13 @@ impl EngineInstaller {
         };
         let version = validate_release(engine, release)?;
         if let Some(cli) = find_cli(dest, engine)? {
+            self.locator.check_install_record(
+                dest,
+                &cli,
+                engine,
+                version,
+                Some(&release.sha256),
+            )?;
             self.complete_licenses(&cli, engine, version, true, cancel)?;
             return Ok(cli);
         }
@@ -507,6 +515,7 @@ impl EngineInstaller {
         extract_archive(File::open(&archive)?, &content, engine, cancel)?;
         let cli = find_cli(&content, engine)?.ok_or_else(|| invalid("В пакете отсутствует CLI"))?;
         self.complete_licenses(&cli, engine, version, false, cancel)?;
+        write_install_record(&content, &cli, engine, release)?;
         let canonical_content = fs::canonicalize(&content)?;
         let relative = cli
             .strip_prefix(canonical_content)
@@ -514,6 +523,13 @@ impl EngineInstaller {
         cancel.checkpoint()?;
         if let Err(error) = move_without_overwriting(&content, dest) {
             if let Some(cli) = find_cli(dest, engine)? {
+                self.locator.check_install_record(
+                    dest,
+                    &cli,
+                    engine,
+                    version,
+                    Some(&release.sha256),
+                )?;
                 self.complete_licenses(&cli, engine, version, true, cancel)?;
                 return Ok(cli);
             }

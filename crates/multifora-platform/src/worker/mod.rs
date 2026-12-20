@@ -15,7 +15,8 @@ use std::{
 };
 
 pub use operation::{
-    issue, run_rename, run_rename_undo, start_operation, start_rename, OperationEvent,
+    issue, run_rename, run_rename_undo, run_rename_undo_with_recovery, run_rename_verified,
+    run_rename_with_recovery, start_operation, start_rename, OperationEvent,
 };
 pub use scan::{start_scan, ScanEvent, ScanReport, ScanRequest};
 
@@ -56,6 +57,11 @@ impl<E> Worker<E> {
 
     pub fn join(mut self) -> thread::Result<()> {
         self.cancellation.cancel();
+        // У потребителя больше нет доступа к событиям, поэтому освобождаем отправителя.
+        drop(std::mem::replace(
+            &mut self.events,
+            std::sync::mpsc::channel().1,
+        ));
         self.thread.take().expect("worker thread").join()
     }
 }

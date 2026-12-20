@@ -1,10 +1,10 @@
-use std::{io, path::PathBuf, sync::mpsc::TryRecvError};
-
-use multifora_core::files::formats::{extension, known_extensions};
-use multifora_platform::{
-    filesystem::paths::normalized_path_key,
-    worker::{start_scan, ScanEvent, ScanReport, ScanRequest, Worker},
+use std::{
+    io,
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
 };
+
+use multifora_platform::worker::{start_scan, ScanEvent, ScanReport, ScanRequest, Worker};
 
 use super::Controller;
 
@@ -43,6 +43,7 @@ impl ImportSummary {
 pub(super) struct ImportJob {
     pub(super) worker: Worker<ScanEvent>,
     summary: ImportSummary,
+    receipt: Option<SyncSender<bool>>,
 }
 
 impl Controller {
@@ -55,59 +56,42 @@ impl Controller {
             self.status = "Новый набор файлов поставлен в очередь добавления.".into();
             return Ok(());
         }
-        let mut summary = ImportSummary::default();
-        let classified = paths
-            .into_iter()
-            .map(|path| {
-                let directory = path.is_dir();
-                (path, directory)
-            })
-            .collect::<Vec<_>>();
-        let mut existing = self.queue.keys().clone();
-        let request = if mode == FolderMode::Contents {
-            ScanRequest::Contents {
-                entries: classified,
-                existing,
-            }
-        } else {
-            let extensions = known_extensions();
-            let mut candidates = Vec::new();
-            for (path, directory) in classified {
-                if directory && mode != FolderMode::Folder {
-                    continue;
-                }
-                let key = match normalized_path_key(&path) {
-                    Ok(key) => key,
-                    Err(error) => {
-                        summary.unavailable += 1;
-                        self.log(&format!("{}: {error}", path.display()), "WARNING");
-                        continue;
-                    }
-                };
-                if existing.contains(&key) {
-                    summary.duplicates += 1;
-                    continue;
-                }
-                if !directory
-                    && !extension(&path)
-                        .is_some_and(|ext| extensions.contains(ext.to_ascii_lowercase().as_str()))
-                {
-                    summary.unsupported += 1;
-                    continue;
-                }
-                existing.insert(key);
-                candidates.push(path);
-            }
-            if candidates.is_empty() {
-                self.status = summary.text();
-                self.last_import = Some(summary);
-                return Ok(());
-            }
-            ScanRequest::Paths(candidates)
+        self.start_import(paths, mode, None)
+    }
+
+    /// Подтверждает заявку только после обработки её фонового отчёта.
+    pub fn import_with_receipt(
+        &mut self,
+        paths: Vec<PathBuf>,
+        mode: FolderMode,
+    ) -> io::Result<Receiver<bool>> {
+        if self.busy() || paths.is_empty() {
+            return Err(io::Error::other("Невозможно начать импорт из Проводника"));
+        }
+        let (receipt, result) = mpsc::sync_channel(1);
+        self.start_import(paths, mode, Some(receipt))?;
+        Ok(result)
+    }
+
+    fn start_import(
+        &mut self,
+        paths: Vec<PathBuf>,
+        mode: FolderMode,
+        receipt: Option<SyncSender<bool>>,
+    ) -> io::Result<()> {
+        let request = ScanRequest::Import {
+            paths,
+            existing: self.queue.keys().clone(),
+            allow_directories: mode == FolderMode::Folder,
+            expand_directories: mode == FolderMode::Contents,
         };
         let worker = start_scan(request, 128)?;
         self.status = "Чтение метаданных файлов".into();
-        self.scan = Some(ImportJob { worker, summary });
+        self.scan = Some(ImportJob {
+            worker,
+            summary: ImportSummary::default(),
+            receipt,
+        });
         Ok(())
     }
 
@@ -115,6 +99,7 @@ impl Controller {
         let Some(mut job) = self.scan.take() else {
             return;
         };
+        let reported = report.is_some();
         if let Some(report) = report {
             job.summary.duplicates += report.duplicates;
             job.summary.unsupported += report.unsupported_paths.len();
@@ -133,7 +118,8 @@ impl Controller {
                 self.log("Поток чтения метаданных завершился без отчёта", "ERROR");
             }
         }
-        if job.worker.join().is_err() {
+        let joined = job.worker.join().is_ok();
+        if !joined {
             self.log("Ошибка фонового потока чтения", "ERROR");
         }
         self.queue.apply_sort();
@@ -149,6 +135,10 @@ impl Controller {
             String::new()
         };
         self.last_import = Some(job.summary);
+        if let Some(receipt) = job.receipt {
+            let _ = receipt
+                .send(reported && joined && !job.summary.cancelled && job.summary.unavailable == 0);
+        }
     }
 
     pub(super) fn poll_import(&mut self) {

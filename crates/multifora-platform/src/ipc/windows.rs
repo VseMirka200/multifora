@@ -1,7 +1,7 @@
 //! Именованный мьютекс и локальный канал Windows, совместимый с QLocalSocket.
 //! Поток прослушивания использует неблокирующие вызовы Win32.
 use super::{
-    decode_payload, encode_payload, invalid, load_token, server_name, token_path, MAX_PAYLOAD,
+    decode_paths, encode_payload, invalid, load_token, server_name, token_path, MAX_PAYLOAD,
 };
 use crate::{filesystem::ScratchDir, profile::Profile, worker::Cancellation};
 use std::{
@@ -151,6 +151,15 @@ pub struct LocalFileServer {
 }
 impl LocalFileServer {
     pub fn start(profile: Profile) -> io::Result<Self> {
+        Self::start_with_delivery(profile, false)
+    }
+
+    /// Подтверждает принятие путей только после их публикации в очереди профиля.
+    pub fn start_persistent(profile: Profile) -> io::Result<Self> {
+        Self::start_with_delivery(profile, true)
+    }
+
+    fn start_with_delivery(profile: Profile, persistent: bool) -> io::Result<Self> {
         let token = load_token(&profile)?.ok_or_else(|| invalid("IPC-токен недоступен"))?;
         let name = wide(OsStr::new(&pipe_path(&profile, &token)));
         // SAFETY: имя UTF-16 корректно, канал двусторонний синхронный, защита по умолчанию.
@@ -172,7 +181,7 @@ impl LocalFileServer {
         // SAFETY: рабочий поток владеет действительным дескриптором и закроет его при выходе.
         let pipe = unsafe { OwnedHandle::from_raw_handle(pipe) };
         let (send, files) = mpsc::channel();
-        let (report, errors) = mpsc::channel();
+        let (report, errors) = mpsc::sync_channel(32);
         let cancel = Cancellation::default();
         let stopped = cancel.clone();
         let thread = thread::Builder::new()
@@ -183,6 +192,14 @@ impl LocalFileServer {
                 let mut handled = false;
                 let mut buffer = Vec::new();
                 let mut bytes = [0u8; 8192];
+                let accept = |paths: Vec<PathBuf>| {
+                    if persistent {
+                        super::enqueue_files(&profile, &paths)
+                    } else {
+                        send.send(paths)
+                            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))
+                    }
+                };
                 while !stopped.is_cancelled() {
                     if connection.is_none() {
                         // SAFETY: канал неблокирующий и допускает вызов без OVERLAPPED.
@@ -199,13 +216,14 @@ impl LocalFileServer {
                         } else if error.raw_os_error() == Some(ERROR_PIPE_NOT_CONNECTED) {
                             disconnect(handle);
                         } else if error.raw_os_error() != Some(ERROR_PIPE_LISTENING) {
-                            let _ = report.send(format!("IPC: {error}"));
+                            let _ = report.try_send(format!("IPC: {error}"));
                             break;
                         }
                     }
                     if let Some(start) = connection {
                         if start.elapsed() > Duration::from_secs(5) {
-                            let _ = report.send("IPC: соединение не завершено за 5 секунд".into());
+                            let _ =
+                                report.try_send("IPC: соединение не завершено за 5 секунд".into());
                             disconnect(handle);
                             connection = None;
                             buffer.clear();
@@ -224,7 +242,7 @@ impl LocalFileServer {
                             if ok != 0 {
                                 buffer.extend_from_slice(&bytes[..read as usize]);
                                 if buffer.len() > MAX_PAYLOAD + END_FRAME.len() {
-                                    let _ = report.send("IPC: превышен лимит данных".into());
+                                    let _ = report.try_send("IPC: превышен лимит данных".into());
                                     disconnect(handle);
                                     connection = None;
                                     buffer.clear();
@@ -234,11 +252,15 @@ impl LocalFileServer {
                                         .and_then(|token| {
                                             token.ok_or_else(|| invalid("IPC-токен недоступен"))
                                         })
-                                        .and_then(|token| decode_payload(&token, body))
+                                        .and_then(|token| decode_paths(&token, body, !persistent))
                                     {
                                         Ok(paths) if !paths.is_empty() => {
-                                            if send.send(paths).is_err() {
-                                                break;
+                                            if let Err(error) = accept(paths) {
+                                                let _ = report.try_send(error.to_string());
+                                                disconnect(handle);
+                                                connection = None;
+                                                buffer.clear();
+                                                continue;
                                             }
                                             let mut written = 0;
                                             // SAFETY: канал открыт, буфер ACK и счётчик записанных байтов действительны.
@@ -253,11 +275,11 @@ impl LocalFileServer {
                                             }
                                         }
                                         Ok(_) => {
-                                            let _ =
-                                                report.send("IPC: нет допустимых файлов".into());
+                                            let _ = report
+                                                .try_send("IPC: нет допустимых файлов".into());
                                         }
                                         Err(error) => {
-                                            let _ = report.send(error.to_string());
+                                            let _ = report.try_send(error.to_string());
                                         }
                                     }
                                     handled = true;
@@ -275,19 +297,20 @@ impl LocalFileServer {
                                             .and_then(|token| {
                                                 token.ok_or_else(|| invalid("IPC-токен недоступен"))
                                             })
-                                            .and_then(|token| decode_payload(&token, &buffer))
-                                        {
+                                            .and_then(|token| {
+                                                decode_paths(&token, &buffer, !persistent)
+                                            }) {
                                             Ok(paths) if !paths.is_empty() => {
-                                                if send.send(paths).is_err() {
-                                                    break;
+                                                if let Err(error) = accept(paths) {
+                                                    let _ = report.try_send(error.to_string());
                                                 }
                                             }
                                             Ok(_) => {
                                                 let _ = report
-                                                    .send("IPC: нет допустимых файлов".into());
+                                                    .try_send("IPC: нет допустимых файлов".into());
                                             }
                                             Err(error) => {
-                                                let _ = report.send(error.to_string());
+                                                let _ = report.try_send(error.to_string());
                                             }
                                         }
                                     }
@@ -295,7 +318,7 @@ impl LocalFileServer {
                                     connection = None;
                                     buffer.clear();
                                 } else if error.raw_os_error() != Some(ERROR_NO_DATA) {
-                                    let _ = report.send(format!("IPC: {error}"));
+                                    let _ = report.try_send(format!("IPC: {error}"));
                                     disconnect(handle);
                                     connection = None;
                                     buffer.clear();
@@ -319,6 +342,12 @@ impl LocalFileServer {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+
+    /// Останавливает сервер с доставкой на диск без ожидания записи профиля.
+    pub fn stop_persistent(&mut self) {
+        self.cancel.cancel();
+        drop(self.thread.take());
     }
 }
 impl Drop for LocalFileServer {
@@ -438,10 +467,20 @@ mod tests {
             Duration::from_millis(20)
         )
         .unwrap());
-        assert_eq!(
-            server.files.recv_timeout(Duration::from_secs(7)).unwrap(),
-            vec![file]
-        );
+        let delivered = server.files.recv_timeout(Duration::from_secs(7)).unwrap();
+        assert_eq!(delivered.as_slice(), std::slice::from_ref(&file));
         server.close();
+        let server = LocalFileServer::start_persistent(profile.clone()).unwrap();
+        assert!(send_files_to_running_instance(
+            &profile,
+            std::slice::from_ref(&file),
+            50,
+            Duration::from_millis(20)
+        )
+        .unwrap());
+        let stored = super::super::read_queued_files(&profile, 1).unwrap();
+        assert_eq!(stored.paths, [file]);
+        assert!(stored.acknowledge().is_empty());
+        assert!(server.files.try_recv().is_err());
     }
 }

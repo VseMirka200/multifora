@@ -11,6 +11,12 @@ pub enum TemplateAction {
     Manage,
 }
 
+pub(super) struct EditorResponse {
+    pub changed: bool,
+    pub rule_changed: bool,
+    pub action: Option<TemplateAction>,
+}
+
 #[derive(Debug, Clone)]
 pub struct RenameEditor {
     pub rule: String,
@@ -49,154 +55,183 @@ impl RenameEditor {
     pub fn typed(&self) -> Result<RenameRule, String> {
         RenameRule::from_data(&self.rule, &self.data).map_err(|error| error.to_string())
     }
-    pub fn show(&mut self, ui: &mut egui::Ui) -> (bool, Option<TemplateAction>) {
-        let before_rule = self.rule.clone();
-        let before_data = self.data.clone();
+    pub(super) fn show(&mut self, ui: &mut egui::Ui) -> EditorResponse {
+        let mut rule_changed = false;
         let mut action = None;
         let numbering = self.rule == "Нумерация";
         let share = if numbering { 0.32 } else { 0.275 };
         let rule_width = (ui.available_width() * share).max(250.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(rule_width);
-                let label = theme::field_label(ui, "Правило");
-                egui::ComboBox::from_id_salt("rename_rule")
-                    .width(rule_width)
-                    .wrap_mode(egui::TextWrapMode::Truncate)
-                    .selected_text(&self.rule)
-                    .show_ui(ui, |ui| {
-                        for rule in RENAME_RULES {
-                            if ui
-                                .selectable_value(&mut self.rule, rule.to_owned(), rule)
-                                .clicked()
-                            {
-                                ui.close();
+        let changed = ui
+            .horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(rule_width);
+                    let label = theme::field_label(ui, "Правило");
+                    egui::ComboBox::from_id_salt("rename_rule")
+                        .width(rule_width)
+                        .wrap_mode(egui::TextWrapMode::Truncate)
+                        .selected_text(&self.rule)
+                        .show_ui(ui, |ui| {
+                            for rule in RENAME_RULES {
+                                let selected = self.rule == rule;
+                                if ui.selectable_label(selected, rule).clicked() {
+                                    if !selected {
+                                        self.rule = rule.to_owned();
+                                        rule_changed = true;
+                                    }
+                                    ui.close();
+                                }
                             }
-                        }
-                    })
-                    .response
-                    .labelled_by(label.id);
-                if self.rule != before_rule {
-                    self.data = defaults(&self.rule);
-                    self.numbering_values = [None; 3];
-                    ui.ctx().request_repaint();
-                }
-            });
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                match self.rule.as_str() {
-                    "Добавить текст" => {
-                        self.position_fields(
+                        })
+                        .response
+                        .labelled_by(label.id);
+                    if rule_changed {
+                        self.data = defaults(&self.rule);
+                        self.numbering_values = [None; 3];
+                        ui.ctx().request_repaint();
+                    }
+                });
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    match self.rule.as_str() {
+                        "Добавить текст" => self.position_fields(
                             ui,
                             ["В начало", "В конец"],
-                            |ui, data| {
-                                text(ui, data, "text", "Текст", "Текст", usize::MAX);
-                            },
-                        );
-                    }
-                    "Удалить символы" => {
-                        self.position_fields(
+                            |ui, data| text(ui, data, "text", "Текст", "Текст", usize::MAX),
+                        ),
+                        "Удалить символы" => self.position_fields(
                             ui,
                             ["С начала", "С конца"],
-                            |ui, data| {
-                                number(ui, data, "count", "Символов", 1..=100, false);
-                            },
-                        );
+                            |ui, data| number(ui, data, "count", "Символов", 1..=100, false),
+                        ),
+                        "Удалить определенный текст" => text(
+                            ui,
+                            &mut self.data,
+                            "remove_text",
+                            "Удалить текст:",
+                            "Текст",
+                            usize::MAX,
+                        ),
+                        "Заменить текст другим" => {
+                            ui.columns_const(|[find, replace]| {
+                                let find_changed = text(
+                                    find,
+                                    &mut self.data,
+                                    "find",
+                                    "Что заменить:",
+                                    "старый текст",
+                                    usize::MAX,
+                                );
+                                let replace_changed = text(
+                                    replace,
+                                    &mut self.data,
+                                    "replace",
+                                    "На что заменить:",
+                                    "новый текст",
+                                    usize::MAX,
+                                );
+                                find_changed || replace_changed
+                            })
+                        }
+                        "Изменить регистр" => choice_buttons(
+                            ui,
+                            "Преобразование:",
+                            &mut self.data,
+                            "case_mode",
+                            &[
+                                ("lower", "нижний"),
+                                ("upper", "ВЕРХНИЙ"),
+                                ("title", "Каждое Слово"),
+                                ("sentence", "С заглавной"),
+                                ("swap", "иНВЕРСИЯ"),
+                            ],
+                        ),
+                        "Нумерация" => {
+                            let mode_changed = ui
+                                .horizontal_top(|ui| {
+                                    let mode = ui
+                                        .vertical(|ui| {
+                                            ui.set_width(rule_width);
+                                            theme::field_label(ui, "Режим");
+                                            self.numbering_mode(ui)
+                                        })
+                                        .inner;
+                                    let field = ui
+                                        .vertical(|ui| match self.numbering_index() {
+                                            1 => text(
+                                                ui,
+                                                &mut self.data,
+                                                "prefix",
+                                                "Префикс:",
+                                                "",
+                                                usize::MAX,
+                                            ),
+                                            2 => date(ui, &mut self.data, "Формат даты:"),
+                                            _ => text(
+                                                ui,
+                                                &mut self.data,
+                                                "separator",
+                                                "Разделитель:",
+                                                "",
+                                                5,
+                                            ),
+                                        })
+                                        .inner;
+                                    mode || field
+                                })
+                                .inner;
+                            self.numbering_fields(ui) || mode_changed
+                        }
+                        "Дата в начале названия" => {
+                            date(ui, &mut self.data, "Дата в начале:")
+                        }
+                        CUSTOM_RENAME_RULE => {
+                            let (changed, selected_action) = self.custom_fields(ui);
+                            action = selected_action;
+                            changed
+                        }
+                        _ => false,
                     }
-                    "Удалить определенный текст" => text(
-                        ui,
-                        &mut self.data,
-                        "remove_text",
-                        "Удалить текст:",
-                        "Текст",
-                        usize::MAX,
-                    ),
-                    "Заменить текст другим" => {
-                        ui.columns_const(|[find, replace]| {
-                            text(
-                                find,
-                                &mut self.data,
-                                "find",
-                                "Что заменить:",
-                                "старый текст",
-                                usize::MAX,
-                            );
-                            text(
-                                replace,
-                                &mut self.data,
-                                "replace",
-                                "На что заменить:",
-                                "новый текст",
-                                usize::MAX,
-                            );
-                        })
-                    }
-                    "Изменить регистр" => choice_buttons(
-                        ui,
-                        "Преобразование:",
-                        &mut self.data,
-                        "case_mode",
-                        &[
-                            ("lower", "нижний"),
-                            ("upper", "ВЕРХНИЙ"),
-                            ("title", "Каждое Слово"),
-                            ("sentence", "С заглавной"),
-                            ("swap", "иНВЕРСИЯ"),
-                        ],
-                    ),
-                    "Нумерация" => {
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(rule_width);
-                                theme::field_label(ui, "Режим");
-                                self.numbering_mode(ui);
-                            });
-                            ui.vertical(|ui| match self.numbering_index() {
-                                1 => text(ui, &mut self.data, "prefix", "Префикс:", "", usize::MAX),
-                                2 => date(ui, &mut self.data, "Формат даты:"),
-                                _ => text(ui, &mut self.data, "separator", "Разделитель:", "", 5),
-                            });
-                        });
-                        self.numbering_fields(ui);
-                    }
-                    "Дата в начале названия" => {
-                        date(ui, &mut self.data, "Дата в начале:")
-                    }
-                    CUSTOM_RENAME_RULE => action = self.custom_fields(ui),
-                    _ => {}
-                }
-            });
-        });
-        (before_rule != self.rule || before_data != self.data, action)
+                })
+                .inner
+            })
+            .inner;
+        EditorResponse {
+            changed: rule_changed || changed,
+            rule_changed,
+            action,
+        }
     }
 
     fn position_fields(
         &mut self,
         ui: &mut egui::Ui,
         labels: [&str; 2],
-        draw_field: impl FnOnce(&mut egui::Ui, &mut Map<String, Value>),
-    ) {
+        draw_field: impl FnOnce(&mut egui::Ui, &mut Map<String, Value>) -> bool,
+    ) -> bool {
         let width = (ui.available_width() - ui.spacing().item_spacing.x) / 3.0;
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                choice_buttons(
-                    ui,
-                    "Позиция",
-                    &mut self.data,
-                    "position",
-                    &[("start", labels[0]), ("end", labels[1])],
-                );
-            });
-            draw_field(ui, &mut self.data);
-        });
+            let position_changed = ui
+                .vertical(|ui| {
+                    ui.set_width(width);
+                    choice_buttons(
+                        ui,
+                        "Позиция",
+                        &mut self.data,
+                        "position",
+                        &[("start", labels[0]), ("end", labels[1])],
+                    )
+                })
+                .inner;
+            draw_field(ui, &mut self.data) || position_changed
+        })
+        .inner
     }
 
-    fn numbering_mode(&mut self, ui: &mut egui::Ui) {
+    fn numbering_mode(&mut self, ui: &mut egui::Ui) -> bool {
         let current = self.numbering_index();
         let Some(mode) = theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
         else {
-            return;
+            return false;
         };
         if mode != current {
             let keys = ["start", "step", "digits"];
@@ -212,6 +247,7 @@ impl RenameEditor {
             self.data
                 .insert("numbering_mode".into(), json!(NUMBERING_MODES[mode]));
         }
+        mode != current
     }
 
     fn numbering_index(&self) -> usize {
@@ -221,19 +257,21 @@ impl RenameEditor {
             .unwrap_or(0)
     }
 
-    fn numbering_fields(&mut self, ui: &mut egui::Ui) {
+    fn numbering_fields(&mut self, ui: &mut egui::Ui) -> bool {
         ui.columns_const::<3, _>(|columns| {
+            let mut changed = false;
             for (ui, (key, label, range)) in columns.iter_mut().zip([
                 ("start", "Начало", 1..=9999),
                 ("step", "Шаг", 1..=100),
                 ("digits", "Цифры", 1..=6),
             ]) {
-                number(ui, &mut self.data, key, label, range, true);
+                changed |= number(ui, &mut self.data, key, label, range, true);
             }
-        });
+            changed
+        })
     }
 
-    fn custom_fields(&mut self, ui: &mut egui::Ui) -> Option<TemplateAction> {
+    fn custom_fields(&mut self, ui: &mut egui::Ui) -> (bool, Option<TemplateAction>) {
         let mut mask = self.data["template"].as_str().unwrap_or("").to_owned();
         let label = theme::field_label(ui, "Маска имени");
         let mut edit = egui::TextEdit::singleline(&mut mask)
@@ -277,10 +315,11 @@ impl RenameEditor {
             edit.state.store(ui.ctx(), response.id);
             response.request_focus();
         }
-        if self.data["template"].as_str() != Some(mask.as_str()) {
-            self.data.insert("template".into(), json!(mask));
+        let changed = self.data["template"].as_str() != Some(mask.as_str());
+        if changed {
+            self.data.insert("template".into(), Value::String(mask));
         }
-        action
+        (changed, action)
     }
 }
 
@@ -377,7 +416,10 @@ fn defaults(rule: &str) -> Map<String, Value> {
         "Дата в начале названия" => json!({"date_format":0}),
         _ => json!({"template":"фото_{num:03d}_{date}_{name}"}),
     };
-    value.as_object().cloned().unwrap_or_default()
+    match value {
+        Value::Object(data) => data,
+        _ => Map::new(),
+    }
 }
 fn text(
     ui: &mut egui::Ui,
@@ -386,7 +428,7 @@ fn text(
     label: &str,
     placeholder: &str,
     limit: usize,
-) {
+) -> bool {
     let mut value = data
         .get(key)
         .and_then(Value::as_str)
@@ -404,10 +446,15 @@ fn text(
             )
             .labelled_by(label.id)
             .changed()
+            && data.get(key).and_then(Value::as_str) != Some(value.as_str())
         {
-            data.insert(key.into(), json!(value));
+            data.insert(key.into(), Value::String(value));
+            true
+        } else {
+            false
         }
-    });
+    })
+    .inner
 }
 
 fn number(
@@ -417,7 +464,7 @@ fn number(
     label: &str,
     range: std::ops::RangeInclusive<i64>,
     input_frame: bool,
-) {
+) -> bool {
     let mut value = data[key].as_i64().unwrap_or(*range.start());
     let previous = value;
     ui.vertical(|ui| {
@@ -505,6 +552,7 @@ fn number(
     if value != previous {
         data.insert(key.into(), json!(value));
     }
+    value != previous
 }
 
 fn choice_buttons<const N: usize>(
@@ -513,19 +561,24 @@ fn choice_buttons<const N: usize>(
     data: &mut Map<String, Value>,
     key: &str,
     options: &[(&str, &str); N],
-) {
+) -> bool {
     let selected = options
         .iter()
         .position(|(value, _)| data[key].as_str() == Some(value))
         .unwrap_or(0);
     theme::field_label(ui, label);
     if let Some(index) = theme::segmented(ui, &options.map(|(_, text)| text), selected) {
-        data.insert(key.into(), json!(options[index].0));
+        if data[key].as_str() != Some(options[index].0) {
+            data.insert(key.into(), json!(options[index].0));
+            return true;
+        }
     }
+    false
 }
 
-fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str) {
+fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str) -> bool {
     let selected = DateChoice::from_index(data["date_format"].as_i64().unwrap_or(0));
+    let mut changed = false;
     let label = theme::field_label(ui, label);
     egui::ComboBox::from_id_salt("rename_date_format")
         .width(ui.available_width())
@@ -536,13 +589,17 @@ fn date(ui: &mut egui::Ui, data: &mut Map<String, Value>, label: &str) {
                     .selectable_label(format == selected, format.example())
                     .clicked()
                 {
-                    data.insert("date_format".into(), json!(index));
+                    if data["date_format"].as_u64() != Some(index as u64) {
+                        data.insert("date_format".into(), json!(index));
+                        changed = true;
+                    }
                     ui.close();
                 }
             }
         })
         .response
         .labelled_by(label.id);
+    changed
 }
 
 #[cfg(test)]
@@ -555,10 +612,10 @@ mod tests {
         editor: &mut RenameEditor,
         events: Vec<egui::Event>,
     ) -> (Vec<(NodeId, Node)>, Option<TemplateAction>) {
-        let (output, action) = render(ctx, editor, events);
+        let (output, response) = render(ctx, editor, events);
         (
             output.platform_output.accesskit_update.unwrap().nodes,
-            action,
+            response.action,
         )
     }
 
@@ -566,7 +623,7 @@ mod tests {
         ctx: &egui::Context,
         editor: &mut RenameEditor,
         events: Vec<egui::Event>,
-    ) -> (egui::FullOutput, Option<TemplateAction>) {
+    ) -> (egui::FullOutput, EditorResponse) {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -575,14 +632,14 @@ mod tests {
             events,
             ..Default::default()
         };
-        let mut action = None;
+        let mut response = None;
         let mut output = ctx.run_pass(input, |ctx| {
             ctx.root_ui(|ui| {
-                egui::CentralPanel::default().show(ui, |ui| action = editor.show(ui).1);
+                egui::CentralPanel::default().show(ui, |ui| response = Some(editor.show(ui)));
             });
         });
         output.textures_delta.clear();
-        (output, action)
+        (output, response.unwrap())
     }
 
     fn control<'a>(nodes: &'a [(NodeId, Node)], label: &str) -> &'a (NodeId, Node) {
@@ -603,6 +660,32 @@ mod tests {
 
     fn click(target: NodeId) -> Vec<egui::Event> {
         vec![request(target, Action::Click)]
+    }
+
+    #[test]
+    fn reports_changes_only_when_the_numbering_value_is_edited() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let session = Map::from_iter([("selected_template".into(), json!("Нумерация"))]);
+        let mut editor = RenameEditor::restore(Some(&session));
+        editor.data.insert("start".into(), json!(12));
+
+        let (output, response) = render(&ctx, &mut editor, vec![]);
+        assert!(!response.changed);
+        assert!(!response.rule_changed);
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let (start, _) = nodes
+            .iter()
+            .find(|(_, node)| node.numeric_value() == Some(12.0))
+            .unwrap();
+
+        let (_, response) = render(&ctx, &mut editor, vec![request(*start, Action::Increment)]);
+        assert!(response.changed);
+        assert!(!response.rule_changed);
+        assert_eq!(editor.data["start"], 13);
+
+        let (_, response) = render(&ctx, &mut editor, vec![]);
+        assert!(!response.changed);
     }
 
     #[test]

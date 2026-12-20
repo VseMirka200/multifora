@@ -1,6 +1,6 @@
 //! Предпросмотр и исполнитель используют общие правила сравнения путей
 //! и разрешения конфликтов. Предпросмотр выполняется без изменений на диске.
-use std::{collections::HashMap, io};
+use std::{collections::HashMap, ffi::OsString, io};
 
 use jiff::civil::Date;
 use multifora_core::{
@@ -40,97 +40,178 @@ pub fn refresh_rename(
     date: Date,
     cache: &mut RenameMetadataCache,
 ) -> io::Result<RenamePreview> {
-    queue.reset_previews();
-    let (selected, hidden_checked) = queue.selected_ids(true, false);
-    let mut result = RenamePreview {
-        hidden_checked,
-        ..RenamePreview::default()
-    };
-    let mut inputs = Vec::new();
-    let mut ids = Vec::new();
-    for (offset, id) in selected.into_iter().enumerate() {
-        let row = queue.row(id).expect("selection references a current row");
-        let Some(name) = row.item.name.to_str() else {
-            result.error = Some("Имя файла не является корректной строкой Unicode".into());
-            return Ok(result);
-        };
-        let metadata = match rule {
-            RenameRule::Custom(template) => {
-                cache.read(&row.item.path, &template.metadata_fields, row.item.is_file)
-            }
-            RenameRule::Standard(_) => Metadata::new(),
-        };
-        match rule.render(name, row.item.is_file, offset, date, &metadata) {
-            Ok(requested_name) if requested_name != name => {
-                inputs.push(RenameInput {
-                    source: row.item.path.clone(),
-                    folder: row.item.folder.clone(),
-                    requested_name,
-                });
-                ids.push(id);
-                result.files.push(OperationFile::from(&row.item));
-            }
-            Ok(_) => {}
-            Err(error) => {
-                result.error = Some(error.to_string());
-                return Ok(result);
-            }
+    let input = RenamePreviewInput::from_queue(queue);
+    match input.compute(rule, date, cache) {
+        Ok(computed) => Ok(computed.apply(queue)),
+        Err(error) => {
+            queue.reset_previews();
+            Err(error)
         }
     }
-    result.issues = inspect_plan(&inputs)?;
-    let blocking = result.issues.iter().any(RenameIssue::blocking);
-    let issues: HashMap<_, _> = result
-        .issues
-        .iter()
-        .map(|issue| (issue.source.clone(), issue))
-        .collect();
-    let mut resolved = None;
-    if !inputs.is_empty() && !blocking {
-        match resolve_plan(&inputs) {
-            Ok(targets) => resolved = Some(targets),
-            Err(error) => result.error = Some(error.to_string()),
-        }
-    }
-    let indices: HashMap<QueueId, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-    let all: Vec<_> = queue.rows().iter().map(|row| row.id).collect();
-    for id in all {
-        let row = queue.row_mut(id).expect("row exists");
-        let Some(index) = indices.get(&id).copied() else {
-            row.preview.rename_status = "Без изменений".into();
-            continue;
-        };
-        row.preview.name = resolved
-            .as_ref()
-            .and_then(|targets| targets[index].file_name())
-            .map_or_else(
-                || inputs[index].requested_name.clone().into(),
-                |name| name.to_owned(),
-            );
-        if let Some(issue) = issues.get(&row.item.path) {
-            if issue.blocking() {
-                row.preview.rename_status = issue.message();
-                row.preview.rename_tone = RenameTone::Error;
-            } else {
-                row.preview.rename_status = "Конфликт разрешён".into();
-                row.preview.rename_tone = RenameTone::Warning;
+}
+
+pub struct RenamePreviewInput {
+    selected: Vec<(QueueId, OperationFile)>,
+    hidden_checked: usize,
+}
+
+pub struct ComputedRenamePreview {
+    preview: RenamePreview,
+    rows: Option<Vec<RenameRow>>,
+}
+
+struct RenameRow {
+    id: QueueId,
+    name: OsString,
+    status: String,
+    tone: RenameTone,
+}
+
+impl ComputedRenamePreview {
+    pub fn apply(self, queue: &mut Queue) -> RenamePreview {
+        if let Some(rows) = self.rows {
+            queue.reset_rename_previews();
+            for row in rows {
+                if let Some(preview) = queue.preview_mut(row.id) {
+                    preview.name = row.name;
+                    preview.rename_status = row.status;
+                    preview.rename_tone = row.tone;
+                }
             }
         } else {
-            row.preview.rename_status = "Новое имя".into();
+            queue.reset_previews();
+        }
+        self.preview
+    }
+}
+
+impl RenamePreviewInput {
+    pub fn from_queue(queue: &Queue) -> Self {
+        let (selected, hidden_checked) = queue.selected_ids(true, false);
+        let selected = selected
+            .into_iter()
+            .filter_map(|id| {
+                queue
+                    .row(id)
+                    .map(|row| (id, OperationFile::from(&row.item)))
+            })
+            .collect();
+        Self {
+            selected,
+            hidden_checked,
         }
     }
-    if let Some(targets) = resolved {
-        let pairs = inputs
-            .into_iter()
-            .zip(targets)
-            .map(|(input, target)| {
-                let name = target
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .ok_or_else(|| io::Error::other("Invalid resolved name"))?;
-                Ok((input.source, name.to_owned()))
-            })
-            .collect::<io::Result<Vec<_>>>()?;
-        result.request = Some(RenameRequest { pairs });
+
+    pub fn len(&self) -> usize {
+        self.selected.len()
     }
-    Ok(result)
+
+    pub fn is_empty(&self) -> bool {
+        self.selected.is_empty()
+    }
+
+    pub fn compute(
+        self,
+        rule: &RenameRule,
+        date: Date,
+        cache: &mut RenameMetadataCache,
+    ) -> io::Result<ComputedRenamePreview> {
+        let mut result = RenamePreview {
+            hidden_checked: self.hidden_checked,
+            ..RenamePreview::default()
+        };
+        let mut inputs = Vec::new();
+        let mut ids = Vec::new();
+        for (offset, (id, item)) in self.selected.into_iter().enumerate() {
+            let Some(name) = item.name.to_str() else {
+                result.error = Some("Имя файла не является корректной строкой Unicode".into());
+                return Ok(ComputedRenamePreview {
+                    preview: result,
+                    rows: None,
+                });
+            };
+            let metadata = match rule {
+                RenameRule::Custom(template) => {
+                    cache.read(&item.path, &template.metadata_fields, item.is_file)
+                }
+                RenameRule::Standard(_) => Metadata::new(),
+            };
+            match rule.render(name, item.is_file, offset, date, &metadata) {
+                Ok(requested_name) if requested_name != name => {
+                    inputs.push(RenameInput {
+                        source: item.path.clone(),
+                        folder: item.folder.clone(),
+                        requested_name,
+                    });
+                    ids.push(id);
+                    result.files.push(item);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    result.error = Some(error.to_string());
+                    return Ok(ComputedRenamePreview {
+                        preview: result,
+                        rows: None,
+                    });
+                }
+            }
+        }
+        result.issues = inspect_plan(&inputs)?;
+        let blocking = result.issues.iter().any(RenameIssue::blocking);
+        let issues: HashMap<_, _> = result
+            .issues
+            .iter()
+            .map(|issue| (&issue.source, issue))
+            .collect();
+        let mut resolved = None;
+        if !inputs.is_empty() && !blocking {
+            match resolve_plan(&inputs) {
+                Ok(targets) => resolved = Some(targets),
+                Err(error) => result.error = Some(error.to_string()),
+            }
+        }
+        let rows = ids
+            .into_iter()
+            .zip(&inputs)
+            .enumerate()
+            .map(|(index, (id, input))| {
+                let name = resolved
+                    .as_ref()
+                    .and_then(|targets| targets[index].file_name())
+                    .map_or_else(
+                        || input.requested_name.clone().into(),
+                        |name| name.to_owned(),
+                    );
+                let (status, tone) = match issues.get(&input.source) {
+                    Some(issue) if issue.blocking() => (issue.message(), RenameTone::Error),
+                    Some(_) => ("Конфликт разрешён".into(), RenameTone::Warning),
+                    None => ("Новое имя".into(), RenameTone::Normal),
+                };
+                RenameRow {
+                    id,
+                    name,
+                    status,
+                    tone,
+                }
+            })
+            .collect();
+        if let Some(targets) = resolved {
+            let pairs = inputs
+                .into_iter()
+                .zip(targets)
+                .map(|(input, target)| {
+                    let name = target
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .ok_or_else(|| io::Error::other("Invalid resolved name"))?;
+                    Ok((input.source, name.to_owned()))
+                })
+                .collect::<io::Result<Vec<_>>>()?;
+            result.request = Some(RenameRequest { pairs });
+        }
+        Ok(ComputedRenamePreview {
+            preview: result,
+            rows: Some(rows),
+        })
+    }
 }

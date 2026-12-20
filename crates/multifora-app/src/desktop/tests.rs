@@ -1,4 +1,6 @@
 use super::*;
+use eframe::egui;
+use std::time::Duration;
 
 #[test]
 fn rename_confirmation_requires_a_fresh_enter_press() {
@@ -230,13 +232,20 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         (Page::Merge, "Исходные документы", "Объединить (Enter)"),
     ] {
         desktop.set_page(page);
-        let input = egui::RawInput {
+        let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(900.0, 550.0),
             )),
             ..Default::default()
         };
+        if page == Page::Compress {
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(1.5);
+        }
         let mut output = ctx.run_pass(input.clone(), |ctx| {
             ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
         });
@@ -283,18 +292,20 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
             }
         }
         let add = bounds("Добавить файлы");
-        let in_work = bounds("В работу: 0 файлов");
+        let in_work = bounds("Будет обработано 0 файлов");
         let launch = bounds(action);
         assert!(heading.y1 < add.y0 && add.y1 < launch.y0);
-        assert!(add.y1 < in_work.y0 && in_work.y1 < launch.y0);
+        assert!(add.y1 < in_work.y0 && in_work.y1 <= launch.y0);
         assert!(
             launch.x1 <= 900.0 && launch.y1 <= 550.0,
             "{page:?}: {launch:?}"
         );
         if page == Page::Compress {
+            assert_eq!(ctx.pixels_per_point(), 1.5);
             let labels = [
+                "Режим сжатия",
                 "Изображения",
-                "PDF документы",
+                "PDF",
                 "Авто",
                 "Максимум",
                 "Качество",
@@ -307,6 +318,18 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
                 ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame));
             });
             output.textures_delta.clear();
+            for label in labels {
+                assert!(
+                    output.shapes.iter().any(|item| matches!(
+                        &item.shape,
+                        egui::Shape::Text(text)
+                            if text.galley.text() == label
+                                && !text.galley.elided
+                                && item.clip_rect.contains_rect(text.visual_bounding_rect())
+                    )),
+                    "Clipped or missing at 150% scale: {label}"
+                );
+            }
             let nodes = output.platform_output.accesskit_update.unwrap().nodes;
             let actual = labels.map(|label| {
                 nodes

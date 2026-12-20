@@ -1,15 +1,15 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use eframe::egui;
-use multifora_app::controller::{FolderMode, PreparedOperation};
+use multifora_app::controller::{ConfirmedOperation, FolderMode};
 use multifora_core::queue::QueueId;
 
 use super::{consume_key_press, theme, Desktop};
 
 pub(super) enum Dialog {
     Message(String, String),
-    Folders(Vec<PathBuf>),
-    Confirm(Option<PreparedOperation>, String),
+    Folders(Vec<PathBuf>, bool),
+    Confirm(Option<ConfirmedOperation>, String),
     Remove(HashSet<QueueId>, bool, bool),
     ManualRename(QueueId, String),
     Close,
@@ -21,13 +21,13 @@ impl Desktop {
             return;
         };
         let escape = consume_key_press(ctx, egui::Key::Escape);
-        if escape && !matches!(&dialog, Dialog::Folders(_)) {
+        if escape && !matches!(&dialog, Dialog::Folders(..)) {
             return;
         }
         let mut keep = true;
         let title = match &dialog {
             Dialog::Message(title, _) => title.clone(),
-            Dialog::Folders(_) => "Добавление папки".into(),
+            Dialog::Folders(..) => "Добавление папки".into(),
             Dialog::Confirm(_, _) => "Подтверждение".into(),
             Dialog::Remove(_, _, _) => "Удаление из списка".into(),
             Dialog::ManualRename(_, _) => "Переименование".into(),
@@ -44,7 +44,7 @@ impl Desktop {
                         keep = false;
                     }
                 }
-                Dialog::Folders(paths)=>{
+                Dialog::Folders(paths, explorer)=>{
                     ui.label("Добавьте саму папку для переименования или файлы из неё и всех вложенных папок.");
                     let folder = ui.button("Добавить папку (Enter)").clicked();
                     let contents = ui.button("Добавить содержимое папок (2)").clicked();
@@ -59,16 +59,14 @@ impl Desktop {
                         None
                     };
                     if let Some(mode) = mode {
-                        if let Err(error) = self.app.import(std::mem::take(paths), mode) {
-                            self.error(error);
-                        }
+                        self.start_path_import(std::mem::take(paths), mode, *explorer);
                         keep = false;
                         self.dirty = true;
                     }
                 }
                 Dialog::Confirm(prepared,message)=>{
                     ui.label(message.as_str());
-                    if let Some(p)=prepared.as_ref(){if p.hidden_checked>0{ui.colored_label(self.palette.warning,format!("Скрытые отмеченные элементы не участвуют: {}",p.hidden_checked));}}
+                    if let Some(p)=prepared.as_ref(){if p.hidden_checked()>0{ui.colored_label(self.palette.warning,format!("Скрытые отмеченные элементы не участвуют: {}",p.hidden_checked()));}}
                     ui.horizontal(|ui| {
                         let confirm = ui.button("Подтвердить (Enter)").clicked();
                         let cancel = ui.button("Отмена (Esc)").clicked();
@@ -76,7 +74,7 @@ impl Desktop {
                             keep = false;
                         } else if confirm || consume_key_press(ui.ctx(), egui::Key::Enter) {
                             if let Some(operation) = prepared.take() {
-                                if let Err(error) = self.app.start(operation) {
+                                if let Err(error) = self.app.start_confirmed(operation) {
                                     self.error(error);
                                 }
                             }

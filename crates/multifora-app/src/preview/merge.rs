@@ -15,7 +15,10 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, SyncSender, TrySendError},
+    sync::{
+        mpsc::{self, Receiver, SyncSender, TrySendError},
+        Arc,
+    },
     thread,
     time::Duration,
 };
@@ -26,16 +29,17 @@ pub struct Source {
     pub stamp: FileStamp,
 }
 
-pub fn sources(paths: &[PathBuf]) -> io::Result<Vec<Source>> {
-    paths
-        .iter()
-        .map(|path| {
-            Ok(Source {
-                path: path.clone(),
-                stamp: file_stamp(path)?,
-            })
+impl Source {
+    pub fn read(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            stamp: file_stamp(path)?,
+            path: path.to_owned(),
         })
-        .collect()
+    }
+}
+
+pub fn sources(paths: &[PathBuf]) -> io::Result<Vec<Source>> {
+    paths.iter().map(|path| Source::read(path)).collect()
 }
 
 #[derive(Debug, Default)]
@@ -85,6 +89,7 @@ pub struct Thumbnail {
 }
 
 pub enum PreviewEvent {
+    Layout(Vec<PageIndex>),
     Page(Thumbnail),
     Finished(io::Result<()>),
 }
@@ -156,12 +161,39 @@ pub fn start_preview(resources: Resources, documents: Vec<Source>) -> io::Result
     Ok(PreviewJob { events, cancel })
 }
 
+/// Готовит список страниц, а миниатюры запрашивает интерфейс по мере прокрутки.
+pub fn start_visible_preview(
+    resources: Resources,
+    documents: impl Into<Arc<[Source]>>,
+) -> io::Result<(PreviewJob, SyncSender<Vec<PageIndex>>)> {
+    let documents = documents.into();
+    let (sender, events) = mpsc::sync_channel(8);
+    let (request, requested) = mpsc::sync_channel(1);
+    let cancel = Cancellation::default();
+    let token = cancel.clone();
+    thread::Builder::new()
+        .name("multifora-visible-pages".into())
+        .spawn(move || {
+            let result = render_visible(resources, &documents, &token, &sender, &requested);
+            let _ = send(&sender, PreviewEvent::Finished(result), &token);
+        })?;
+    Ok((PreviewJob { events, cancel }, request))
+}
+
 fn render(
     resources: Resources,
     documents: &[Source],
     cancel: &Cancellation,
     sender: &SyncSender<PreviewEvent>,
 ) -> io::Result<()> {
+    let mut bridge = preview_bridge(resources, documents)?;
+    render_documents(&mut bridge, documents, cancel, sender)
+}
+
+fn preview_bridge(
+    resources: Resources,
+    documents: &[Source],
+) -> io::Result<CraftBridge<InstalledRunner>> {
     let locator = EngineLocator::new(resources.root.join("engines"), resources.engine_cache)?;
     // Предпросмотр использует уже установленные движки, чтобы избежать неожиданной загрузки.
     // Объединение документов по-прежнему может устанавливать движки по требованию.
@@ -172,17 +204,22 @@ fn render(
     {
         locator.require(Engine::WordCraft)?;
     }
-    let mut bridge = CraftBridge::new(InstalledRunner { locator });
-    render_documents(&mut bridge, documents, cancel, sender)
+    Ok(CraftBridge::new(InstalledRunner { locator }))
 }
 
-fn render_documents(
-    bridge: &mut CraftBridge<impl CraftRunner>,
-    documents: &[Source],
-    cancel: &Cancellation,
-    sender: &SyncSender<PreviewEvent>,
-) -> io::Result<()> {
-    for (index, source) in documents.iter().enumerate() {
+struct PreviewDocument {
+    scratch: ScratchDir,
+    pdf: PathBuf,
+    pages: usize,
+    bytes: u64,
+}
+
+impl PreviewDocument {
+    fn open(
+        bridge: &mut CraftBridge<impl CraftRunner>,
+        source: &Source,
+        cancel: &Cancellation,
+    ) -> io::Result<Self> {
         cancel.checkpoint()?;
         verify(source)?;
         let scratch = ScratchDir::new(&std::env::temp_dir())?;
@@ -201,46 +238,126 @@ fn render_documents(
                 &path,
                 cancel,
             )?;
+            fs::remove_file(input)?;
             path
         } else {
             input
         };
-        let count = bridge.page_count(Engine::PdfCraft, &pdf, cancel)?;
-        for page in 0..count {
+        let bytes = fs::metadata(&pdf)?.len();
+        let pages = bridge.page_count(Engine::PdfCraft, &pdf, cancel)?;
+        Ok(Self {
+            scratch,
+            pdf,
+            pages,
+            bytes,
+        })
+    }
+
+    fn thumbnail(
+        &self,
+        bridge: &mut CraftBridge<impl CraftRunner>,
+        index: PageIndex,
+        cancel: &Cancellation,
+    ) -> io::Result<Thumbnail> {
+        let path = self.scratch.path().join("preview.png");
+        bridge.produce(
+            Engine::PdfCraft,
+            CraftOperation::Render {
+                input: &self.pdf,
+                page: index.1,
+                dpi: 36,
+            },
+            &path,
+            cancel,
+        )?;
+        let mut reader = image::ImageReader::open(&path)?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(8192);
+        limits.max_image_height = Some(8192);
+        limits.max_alloc = Some(64 * 1024 * 1024);
+        reader.limits(limits);
+        let image = reader
+            .decode()
+            .map_err(io::Error::other)?
+            .thumbnail(140, 140);
+        let mut png = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(io::Error::other)?;
+        fs::remove_file(path)?;
+        Ok(Thumbnail {
+            index,
+            png: png.into_inner(),
+        })
+    }
+}
+
+fn render_visible(
+    resources: Resources,
+    sources: &[Source],
+    cancel: &Cancellation,
+    sender: &SyncSender<PreviewEvent>,
+    requested: &Receiver<Vec<PageIndex>>,
+) -> io::Result<()> {
+    const COPY_BUDGET: u64 = 2 * 1024 * 1024 * 1024;
+    const PAGE_LIMIT: usize = 100_000;
+    let mut bridge = preview_bridge(resources, sources)?;
+    let mut documents = Vec::with_capacity(sources.len());
+    let mut available = Vec::new();
+    let mut bytes = 0_u64;
+    for (index, source) in sources.iter().enumerate() {
+        if bytes.saturating_add(source.stamp.size) > COPY_BUDGET {
+            return Err(io::Error::other(
+                "Превышен лимит временных копий предпросмотра",
+            ));
+        }
+        let document = PreviewDocument::open(&mut bridge, source, cancel)?;
+        bytes = bytes.saturating_add(document.bytes);
+        if bytes > COPY_BUDGET || available.len().saturating_add(document.pages) > PAGE_LIMIT {
+            return Err(io::Error::other("Превышен лимит объёма предпросмотра"));
+        }
+        available.extend((0..document.pages).map(|page| (index, page)));
+        documents.push(document);
+    }
+    send(sender, PreviewEvent::Layout(available), cancel)?;
+    let mut pending = Vec::new().into_iter();
+    loop {
+        cancel.checkpoint()?;
+        if let Ok(pages) = requested.try_recv() {
+            pending = pages.into_iter();
+        }
+        let Some(index) = pending.next() else {
+            match requested.recv_timeout(Duration::from_millis(50)) {
+                Ok(pages) => pending = pages.into_iter(),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+            }
+            continue;
+        };
+        if let Some(document) = documents.get(index.0).filter(|doc| index.1 < doc.pages) {
+            verify(&sources[index.0])?;
+            let page = document.thumbnail(&mut bridge, index, cancel)?;
+            verify(&sources[index.0])?;
+            send(sender, PreviewEvent::Page(page), cancel)?;
+        }
+    }
+}
+
+fn render_documents(
+    bridge: &mut CraftBridge<impl CraftRunner>,
+    documents: &[Source],
+    cancel: &Cancellation,
+    sender: &SyncSender<PreviewEvent>,
+) -> io::Result<()> {
+    for (index, source) in documents.iter().enumerate() {
+        let document = PreviewDocument::open(bridge, source, cancel)?;
+        for page in 0..document.pages {
             cancel.checkpoint()?;
             verify(source)?;
-            let path = scratch.path().join(format!("preview-{index}-{page}.png"));
-            bridge.produce(
-                Engine::PdfCraft,
-                CraftOperation::Render {
-                    input: &pdf,
-                    page,
-                    dpi: 36,
-                },
-                &path,
-                cancel,
-            )?;
-            let image = image::open(&path)
-                .map_err(io::Error::other)?
-                .thumbnail(140, 140);
-            let mut png = std::io::Cursor::new(Vec::new());
-            image
-                .write_to(&mut png, image::ImageFormat::Png)
-                .map_err(io::Error::other)?;
-            fs::remove_file(path)?;
-            send(
-                sender,
-                PreviewEvent::Page(Thumbnail {
-                    index: (index, page),
-                    png: png.into_inner(),
-                }),
-                cancel,
-            )?;
+            let page = document.thumbnail(bridge, (index, page), cancel)?;
+            verify(source)?;
+            send(sender, PreviewEvent::Page(page), cancel)?;
         }
-        verify(source)?;
-    }
-    for source in documents {
-        verify(source)?;
     }
     Ok(())
 }

@@ -9,11 +9,12 @@ permissions:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/rust-migration'
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checked revision
+        run: git rev-parse HEAD
       - name: Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal

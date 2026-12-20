@@ -174,6 +174,10 @@ pub fn encode_payload(token: &str, paths: &[PathBuf]) -> io::Result<Vec<u8>> {
 }
 
 pub fn decode_payload(token: &str, payload: &[u8]) -> io::Result<Vec<PathBuf>> {
+    decode_paths(token, payload, true)
+}
+
+fn decode_paths(token: &str, payload: &[u8], check_exists: bool) -> io::Result<Vec<PathBuf>> {
     if payload.len() > MAX_PAYLOAD {
         return Err(invalid("IPC: превышен лимит данных"));
     }
@@ -196,7 +200,7 @@ pub fn decode_payload(token: &str, payload: &[u8]) -> io::Result<Vec<PathBuf>> {
         .filter_map(|line| line.strip_prefix("ADD_FILE:"))
         .filter_map(|line| {
             let path = normalize_candidate(OsStr::new(line.trim()));
-            (!path.as_os_str().is_empty() && path.exists()).then_some(path)
+            (!path.as_os_str().is_empty() && (!check_exists || path.exists())).then_some(path)
         })
         .collect())
 }
@@ -216,6 +220,7 @@ pub fn enqueue_files(profile: &Profile, paths: &[PathBuf]) -> io::Result<()> {
     let scratch = ScratchDir::new(&folder)?;
     let temp = scratch.path().join("queue.txt");
     let mut file = File::create(&temp)?;
+    let mut length = 0_usize;
     for path in paths {
         let text = path
             .to_str()
@@ -224,6 +229,10 @@ pub fn enqueue_files(profile: &Profile, paths: &[PathBuf]) -> io::Result<()> {
             return Err(invalid("Недопустимый путь очереди"));
         }
         if !text.is_empty() {
+            length = length.saturating_add(text.len() + 1);
+            if length > MAX_PAYLOAD {
+                return Err(invalid("Превышен размер файла очереди"));
+            }
             writeln!(file, "{text}")?;
         }
     }
@@ -244,10 +253,60 @@ pub struct QueueDrainResult {
     pub errors: Vec<io::Error>,
 }
 
+/// Прочитанные записи остаются на диске до подтверждения импорта.
+#[derive(Debug, Default)]
+pub struct QueuedImport {
+    pub paths: Vec<PathBuf>,
+    pub errors: Vec<io::Error>,
+    records: Vec<PathBuf>,
+}
+
+impl QueuedImport {
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
+
+    pub fn records(&self) -> &[PathBuf] {
+        &self.records
+    }
+
+    pub fn acknowledge(self) -> Vec<io::Error> {
+        self.records
+            .into_iter()
+            .filter_map(|path| {
+                fs::remove_file(&path)
+                    .err()
+                    .filter(|error| error.kind() != io::ErrorKind::NotFound)
+                    .map(|error| {
+                        io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+                    })
+            })
+            .collect()
+    }
+}
+
 /// Возвращает пути из прочитанных записей очереди на диске.
 ///
 /// Ошибочные записи остаются на диске; остальные записи обрабатываются независимо.
 pub fn drain_queued_files(profile: &Profile) -> io::Result<QueueDrainResult> {
+    let mut batch = read_queued_files(profile, usize::MAX)?;
+    let mut errors = std::mem::take(&mut batch.errors);
+    let mut paths = std::mem::take(&mut batch.paths);
+    paths.retain(|path| path.exists());
+    errors.extend(batch.acknowledge());
+    Ok(QueueDrainResult { paths, errors })
+}
+
+pub fn read_queued_files(profile: &Profile, max_records: usize) -> io::Result<QueuedImport> {
+    read_queued_files_excluding(profile, max_records, &HashSet::new())
+}
+
+/// Пропускает отложенные записи до следующего запуска приложения.
+pub fn read_queued_files_excluding(
+    profile: &Profile,
+    max_records: usize,
+    deferred: &HashSet<PathBuf>,
+) -> io::Result<QueuedImport> {
     let folder = queue_dir(profile)?;
     // Сначала полностью читаем каталог: ошибка перечисления не должна возникнуть
     // после удаления уже обработанных записей.
@@ -259,7 +318,7 @@ pub fn drain_queued_files(profile: &Profile) -> io::Result<QueueDrainResult> {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !name.starts_with("queue_") || !name.ends_with(".txt") {
+        if !name.starts_with("queue_") || !name.ends_with(".txt") || deferred.contains(&path) {
             continue;
         }
         match entry.file_type() {
@@ -274,9 +333,13 @@ pub fn drain_queued_files(profile: &Profile) -> io::Result<QueueDrainResult> {
 
     queue_files.sort();
     let mut paths = Vec::new();
+    let mut records = Vec::new();
     let mut seen = HashSet::new();
 
     for path in queue_files {
+        if records.len() == max_records {
+            break;
+        }
         let mut text = String::new();
         let read_result = File::open(&path).and_then(|file| {
             file.take(MAX_PAYLOAD as u64 + 1)
@@ -297,23 +360,20 @@ pub fn drain_queued_files(profile: &Profile) -> io::Result<QueueDrainResult> {
             )));
             continue;
         }
-        if let Err(error) = fs::remove_file(&path) {
-            errors.push(io::Error::new(
-                error.kind(),
-                format!("{}: {error}", path.display()),
-            ));
-            continue;
-        }
-
+        records.push(path);
         for line in text.lines() {
             let path = normalize_candidate(OsStr::new(line.trim()));
-            if !path.as_os_str().is_empty() && path.exists() && seen.insert(path.clone()) {
+            if !path.as_os_str().is_empty() && seen.insert(path.clone()) {
                 paths.push(path);
             }
         }
     }
 
-    Ok(QueueDrainResult { paths, errors })
+    Ok(QueuedImport {
+        paths,
+        errors,
+        records,
+    })
 }
 
 #[cfg(test)]
@@ -355,6 +415,22 @@ mod tests {
         enqueue_files(&profile, &[a.clone(), a.clone(), b.clone()]).unwrap();
         assert_eq!(drain_queued_files(&profile).unwrap().paths, vec![a, b]);
         assert!(drain_queued_files(&profile).unwrap().paths.is_empty());
+    }
+
+    #[test]
+    fn queued_import_survives_read_until_acknowledged() {
+        let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(dir.path());
+        let file = dir.path().join("document.txt");
+        fs::write(&file, b"document").unwrap();
+        enqueue_files(&profile, std::slice::from_ref(&file)).unwrap();
+        let first = read_queued_files(&profile, 1).unwrap();
+        assert_eq!(first.paths.as_slice(), std::slice::from_ref(&file));
+        drop(first);
+        let second = read_queued_files(&profile, 1).unwrap();
+        assert_eq!(second.paths, [file]);
+        assert!(second.acknowledge().is_empty());
+        assert!(read_queued_files(&profile, 1).unwrap().is_empty());
     }
 
     #[test]

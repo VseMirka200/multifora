@@ -2,7 +2,7 @@
 //! Пакеты для Rust имеют собственные имена в обоих каналах обновления.
 use std::{
     cmp::Ordering,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     time::Duration,
@@ -16,6 +16,19 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::{filesystem::ScratchDir, worker::Cancellation};
+
+mod authenticode;
+
+/// Показывает, настроена ли в сборке проверка издателя автообновлений.
+pub fn publisher_configured() -> bool {
+    authenticode::configured()
+}
+
+/// Проверяет подпись артефакта тем же способом, что и при установке обновления.
+pub fn verify_release_signature(path: &Path) -> io::Result<()> {
+    let file = File::open(path)?;
+    authenticode::verify(path, &file)
+}
 
 const REPO: &str = "VseMirka200/multifora";
 const API: &str = "https://api.github.com/repos/VseMirka200/multifora";
@@ -346,8 +359,32 @@ pub struct PreparedInstaller {
     path: PathBuf,
     channel: Channel,
     tag: String,
+    size: u64,
+    digest: String,
 }
 impl PreparedInstaller {
+    fn verified_file(&self) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(1); // FILE_SHARE_READ разрешает другим процессам только чтение.
+        }
+        let mut file = options.open(&self.path)?;
+        if file.metadata()?.len() != self.size {
+            return Err(invalid("Размер подготовленного установщика изменился"));
+        }
+        let mut hash = Sha256::new();
+        let copied = io::copy(&mut (&mut file).take(self.size + 1), &mut hash)?;
+        if copied != self.size || format!("{:x}", hash.finalize()) != self.digest {
+            return Err(invalid("Подготовленный установщик изменился"));
+        }
+        use std::io::Seek;
+        file.rewind()?;
+        Ok(file)
+    }
+
     pub fn launch(self, executable: &Path) -> io::Result<String> {
         if Channel::installed(executable) != Some(self.channel)
             || compare_versions(env!("CARGO_PKG_VERSION"), &self.tag) != Some(Ordering::Less)
@@ -362,7 +399,10 @@ impl PreparedInstaller {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        let verified = self.verified_file()?;
+        authenticode::verify(&self.path, &verified)?;
         launch_native_installer(&self.path)?;
+        drop(verified);
         // После успешного запуска установщик должен оставаться доступным при выходе Multifora.
         // При ошибке запуска ScratchDir удалит временные файлы.
         std::mem::forget(self.scratch);
@@ -385,6 +425,11 @@ pub fn prepare(
     cancel: &Cancellation,
     status: &mut dyn FnMut(String),
 ) -> io::Result<PreparedInstaller> {
+    if !publisher_configured() {
+        return Err(invalid(
+            "В этой сборке не настроен сертификат издателя обновлений",
+        ));
+    }
     if Channel::installed(executable) != Some(expected.channel) {
         return Err(invalid(
             "Обновление доступно только установленной версии того же канала",
@@ -395,9 +440,74 @@ pub fn prepare(
         return Err(invalid("Версия изменилась. Проверьте обновления ещё раз."));
     }
     let client = client(false)?;
-    stage(actual, &std::env::temp_dir(), cancel, status, |asset| {
+    let staging = std::env::temp_dir().join("Multifora").join("updates");
+    clean_old_installers(&staging);
+    stage(actual, &staging, cancel, status, |asset| {
         open_asset(&client, asset)
     })
+}
+
+fn clean_old_installers(staging: &Path) {
+    const AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(directories) = fs::read_dir(staging) else {
+        return;
+    };
+    for folder in directories.flatten() {
+        let Ok(kind) = folder.file_type() else {
+            continue;
+        };
+        if !kind.is_dir()
+            || !folder
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".__multifora_")
+        {
+            continue;
+        }
+        let Ok(metadata) = folder.metadata() else {
+            continue;
+        };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                continue;
+            }
+        }
+        if !metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.elapsed().ok())
+            .is_some_and(|age| age >= AGE)
+        {
+            continue;
+        }
+        let Ok(files) = fs::read_dir(folder.path()) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let name = file.file_name();
+            let name = name.to_string_lossy();
+            let installer = name.strip_suffix(".sha256").unwrap_or(&name);
+            let known = [Channel::Preview, Channel::Production]
+                .into_iter()
+                .any(|channel| {
+                    let expected = channel.names("VERSION").0;
+                    let Some((prefix, suffix)) = expected.split_once("VERSION") else {
+                        return false;
+                    };
+                    installer
+                        .strip_prefix(prefix)
+                        .and_then(|name| name.strip_suffix(suffix))
+                        .and_then(crate::version::version_key)
+                        .is_some()
+                });
+            if known && file.file_type().is_ok_and(|kind| kind.is_file()) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
+        let _ = fs::remove_dir(folder.path());
+    }
 }
 
 fn stage<R: Read>(
@@ -428,6 +538,8 @@ fn stage<R: Read>(
         path,
         channel: release.channel,
         tag: release.latest,
+        size: installer.size,
+        digest,
     })
 }
 #[cfg(test)]
@@ -470,6 +582,12 @@ mod tests {
                 None => {
                     let prepared = attempt.ok().unwrap();
                     assert_eq!(fs::read(&prepared.path).unwrap(), payload);
+                    assert!(prepared.verified_file().is_ok());
+                    fs::write(&prepared.path, b"corrupt").unwrap();
+                    assert_eq!(
+                        prepared.verified_file().unwrap_err().kind(),
+                        io::ErrorKind::InvalidData
+                    );
                     drop(prepared);
                 }
                 Some(kind) => assert_eq!(attempt.err().unwrap().kind(), kind),

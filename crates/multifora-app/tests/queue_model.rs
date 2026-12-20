@@ -75,6 +75,32 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
 }
 
 #[test]
+fn cached_queue_views_follow_check_and_item_changes() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut queue = Queue::default();
+    let a = add(&mut queue, dir.path(), "a.pdf");
+    let b = add(&mut queue, dir.path(), "b.pdf");
+    assert_eq!(queue.counts().total_bytes, 10);
+    assert_eq!(queue.selected_ids(true, true).0, [a, b]);
+
+    queue.set_checked(b, true);
+    assert_eq!(queue.counts().checked, 1);
+    assert_eq!(queue.selected_ids(true, true).0, [b]);
+    queue.row_mut(b).unwrap().item.size = 50;
+    assert_eq!(queue.counts().checked_bytes, 50);
+    queue.filter.query = "a.pdf".into();
+    assert_eq!(queue.counts().hidden_checked, 1);
+    assert!(queue.selected_ids(true, true).0.is_empty());
+
+    queue.set_checked(b, false);
+    assert_eq!(queue.counts().hidden_checked, 0);
+    assert_eq!(queue.selected_ids(true, true).0, [a]);
+    queue.remove(&HashSet::from([a]));
+    assert_eq!(queue.counts().total, 1);
+    assert!(queue.selected_ids(true, true).0.is_empty());
+}
+
+#[test]
 fn extension_filter_handles_known_suffixes_folders_and_other_files() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut queue = Queue::default();
