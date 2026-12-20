@@ -39,7 +39,6 @@ jobs:
 
   codeql:
     name: Анализ CodeQL для Rust
-    if: github.event_name != 'pull_request'
     permissions:
       actions: read
       contents: read
