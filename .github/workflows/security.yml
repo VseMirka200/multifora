@@ -8,41 +8,52 @@ on:
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   dependency-audit:
+    # Правила защиты ветки main требуют точного имени этой проверки.
     name: Аудит зависимостей
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Получить исходный код
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Настроить Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          python-version: "3.15"
-      - name: Проверить зависимости приложения
+          persist-credentials: false
+      - name: Зафиксировать проверяемую ревизию
+        run: git rev-parse HEAD
+      - name: Настроить Rust
         run: |
-          python -m pip install --disable-pip-version-check pip-audit
-          python -m pip_audit --requirement requirements.txt
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+          rustc --version
+          cargo --version
+      - name: Установить cargo-deny
+        run: cargo install cargo-deny --locked
+      - name: Проверить уязвимости зависимостей для Windows и Linux
+        run: cargo deny check advisories
 
   codeql:
-    name: Анализ CodeQL для Python
+    name: Анализ CodeQL для Rust
     permissions:
+      actions: read
       contents: read
       security-events: write
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Получить исходный код
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Настроить анализ CodeQL
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Настроить анализ CodeQL для Rust
         uses: github/codeql-action/init@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
         with:
-          languages: python
+          languages: rust
           build-mode: none
       - name: Выполнить анализ CodeQL
         uses: github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4

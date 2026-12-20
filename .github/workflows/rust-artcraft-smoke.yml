@@ -1,0 +1,48 @@
+name: Проверка движков ArtCraft в Windows
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/rust-artcraft-smoke.yml'
+      - '.cargo/config.toml'
+      - 'crates/multifora-platform/**'
+      - 'crates/multifora-core/**'
+      - 'engines/releases.json'
+      - 'licenses/craft/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rust-artcraft-smoke.yml'
+      - '.cargo/config.toml'
+      - 'crates/multifora-platform/**'
+      - 'crates/multifora-core/**'
+      - 'engines/releases.json'
+      - 'licenses/craft/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: Проверка движка ${{ matrix.engine }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [pdfcraft, wordcraft, deckcraft, gridcraft, photocraft, vectorcraft]
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Записать SHA проверяемого коммита
+        run: git rev-parse HEAD
+      - name: Настроить Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Проверить загрузку и запуск движка
+        run: cargo +stable run --release --locked -p multifora-platform --example artcraft_smoke -- ${{ matrix.engine }}

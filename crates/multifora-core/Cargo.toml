@@ -1,0 +1,13 @@
+[package]
+name = "multifora-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "GUI-independent file operation rules for Multifora"
+
+[dependencies]
+jiff = { version = "0.2.35", default-features = false, features = ["std"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+unicode-case-mapping = "1.0"

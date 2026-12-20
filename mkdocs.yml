@@ -1,98 +1,97 @@
 site_name: Мультифора
-site_description: Руководство по пакетному переименованию, конвертации, объединению и сжатию файлов
 site_url: https://vsemirka200.github.io/multifora/
-repo_name: VseMirka200/multifora
+site_description: Руководство по обработке файлов в Мультифоре для Windows.
 repo_url: https://github.com/VseMirka200/multifora
+repo_name: VseMirka200/multifora
 edit_uri: edit/main/docs/
-docs_dir: docs
-site_dir: site
 strict: true
 
 theme:
   name: material
+  custom_dir: docs-overrides
   language: ru
-  logo: assets/multifora.ico
+  logo: assets/multifora-logo.png
   favicon: assets/multifora.ico
-  font: false
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: blue
-      accent: blue
+      primary: indigo
+      accent: indigo
       toggle:
-        icon: material/weather-night
-        name: Включить тёмную тему
+        icon: material/toggle-switch-off-outline
+        name: Тёмная тема
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: blue
-      accent: light-blue
+      primary: black
+      accent: indigo
       toggle:
-        icon: material/weather-sunny
-        name: Включить светлую тему
+        icon: material/toggle-switch
+        name: Светлая тема
   features:
-    - navigation.sections
-    - navigation.indexes
-    - navigation.top
-    - navigation.footer
-    - search.suggest
-    - search.highlight
-    - content.code.copy
     - content.action.edit
+    - content.code.copy
+    - navigation.footer
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - search.highlight
+    - search.share
+    - search.suggest
+    - toc.follow
 
 plugins:
   - search:
-      lang: ru
+      lang: [ru, en]
+  - offline:
+      enabled: !ENV [MULTIFORA_DOCS_OFFLINE, true]
+
+hooks:
+  - scripts/checks/docs/legacy_redirects.py
+
+exclude_docs: |
+  /*/**/README.md
+  /*/README.md
+
+extra_css:
+  - theme/multifora.css
 
 markdown_extensions:
-  - admonition
   - attr_list
+  - md_in_html
   - tables
-  - pymdownx.superfences
   - toc:
       permalink: true
       slugify: !!python/name:markdown.extensions.toc.slugify_unicode
+  - pymdownx.highlight
+  - pymdownx.superfences
 
 validation:
-  nav:
-    omitted_files: warn
-    not_found: warn
   links:
-    not_found: warn
     anchors: warn
 
 nav:
   - Главная: README.md
-  - Руководство:
-      - guide/README.md
-      - Установка и обновление: guide/install.md
-      - Быстрый старт с анимациями: guide/quick-start.md
+  - Начало работы:
+      - Как получить программу: guide/install.md
+      - Первая обработка файлов: guide/quick-start.md
+  - Операции с файлами:
       - Переименование: guide/rename.md
       - Конвертация: guide/conversion.md
       - Объединение и сжатие: guide/optimize.md
-      - Справочник пользователя: user/usage.md
   - Помощь:
-      - Настройки: reference/settings.md
-      - Устранение неполадок: user/troubleshooting.md
-      - Обратная связь: user/feedback.md
-  - Разработка:
-      - Участие в разработке: development/contributing.md
-      - Архитектура: architecture.md
-      - Стандарт кодирования: development/coding-standard.md
+      - Если что-то не работает: user/troubleshooting.md
+      - Очередь и сочетания клавиш: user/usage.md
+      - Настройки программы: reference/settings.md
+      - Задать вопрос или сообщить об ошибке: user/feedback.md
   - Проект:
-      - Журнал изменений: project/changelog.md
-      - Кодекс поведения: project/code-of-conduct.md
-      - Безопасность: project/security.md
-      - Лицензия MIT и авторство: project/license.md
-
-extra:
-  social:
-    - icon: fontawesome/brands/github
-      link: https://github.com/VseMirka200/multifora
-      name: Репозиторий GitHub
-    - icon: material/email
-      link: https://forms.yandex.ru/u/6b14fb6828697b3a35ce6c2a/
-      name: Обратная связь
-    - icon: material/heart
-      link: https://dalink.to/vsemirka200
-      name: Поддержать проект
-copyright: Мультифора © 2026 VseMirka200
+      - Разработка:
+          - Участие в разработке: development/contributing.md
+          - Сборка Windows и обновления: development/rust-preview.md
+          - Как устроена программа: architecture.md
+          - Правила разработки: development/coding-standard.md
+          - Технический статус проекта: development/cleanup-status.md
+      - Документы проекта:
+          - История изменений: project/changelog.md
+          - Безопасность: project/security.md
+          - Лицензия и авторство: project/license.md
+          - Правила сообщества: project/code-of-conduct.md

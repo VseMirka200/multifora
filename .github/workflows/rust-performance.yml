@@ -1,0 +1,55 @@
+name: Сравнение производительности Windows-сборок
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Замеры запуска и памяти в Windows
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Получить текущую ревизию
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Получить базовую ревизию
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 557873c600499b15100af3a46e9d0e385aa57928
+          path: baseline
+      - name: Настроить Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+          rustc --version
+      - name: Собрать обе ревизии и записать метрики
+        shell: pwsh
+        run: |
+          ./scripts/build/build_rust_app.ps1
+          rustup component add llvm-tools-preview
+          cargo install cargo-bloat --locked
+          cargo bloat --release --crates --bin Multifora | Tee-Object -FilePath bloat.txt
+          ./scripts/performance/tree_metrics.ps1 -Output after-tree.json
+          Push-Location baseline
+          try {
+            ./scripts/build/build_rust_app.ps1
+            ../scripts/performance/tree_metrics.ps1 -Output ../before-tree.json
+          } finally { Pop-Location }
+      - name: Измерить скорость запуска и потребление памяти
+        shell: pwsh
+        run: |
+          $renderer = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-performance-opengl')
+          ./scripts/performance/measure_windows.ps1 -BeforeExecutable baseline/dist/rust-migration/Multifora/Multifora.exe -AfterExecutable dist/rust-migration/Multifora/Multifora.exe -RendererDirectory $renderer -Output performance.json
+      - name: Сохранить отчёт о производительности
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: Rust-comparison
+          path: |
+            before-tree.json
+            after-tree.json
+            performance.json
+            bloat.txt
+          if-no-files-found: error

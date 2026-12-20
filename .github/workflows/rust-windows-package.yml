@@ -1,0 +1,70 @@
+name: Упаковка Windows Preview
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Проверка и упаковка приложения для Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Сверить проверяемый коммит
+        shell: pwsh
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -ne $env:GITHUB_SHA) {
+            throw 'Коммит упаковки отличается от коммита запуска workflow.'
+          }
+          Write-Host $revision
+      - name: Настроить Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup override set stable
+      - name: Собрать EXE и подготовить ресурсы
+        run: ./scripts/build/build_rust_app.ps1
+      - name: Проверить зависимости EXE
+        run: ./scripts/build/verify_rust_imports.ps1
+      - name: Подготовить программный OpenGL
+        shell: pwsh
+        run: |
+          $renderer = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-test-opengl')
+          "MULTIFORA_TEST_OPENGL_DIR=$renderer" | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Проверить запуск с чистым профилем
+        shell: pwsh
+        run: |
+          . ./scripts/checks/windows/test_rust_gui.ps1
+          $exe = (Resolve-Path 'dist/rust-migration/Multifora/Multifora.exe').Path
+          $profile = Join-Path $env:RUNNER_TEMP ("multifora-smoke-" + [guid]::NewGuid())
+          Invoke-RustGuiTest $exe $profile
+      - name: Упаковать Windows Preview и записать контрольные суммы
+        shell: pwsh
+        run: ./scripts/build/package_rust_preview.ps1
+      - name: Проверить запуск из переносимого архива
+        shell: pwsh
+        run: |
+          . ./scripts/checks/windows/test_rust_gui.ps1
+          $portable = Join-Path $env:RUNNER_TEMP ("multifora-portable-" + [guid]::NewGuid())
+          Expand-Archive -LiteralPath dist/rust-migration/Multifora-Rust-Preview-Win64.zip -DestinationPath $portable
+          Invoke-RustGuiTest (Join-Path $portable "Multifora/Multifora.exe") (Join-Path $portable "test-profile")
+      - name: Проверить установку, запуск, удаление и повторную установку
+        shell: pwsh
+        run: ./scripts/checks/windows/test_rust_installer.ps1
+      - name: Сохранить сборку Windows Preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Multifora-Rust-Preview-Win64-${{ github.sha }}
+          path: |
+            dist/rust-migration/Multifora-Rust-Preview-Win64.zip
+            dist/rust-migration/Multifora-Rust-Preview-Win64.zip.sha256
+            dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe
+            dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe.sha256
+          if-no-files-found: error

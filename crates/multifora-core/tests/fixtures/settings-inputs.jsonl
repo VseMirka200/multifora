@@ -1,0 +1,22 @@
+{}
+{"auto_clear":true}
+{"auto_clear_by_operation":{"rename":false,"unknown":true}}
+{"auto_clear_enabled":false,"auto_clear_by_operation":{"rename":true}}
+{"operations_tab_id":"compress","operations_tab_label":"Сжатие","operations_tab_index":1}
+{"theme_mode":" DARK ","window_pos":["-12",13.9],"window_size":[0,600],"main_splitter_sizes":[-1,2]}
+{"custom_templates":{"A":{"data":{"template":"{name}"}},"B":{"type":"Добавить текст в начало","data":{"prefix":"x"}}}}
+{"file_list_view_state":{"sort_column":"٢","sort_order":"descending"},"window_geometry":"abcd","template_session":{"rule":"x"}}
+{"auto_update_engines":1,"skip_copy_confirmations":"true","desktop_shortcut":[],"start_menu_shortcut":"false"}
+{"conversion_output_mode":"bad","image_compression_output_mode":"replace","conversion_output_path":" /tmp/ ","image_compression_output_path":"C:\\Output"}
+{"window_size":[2147483648,1],"window_pos":[true,false],"main_splitter_sizes":["1_000","2"]}
+{"operations_tab_index":-1}
+{"operations_tab_index":0}
+{"operations_tab_index":1}
+{"operations_tab_index":2}
+{"operations_tab_index":3}
+{"operations_tab_index":4}
+{"operations_tab_index":5}
+{"operations_tab_index":6}
+{"operations_tab_label":"","operations_tab_index":null}
+{"operations_tab_label":"Объединение"}
+{"template_session":[],"custom_templates":[],"window_geometry":3}
