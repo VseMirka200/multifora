@@ -10,7 +10,7 @@ description = "Native filesystem and platform services for Multifora"
 [dependencies]
 multifora-core = { path = "../multifora-core" }
 jiff = { version = "0.2.35", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-imagesize = "0.13"
+imagesize = "0.15"
 exif = { package = "kamadak-exif", version = "0.6" }
 
 serde_json = { version = "1.0", features = ["preserve_order"] }
