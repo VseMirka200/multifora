@@ -1,14 +1,32 @@
-# Нативная сборка Windows Preview включает ресурсы интерфейса в EXE.
+# Нативная сборка Windows включает ресурсы интерфейса в EXE.
+param([ValidateSet('preview','production')][string]$Channel = 'preview')
+
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
 if (-not $IsWindows) { throw 'Run with PowerShell 7 on Windows.' }
+if ($Channel -eq 'production' -and $env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
+    throw 'Для стабильной сборки нужен SHA-256 сертификата издателя.'
+}
 cargo build --locked --release --target x86_64-pc-windows-msvc -p multifora-app --bin Multifora
 if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed' }
-$bundle = Join-Path (Get-Location) 'dist/rust-migration/Multifora'
-if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Recurse -Force }
+$output = if ($Channel -eq 'production') { 'dist/rust-release' } else { 'dist/rust-migration' }
+$root = (Get-Location).Path
+$bundle = [IO.Path]::GetFullPath((Join-Path $root "$output/Multifora"))
+foreach ($directory in @((Join-Path $root 'dist'), (Join-Path $root $output), $bundle)) {
+    if ((Test-Path -LiteralPath $directory) -and ((Get-Item -LiteralPath $directory).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Каталог сборки является точкой повторной обработки: $directory"
+    }
+}
+if (Test-Path -LiteralPath $bundle) {
+    $resolved = (Resolve-Path -LiteralPath $bundle).Path
+    if ($resolved -ne $bundle -or -not $resolved.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Каталог сборки находится вне рабочего дерева: $resolved"
+    }
+    Remove-Item -LiteralPath $resolved -Recurse -Force
+}
 New-Item -ItemType Directory -Path $bundle | Out-Null
 Copy-Item -LiteralPath 'target/x86_64-pc-windows-msvc/release/Multifora.exe' -Destination $bundle
-'preview' | Set-Content -LiteralPath (Join-Path $bundle 'rust-release-channel.txt') -Encoding ascii
+$Channel | Set-Content -LiteralPath (Join-Path $bundle 'rust-release-channel.txt') -Encoding ascii
 Copy-Item -LiteralPath 'licenses' -Destination $bundle -Recurse
 Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $bundle 'licenses/LICENSE')
 New-Item -ItemType Directory -Path (Join-Path $bundle 'engines') | Out-Null

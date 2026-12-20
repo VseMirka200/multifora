@@ -48,6 +48,7 @@ fn pair(dir: &TestDir) -> [PathBuf; 2] {
     ]
 }
 
+// Проверяет разрешение относительного пути и удаление временной папки при освобождении.
 #[test]
 fn scratch_dir_resolves_relative_parent_and_cleans_up() {
     let scratch = ScratchDir::new(Path::new(".")).unwrap();
@@ -58,6 +59,7 @@ fn scratch_dir_resolves_relative_parent_and_cleans_up() {
     assert!(!lexists(&path).unwrap());
 }
 
+// Проверяет, что обмен именами двух файлов сохраняет содержимое каждого.
 #[test]
 fn swap_names_without_losing_contents() {
     let dir = TestDir::new();
@@ -83,6 +85,7 @@ fn swap_names_without_losing_contents() {
     assert_eq!(dir.count(), 2);
 }
 
+// Проверяет откат всей зависимой группы при отмене переименования.
 #[test]
 fn cancellation_rolls_back_dependent_batch() {
     let dir = TestDir::new();
@@ -106,6 +109,7 @@ fn cancellation_rolls_back_dependent_batch() {
     assert_eq!(dir.count(), 2);
 }
 
+// Проверяет сохранение завершённых независимых переименований при отмене.
 #[test]
 fn independent_cancellation_preserves_completed_changes() {
     let dir = TestDir::new();
@@ -129,6 +133,7 @@ fn independent_cancellation_preserves_completed_changes() {
     assert!(!targets[1].exists());
 }
 
+// Проверяет откат без перезаписи занятого целевого файла.
 #[test]
 fn occupied_target_rolls_back_without_overwrite() {
     let dir = TestDir::new();
@@ -153,6 +158,7 @@ fn occupied_target_rolls_back_without_overwrite() {
     assert_eq!(dir.count(), 3);
 }
 
+// Проверяет, что при заблокированном откате результат сообщает, где сохранился файл.
 #[test]
 fn blocked_rollback_reports_preserved_path() {
     let dir = TestDir::new();
@@ -187,6 +193,7 @@ fn blocked_rollback_reports_preserved_path() {
     assert_eq!(dir.count(), 4);
 }
 
+// Проверяет перемещение каталогов и переименование с изменением только регистра.
 #[test]
 fn native_move_handles_directories_and_case_only_changes() {
     let dir = TestDir::new();
@@ -205,6 +212,7 @@ fn native_move_handles_directories_and_case_only_changes() {
         .any(|entry| entry.unwrap().file_name() == "CASE.txt"));
 }
 
+// Проверяет, что конкурирующие операции публикации не перезаписывают результат друг друга.
 #[test]
 fn competing_publishers_never_overwrite() {
     let dir = TestDir::new();
@@ -242,6 +250,7 @@ fn competing_publishers_never_overwrite() {
     assert_eq!(dir.count(), 1);
 }
 
+// Проверяет очистку временного результата при отмене и при пустом выходном файле.
 #[test]
 fn cancelled_and_empty_output_cleanup() {
     let dir = TestDir::new();
@@ -284,6 +293,7 @@ fn input(source: &Path, name: &str) -> RenameInput {
     }
 }
 
+// Проверяет разрешение конфликтов имён в порядке очереди.
 #[test]
 fn planning_resolves_conflicts_in_queue_order() {
     let dir = TestDir::new();
@@ -313,6 +323,7 @@ fn planning_resolves_conflicts_in_queue_order() {
     ));
 }
 
+// Проверяет, что план разрешает освободившиеся имена и защищает остающиеся занятыми.
 #[test]
 fn planning_allows_vacated_but_not_unchanged_sources() {
     let dir = TestDir::new();

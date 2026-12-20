@@ -4,6 +4,8 @@
 
 [Оригинал LICENSE на GitHub](https://github.com/VseMirka200/multifora/blob/main/LICENSE) · [Лицензии и уведомления ArtCraft](https://github.com/VseMirka200/multifora/blob/main/licenses/Multifora-and-ArtCraft.txt)
 
+Сайт руководства использует тему [Material for MkDocs](https://github.com/squidfunk/mkdocs-material). [Лицензия MIT темы](../assets/licenses/mkdocs-material.txt).
+
 ## Оригинальный текст MIT License
 
 ```text

@@ -1,8 +1,15 @@
-# Build and local outputs
+# Результаты сборки и локальные файлы
 /target/
 /dist/
 /build/
 /site/
+/.venv-docs/
+/performance.json
+/tree-metrics.json
+/before-tree.json
+/after-tree.json
+/bloat.txt
+__pycache__/
 .native-build/
 /engines/*/
 logs/
@@ -17,7 +24,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
-# Secrets
+# Секреты
 .env
 .env.*
 !.env.example

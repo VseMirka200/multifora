@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 
-# dumpbin is installed with the MSVC C++ build tools, but is not normally
-# added to PATH on GitHub-hosted Windows runners.
+# dumpbin входит в набор инструментов сборки MSVC C++.
+# В среде Windows на GitHub Actions его каталог обычно отсутствует в PATH.
 $dumpbin = (Get-Command dumpbin.exe -ErrorAction SilentlyContinue).Source
 if (-not $dumpbin) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -22,8 +22,8 @@ if (-not $dumpbin) {
         throw "MSVC tool directory was not found: $msvcTools"
     }
 
-    # vswhere -find patterns vary between VS image layouts. Resolve the
-    # installed toolset directory first, then locate the x64-hosted tool.
+    # Шаблоны vswhere -find зависят от структуры установки Visual Studio.
+    # Сначала определяем каталог инструментов, затем ищем версию для среды x64.
     $dumpbin = Get-ChildItem -LiteralPath $msvcTools -Filter dumpbin.exe -File -Recurse |
         Where-Object { $_.FullName -match '[\\/]bin[\\/]Hostx64[\\/]x64[\\/]dumpbin\.exe$' } |
         Sort-Object FullName -Descending |

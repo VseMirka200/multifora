@@ -1,5 +1,9 @@
 //! Нормализация JSON-профиля Multifora без зависимостей от интерфейса.
-use crate::{files::decimal_digit, template_library::normalize_saved_templates};
+use crate::{
+    files::decimal_digit,
+    operations::{ConversionOutputMode, ImageOutputMode},
+    template_library::normalize_saved_templates,
+};
 use serde_json::{json, Map, Value};
 
 pub const AUTO_CLEAR_OPERATIONS: [&str; 4] = ["rename", "convert", "merge", "compress"];
@@ -32,6 +36,37 @@ pub struct SavedSettings {
     pub custom_templates: Map<String, Value>,
     pub template_session: Option<Map<String, Value>>,
     pub window_geometry: Option<String>,
+}
+
+impl SavedSettings {
+    pub fn conversion_mode(&self) -> ConversionOutputMode {
+        match self.conversion_output_mode.as_str() {
+            "alongside" => ConversionOutputMode::Alongside,
+            "source_subfolder" => ConversionOutputMode::SourceSubfolder,
+            "custom" => ConversionOutputMode::Custom,
+            _ => ConversionOutputMode::Ask,
+        }
+    }
+
+    pub fn image_output_mode(&self) -> ImageOutputMode {
+        match self.image_compression_output_mode.as_str() {
+            "replace" => ImageOutputMode::Replace,
+            "custom" => ImageOutputMode::Custom,
+            _ => ImageOutputMode::Alongside,
+        }
+    }
+
+    pub fn auto_clear_for(&self, operation: &str) -> bool {
+        self.auto_clear_by_operation
+            .get(operation)
+            .and_then(Value::as_bool)
+            .unwrap_or_default()
+    }
+
+    pub fn set_auto_clear_for(&mut self, operation: &str, enabled: bool) {
+        self.auto_clear_by_operation
+            .insert(operation.to_owned(), Value::Bool(enabled));
+    }
 }
 
 fn truth(value: &Value) -> bool {

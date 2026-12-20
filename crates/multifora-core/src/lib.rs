@@ -2,13 +2,15 @@
 #![forbid(unsafe_code)]
 
 pub mod files;
-pub mod formats;
-pub mod merge;
 pub mod operations;
 pub mod queue;
 pub mod rename;
-pub mod rename_plan;
 pub mod settings;
-pub mod template_library;
-pub mod templates;
 pub mod unicode;
+
+pub use files::formats;
+pub use operations::merge;
+pub use rename::{
+    plan as rename_plan,
+    templates::{self, library as template_library},
+};

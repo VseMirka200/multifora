@@ -1,0 +1,72 @@
+﻿.multifora-hero {
+  background: var(--md-primary-fg-color);
+  color: var(--md-primary-bg-color);
+}
+
+.multifora-hero__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.25rem, 5vw, 3rem);
+  padding: clamp(2rem, 6vw, 4rem) 0.8rem;
+}
+
+.multifora-hero h1 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(1.9rem, 4vw, 3rem);
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.multifora-hero p {
+  margin: 0.8rem 0 1.25rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.multifora-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.multifora-hero .md-button {
+  color: inherit;
+}
+
+.multifora-hero .md-button--primary {
+  background: var(--md-primary-bg-color);
+  border-color: var(--md-primary-bg-color);
+  color: var(--md-primary-fg-color);
+}
+
+.multifora-hero .md-button:is(:hover, :focus-visible) {
+  background: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-bg-color);
+}
+
+.multifora-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  box-shadow: var(--md-shadow-z2);
+}
+
+body:has(.multifora-hero) .md-content__inner > h1:first-of-type {
+  display: none;
+}
+
+@media (min-width: 46.01em) {
+  body:has(.multifora-hero) .md-typeset .grid.cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 46em) {
+  .multifora-hero__inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

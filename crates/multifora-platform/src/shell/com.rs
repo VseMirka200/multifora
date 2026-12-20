@@ -413,6 +413,7 @@ pub fn recycle_path(owner: isize, path: &Path) -> io::Result<()> {
 mod recycle_tests {
     use super::*;
 
+    // Проверяет отклонение отсутствующего пути и корня диска.
     #[test]
     fn rejects_missing_paths_and_root() {
         let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -424,8 +425,9 @@ mod recycle_tests {
 
     // Тесту нужен интерактивный сеанс Windows с включённой корзиной.
     // В служебном сеансе CI корзина может быть недоступна.
+    // Проверяет перемещение реального файла и каталога в корзину Windows.
     #[test]
-    #[ignore = "requires an interactive Windows Recycle Bin"]
+    #[ignore = "требуется интерактивный сеанс Windows с корзиной"]
     fn recycles_real_file_and_directory() {
         let scratch = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
         let file = scratch.path().join("multifora-recycle-file.txt");
@@ -444,6 +446,7 @@ mod recycle_tests {
 mod tests {
     use super::*;
 
+    // Проверяет создание настоящего ярлыка Windows без запуска PowerShell.
     #[test]
     fn creates_a_real_shell_link_without_powershell() {
         let folder = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();

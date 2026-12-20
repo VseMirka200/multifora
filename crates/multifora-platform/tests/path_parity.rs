@@ -7,6 +7,7 @@ use multifora_platform::{
     rename::{execute_batch, inspect_plan, resolve_plan},
 };
 
+// Проверяет полное сопоставление регистра Unicode на символах, для которых приведения к нижнему регистру недостаточно.
 #[test]
 fn full_fold_not_just_lowercase() {
     for (value, expected) in [
@@ -27,6 +28,7 @@ fn full_fold_not_just_lowercase() {
     assert_ne!(casefold("é"), casefold("e\u{301}"));
 }
 
+// Проверяет стабильность ключей относительных путей и путей с Unicode.
 #[test]
 fn relative_and_unicode_paths_have_stable_keys() {
     let left = normalized_path_key(Path::new("folder/../Straße.TXT")).unwrap();
@@ -40,6 +42,7 @@ fn relative_and_unicode_paths_have_stable_keys() {
 }
 
 #[cfg(windows)]
+// Проверяет сопоставление путей с диском, сетевых UNC-путей и расширенной записи Windows.
 #[test]
 fn windows_unc_drive_and_verbatim_spelling() {
     for (left, right) in [
@@ -64,6 +67,7 @@ fn windows_unc_drive_and_verbatim_spelling() {
 }
 
 #[cfg(unix)]
+// Проверяет сохранение имён с некорректными последовательностями Unicode.
 #[test]
 fn non_unicode_names_are_not_lossy() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
@@ -75,6 +79,7 @@ fn non_unicode_names_are_not_lossy() {
     );
 }
 
+// Проверяет переименование и публикацию по реальному длинному пути.
 #[test]
 fn real_long_path_rename_and_publish() {
     let root = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();

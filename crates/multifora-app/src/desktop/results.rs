@@ -1,5 +1,6 @@
 //! Действия с результатами, уникальные пути вывода и таблица подробностей.
 use std::{
+    borrow::Cow,
     collections::HashSet,
     path::{Path, PathBuf},
 };
@@ -69,7 +70,10 @@ pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<
     }
 }
 
-pub fn summary(result: &OperationResult) -> String {
+pub fn summary(result: Option<&OperationResult>) -> Cow<'static, str> {
+    let Some(result) = result else {
+        return "Новых файлов: 0 · Обновлено: 0 · Ошибок: 0 · Предупреждений: 0".into();
+    };
     let saved: u64 = result
         .compression_sizes
         .iter()
@@ -85,7 +89,7 @@ pub fn summary(result: &OperationResult) -> String {
     if !result.compression_sizes.is_empty() {
         text.push_str(&format!(" · Экономия: {}", format_size(saved)));
     }
-    text
+    text.into()
 }
 
 pub fn details(ui: &mut egui::Ui, p: Palette, result: &OperationResult, technical: bool) {
@@ -178,6 +182,7 @@ mod tests {
     use super::*;
     use multifora_core::operations::OperationResult;
 
+    // Проверяет отсутствие путей в пустом результате.
     #[test]
     fn empty_result_has_no_paths() {
         assert!(paths(&OperationResult::default(), false).is_empty());

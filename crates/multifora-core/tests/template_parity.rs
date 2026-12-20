@@ -22,6 +22,7 @@ fn render(rule: &str, data: serde_json::Value, name: &str, offset: usize) -> Str
         .unwrap()
 }
 
+// Проверяет стандартные правила переименования и нумерацию.
 #[test]
 fn standard_rules_and_numbering() {
     for (rule, data, expected) in [
@@ -100,6 +101,7 @@ fn standard_rules_and_numbering() {
     }
 }
 
+// Проверяет поддержку всех форматов даты в правилах и масках.
 #[test]
 fn all_date_formats_work_in_rules_and_masks() {
     let formats = [
@@ -133,6 +135,7 @@ fn all_date_formats_work_in_rules_and_masks() {
     }
 }
 
+// Проверяет преобразование регистра символов Unicode в разных режимах.
 #[test]
 fn unicode_case_modes() {
     for (mode, expected) in [
@@ -154,6 +157,7 @@ fn unicode_case_modes() {
     assert_eq!(get_date_format("UNKNOWN"), "%Y-%m-%d");
 }
 
+// Проверяет пользовательские поля, экранирование и несколько числовых подстановок в маске.
 #[test]
 fn custom_fields_escaping_and_multiple_numbers() {
     let template = parse_custom_template("снимок_{num:04d,start=10,step=2}_{name}.{ext}").unwrap();
@@ -188,6 +192,7 @@ fn custom_fields_escaping_and_multiple_numbers() {
     );
 }
 
+// Проверяет подстановку метаданных и форматирование дат в пользовательских шаблонах.
 #[test]
 fn custom_metadata_and_date_formats() {
     let template = parse_custom_template(
@@ -226,6 +231,7 @@ fn custom_metadata_and_date_formats() {
     );
 }
 
+// Проверяет, что некорректные маски приводят к ошибке.
 #[test]
 fn invalid_masks_are_not_silently_rendered() {
     for pattern in [
@@ -249,6 +255,7 @@ fn invalid_masks_are_not_silently_rendered() {
         .is_err());
 }
 
+// Проверяет чтение старых шаблонов и сохранение порядка библиотеки.
 #[test]
 fn legacy_templates_and_library_order() {
     let mut templates = normalize_saved_templates(&json!({

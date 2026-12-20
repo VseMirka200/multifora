@@ -11,7 +11,6 @@ use super::theme::Palette;
 #[derive(Default)]
 pub struct ProgressWindow {
     lines: VecDeque<String>,
-    last_status: String,
     active: bool,
     cancelling: bool,
     completed_at: Option<Instant>,
@@ -22,15 +21,13 @@ impl ProgressWindow {
     pub fn update(&mut self, running: bool, progress: Option<u8>, status: &str) {
         if running && !self.active {
             self.lines.clear();
-            self.last_status.clear();
             self.cancelling = false;
             self.completed_at = None;
             self.percent = 0;
         }
         if running || self.active {
-            if status != self.last_status && !status.is_empty() {
+            if !status.is_empty() && self.lines.back().is_none_or(|last| last != status) {
                 self.lines.push_back(status.to_owned());
-                self.last_status = status.to_owned();
                 while self.lines.len() > 120 {
                     self.lines.pop_front();
                 }
@@ -121,5 +118,36 @@ impl ProgressWindow {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         cancel
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Проверяет хранение последних уникальных статусов и очистку перед следующей операцией.
+    #[test]
+    fn keeps_only_recent_distinct_statuses_and_resets_for_the_next_operation() {
+        let mut window = ProgressWindow::default();
+        window.update(true, Some(15), "Подготовка");
+        window.update(true, None, "");
+        window.update(true, None, "Подготовка");
+        assert!(window.lines.iter().map(String::as_str).eq(["Подготовка"]));
+        assert_eq!(window.percent, 15);
+
+        for index in 0..120 {
+            window.update(true, None, &format!("Шаг {index}"));
+        }
+        window.update(false, Some(100), "Готово");
+        assert_eq!(window.lines.len(), 120);
+        assert_eq!(window.lines.front().map(String::as_str), Some("Шаг 1"));
+        assert_eq!(window.lines.back().map(String::as_str), Some("Готово"));
+        assert_eq!(window.percent, 100);
+        assert!(window.completed_at.is_some());
+
+        window.update(true, None, "Готово");
+        assert!(window.lines.iter().map(String::as_str).eq(["Готово"]));
+        assert_eq!(window.percent, 0);
+        assert!(window.completed_at.is_none());
     }
 }

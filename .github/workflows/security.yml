@@ -2,44 +2,43 @@ name: Проверка безопасности
 
 on:
   push:
-    branches: [rust-migration]
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   dependency-audit:
-    # Keep this exact name: the main-branch ruleset requires this status context.
+    # Правила защиты ветки main требуют точного имени этой проверки.
     name: Аудит зависимостей
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Зафиксировать проверяемую ревизию
+        run: git rev-parse HEAD
       - name: Настроить Rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup override set stable
           rustc --version
           cargo --version
-      - name: Установить cargo-audit
-        run: cargo install cargo-audit --locked
-      - name: Проверить уязвимости Cargo-зависимостей
-        run: cargo audit --file Cargo.lock
       - name: Установить cargo-deny
         run: cargo install cargo-deny --locked
-      - name: Проверить политику advisories
+      - name: Проверить уязвимости зависимостей для Windows и Linux
         run: cargo deny check advisories
 
   codeql:
-    # Legacy context retained because the protected main branch requires this exact check name.
-    # The Python application was migrated to Rust; this job now scans Rust sources.
-    name: Анализ CodeQL для Python
+    name: Анализ CodeQL для Rust
     permissions:
       actions: read
       contents: read
@@ -49,6 +48,8 @@ jobs:
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Настроить анализ CodeQL для Rust
         uses: github/codeql-action/init@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
         with:

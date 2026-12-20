@@ -2,13 +2,11 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "rust-migration"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
   - package-ecosystem: "cargo"
     directory: "/"
-    target-branch: "rust-migration"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

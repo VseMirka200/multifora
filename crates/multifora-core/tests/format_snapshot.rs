@@ -5,6 +5,7 @@ use multifora_core::formats::{
     known_extensions, route, Category, CompressionKind, FileType, Format,
 };
 
+// Проверяет соответствие параметров реестра архивному эталону интеграции.
 #[test]
 fn registry_matches_archived_contract() {
     let mut output = String::new();

@@ -73,6 +73,7 @@ pub(super) fn target<T: Copy + PartialEq + Send + Sync + 'static>(
 mod tests {
     use super::*;
 
+    // Проверяет сохранение текущего положения при прерывании анимации перехода.
     #[test]
     fn interrupted_transition_keeps_its_current_position() {
         let ctx = egui::Context::default();

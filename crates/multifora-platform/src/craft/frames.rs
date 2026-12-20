@@ -136,6 +136,7 @@ mod tests {
     use super::*;
     use crate::filesystem::ScratchDir;
 
+    // Проверяет распознавание APNG, WebP и TIFF по структуре файла без декодирования пикселей.
     #[test]
     fn detect_apng_webp_and_tiff_without_decoding_pixels() {
         let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

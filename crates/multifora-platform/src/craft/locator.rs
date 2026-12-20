@@ -1,14 +1,17 @@
 //! Поиск комплектных, обновлённых, отладочных и кешированных движков.
 use std::{
     collections::HashMap,
-    fs, io,
+    fs::{self, File},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 
 use multifora_core::formats::Engine;
-use serde_json::Value;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
-use crate::version::version_key;
+use crate::{filesystem::AtomicOutput, metadata::file_stamp, version::version_key};
 
 pub const ENGINES: [Engine; 6] = [
     Engine::PdfCraft,
@@ -20,9 +23,47 @@ pub const ENGINES: [Engine; 6] = [
 ];
 
 const BUNDLE_KEY_LENGTH: usize = 24;
+const INSTALL_RECORD: &str = "multifora-install.json";
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+fn file_digest(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let mut hash = Sha256::new();
+    io::copy(&mut file, &mut hash)?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+pub(super) fn write_install_record(
+    root: &Path,
+    cli: &Path,
+    engine: Engine,
+    release: &EngineRelease,
+) -> io::Result<()> {
+    let output = AtomicOutput::new(&root.join(INSTALL_RECORD))?;
+    let mut record = File::create(output.path())?;
+    serde_json::to_writer(
+        &mut record,
+        &json!({
+            "engine": engine.id(),
+            "version": release.version(engine),
+            "archive_sha256": release.sha256,
+            "cli_sha256": file_digest(cli)?,
+        }),
+    )?;
+    record.flush()?;
+    record.sync_all()?;
+    drop(record);
+    output.publish(false)
+}
+
+#[derive(Debug)]
+struct CheckedInstallation {
+    cli: multifora_core::merge::FileStamp,
+    record: multifora_core::merge::FileStamp,
+    archive: String,
 }
 
 /// Адрес официального архива, ожидаемый размер и контрольная сумма SHA-256.
@@ -91,6 +132,21 @@ pub fn find_cli(directory: &Path, engine: Engine) -> io::Result<Option<PathBuf>>
     let name = format!("{}-cli.exe", engine.id());
     let mut found = None;
     while let Some(folder) = pending.pop() {
+        let metadata = match fs::symlink_metadata(&folder) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                continue;
+            }
+        }
         let children = match fs::read_dir(&folder) {
             Ok(children) => children,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -102,6 +158,13 @@ pub fn find_cli(directory: &Path, engine: Engine) -> io::Result<Option<PathBuf>>
             if kind.is_dir() {
                 pending.push(entry.path());
             } else if kind.is_file() && entry.file_name().eq_ignore_ascii_case(&name) {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if entry.metadata()?.file_attributes() & 0x400 != 0 {
+                        continue;
+                    }
+                }
                 if found.is_some() {
                     return Err(invalid(format!(
                         "{}: найдено несколько копий CLI в {}.",
@@ -127,6 +190,7 @@ pub struct EngineLocator {
     pub root: PathBuf,
     pub cache_root: PathBuf,
     releases: HashMap<Engine, EngineRelease>,
+    checked: Arc<Mutex<HashMap<PathBuf, CheckedInstallation>>>,
 }
 
 impl EngineLocator {
@@ -145,6 +209,7 @@ impl EngineLocator {
             root,
             cache_root,
             releases,
+            checked: Arc::default(),
         })
     }
 
@@ -158,18 +223,84 @@ impl EngineLocator {
             .join(&self.release(engine).sha256)
     }
 
+    pub(super) fn check_install_record(
+        &self,
+        directory: &Path,
+        cli: &Path,
+        engine: Engine,
+        version: &str,
+        archive: Option<&str>,
+    ) -> io::Result<()> {
+        let record = directory.join(INSTALL_RECORD);
+        let record_stamp = match file_stamp(&record) {
+            Ok(stamp) => stamp,
+            // Сохраняем совместимость с ранее установленными и локальными сборками CLI.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let cli_stamp = file_stamp(cli)?;
+        if self
+            .checked
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(cli)
+            .is_some_and(|entry| {
+                entry.cli == cli_stamp
+                    && entry.record == record_stamp
+                    && archive.is_none_or(|archive| archive == entry.archive)
+            })
+        {
+            return Ok(());
+        }
+        let mut contents = Vec::new();
+        File::open(&record)?.take(4097).read_to_end(&mut contents)?;
+        if contents.len() > 4096 {
+            return Err(invalid("Запись установки CLI слишком велика"));
+        }
+        let data: Value = serde_json::from_slice(&contents)?;
+        let archive_digest = data["archive_sha256"].as_str().filter(|digest| {
+            digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        });
+        let Some(archive_digest) = archive_digest else {
+            return Err(invalid("В записи установки CLI отсутствует хеш архива"));
+        };
+        if data["engine"].as_str() != Some(engine.id())
+            || data["version"].as_str() != Some(version)
+            || archive.is_some_and(|expected| expected != archive_digest)
+            || data["cli_sha256"].as_str() != Some(&file_digest(cli)?)
+            || file_stamp(cli)? != cli_stamp
+            || file_stamp(&record)? != record_stamp
+        {
+            return Err(invalid(format!(
+                "Содержимое установки {} изменилось: {}",
+                engine.id(),
+                cli.display()
+            )));
+        }
+        self.checked
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(
+                cli.to_owned(),
+                CheckedInstallation {
+                    cli: cli_stamp,
+                    record: record_stamp,
+                    archive: archive_digest.to_owned(),
+                },
+            );
+        Ok(())
+    }
+
     pub fn installation(&self, engine: Engine) -> io::Result<Option<Installation>> {
         let id = engine.id();
         let release = self.release(engine);
         let version = release.version(engine).expect("validated manifest");
-        let bundled = find_cli(
-            &self
-                .root
-                .join("bundled")
-                .join(id)
-                .join(&release.sha256[..BUNDLE_KEY_LENGTH]),
-            engine,
-        )?;
+        let bundled_directory = self
+            .root
+            .join("bundled")
+            .join(id)
+            .join(&release.sha256[..BUNDLE_KEY_LENGTH]);
+        let bundled = find_cli(&bundled_directory, engine)?;
         let bundled_version = bundled.as_ref().and_then(|_| version_key(version));
         let updates = self.cache_root.join(id).join("releases");
         let mut versions = Vec::new();
@@ -195,6 +326,7 @@ impl EngineLocator {
                 break;
             }
             if let Some(cli) = find_cli(&path, engine)? {
+                self.check_install_record(&path, &cli, engine, &name, None)?;
                 return Ok(Some(Installation {
                     cli,
                     version: Some(name),
@@ -202,6 +334,13 @@ impl EngineLocator {
             }
         }
         if let Some(cli) = bundled {
+            self.check_install_record(
+                &bundled_directory,
+                &cli,
+                engine,
+                version,
+                Some(&release.sha256),
+            )?;
             return Ok(Some(Installation {
                 cli,
                 version: Some(version.into()),
@@ -210,12 +349,15 @@ impl EngineLocator {
         if let Some(cli) = find_cli(&self.root.join(id), engine)? {
             return Ok(Some(Installation { cli, version: None }));
         }
-        Ok(
-            find_cli(&self.cached_directory(engine), engine)?.map(|cli| Installation {
-                cli,
-                version: Some(version.into()),
-            }),
-        )
+        let directory = self.cached_directory(engine);
+        let Some(cli) = find_cli(&directory, engine)? else {
+            return Ok(None);
+        };
+        self.check_install_record(&directory, &cli, engine, version, Some(&release.sha256))?;
+        Ok(Some(Installation {
+            cli,
+            version: Some(version.into()),
+        }))
     }
 
     pub fn require(&self, engine: Engine) -> io::Result<Installation> {
@@ -225,5 +367,39 @@ impl EngineLocator {
                 format!("{}: CLI не установлен.", engine.id()),
             )
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Проверяет выявление изменённого исполняемого файла CLI в проверенной установке.
+    #[test]
+    fn verified_installation_detects_changed_cli() {
+        let temp = crate::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let root = temp.path().join("engines");
+        fs::create_dir(&root).unwrap();
+        fs::write(
+            root.join("releases.json"),
+            include_bytes!("../../../../engines/releases.json"),
+        )
+        .unwrap();
+        let locator = EngineLocator::new(root, temp.path().join("cache")).unwrap();
+        let engine = Engine::PdfCraft;
+        let cache = locator.cached_directory(engine);
+        fs::create_dir_all(&cache).unwrap();
+        let cli = cache.join("pdfcraft-cli.exe");
+        fs::write(&cli, b"official fixture").unwrap();
+        write_install_record(&cache, &cli, engine, locator.release(engine)).unwrap();
+        assert_eq!(
+            locator.require(engine).unwrap().cli,
+            fs::canonicalize(&cli).unwrap()
+        );
+        fs::write(cli, b"changed file fixture").unwrap();
+        assert_eq!(
+            locator.require(engine).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 }

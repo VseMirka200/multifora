@@ -6,7 +6,7 @@ use std::{
 };
 
 use multifora_app::{
-    controller::{Controller, FolderMode, PreparedOperation, Resources},
+    controller::{ConfirmedOperation, Controller, FolderMode, PreparedOperation, Resources},
     queue::Page,
 };
 use multifora_core::{
@@ -37,6 +37,7 @@ fn drain(controller: &mut Controller) {
     }
 }
 
+// Проверяет импорт, сводку очереди и полный цикл переименования реальных файлов.
 #[test]
 fn import_queue_summary_and_real_rename_lifecycle() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -85,16 +86,24 @@ fn import_queue_summary_and_real_rename_lifecycle() {
     assert_eq!(app.status_for_footer(), "Файл недоступен");
 
     assert!(app.can_undo_rename());
+    let last_result = app.last_result.clone().unwrap();
+    let last_request = app.last_request.clone();
     app.undo_rename().unwrap();
     assert!(app.undo_rename().is_err());
+    assert_eq!(app.last_result.as_ref(), Some(&last_result));
+    assert_eq!(app.last_request, last_request);
+    assert!(app.retry().is_err());
     drain(&mut app);
     assert!(!app.can_undo_rename());
     assert_eq!(app.queue.row(id).unwrap().item.path, source);
     assert_eq!(fs::read(&source).unwrap(), b"original");
     assert!(!dir.path().join("b.pdf").exists());
+    assert!(app.last_request.is_none());
+    assert_ne!(app.last_result.as_ref(), Some(&last_result));
     assert!(app.journal_text().contains("Откат переименования"));
 }
 
+// Проверяет защиту повреждённого файла профиля от перезаписи.
 #[test]
 fn damaged_profile_is_not_overwritten() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -108,6 +117,37 @@ fn damaged_profile_is_not_overwritten() {
     assert_eq!(fs::read(path).unwrap(), b"{bad");
 }
 
+// Проверяет отклонение переименования, если исходник заменили после подтверждения.
+#[test]
+fn confirmed_rename_refuses_a_replaced_source() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut app = controller(&dir);
+    let source = dir.path().join("source.pdf");
+    let preserved = dir.path().join("saved.pdf");
+    let target = dir.path().join("renamed.pdf");
+    fs::write(&source, b"original").unwrap();
+    app.import(vec![source.clone()], FolderMode::Folder)
+        .unwrap();
+    drain(&mut app);
+    let confirmed = ConfirmedOperation::capture(PreparedOperation {
+        request: OperationRequest::Rename(RenameRequest {
+            pairs: vec![(source.clone(), "renamed.pdf".into())],
+        }),
+        files: app.queue.selected_files(true, false),
+        hidden_checked: 0,
+    })
+    .unwrap();
+    fs::rename(&source, &preserved).unwrap();
+    fs::write(&source, b"replacement").unwrap();
+    app.start_confirmed(confirmed).unwrap();
+    drain(&mut app);
+    assert_eq!(app.last_result.as_ref().unwrap().outcome(), Outcome::Failed);
+    assert!(!target.exists());
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
+    assert_eq!(fs::read(preserved).unwrap(), b"original");
+}
+
+// Проверяет, что автоматическая очистка убирает строки очереди и сохраняет файлы на диске.
 #[test]
 fn automatic_clear_only_removes_queue_not_disk() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -138,6 +178,7 @@ fn automatic_clear_only_removes_queue_not_disk() {
     assert!(app.queue.rows().is_empty());
 }
 
+// Проверяет, что отмена восстанавливает только последнее ручное переименование.
 #[test]
 fn undo_restores_only_the_last_manual_rename() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();

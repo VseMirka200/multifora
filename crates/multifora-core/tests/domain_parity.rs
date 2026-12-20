@@ -11,6 +11,7 @@ use multifora_core::{
     rename::{validate_windows_name, WindowsNameError},
 };
 
+// Проверяет доступность маршрутов для всех заявленных категорий, исходных и целевых форматов.
 #[test]
 fn every_category_source_and_target_is_wired() {
     let known = known_extensions();
@@ -33,6 +34,7 @@ fn every_category_source_and_target_is_wired() {
     }
 }
 
+// Проверяет общие форматы и распознавание их псевдонимов.
 #[test]
 fn shared_formats_and_aliases() {
     use Category::*;
@@ -69,6 +71,7 @@ fn shared_formats_and_aliases() {
     assert_eq!(Format::from_path(Path::new("a.pdf/")), None);
 }
 
+// Проверяет исключение форматов, доступных только в очереди, из маршрутов конвертации.
 #[test]
 fn queue_only_formats_are_not_conversion_routes() {
     use Category::*;
@@ -90,6 +93,7 @@ fn queue_only_formats_are_not_conversion_routes() {
     assert!(file_dialog_filter().contains("*.psd"));
 }
 
+// Проверяет параметры маршрутов векторной конвертации и растеризации страниц.
 #[test]
 fn vector_and_page_render_contracts() {
     use Category::*;
@@ -115,6 +119,7 @@ fn vector_and_page_render_contracts() {
     );
 }
 
+// Проверяет точный перечень расширений, поддерживаемых сжатием.
 #[test]
 fn compression_uses_exact_supported_extensions() {
     for name in ["first.jpe", "second.tif", "a.JFIF", "a.webp", "a.png"] {
@@ -128,6 +133,7 @@ fn compression_uses_exact_supported_extensions() {
     assert!(!supports_image_quality(Path::new("a.tif")));
 }
 
+// Проверяет сохранение порядка и признаков версии исходников в плане объединения.
 #[test]
 fn merge_keeps_order_and_stamps() {
     use MergeFormat::*;
@@ -175,6 +181,7 @@ fn row(id: u64, checked: bool, is_file: bool, visible: bool) -> QueueEntry {
     }
 }
 
+// Проверяет, что скрытые отмеченные элементы не приводят к запуску операции для всех видимых.
 #[test]
 fn hidden_checkmarks_do_not_fall_back_to_all_visible() {
     let rows = [
@@ -186,6 +193,7 @@ fn hidden_checkmarks_do_not_fall_back_to_all_visible() {
     assert_eq!(resolve_selection(rows, true), (vec![], 1));
 }
 
+// Проверяет независимость порядка отображения и фильтра по каталогам.
 #[test]
 fn visible_order_and_folder_filter_are_independent() {
     let rows = [
@@ -215,6 +223,7 @@ fn visible_order_and_folder_filter_are_independent() {
     assert_eq!(resolve_selection(folder_only, true), (vec![], 0));
 }
 
+// Проверяет допустимость имён файлов по правилам Windows.
 #[test]
 fn windows_filename_validation() {
     use WindowsNameError::*;
