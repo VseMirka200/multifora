@@ -24,6 +24,35 @@ $pattern = if ($Channel -eq 'production' -and $Signed) {
 $installers = @(Get-ChildItem $pattern)
 if ($installers.Count -ne 1) { throw 'Ожидается один установщик выбранного канала.' }
 $installer = $installers[0].FullName
+# Проверяем SHA-256 именно того установщика, который будет запущен.
+$checksumPath = $installer + '.sha256'
+$checksum = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
+$expectedHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+$expectedChecksum = "$expectedHash  $([IO.Path]::GetFileName($installer))"
+if ($checksum -cne $expectedChecksum) { throw 'Контрольная сумма установщика не совпадает.' }
+
+# Сверяем содержимое установленного пакета с подготовленной сборкой.
+$bundlePath = if ($Channel -eq 'production') { 'dist/rust-release/Multifora' } else { 'dist/rust-migration/Multifora' }
+$bundle = (Resolve-Path -LiteralPath $bundlePath).Path
+$bundleFiles = @(Get-ChildItem -LiteralPath $bundle -Recurse -File)
+if ($bundleFiles.Count -eq 0) { throw 'Каталог сборки пуст.' }
+$expectedFiles = @(foreach ($file in $bundleFiles) {
+    [PSCustomObject]@{
+        RelativePath = [IO.Path]::GetRelativePath($bundle, $file.FullName)
+        Hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    }
+})
+function Assert-InstalledFiles {
+    foreach ($file in $expectedFiles) {
+        $installed = Join-Path $destination $file.RelativePath
+        if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+            throw "Missing installed file: $($file.RelativePath)"
+        }
+        if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -ne $file.Hash) {
+            throw "Installed file differs from package: $($file.RelativePath)"
+        }
+    }
+}
 function Run-Checked([string]$File, [string[]]$Arguments, [int]$TimeoutMs) {
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WindowStyle Hidden -PassThru
     $null = $proc.Handle
@@ -42,6 +71,7 @@ function Install-Package {
     Run-Checked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',('/DIR="' + $destination + '"'),('/LOG="' + (Join-Path $root 'install.log') + '"')) 180000
     if (-not (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe'))) { throw 'Missing installed EXE' }
     if ((Get-Content -LiteralPath (Join-Path $destination 'rust-release-channel.txt') -Raw).Trim() -ne $Channel) { throw 'Неверный канал установленного пакета.' }
+    Assert-InstalledFiles
     Assert-Preserved
 }
 function Smoke-Installed {
@@ -62,6 +92,11 @@ function Uninstall-Package {
     if ($uninstaller.Count -ne 1) { throw 'Ожидается один деинсталлятор.' }
     Run-Checked $uninstaller[0].FullName @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 180000
     if (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe')) { throw 'Uninstall left the executable' }
+    foreach ($file in $expectedFiles) {
+        if (Test-Path -LiteralPath (Join-Path $destination $file.RelativePath)) {
+            throw "Uninstall left a packaged file: $($file.RelativePath)"
+        }
+    }
     Assert-Preserved
 }
 try {
