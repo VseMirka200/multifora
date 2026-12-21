@@ -75,6 +75,7 @@ function Install-Package {
     Assert-Preserved
 }
 function Smoke-Installed {
+    $script:smokeProfiles = @()
     $exe = Join-Path $destination 'Multifora.exe'
     $legacyJson = '{"theme_mode":"dark","release_probe":{"nested":[1,true,"keep"]}}'
     $oldPath = $env:PATH
@@ -86,6 +87,7 @@ function Smoke-Installed {
         $currentProfile = Join-Path $root ("upgrade-" + [guid]::NewGuid())
         $currentDirectory = Join-Path $currentProfile 'AppData\Roaming\Multifora'
         New-Item -ItemType Directory -Path $currentDirectory -Force | Out-Null
+        $script:smokeProfiles += $currentProfile
         $currentSettings = Join-Path $currentDirectory 'multifora_settings.json'
         [IO.File]::WriteAllText($currentSettings, $legacyJson, [Text.UTF8Encoding]::new($false))
         $currentLogsDirectory = Join-Path $currentDirectory 'logs'
@@ -109,6 +111,7 @@ function Smoke-Installed {
         $legacyProfile = Join-Path $root ("legacy-" + [guid]::NewGuid())
         $legacyDirectory = Join-Path $legacyProfile 'AppData\Roaming\python\Multifora'
         New-Item -ItemType Directory -Path $legacyDirectory -Force | Out-Null
+        $script:smokeProfiles += $legacyProfile
         $legacySettings = Join-Path $legacyDirectory 'multifora_settings.json'
         [IO.File]::WriteAllText($legacySettings, $legacyJson, [Text.UTF8Encoding]::new($false))
         Invoke-RustGuiTest $exe $legacyProfile
@@ -147,6 +150,12 @@ function Uninstall-Package {
         }
     }
     Assert-Preserved
+    foreach ($home in @($script:smokeProfiles)) {
+        $settings = Join-Path $home 'AppData\Roaming\Multifora\multifora_settings.json'
+        if (-not (Test-Path -LiteralPath $settings -PathType Leaf)) {
+            throw 'Uninstall removed or damaged the user profile.'
+        }
+    }
 }
 try {
     Install-Package
