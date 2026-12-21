@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_rust_gui.ps1')
 $root = Join-Path $env:RUNNER_TEMP ("multifora-install-" + [guid]::NewGuid())
 $destination = Join-Path $root 'application'
+$script:smokeProfiles = @()
+$script:packageInstalled = $false
+$script:uninstallAttempted = $false
 $profile = Join-Path $root 'persistent-profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $sentinel = Join-Path $profile 'user-data.txt'
@@ -53,14 +56,25 @@ function Assert-InstalledFiles {
         }
     }
 }
-function Run-Checked([string]$File, [string[]]$Arguments, [int]$TimeoutMs) {
-    $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WindowStyle Hidden -PassThru
-    $null = $proc.Handle
-    if (-not $proc.WaitForExit($TimeoutMs)) {
-        Stop-Process -Id $proc.Id -Force
-        throw "Timed out: $File"
+function Run-Checked([string]$File, [string[]]$Arguments, [int]$TimeoutMs, [string]$LogPath) {
+    $proc = $null
+    try {
+        $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+        $null = $proc.Handle
+        if (-not $proc.WaitForExit($TimeoutMs)) {
+            Stop-Process -Id $proc.Id -Force
+            throw "Timed out: $File"
+        }
+        if ($proc.ExitCode -ne 0) { throw "Exit code $($proc.ExitCode): $File" }
+    } catch {
+        if ($LogPath -and (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
+            Write-Host "Inno Setup log: $LogPath"
+            Get-Content -LiteralPath $LogPath -Tail 100 -ErrorAction Continue | Write-Host
+        }
+        throw
+    } finally {
+        if ($proc) { $proc.Dispose() }
     }
-    if ($proc.ExitCode -ne 0) { throw "Exit code $($proc.ExitCode): $File" }
 }
 function Assert-Preserved {
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve user data') {
@@ -68,14 +82,18 @@ function Assert-Preserved {
     }
 }
 function Install-Package {
-    Run-Checked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',('/DIR="' + $destination + '"'),('/LOG="' + (Join-Path $root 'install.log') + '"')) 180000
+    $logPath = Join-Path $root ("install-" + [guid]::NewGuid() + ".log")
+    Write-Host "Installing $Channel package"
+    Run-Checked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',('/DIR="' + $destination + '"'),('/LOG="' + $logPath + '"')) 180000 $logPath
+    $script:packageInstalled = $true
+    $script:uninstallAttempted = $false
     if (-not (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe'))) { throw 'Missing installed EXE' }
     if ((Get-Content -LiteralPath (Join-Path $destination 'rust-release-channel.txt') -Raw).Trim() -ne $Channel) { throw 'Неверный канал установленного пакета.' }
     Assert-InstalledFiles
     Assert-Preserved
 }
 function Smoke-Installed {
-    $script:smokeProfiles = @()
+    Write-Host 'Checking GUI and profile migration'
     $exe = Join-Path $destination 'Multifora.exe'
     $legacyJson = '{"theme_mode":"dark","release_probe":{"nested":[1,true,"keep"]}}'
     $oldPath = $env:PATH
@@ -148,7 +166,12 @@ function Smoke-Installed {
 function Uninstall-Package {
     $uninstaller = @(Get-ChildItem -LiteralPath $destination -Filter 'unins*.exe')
     if ($uninstaller.Count -ne 1) { throw 'Ожидается один деинсталлятор.' }
-    Run-Checked $uninstaller[0].FullName @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 180000
+    $script:uninstallAttempted = $true
+    $logPath = Join-Path $root ("uninstall-" + [guid]::NewGuid() + ".log")
+    Write-Host "Uninstalling $Channel package"
+    Run-Checked $uninstaller[0].FullName @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="' + $logPath + '"')) 180000 $logPath
+    # Не запускаем успешно отработавший деинсталлятор повторно при ошибке проверки.
+    $script:packageInstalled = $false
     if (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe')) { throw 'Uninstall left the executable' }
     foreach ($file in $expectedFiles) {
         if (Test-Path -LiteralPath (Join-Path $destination $file.RelativePath)) {
@@ -156,8 +179,8 @@ function Uninstall-Package {
         }
     }
     Assert-Preserved
-    foreach ($home in @($script:smokeProfiles)) {
-        $settings = Join-Path $home 'AppData\Roaming\Multifora\multifora_settings.json'
+    foreach ($profileHome in $script:smokeProfiles) {
+        $settings = Join-Path $profileHome 'AppData\Roaming\Multifora\multifora_settings.json'
         if (-not (Test-Path -LiteralPath $settings -PathType Leaf)) {
             throw 'Uninstall removed or damaged the user profile.'
         }
@@ -181,9 +204,17 @@ try {
     # Повторно устанавливаем ту же версию поверх существующей установки.
     Install-Package
     Smoke-Installed
-} finally {
-    if (Get-ChildItem -LiteralPath $destination -Filter 'unins*.exe' -ErrorAction SilentlyContinue) {
-        Uninstall-Package
+    Uninstall-Package
+} catch {
+    # Сохраняем исходную ошибку, даже если аварийная очистка тоже завершилась ошибкой.
+    $originalError = $_
+    if ($script:packageInstalled -and -not $script:uninstallAttempted) {
+        try {
+            Uninstall-Package
+        } catch {
+            Write-Warning "Cleanup also failed: $_"
+        }
     }
+    throw $originalError
 }
 Write-Host "Проверены установка, запуск, удаление и повторная установка канала $Channel."
