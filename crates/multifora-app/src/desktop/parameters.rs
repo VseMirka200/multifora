@@ -63,9 +63,27 @@ const COMPRESSION_PRESETS: [CompressionPreset; 4] = [
             "Оптимизирует PDF с сохранением разрешения и исходного способа сжатия изображений.",
     },
 ];
-pub(super) const DEFAULT_COMPRESSION_PRESET: usize = 3; // Оптимизация
+pub(super) const DEFAULT_COMPRESSION_PRESET: usize = 0; // Авто
 
 impl Desktop {
+    pub(super) fn infer_compression_kind(&mut self) {
+        let queue = &self.app.queue;
+        let (selection, _) = queue.selected_rows(true, true);
+        let mut kinds = selection.iter().filter_map(|&id| {
+            let path = &queue.row(id)?.item.path;
+            [CompressionKind::Image, CompressionKind::Pdf]
+                .into_iter()
+                .find(|kind| kind.supports(path))
+        });
+        let inferred = kinds
+            .next()
+            .filter(|kind| kinds.all(|other| other == *kind));
+        if inferred != self.inferred_compression_kind {
+            self.compression_kind = inferred.unwrap_or(self.compression_kind);
+            self.inferred_compression_kind = inferred;
+        }
+    }
+
     pub(super) fn conversion(&self) -> Option<ConversionRequest> {
         Some(ConversionRequest {
             conversion_type: self.category?,
@@ -492,6 +510,7 @@ mod tests {
                 )],
                 time + 0.01,
             );
+            desktop.refresh();
             let request = desktop.compression();
             assert_eq!(request.compression_type, kind);
             assert_eq!(request.level, level);

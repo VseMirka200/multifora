@@ -10,14 +10,28 @@ AppName=Мультифора
 DefaultDirName={autopf}\Multifora-Rust
 DefaultGroupName=Мультифора
 OutputDir=..\..\dist\rust-release\installer
+#ifdef SignedPackage
+OutputBaseFilename=Multifora-Rust-Setup-{#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.1
+#else
 OutputBaseFilename=Multifora-Rust-Manual-Setup-{#MyAppVersion}
+#endif
 #else
 AppId={{ACF0158C-1DD8-47EA-AC3C-18B36F2B5342}
 AppName=Мультифора (Rust migration preview)
 DefaultDirName={autopf}\Multifora-Rust-Preview
 DefaultGroupName=Мультифора (Rust preview)
 OutputDir=..\..\dist\rust-migration\installer
+#ifdef SignedPackage
+OutputBaseFilename=Multifora-Rust-Preview-Signed-Setup-{#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.2
+#else
 OutputBaseFilename=Multifora-Rust-Preview-Setup-{#MyAppVersion}
+#endif
+#endif
+#ifdef SignedPackage
+SignTool=multifora
+SignedUninstaller=yes
 #endif
 AppVersion={#MyAppVersion}
 AppPublisher=VseMirka200

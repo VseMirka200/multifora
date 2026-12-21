@@ -1,5 +1,8 @@
 # Проверка установщика Multifora на Windows.
-param([ValidateSet('preview','production')][string]$Channel = 'preview')
+param(
+    [ValidateSet('preview','production')][string]$Channel = 'preview',
+    [switch]$Signed
+)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_rust_gui.ps1')
@@ -9,8 +12,12 @@ $profile = Join-Path $root 'persistent-profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $sentinel = Join-Path $profile 'user-data.txt'
 Set-Content -LiteralPath $sentinel -Value 'preserve user data'
-$pattern = if ($Channel -eq 'production') {
+$pattern = if ($Channel -eq 'production' -and $Signed) {
+    'dist/rust-release/installer/Multifora-Rust-Setup-*.exe'
+} elseif ($Channel -eq 'production') {
     'dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe'
+} elseif ($Signed) {
+    'dist/rust-migration/installer/Multifora-Rust-Preview-Signed-Setup-*.exe'
 } else {
     'dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe'
 }
@@ -59,6 +66,15 @@ function Uninstall-Package {
 }
 try {
     Install-Package
+    if ($Signed) {
+        $uninstaller = @(Get-ChildItem -LiteralPath $destination -Filter 'unins*.exe')
+        if ($uninstaller.Count -ne 1) { throw 'Ожидается один подписанный деинсталлятор.' }
+        $signature = Get-AuthenticodeSignature -LiteralPath $uninstaller[0].FullName
+        if ($signature.Status -ne 'Valid' -or
+            $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:MULTIFORA_PUBLISHER_SHA256) {
+            throw 'Подпись деинсталлятора не соответствует сертификату издателя.'
+        }
+    }
     Smoke-Installed
     Uninstall-Package
     Install-Package

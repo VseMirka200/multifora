@@ -9,6 +9,11 @@ on:
     - cron: "17 3 * * 1"
   workflow_dispatch:
   workflow_call:
+    inputs:
+      codeql-local-only:
+        description: Выполнить анализ CodeQL без публикации отчёта вызывающего workflow
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,3 +62,5 @@ jobs:
           build-mode: none
       - name: Выполнить анализ CodeQL
         uses: github/codeql-action/analyze@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4
+        with:
+          upload: ${{ inputs.codeql-local-only && 'never' || 'always' }}

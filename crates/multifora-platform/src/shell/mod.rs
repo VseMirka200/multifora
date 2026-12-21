@@ -315,6 +315,31 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     }
 }
 
+pub(crate) fn launch_installer_elevated(path: &Path) -> io::Result<()> {
+    let path = crate::paths::absolute_path(path)?;
+    let path = wide(path.as_os_str())?;
+    let verb = wide_text("runas")?;
+    let args = wide_text("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")?;
+    // SAFETY: строки оканчиваются нулём и действительны до завершения вызова.
+    let result = unsafe {
+        ShellExecuteW(
+            null_mut(),
+            verb.as_ptr(),
+            path.as_ptr(),
+            args.as_ptr(),
+            null(),
+            1,
+        )
+    } as isize;
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "Не удалось запустить установщик: {result}"
+        )))
+    }
+}
+
 struct GlobalMemory(Handle);
 impl Drop for GlobalMemory {
     fn drop(&mut self) {

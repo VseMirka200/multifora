@@ -19,13 +19,14 @@ impl eframe::App for Desktop {
             || self.library.active()
             || self.logs
             || self.support_state.about
+            || self.support_state.applying()
             || self.closing;
         if !dialog_open && !ctx.egui_wants_keyboard_input() {
             self.handle_shortcuts(ctx);
         }
         self.update_previews();
         self.show_workspace(ui, ctx, dialog_open);
-        if !self.closing {
+        if !self.support_state.applying() && !self.closing {
             self.show_windows(ctx);
         }
         #[cfg(windows)]
@@ -41,7 +42,33 @@ impl Desktop {
         let count = self.app.queue.rows().len();
         self.app.poll();
         self.engines.poll();
-        self.support_state.poll();
+        if let Some(installer) = self.support_state.poll() {
+            if self.app.busy()
+                || self.engines.busy()
+                || self.path_intake.busy()
+                || self.dialog.is_some()
+            {
+                self.error("Операция выполняется. Повторите обновление после завершения.");
+            } else {
+                let result = self.save_profile().and_then(|()| {
+                    self.support_state
+                        .apply(installer, self.app.profile.clone())
+                });
+                match result {
+                    Ok(()) => self.app.status = "Подготовка установки обновления".into(),
+                    Err(error) => self.error(error),
+                }
+            }
+        }
+        if let Some(result) = self.support_state.applied.take() {
+            match result {
+                Ok(name) => {
+                    self.app.status = format!("Установщик {name} запущен");
+                    self.closing = true;
+                }
+                Err(error) => self.error(error),
+            }
+        }
         if let Some(status) = self.support_state.status.take() {
             self.app.status = status;
         }
@@ -59,13 +86,16 @@ impl Desktop {
     }
 
     fn collect_paths(&mut self, ctx: &egui::Context) {
-        if self.dialog.is_none() && !self.closing && !self.app.busy() {
+        if self.closing || self.support_state.applying() {
+            return;
+        }
+        if self.dialog.is_none() && !self.app.busy() {
             if let Some((paths, directories, explorer)) = self.path_intake.poll() {
                 self.accept_paths(paths, directories, explorer);
             }
         }
         #[cfg(windows)]
-        if self.smoke_frames.is_none() && !self.closing {
+        if self.smoke_frames.is_none() {
             self.poll_explorer_import();
         }
         let paths = ctx.input(|i| {
@@ -106,7 +136,9 @@ impl Desktop {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
-            if self.app.busy() {
+            if self.support_state.applying() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            } else if self.app.busy() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.dialog = Some(Dialog::Close);
             } else {
