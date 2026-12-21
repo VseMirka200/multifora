@@ -64,6 +64,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать приложение.' }
         $innoArgs += ('-smultifora=$q' + $signer + '$q ' + ($signArgs -join ' ') + ' $f')
     }
+    # Sidecar входит в состав и установщика, и Portable ZIP.
+    $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$exeHash  $(Split-Path -Leaf $exe)" | Set-Content -Encoding ascii -LiteralPath "$exe.sha256"
+
     & (Resolve-Path -LiteralPath $InnoCompiler).Path @innoArgs scripts/build/rust_installer.iss
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
