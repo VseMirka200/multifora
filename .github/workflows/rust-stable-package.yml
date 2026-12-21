@@ -66,6 +66,9 @@ jobs:
     name: Проверка безопасности выпуска
     needs: revision
     uses: ./.github/workflows/security.yml
+    with:
+      # Отчёт для защиты main публикует штатный workflow security.yml.
+      codeql-local-only: true
     permissions:
       actions: read
       contents: read
