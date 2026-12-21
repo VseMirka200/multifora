@@ -77,11 +77,35 @@ function Install-Package {
 function Smoke-Installed {
     $exe = Join-Path $destination 'Multifora.exe'
     $testProfile = Join-Path $root ("launch-" + [guid]::NewGuid())
+    $legacyDirectory = Join-Path $testProfile 'AppData\Roaming\python\Multifora'
+    New-Item -ItemType Directory -Path $legacyDirectory -Force | Out-Null
+    $legacySettings = Join-Path $legacyDirectory 'multifora_settings.json'
+    $legacyJson = '{"theme_mode":"dark","release_probe":{"nested":[1,true,"keep"]}}'
+    [IO.File]::WriteAllText($legacySettings, $legacyJson, [Text.UTF8Encoding]::new($false))
     $oldPath = $env:PATH
     try {
         # Системный PATH выявляет зависимости от инструментов среды сборки.
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         Invoke-RustGuiTest $exe $testProfile
+        $migratedSettings = Join-Path $testProfile 'AppData\Roaming\Multifora\multifora_settings.json'
+        if (-not (Test-Path -LiteralPath $migratedSettings -PathType Leaf)) {
+            throw 'Legacy settings were not migrated to the current profile.'
+        }
+        $migrated = Get-Content -LiteralPath $migratedSettings -Raw | ConvertFrom-Json
+        if ($migrated.release_probe.nested.Count -ne 3 -or
+            $migrated.release_probe.nested[0] -ne 1 -or
+            $migrated.release_probe.nested[1] -ne $true -or
+            $migrated.release_probe.nested[2] -ne 'keep') {
+            throw 'Unknown legacy profile fields were not preserved.'
+        }
+        $backup = Join-Path $testProfile 'AppData\Roaming\Multifora\rust-initial-profile-backup\settings-legacy-python.json'
+        if (-not (Test-Path -LiteralPath $backup -PathType Leaf) -or
+            [IO.File]::ReadAllText($backup) -cne $legacyJson) {
+            throw 'The original legacy settings were not preserved in the migration backup.'
+        }
+        if ([IO.File]::ReadAllText($legacySettings) -cne $legacyJson) {
+            throw 'Migration modified the original legacy settings file.'
+        }
         Assert-Preserved
     } finally {
         $env:PATH = $oldPath
