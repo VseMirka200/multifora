@@ -1,19 +1,27 @@
 use eframe::egui::{self, RichText, Vec2};
 use multifora_platform::{
-    updates::{self, Channel, UpdateCheck},
+    profile::Profile,
+    updates::{self, Channel, PreparedInstaller, UpdateCheck},
     worker::Cancellation,
 };
 use std::{
     cmp::Ordering,
     io,
+    path::PathBuf,
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
 
 use super::{theme, Desktop};
 
+enum Event {
+    Check(io::Result<UpdateCheck>),
+    Status(String),
+    Download(io::Result<PreparedInstaller>),
+    Applied(io::Result<String>),
+}
 struct Job {
-    events: Receiver<io::Result<UpdateCheck>>,
+    events: Receiver<Event>,
     cancel: Cancellation,
 }
 impl Drop for Job {
@@ -21,21 +29,42 @@ impl Drop for Job {
         self.cancel.cancel();
     }
 }
-
 #[derive(Default)]
 pub struct Support {
     pub about: bool,
     pub feedback: String,
     pub status: Option<String>,
-    release_url: Option<String>,
+    result: Option<UpdateCheck>,
     job: Option<Job>,
     silent: bool,
+    applying: bool,
+    pub applied: Option<io::Result<String>>,
 }
 impl Support {
     pub fn busy(&self) -> bool {
         self.job.is_some()
     }
+    pub fn applying(&self) -> bool {
+        self.applying
+    }
 
+    pub fn apply(&mut self, installer: PreparedInstaller, profile: Profile) -> io::Result<()> {
+        let executable = std::env::current_exe()?;
+        let (sender, events) = mpsc::channel();
+        let cancel = Cancellation::default();
+        thread::Builder::new()
+            .name("multifora-update-apply".into())
+            .spawn(move || {
+                let result = installer.launch(&executable, || {
+                    multifora_platform::profile_backup::backup_before_update(&profile).map(drop)
+                });
+                let _ = sender.send(Event::Applied(result));
+            })?;
+        self.feedback = "Резервное копирование профиля и проверка установщика".into();
+        self.applying = true;
+        self.job = Some(Job { events, cancel });
+        Ok(())
+    }
     pub fn check(&mut self, silent: bool) -> io::Result<()> {
         if self.busy() {
             if !silent {
@@ -53,7 +82,7 @@ impl Support {
             .name("multifora-update-check".into())
             .spawn(move || {
                 let result = updates::check(env!("CARGO_PKG_VERSION"), channel, &token);
-                let _ = sender.send(result);
+                let _ = sender.send(Event::Check(result));
             })?;
         self.silent = silent;
         if !silent {
@@ -62,51 +91,115 @@ impl Support {
         self.job = Some(Job { events, cancel });
         Ok(())
     }
-
+    fn download(&mut self, expected: UpdateCheck, executable: PathBuf) -> io::Result<()> {
+        if self.busy() {
+            return Ok(());
+        }
+        let (sender, events) = mpsc::channel();
+        let cancel = Cancellation::default();
+        let token = cancel.clone();
+        thread::Builder::new()
+            .name("multifora-update-download".into())
+            .spawn(move || {
+                let result = updates::prepare(&expected, &executable, &token, &mut |status| {
+                    let _ = sender.send(Event::Status(status));
+                });
+                let _ = sender.send(Event::Download(result));
+            })?;
+        self.feedback = "Загрузка обновления".into();
+        self.job = Some(Job { events, cancel });
+        Ok(())
+    }
     pub fn cancel(&self) {
         if let Some(job) = &self.job {
             job.cancel.cancel();
         }
     }
-
-    pub fn poll(&mut self) {
-        let Some(job) = &self.job else { return };
-        let result = match job.events.try_recv() {
-            Ok(result) => result,
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(io::Error::other("Поток обновления прерван")),
-        };
-        self.job = None;
-        match result {
-            Ok(update) => {
-                let newer = update.comparison == Some(Ordering::Less);
-                let message = newer.then(|| {
-                    format!(
-                        "Доступно обновление: {} → {}.",
-                        update.current, update.latest
-                    )
-                });
-                if newer || !self.silent {
-                    self.status = message.clone();
-                    self.feedback = message.unwrap_or_else(|| match update.comparison {
-                        Some(Ordering::Greater) => format!(
-                            "Локальная версия новее выпуска на GitHub: {}.",
-                            update.current
-                        ),
-                        Some(Ordering::Equal) => "Установлена актуальная версия.".into(),
-                        _ => format!(
-                            "Текущая версия: {}. Выпуск на GitHub: {}.",
-                            update.current, update.latest
-                        ),
-                    });
+    pub fn poll(&mut self) -> Option<PreparedInstaller> {
+        let job = self.job.as_ref()?;
+        let mut finished = false;
+        let mut installer = None;
+        for _ in 0..64 {
+            match job.events.try_recv() {
+                Ok(Event::Check(result)) => {
+                    finished = true;
+                    match result {
+                        Ok(result) => {
+                            let newer = result.comparison == Some(Ordering::Less);
+                            let message = newer.then(|| {
+                                format!(
+                                    "Доступно обновление: {} → {}.",
+                                    result.current, result.latest
+                                )
+                            });
+                            if newer || !self.silent {
+                                self.status = message.clone();
+                                self.feedback =
+                                    message.unwrap_or_else(|| match result.comparison {
+                                        Some(Ordering::Greater) => format!(
+                                            "Локальная версия новее выпуска на GitHub: {}.",
+                                            result.current
+                                        ),
+                                        Some(Ordering::Equal) => {
+                                            "Установлена актуальная версия.".into()
+                                        }
+                                        _ => format!(
+                                            "Текущая версия: {}. Выпуск на GitHub: {}.",
+                                            result.current, result.latest
+                                        ),
+                                    });
+                            }
+                            self.result = Some(result);
+                        }
+                        Err(error) if !self.silent => {
+                            self.feedback = format!("Не удалось проверить обновления. {error}")
+                        }
+                        Err(_) => {}
+                    }
+                    break;
                 }
-                self.release_url = if newer { update.release_url } else { None };
+                Ok(Event::Status(status)) => self.feedback = status,
+                Ok(Event::Download(result)) => {
+                    finished = true;
+                    match result.and_then(|installer| {
+                        job.cancel.checkpoint()?;
+                        Ok(installer)
+                    }) {
+                        Ok(value) => installer = Some(value),
+                        Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                            self.feedback = "Загрузка обновления отменена.".into();
+                        }
+                        Err(error) => {
+                            self.feedback = format!("Не удалось установить обновление: {error}")
+                        }
+                    }
+                    break;
+                }
+                Ok(Event::Applied(result)) => {
+                    if let Err(error) = &result {
+                        self.feedback = format!("Не удалось установить обновление. {error}");
+                    }
+                    self.applied = Some(result);
+                    finished = true;
+                    break;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    self.feedback = "Поток обновления прерван".into();
+                    if self.applying {
+                        self.applied =
+                            Some(Err(io::Error::other("Поток подготовки установки прерван")));
+                    }
+                    finished = true;
+                    break;
+                }
             }
-            Err(error) if !self.silent => {
-                self.feedback = format!("Не удалось проверить обновления. {error}");
-            }
-            Err(_) => {}
         }
+        if finished {
+            self.job = None;
+            self.applying = false;
+        }
+        installer
     }
 }
 
@@ -129,9 +222,7 @@ impl Desktop {
                         for (column, &(key, icon, title)) in columns.iter_mut().zip(row) {
                             let enabled = key != "updates" || !self.support_state.busy();
                             let response = column
-                                .add_enabled_ui(enabled, |ui| {
-                                    theme::support_tile(ui, p, icon, title)
-                                })
+                                .add_enabled_ui(enabled, |ui| theme::support_tile(ui, p, icon, title))
                                 .inner;
                             if response.clicked() {
                                 action = Some(key);
@@ -145,11 +236,43 @@ impl Desktop {
                         ui.set_width(ui.available_width());
                         ui.label(&self.support_state.feedback);
                         if self.support_state.busy() {
-                            if ui.button("Отмена").clicked() {
+                            if !self.support_state.applying() && ui.button("Отмена").clicked() {
                                 self.support_state.cancel();
                             }
-                        } else if let Some(url) = &self.support_state.release_url {
+                            return;
+                        }
+                        let Some(result) = self.support_state.result.as_ref().filter(|result| {
+                            result.comparison == Some(Ordering::Less)
+                        }) else {
+                            return;
+                        };
+                        if let Some(url) = &result.release_url {
                             ui.hyperlink_to("Открыть выпуск на GitHub", url);
+                        }
+                        if !result.installer_available() || !updates::publisher_configured() {
+                            return;
+                        }
+                        let Ok(exe) = std::env::current_exe() else {
+                            return;
+                        };
+                        if Channel::installed(&exe).is_some()
+                            && ui
+                                .add_enabled(!self.app.busy() && !self.engines.busy(), egui::Button::new("Установить обновление"))
+                                .clicked()
+                        {
+                            let choice = rfd::MessageDialog::new()
+                                .set_title("Установка обновления")
+                                .set_description(format!(
+                                    "Скачать проверенный установщик {} с GitHub и запустить установку?",
+                                    result.latest
+                                ))
+                                .set_buttons(rfd::MessageButtons::YesNo)
+                                .show();
+                            if choice == rfd::MessageDialogResult::Yes {
+                                if let Err(error) = self.support_state.download(result.clone(), exe) {
+                                    self.error(error);
+                                }
+                            }
                         }
                     });
                 }
