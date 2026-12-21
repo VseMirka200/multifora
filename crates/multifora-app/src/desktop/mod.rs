@@ -60,6 +60,7 @@ pub struct Desktop {
     conversion_mode: ConversionOutputMode,
     conversion_path: String,
     compression_kind: CompressionKind,
+    inferred_compression_kind: Option<CompressionKind>,
     compression_preset: usize,
     compression_estimates: compression_estimate::Estimates,
     image_mode: ImageOutputMode,
@@ -144,6 +145,7 @@ impl Desktop {
             conversion_mode,
             conversion_path,
             compression_kind: CompressionKind::Image,
+            inferred_compression_kind: None,
             compression_preset: DEFAULT_COMPRESSION_PRESET,
             compression_estimates: compression_estimate::Estimates::default(),
             image_mode,
@@ -304,6 +306,7 @@ impl Desktop {
                 }
             }
             Page::Compress => {
+                self.infer_compression_kind();
                 let request = self.compression();
                 refresh_compression_preview(&mut self.app.queue, &request);
             }
