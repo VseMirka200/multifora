@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/multifora-logo.png" width="112" alt="Логотип Мультифоры">
+  <img src="docs/assets/multifora-icon.png" width="112" alt="Иконка Мультифоры">
 </p>
 
 <h1 align="center">Мультифора</h1>
