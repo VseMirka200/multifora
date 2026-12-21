@@ -1,3 +1,5 @@
+<!-- markdownlint-configure-file { "MD041": { "allow_preamble": true } } -->
+<!-- markdownlint-disable MD033 -->
 <p align="center">
   <img src="docs/assets/multifora-icon.png" width="112" alt="Иконка Мультифоры">
 </p>
@@ -16,6 +18,7 @@
 </p>
 
 <p align="center">Windows 10 и 11 · x64 · MIT</p>
+<!-- markdownlint-enable MD033 -->
 
 ![Окно Мультифоры с очередью файлов и предпросмотром новых имён](docs/assets/screenshots/rename.png)
 
