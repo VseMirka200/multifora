@@ -117,6 +117,44 @@ fn damaged_profile_is_not_overwritten() {
     assert_eq!(fs::read(path).unwrap(), b"{bad");
 }
 
+// Проверяет полный цикл чтения старого профиля, записи и повторного запуска.
+#[test]
+fn legacy_profile_survives_migration_and_reopen() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = Profile::from_home(dir.path().join("profile"));
+    let [legacy, ..] = profile.legacy_settings();
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    let original = br#"{"release_probe":{"nested":[1,true,"keep"]}}"#;
+    fs::write(&legacy, original).unwrap();
+
+    let mut app = controller(&dir);
+    assert!(app.profile_error.is_none());
+    let backup = profile.directory().join("rust-initial-profile-backup");
+    assert!(backup.join("complete").is_file());
+    assert_eq!(
+        fs::read(backup.join("settings-legacy-python.json")).unwrap(),
+        original
+    );
+    app.save_settings().unwrap();
+    drop(app);
+
+    let mut reopened = controller(&dir);
+    assert!(reopened.profile_error.is_none());
+    reopened.save_settings().unwrap();
+    let saved = multifora_platform::profile::settings_store::read_settings(&profile.settings_path())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        saved.get("release_probe"),
+        Some(&serde_json::json!({"nested":[1,true,"keep"]}))
+    );
+    assert_eq!(fs::read(&legacy).unwrap(), original);
+    assert_eq!(
+        fs::read(backup.join("settings-legacy-python.json")).unwrap(),
+        original
+    );
+}
+
 // Проверяет отклонение переименования, если исходник заменили после подтверждения.
 #[test]
 fn confirmed_rename_refuses_a_replaced_source() {
