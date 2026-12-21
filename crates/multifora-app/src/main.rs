@@ -52,10 +52,10 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         .is_some_and(|arg| arg == "--migration-smoke-test");
     let smoke_root = if smoke {
         if args.len() != 2 {
-            return Err(io::Error::other("Smoke test needs a fresh profile directory").into());
+            return Err(io::Error::other("Smoke test needs a profile directory").into());
         }
         let root = std::path::PathBuf::from(&args[1]);
-        std::fs::create_dir(&root)?;
+        std::fs::create_dir_all(&root)?;
         Some(root)
     } else {
         None
