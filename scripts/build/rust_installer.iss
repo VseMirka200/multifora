@@ -10,13 +10,7 @@ AppName=Мультифора
 DefaultDirName={autopf}\Multifora-Rust
 DefaultGroupName=Мультифора
 OutputDir=..\..\dist\rust-release\installer
-#ifdef ManualInstall
 OutputBaseFilename=Multifora-Rust-Manual-Setup-{#MyAppVersion}
-#else
-OutputBaseFilename=Multifora-Rust-Setup-{#MyAppVersion}
-SignTool=multifora
-SignedUninstaller=yes
-#endif
 #else
 AppId={{ACF0158C-1DD8-47EA-AC3C-18B36F2B5342}
 AppName=Мультифора (Rust migration preview)
