@@ -141,13 +141,12 @@ fn legacy_profile_survives_migration_and_reopen() {
     let mut reopened = controller(&dir);
     assert!(reopened.profile_error.is_none());
     reopened.save_settings().unwrap();
-    let saved = multifora_platform::profile::settings_store::read_settings(&profile.settings_path())
+    let path = profile.settings_path();
+    let saved = multifora_platform::profile::settings_store::read_settings(&path)
         .unwrap()
         .unwrap();
-    assert_eq!(
-        saved.get("release_probe"),
-        Some(&serde_json::json!({"nested":[1,true,"keep"]}))
-    );
+    let expected = serde_json::json!({"nested":[1,true,"keep"]});
+    assert_eq!(saved.get("release_probe"), Some(&expected));
     assert_eq!(fs::read(&legacy).unwrap(), original);
     assert_eq!(
         fs::read(backup.join("settings-legacy-python.json")).unwrap(),
