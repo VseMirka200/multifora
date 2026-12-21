@@ -76,18 +76,34 @@ function Install-Package {
 }
 function Smoke-Installed {
     $exe = Join-Path $destination 'Multifora.exe'
-    $testProfile = Join-Path $root ("launch-" + [guid]::NewGuid())
-    $legacyDirectory = Join-Path $testProfile 'AppData\Roaming\python\Multifora'
-    New-Item -ItemType Directory -Path $legacyDirectory -Force | Out-Null
-    $legacySettings = Join-Path $legacyDirectory 'multifora_settings.json'
     $legacyJson = '{"theme_mode":"dark","release_probe":{"nested":[1,true,"keep"]}}'
-    [IO.File]::WriteAllText($legacySettings, $legacyJson, [Text.UTF8Encoding]::new($false))
     $oldPath = $env:PATH
     try {
         # Системный PATH выявляет зависимости от инструментов среды сборки.
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-        Invoke-RustGuiTest $exe $testProfile
-        $migratedSettings = Join-Path $testProfile 'AppData\Roaming\Multifora\multifora_settings.json'
+
+        # В 2.0.2 основной профиль уже находится в AppData/Roaming/Multifora.
+        $currentProfile = Join-Path $root ("upgrade-" + [guid]::NewGuid())
+        $currentDirectory = Join-Path $currentProfile 'AppData\Roaming\Multifora'
+        New-Item -ItemType Directory -Path $currentDirectory -Force | Out-Null
+        $currentSettings = Join-Path $currentDirectory 'multifora_settings.json'
+        [IO.File]::WriteAllText($currentSettings, $legacyJson, [Text.UTF8Encoding]::new($false))
+        Invoke-RustGuiTest $exe $currentProfile
+        $currentBackup = Join-Path $currentDirectory 'rust-initial-profile-backup\settings-current.json'
+        if (-not (Test-Path -LiteralPath $currentBackup -PathType Leaf) -or
+            [IO.File]::ReadAllText($currentBackup) -cne $legacyJson -or
+            [IO.File]::ReadAllText($currentSettings) -cne $legacyJson) {
+            throw 'The existing 2.0.2 profile was not preserved byte-for-byte.'
+        }
+
+        # Дополнительно проверяем импорт из более раннего каталога python/Multifora.
+        $legacyProfile = Join-Path $root ("legacy-" + [guid]::NewGuid())
+        $legacyDirectory = Join-Path $legacyProfile 'AppData\Roaming\python\Multifora'
+        New-Item -ItemType Directory -Path $legacyDirectory -Force | Out-Null
+        $legacySettings = Join-Path $legacyDirectory 'multifora_settings.json'
+        [IO.File]::WriteAllText($legacySettings, $legacyJson, [Text.UTF8Encoding]::new($false))
+        Invoke-RustGuiTest $exe $legacyProfile
+        $migratedSettings = Join-Path $legacyProfile 'AppData\Roaming\Multifora\multifora_settings.json'
         if (-not (Test-Path -LiteralPath $migratedSettings -PathType Leaf)) {
             throw 'Legacy settings were not migrated to the current profile.'
         }
@@ -98,7 +114,7 @@ function Smoke-Installed {
             $migrated.release_probe.nested[2] -ne 'keep') {
             throw 'Unknown legacy profile fields were not preserved.'
         }
-        $backup = Join-Path $testProfile 'AppData\Roaming\Multifora\rust-initial-profile-backup\settings-legacy-python.json'
+        $backup = Join-Path $legacyProfile 'AppData\Roaming\Multifora\rust-initial-profile-backup\settings-legacy-python.json'
         if (-not (Test-Path -LiteralPath $backup -PathType Leaf) -or
             [IO.File]::ReadAllText($backup) -cne $legacyJson) {
             throw 'The original legacy settings were not preserved in the migration backup.'
