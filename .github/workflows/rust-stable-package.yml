@@ -2,6 +2,11 @@ name: Подготовка кандидата стабильного выпус�
 
 on:
   workflow_dispatch:
+    inputs:
+      manual_install:
+        description: Пакет без подписи для ручной установки
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,6 +45,7 @@ jobs:
       contents: read
       security-events: write
   package:
+    if: ${{ !inputs.manual_install }}
     name: Подписание и проверка стабильного пакета
     needs: [quality, artcraft, security]
     runs-on: windows-2022
@@ -112,4 +118,47 @@ jobs:
             dist/rust-release/native-imports.txt
             dist/rust-release/installer/Multifora-Rust-Setup-*.exe
             dist/rust-release/installer/Multifora-Rust-Setup-*.sha256
+          if-no-files-found: error
+  manual-package:
+    if: ${{ inputs.manual_install }}
+    name: Проверка стабильного пакета для ручной установки
+    needs: [quality, artcraft, security]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Получить исходный код выпуска
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Проверить SHA и настроить Rust
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup override set stable
+      - name: Собрать и упаковать стабильное приложение без подписи
+        shell: pwsh
+        run: |
+          ./scripts/build/build_rust_app.ps1 -Channel production -ManualInstall
+          ./scripts/build/verify_rust_imports.ps1 -Executable dist/rust-release/Multifora/Multifora.exe
+          ./scripts/build/package_rust_preview.ps1 -Channel production -ManualInstall
+      - name: Проверить переносимый пакет и установленную версию
+        shell: pwsh
+        run: |
+          $env:MULTIFORA_TEST_OPENGL_DIR = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-manual-opengl')
+          . ./scripts/checks/windows/test_rust_gui.ps1
+          $portable = Join-Path $env:RUNNER_TEMP ('multifora-manual-' + [guid]::NewGuid())
+          Expand-Archive -LiteralPath dist/rust-release/Multifora-Rust-Manual-Win64.zip -DestinationPath $portable
+          Invoke-RustGuiTest (Join-Path $portable 'Multifora/Multifora.exe') (Join-Path $portable 'profile')
+          ./scripts/checks/windows/test_rust_installer.ps1 -Channel production -ManualInstall
+      - name: Сохранить пакет для ручной установки
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Multifora-Stable-Manual-Windows-x64
+          path: |
+            dist/rust-release/Multifora-Rust-Manual-Win64.zip
+            dist/rust-release/Multifora-Rust-Manual-Win64.zip.sha256
+            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe
+            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
           if-no-files-found: error

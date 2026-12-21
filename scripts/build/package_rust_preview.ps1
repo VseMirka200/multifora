@@ -2,13 +2,17 @@ param(
     [string]$InnoCompiler,
     [ValidateSet('preview','production')][string]$Channel = 'preview',
     [string]$SigningThumbprint,
-    [string]$SignTool
+    [string]$SignTool,
+    [switch]$ManualInstall
 )
 
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '../..')
 try {
     $production = $Channel -eq 'production'
+    if ($ManualInstall -and (-not $production -or $SigningThumbprint -or $SignTool)) {
+        throw 'Режим ручной установки требует стабильного канала без параметров подписания.'
+    }
     $output = if ($production) { 'dist/rust-release' } else { 'dist/rust-migration' }
     $bundle = "$output/Multifora"
     $exe = "$bundle/Multifora.exe"
@@ -30,13 +34,21 @@ try {
     if (-not $version) { throw 'Could not read the multifora-app version.' }
 
     $innoArgs = @('/Qp', "/DMyAppVersion=$version")
-    $stem = if ($production) { 'Multifora-Rust' } else { 'Multifora-Rust-Preview' }
+    $stem = if ($ManualInstall) { 'Multifora-Rust-Manual' } elseif ($production) { 'Multifora-Rust' } else { 'Multifora-Rust-Preview' }
     $installer = "$output/installer/$stem-Setup-$version.exe"
     if ($production) {
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Нужна стабильная версия X.Y.Z.' }
+        $innoArgs += '/DProduction'
+    }
+    if ($ManualInstall) {
+        if ((Get-AuthenticodeSignature -FilePath $exe).Status -ne 'NotSigned') {
+            throw 'Для пакета ручной установки нужна чистая сборка без подписи.'
+        }
+        $innoArgs += '/DManualInstall'
+    } elseif ($production) {
         if ($env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$' -or $SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$') {
             throw 'Для стабильного пакета нужны SHA-256 издателя и отпечаток сертификата в хранилище Windows.'
         }
-        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Нужна стабильная версия X.Y.Z.' }
         if (-not $SignTool) {
             $SignTool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -File |
                 Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -50,13 +62,12 @@ try {
         $signArgs = @('sign','/sha1',$SigningThumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com','/td','SHA256')
         & $signer @signArgs $exe
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать приложение.' }
-        $innoArgs += '/DProduction'
         $innoArgs += ('-smultifora=$q' + $signer + '$q ' + ($signArgs -join ' ') + ' $f')
     }
     & (Resolve-Path -LiteralPath $InnoCompiler).Path @innoArgs scripts/build/rust_installer.iss
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
-    if ($production) {
+    if ($production -and -not $ManualInstall) {
         foreach ($signed in $exe, $installer) {
             & $signer verify /pa /tw $signed
             if ($LASTEXITCODE -ne 0) { throw "Подпись не прошла проверку: $signed" }
