@@ -1,10 +1,14 @@
 # Нативная сборка Windows включает ресурсы интерфейса в EXE.
-param([ValidateSet('preview','production')][string]$Channel = 'preview')
+param(
+    [ValidateSet('preview','production')][string]$Channel = 'preview',
+    [switch]$ManualInstall
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
 if (-not $IsWindows) { throw 'Run with PowerShell 7 on Windows.' }
-if ($Channel -eq 'production' -and $env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
+if ($ManualInstall -and $Channel -ne 'production') { throw 'Режим ручной установки предназначен для стабильного канала.' }
+if ($Channel -eq 'production' -and -not $ManualInstall -and $env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
     throw 'Для стабильной сборки нужен SHA-256 сертификата издателя.'
 }
 cargo build --locked --release --target x86_64-pc-windows-msvc -p multifora-app --bin Multifora

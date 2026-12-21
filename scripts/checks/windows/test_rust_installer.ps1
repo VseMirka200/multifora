@@ -1,7 +1,11 @@
 # Проверка установщика Multifora на Windows.
-param([ValidateSet('preview','production')][string]$Channel = 'preview')
+param(
+    [ValidateSet('preview','production')][string]$Channel = 'preview',
+    [switch]$ManualInstall
+)
 
 $ErrorActionPreference = 'Stop'
+if ($ManualInstall -and $Channel -ne 'production') { throw 'Режим ручной установки предназначен для стабильного канала.' }
 . (Join-Path $PSScriptRoot 'test_rust_gui.ps1')
 $root = Join-Path $env:RUNNER_TEMP ("multifora-install-" + [guid]::NewGuid())
 $destination = Join-Path $root 'application'
@@ -9,10 +13,19 @@ $profile = Join-Path $root 'persistent-profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $sentinel = Join-Path $profile 'user-data.txt'
 Set-Content -LiteralPath $sentinel -Value 'preserve user data'
-$pattern = if ($Channel -eq 'production') { 'dist/rust-release/installer/Multifora-Rust-Setup-*.exe' } else { 'dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe' }
+$pattern = if ($ManualInstall) {
+    'dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe'
+} elseif ($Channel -eq 'production') {
+    'dist/rust-release/installer/Multifora-Rust-Setup-*.exe'
+} else {
+    'dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe'
+}
 $installers = @(Get-ChildItem $pattern)
 if ($installers.Count -ne 1) { throw 'Ожидается один установщик выбранного канала.' }
 $installer = $installers[0].FullName
+if ($ManualInstall -and (Get-AuthenticodeSignature -FilePath $installer).Status -ne 'NotSigned') {
+    throw 'Пакет ручной установки должен быть без подписи.'
+}
 function Run-Checked([string]$File, [string[]]$Arguments, [int]$TimeoutMs) {
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WindowStyle Hidden -PassThru
     $null = $proc.Handle
@@ -49,8 +62,11 @@ function Smoke-Installed {
 function Uninstall-Package {
     $uninstaller = @(Get-ChildItem -LiteralPath $destination -Filter 'unins*.exe')
     if ($uninstaller.Count -ne 1) { throw 'Ожидается один деинсталлятор.' }
-    if ($Channel -eq 'production' -and (Get-AuthenticodeSignature -FilePath $uninstaller[0].FullName).Status -ne 'Valid') {
-        throw 'Подпись деинсталлятора не прошла проверку.'
+    if ($Channel -eq 'production') {
+        $expected = if ($ManualInstall) { 'NotSigned' } else { 'Valid' }
+        if ((Get-AuthenticodeSignature -FilePath $uninstaller[0].FullName).Status -ne $expected) {
+            throw 'Подпись деинсталлятора не соответствует режиму упаковки.'
+        }
     }
     Run-Checked $uninstaller[0].FullName @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 180000
     if (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe')) { throw 'Uninstall left the executable' }
