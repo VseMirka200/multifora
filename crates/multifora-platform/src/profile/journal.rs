@@ -3,7 +3,7 @@ use crate::{
     filesystem::{move_without_overwriting, AtomicOutput},
     profile::Profile,
 };
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use std::{
     collections::VecDeque,
     ffi::OsString,
@@ -13,7 +13,7 @@ use std::{
     sync::Mutex,
 };
 
-pub fn format_log_line_at(message: &str, level: &str, time: Zoned) -> String {
+pub fn format_log_line_at(message: &str, level: &str, time: ZonedDateTime) -> String {
     format!(
         "[{}] [{level}] {message}",
         time.strftime("%Y-%m-%d %H:%M:%S")
@@ -64,7 +64,7 @@ impl Journal {
         if message.is_empty() {
             return Ok(());
         }
-        let mut line = format_log_line_at(message, level, Zoned::now());
+        let mut line = format_log_line_at(message, level, ZonedDateTime::now());
         let mut lines = self.memory.lock().unwrap_or_else(|e| e.into_inner());
         line.push('\n');
         let result = OpenOptions::new()
@@ -136,7 +136,7 @@ impl Journal {
     pub fn suggested_export_name() -> String {
         format!(
             "multifora_logs_{}.txt",
-            Zoned::now().strftime("%Y-%m-%d_%H-%M-%S")
+            ZonedDateTime::now().strftime("%Y-%m-%d_%H-%M-%S")
         )
     }
 

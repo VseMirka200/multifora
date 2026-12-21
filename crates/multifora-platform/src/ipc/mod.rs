@@ -49,13 +49,10 @@ pub fn delete_token(profile: &Profile) -> io::Result<()> {
     }
 }
 pub fn server_name(profile: &Profile, token: Option<&str>) -> String {
-    let home = format!(
-        "{:x}",
-        Sha256::digest(profile.home().to_string_lossy().as_bytes())
-    );
+    let home = hex::encode(Sha256::digest(profile.home().to_string_lossy().as_bytes()));
     match token {
         Some(token) => {
-            let suffix = format!("{:x}", Sha256::digest(token.as_bytes()));
+            let suffix = hex::encode(Sha256::digest(token.as_bytes()));
             format!("Multifora_IPC_{}_{}", &home[..12], &suffix[..24])
         }
         None => format!("Multifora_IPC_{}", &home[..12]),

@@ -6,7 +6,7 @@ use std::{
     thread,
 };
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use multifora_app::{
     queue::Page,
     rename_preview::{ComputedRenamePreview, RenamePreview, RenamePreviewInput},
@@ -46,7 +46,7 @@ impl Desktop {
             }
         };
         let input = RenamePreviewInput::from_queue(&self.app.queue);
-        let date = Zoned::now().date();
+        let date = ZonedDateTime::now().date();
         let needs_metadata =
             matches!(&rule, RenameRule::Custom(template) if !template.metadata_fields.is_empty());
         if input.is_empty() || (input.len() <= INLINE_LIMIT && !needs_metadata) {

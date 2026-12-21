@@ -124,7 +124,7 @@ fn download_from(
         }
     }
     cancel.checkpoint()?;
-    if received != release.size || format!("{:x}", hash.finalize()) != release.sha256 {
+    if received != release.size || hex::encode(hash.finalize()) != release.sha256 {
         return Err(invalid(
             "Размер или контрольная сумма архива не совпали с манифестом",
         ));
@@ -587,7 +587,7 @@ mod tests {
         EngineRelease {
             url: "https://github.com/storytold/pdfcraft/releases/download/v1.2.3/pdfcraft-1.2.3-windows-x64-portable.zip".into(),
             size: bytes.len() as u64,
-            sha256: format!("{:x}", Sha256::digest(bytes)),
+            sha256: hex::encode(Sha256::digest(bytes)),
         }
     }
 

@@ -82,7 +82,7 @@ fn certificate_digest(path: &Path, file: &File) -> io::Result<String> {
                                 cert.pbCertEncoded,
                                 cert.cbCertEncoded as usize,
                             );
-                            format!("{:x}", Sha256::digest(der))
+                            hex::encode(Sha256::digest(der))
                         })
                 }
             }

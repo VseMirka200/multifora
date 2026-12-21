@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use digest_io::IoWrapper;
 use multifora_core::formats::Engine;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -31,9 +32,9 @@ fn invalid(message: impl Into<String>) -> io::Error {
 
 fn file_digest(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
-    let mut hash = Sha256::new();
+    let mut hash = IoWrapper(Sha256::new());
     io::copy(&mut file, &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hex::encode(hash.0.finalize()))
 }
 
 pub(super) fn write_install_record(
