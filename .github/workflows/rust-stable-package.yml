@@ -27,6 +27,10 @@ jobs:
     name: Проверка качества выпуска
     needs: revision
     uses: ./.github/workflows/rust-migration.yml
+    permissions:
+      # GitHub проверяет права вложенных заданий до вычисления их условий.
+      # Публикация Preview выполняется только при push в main.
+      contents: write
   artcraft:
     name: Проверка движков выпуска
     needs: revision
