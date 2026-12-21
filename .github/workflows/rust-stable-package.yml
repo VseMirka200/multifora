@@ -2,6 +2,11 @@ name: Подготовка кандидата стабильного выпус�
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Существующий тег выпуска при запуске из main
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -10,19 +15,37 @@ jobs:
   revision:
     name: Проверка тега выпуска
     runs-on: windows-latest
+    outputs:
+      commit: ${{ steps.revision.outputs.commit }}
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Проверить тег и коммит
+        id: revision
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $match = Select-String -LiteralPath Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$'
-          if ($match.Count -ne 1 -or $env:GITHUB_REF -ne ('refs/tags/v' + $match.Matches[0].Groups[1].Value)) {
+          if ($match.Count -ne 1) { throw 'Не удалось определить версию workspace.' }
+          $tag = 'v' + $match.Matches[0].Groups[1].Value
+          $commit = $env:GITHUB_SHA
+          if ($env:RELEASE_TAG) {
+            if ($env:GITHUB_REF -ne 'refs/heads/main' -or $env:RELEASE_TAG -ne $tag) {
+              throw 'Выберите main и существующий тег vX.Y.Z, совпадающий с версией workspace.'
+            }
+            $commit = git rev-parse --verify "refs/tags/$tag^{commit}"
+            if ($LASTEXITCODE) { throw 'Указанный тег отсутствует.' }
+            git diff --quiet $commit $env:GITHUB_SHA -- . ':(exclude).github/workflows/rust-stable-package.yml'
+            if ($LASTEXITCODE) { throw 'В main допускается только изменение workflow стабильной сборки относительно тега.' }
+          } elseif ($env:GITHUB_REF -ne "refs/tags/$tag") {
             throw 'Запустите workflow на теге vX.Y.Z, совпадающем с версией workspace.'
           }
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          "commit=$commit" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
   quality:
     name: Проверка качества выпуска
     needs: revision
@@ -45,7 +68,7 @@ jobs:
       security-events: write
   package:
     name: Проверка стабильного пакета для ручной установки
-    needs: [quality, artcraft, security]
+    needs: [revision, quality, artcraft, security]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -53,10 +76,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: ${{ needs.revision.outputs.commit }}
       - name: Проверить SHA и настроить Rust
         shell: pwsh
+        env:
+          RELEASE_SHA: ${{ needs.revision.outputs.commit }}
         run: |
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          if ((git rev-parse HEAD) -ne $env:RELEASE_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
           rustup toolchain install stable --profile minimal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           rustup override set stable
