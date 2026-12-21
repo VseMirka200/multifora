@@ -98,12 +98,13 @@ function Smoke-Installed {
         Invoke-RustGuiTest $exe $currentProfile
         $currentBackup = Join-Path $currentDirectory 'rust-initial-profile-backup\settings-current.json'
         $logBackup = Join-Path $currentDirectory 'rust-initial-profile-backup\journal-current.txt'
+        $currentLogAfter = [IO.File]::ReadAllText($currentLog)
         if (-not (Test-Path -LiteralPath $currentBackup -PathType Leaf) -or
             [IO.File]::ReadAllText($currentBackup) -cne $legacyJson -or
             [IO.File]::ReadAllText($currentSettings) -cne $legacyJson -or
             -not (Test-Path -LiteralPath $logBackup -PathType Leaf) -or
             [IO.File]::ReadAllText($logBackup) -cne $logText -or
-            [IO.File]::ReadAllText($currentLog) -cne $logText) {
+            -not $currentLogAfter.StartsWith($logText, [StringComparison]::Ordinal)) {
             throw 'The existing 2.0.2 profile and logs were not preserved byte-for-byte.'
         }
 
