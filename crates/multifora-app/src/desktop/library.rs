@@ -1,7 +1,7 @@
 //! Библиотека шаблонов переименования с поддержкой прежнего профиля и JSON-файлов.
 use super::{rename::RenameEditor, theme};
 use eframe::egui;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use multifora_app::controller::Controller;
 use multifora_core::{
     template_library::{
@@ -76,7 +76,11 @@ impl Library {
             .and_then(|v| v.get("created"))
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .unwrap_or_else(|| Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string());
+            .unwrap_or_else(|| {
+                ZonedDateTime::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S")
+                    .to_string()
+            });
         next.insert(
             name.clone(),
             json!({"type":editor.rule,"data":editor.data,"created":created}),

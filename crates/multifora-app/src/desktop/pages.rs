@@ -385,7 +385,7 @@ impl Pages {
         let mut text_x = rect.left() + 8.0;
         if let Some(texture) = self.images.get(&page) {
             let thumbnail = egui::vec2(30.0, 40.0);
-            let pixels = texture.size_vec2();
+            let pixels = texture.resolution_vec2();
             let scale = (thumbnail.x / pixels.x).min(thumbnail.y / pixels.y);
             let center = egui::pos2(text_x + thumbnail.x / 2.0, rect.center().y);
             painter.image(

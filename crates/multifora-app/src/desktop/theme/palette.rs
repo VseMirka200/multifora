@@ -102,7 +102,7 @@ fn apply_style(ctx: &egui::Context, theme: egui::Theme) {
     style.visuals.window_stroke = Stroke::new(1.0, p.border);
     style.visuals.extreme_bg_color = p.nav;
     style.visuals.text_edit_bg_color = Some(p.nav);
-    style.visuals.code_bg_color = p.raised;
+    style.visuals.code.bg_color = p.raised;
     style.visuals.faint_bg_color = p.alternate;
     style.visuals.override_text_color = Some(p.text);
     style.visuals.weak_text_color = Some(p.muted);

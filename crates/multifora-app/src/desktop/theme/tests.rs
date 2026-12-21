@@ -145,7 +145,7 @@ fn bundled_icons_load_at_control_and_high_dpi_sizes() {
         let about_icon = app_icon_texture(ctx).expect("application icon");
         let icon = crate::app_icon().unwrap();
         assert_eq!(
-            about_icon.size(),
+            about_icon.resolution(),
             [icon.width as usize, icon.height as usize]
         );
         assert_eq!(app_icon_texture(ctx).unwrap().id(), about_icon.id());

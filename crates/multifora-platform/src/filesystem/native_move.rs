@@ -69,7 +69,7 @@ pub(crate) fn remove_checked(path: &Path, expected: PathIdentity) -> io::Result<
     };
 
     let file = open_checked(path, expected)?;
-    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let info = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     // SAFETY: буфер содержит признак удаления. Дескриптор относится к уже проверенному объекту.
     let result = unsafe {
         SetFileInformationByHandle(

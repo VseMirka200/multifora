@@ -54,7 +54,7 @@ fn local_date_from_unix_ns(ns: i128) -> Option<String> {
     let timestamp = Timestamp::from_nanosecond(ns).ok()?;
     Some(
         timestamp
-            .to_zoned(TimeZone::system())
+            .to_zoned_datetime(TimeZone::system())
             .date()
             .strftime("%Y-%m-%d")
             .to_string(),

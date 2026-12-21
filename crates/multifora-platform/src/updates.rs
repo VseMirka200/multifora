@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use digest_io::IoWrapper;
 use reqwest::{
     blocking::{Client, Response},
     Url,
@@ -337,7 +338,7 @@ fn write_asset(
         return Err(invalid("Размер загруженного файла не совпадает"));
     }
     file.sync_all()?;
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hex::encode(hash.finalize()))
 }
 fn verify_checksum(text: &str, name: &str, digest: &str) -> io::Result<()> {
     let parts = text.split_whitespace().collect::<Vec<_>>();
@@ -375,9 +376,9 @@ impl PreparedInstaller {
         if file.metadata()?.len() != self.size {
             return Err(invalid("Размер подготовленного установщика изменился"));
         }
-        let mut hash = Sha256::new();
+        let mut hash = IoWrapper(Sha256::new());
         let copied = io::copy(&mut (&mut file).take(self.size + 1), &mut hash)?;
-        if copied != self.size || format!("{:x}", hash.finalize()) != self.digest {
+        if copied != self.size || hex::encode(hash.0.finalize()) != self.digest {
             return Err(invalid("Подготовленный установщик изменился"));
         }
         use std::io::Seek;
@@ -554,7 +555,7 @@ mod tests {
         let payload = b"fixture";
         let tag = "v2.0.3-preview";
         let (installer, checksum) = Channel::Preview.names("2.0.3");
-        let checksum_data = format!("{:x}  {installer}\n", Sha256::digest(payload));
+        let checksum_data = format!("{}  {installer}\n", hex::encode(Sha256::digest(payload)));
         let release = json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":[
             {"name":installer,"size":payload.len(),"browser_download_url":format!("{DOWNLOAD}/{tag}/{installer}")},
             {"name":checksum,"size":checksum_data.len(),"browser_download_url":format!("{DOWNLOAD}/{tag}/{checksum}")}
