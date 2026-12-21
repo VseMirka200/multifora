@@ -154,6 +154,13 @@ jobs:
             dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
           if-no-files-found: error
 
+  artcraft-candidate:
+    name: Проверка движков ArtCraft для релизного PR
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/rust-artcraft-smoke.yml
+    permissions:
+      contents: read
+
   package:
     name: Сборка Windows Preview
     # Упаковка начинается после проверок на Windows и Linux.
