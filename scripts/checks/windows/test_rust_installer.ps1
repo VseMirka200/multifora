@@ -88,12 +88,21 @@ function Smoke-Installed {
         New-Item -ItemType Directory -Path $currentDirectory -Force | Out-Null
         $currentSettings = Join-Path $currentDirectory 'multifora_settings.json'
         [IO.File]::WriteAllText($currentSettings, $legacyJson, [Text.UTF8Encoding]::new($false))
+        $currentLogsDirectory = Join-Path $currentDirectory 'logs'
+        New-Item -ItemType Directory -Path $currentLogsDirectory -Force | Out-Null
+        $currentLog = Join-Path $currentLogsDirectory 'multifora_logs.txt'
+        $logText = '2.0.2 log preservation probe'
+        [IO.File]::WriteAllText($currentLog, $logText, [Text.UTF8Encoding]::new($false))
         Invoke-RustGuiTest $exe $currentProfile
         $currentBackup = Join-Path $currentDirectory 'rust-initial-profile-backup\settings-current.json'
+        $logBackup = Join-Path $currentDirectory 'rust-initial-profile-backup\journal-current.txt'
         if (-not (Test-Path -LiteralPath $currentBackup -PathType Leaf) -or
             [IO.File]::ReadAllText($currentBackup) -cne $legacyJson -or
-            [IO.File]::ReadAllText($currentSettings) -cne $legacyJson) {
-            throw 'The existing 2.0.2 profile was not preserved byte-for-byte.'
+            [IO.File]::ReadAllText($currentSettings) -cne $legacyJson -or
+            -not (Test-Path -LiteralPath $logBackup -PathType Leaf) -or
+            [IO.File]::ReadAllText($logBackup) -cne $logText -or
+            [IO.File]::ReadAllText($currentLog) -cne $logText) {
+            throw 'The existing 2.0.2 profile and logs were not preserved byte-for-byte.'
         }
 
         # Дополнительно проверяем импорт из более раннего каталога python/Multifora.
