@@ -6,7 +6,7 @@
 
 ## Проверки и публикация
 
-Список выпусков обновляется на странице [GitHub Releases](https://github.com/VseMirka200/multifora/releases). Автоматическая сборка Windows Preview запускается после успешных проверок Rust при push в `main`. На SHA `f2f25fc16551f7c719d1f3b1b93f882ffe29aea2` в `main` успешно прошла [сборка документации](https://github.com/VseMirka200/multifora/actions/runs/49751898502). Стабильный пакет для ручной установки собирается отдельно на теге версии.
+Список выпусков обновляется на странице [GitHub Releases](https://github.com/VseMirka200/multifora/releases). При push в `main` новая версия workspace проходит проверку и публикуется как стабильный выпуск. Пакет Windows Preview можно собрать вручную. На SHA `f2f25fc16551f7c719d1f3b1b93f882ffe29aea2` в `main` успешно прошла [сборка документации](https://github.com/VseMirka200/multifora/actions/runs/49751898502).
 
 Проверка шести ArtCraft CLI прошла на SHA `3d2872c273acb5e57fbbc686102929d62de86f28`. [Запуск ArtCraft smoke](https://github.com/VseMirka200/multifora/actions/runs/49229724805).
 
