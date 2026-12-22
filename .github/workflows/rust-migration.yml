@@ -102,6 +102,65 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo build --workspace --release --locked
 
+  stable-candidate:
+    name: Проверка стабильного пакета в PR
+    needs: [windows, linux]
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Получить проверяемый исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Проверить SHA и настроить Rust
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup override set stable
+      - name: Собрать production-пакет для ручной установки
+        shell: pwsh
+        run: |
+          ./scripts/build/build_rust_app.ps1 -Channel production
+          ./scripts/build/verify_rust_imports.ps1 -Executable dist/rust-release/Multifora/Multifora.exe
+          ./scripts/build/package_rust_preview.ps1 -Channel production
+      - name: Проверить контрольную сумму ZIP, запуск и установку
+        shell: pwsh
+        run: |
+          $zip = 'dist/rust-release/Multifora-Rust-Manual-Win64.zip'
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "$hash  $([IO.Path]::GetFileName($zip))"
+          if ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -cne $expected) {
+            throw 'Контрольная сумма ZIP не совпадает.'
+          }
+          $env:MULTIFORA_TEST_OPENGL_DIR = ./scripts/checks/windows/prepare_test_opengl.ps1 (Join-Path $env:RUNNER_TEMP 'multifora-candidate-opengl')
+          . ./scripts/checks/windows/test_rust_gui.ps1
+          $portable = Join-Path $env:RUNNER_TEMP ('multifora-candidate-' + [guid]::NewGuid())
+          Expand-Archive -LiteralPath $zip -DestinationPath $portable
+          Invoke-RustGuiTest (Join-Path $portable 'Multifora/Multifora.exe') (Join-Path $portable 'profile')
+          ./scripts/checks/windows/test_rust_installer.ps1 -Channel production
+      - name: Сохранить проверочный пакет PR без публикации
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Multifora-Stable-PR-${{ github.sha }}
+          path: |
+            dist/rust-release/Multifora-Rust-Manual-Win64.zip
+            dist/rust-release/Multifora-Rust-Manual-Win64.zip.sha256
+            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe
+            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
+          if-no-files-found: error
+
+  artcraft-candidate:
+    name: Проверка движков ArtCraft для релизного PR
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/rust-artcraft-smoke.yml
+    permissions:
+      contents: read
+
   package:
     name: Сборка Windows Preview
     # Упаковка начинается после проверок на Windows и Linux.
