@@ -41,9 +41,9 @@ Production 3.0.0 использует новый AppId Inno Setup и катал�
 
 ## Подготовка стабильного пакета
 
-Запустите [сборку стабильного пакета Windows](https://github.com/VseMirka200/multifora/actions/workflows/rust-stable-package.yml) на теге `vX.Y.Z`, совпадающем с версией workspace. Сборка проверяет исходники и шесть ArtCraft CLI на этом коммите, запуск приложения, установку и удаление.
+Обновите версию workspace в `Cargo.toml` и `Cargo.lock` и завершите проверки на чистых Windows до слияния в `main`. При push в `main` [сборка стабильного пакета Windows](https://github.com/VseMirka200/multifora/actions/workflows/rust-stable-package.yml) проверяет исходники, шесть ArtCraft CLI, запуск, установку и удаление. После успешных проверок GitHub Actions создаёт тег `vX.Y.Z` и публикует установщик, Portable ZIP и их контрольные суммы. Если версия уже закреплена тегом за другим коммитом, публикация пропускается. Ручной запуск на существующем теге собирает артефакты для проверки.
 
-- Для подписанного выпуска включите `sign_release`. В окружении GitHub `production-signing` настройте переменную `MULTIFORA_PUBLISHER_SHA256` с SHA-256 DER-сертификата издателя и секреты `MULTIFORA_SIGNING_PFX_BASE64` и `MULTIFORA_SIGNING_PFX_PASSWORD`. Для этого режима нужен доверенный Windows сертификат подписания кода с ключом, который можно импортировать на Windows runner. Артефакт `Multifora-Stable-Windows-x64` содержит подписанный установщик `Multifora-Rust-Setup-X.Y.Z.exe`, переносимый ZIP и их SHA-256. Приложите к релизу установщик и одноимённый файл `.exe.sha256`, чтобы их подхватило приложение.
+- Для подписанной автоматической сборки задайте переменную репозитория `MULTIFORA_SIGN_STABLE_RELEASE=true`. При ручном запуске используйте `sign_release`. В окружении GitHub `production-signing` настройте переменную `MULTIFORA_PUBLISHER_SHA256` с SHA-256 DER-сертификата издателя и секреты `MULTIFORA_SIGNING_PFX_BASE64` и `MULTIFORA_SIGNING_PFX_PASSWORD`. Для этого режима нужен доверенный Windows сертификат подписания кода с ключом, который можно импортировать на Windows runner. Артефакт `Multifora-Stable-Windows-x64` содержит подписанный установщик `Multifora-Rust-Setup-X.Y.Z.exe`, переносимый ZIP и их SHA-256.
 - Обычная сборка формирует артефакт `Multifora-Stable-Manual-Windows-x64` с установщиком `Multifora-Rust-Manual-Setup-X.Y.Z.exe`, переносимым ZIP и их контрольными суммами.
 
 Если ключ доступен через локальное хранилище `Cert:\CurrentUser\My`, задайте `MULTIFORA_PUBLISHER_SHA256` перед сборкой и упаковкой. Запустите `build_rust_app.ps1 -Channel production`, затем `package_rust_preview.ps1 -Channel production -SigningThumbprint <отпечаток SHA-1>`. SHA-1 здесь выбирает сертификат в хранилище Windows, а подпись и отметка времени используют SHA-256. Для подписанного Preview выберите канал `preview` в обеих командах и приложите к предварительному выпуску файлы `Multifora-Rust-Preview-Signed-Setup-X.Y.Z.exe` и `.exe.sha256`.
@@ -54,9 +54,7 @@ Production 3.0.0 использует новый AppId Inno Setup и катал�
 
 ## Проверки Windows
 
-При push в `main` GitHub Actions запускает проверки Rust в Windows и Linux, аудит зависимостей и CodeQL. После успешных проверок Rust CI собирает и тестирует Windows Preview. Переносимый ZIP, установщик и их контрольные суммы сохраняются в артефакте `Multifora-Rust-Preview-Win64-<SHA>`. Результаты отдельных запусков приведены в [статусе перехода](cleanup-status.md#проверки-и-публикация).
-
-После успешной упаковки GitHub Actions публикует предварительный выпуск `vX.Y.Z-preview.<полный SHA>` с Windows-установщиком, переносимым ZIP и контрольными суммами. Описание содержит заголовок коммита и ссылки на исходники и запуск CI. Автоматические сборки с SHA в теге предназначены для ручной установки. [Релизы проекта](https://github.com/VseMirka200/multifora/releases).
+При push в `main` GitHub Actions запускает проверки Rust в Windows и Linux, аудит зависимостей и CodeQL. Пакет Windows Preview можно собрать вручную с помощью workflow Windows packaging. Результаты отдельных запусков приведены в [статусе перехода](cleanup-status.md#проверки-и-публикация).
 
 - [Rust CI](https://github.com/VseMirka200/multifora/actions/workflows/rust-migration.yml)
 - [ArtCraft CLI smoke](https://github.com/VseMirka200/multifora/actions/workflows/rust-artcraft-smoke.yml)

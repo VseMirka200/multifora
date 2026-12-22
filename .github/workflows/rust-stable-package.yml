@@ -1,6 +1,8 @@
-name: Подготовка кандидата стабильного выпуска Windows
+name: Стабильный выпуск Windows
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       sign_release:
@@ -17,10 +19,13 @@ permissions:
 
 jobs:
   revision:
-    name: Проверка тега выпуска
+    name: Определение версии и коммита выпуска
     runs-on: windows-latest
     outputs:
       commit: ${{ steps.revision.outputs.commit }}
+      tag: ${{ steps.revision.outputs.tag }}
+      build: ${{ steps.revision.outputs.build }}
+      sign: ${{ steps.revision.outputs.sign }}
     steps:
       - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -32,12 +37,23 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SIGN_PACKAGE: ${{ github.event_name == 'push' && vars.MULTIFORA_SIGN_STABLE_RELEASE == 'true' || inputs.sign_release == true }}
         run: |
           $match = Select-String -LiteralPath Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$'
           if ($match.Count -ne 1) { throw 'Не удалось определить версию workspace.' }
           $tag = 'v' + $match.Matches[0].Groups[1].Value
           $commit = $env:GITHUB_SHA
-          if ($env:RELEASE_TAG) {
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Автоматический выпуск запускается из main.' }
+            $existing = git rev-parse --verify --quiet "refs/tags/$tag^{commit}"
+            if ($LASTEXITCODE -eq 0 -and $existing -ne $commit) {
+              "Версия $tag уже закреплена за коммитом $existing." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+              'build=false' | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+              exit 0
+            }
+            if ($LASTEXITCODE -gt 1) { throw 'Не удалось проверить существующий тег.' }
+          } elseif ($env:RELEASE_TAG) {
             if ($env:GITHUB_REF -ne 'refs/heads/main' -or $env:RELEASE_TAG -ne $tag) {
               throw 'Выберите main и существующий тег vX.Y.Z, совпадающий с версией workspace.'
             }
@@ -48,23 +64,25 @@ jobs:
           } elseif ($env:GITHUB_REF -ne "refs/tags/$tag") {
             throw 'Запустите workflow на теге vX.Y.Z, совпадающем с версией workspace.'
           }
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Коммит сборки отличается от запрошенного.' }
           "commit=$commit" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "tag=$tag" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          'build=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "sign=$env:SIGN_PACKAGE" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          exit 0
   quality:
     name: Проверка качества выпуска
     needs: revision
     uses: ./.github/workflows/rust-migration.yml
-    permissions:
-      # GitHub проверяет права вложенных заданий до вычисления их условий.
-      # Публикация Preview выполняется только при push в main.
-      contents: write
+    if: needs.revision.outputs.build == 'true'
   artcraft:
     name: Проверка движков выпуска
     needs: revision
+    if: needs.revision.outputs.build == 'true'
     uses: ./.github/workflows/rust-artcraft-smoke.yml
   security:
     name: Проверка безопасности выпуска
     needs: revision
+    if: needs.revision.outputs.build == 'true'
     uses: ./.github/workflows/security.yml
     with:
       # Отчёт для защиты main публикует штатный workflow security.yml.
@@ -74,7 +92,7 @@ jobs:
       contents: read
       security-events: write
   package:
-    if: ${{ !inputs.sign_release }}
+    if: needs.revision.outputs.sign == 'false'
     name: Проверка стабильного пакета для ручной установки
     needs: [revision, quality, artcraft, security]
     runs-on: windows-2022
@@ -119,8 +137,84 @@ jobs:
             dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe
             dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
           if-no-files-found: error
+  publish:
+    name: Публикация стабильного выпуска
+    needs: [revision, package, signed-package]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.revision.result == 'success' &&
+      (needs.package.result == 'success' || needs.signed-package.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: stable-release-${{ needs.revision.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - name: Получить проверенный пакет
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.signed-package.result == 'success' && 'Multifora-Stable-Windows-x64' || 'Multifora-Stable-Manual-Windows-x64' }}
+          path: release-artifacts
+      - name: Проверить файлы, создать тег и опубликовать выпуск
+        shell: bash
+        working-directory: release-artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.revision.outputs.tag }}
+          RELEASE_SHA: ${{ needs.revision.outputs.commit }}
+          SIGN_PACKAGE: ${{ needs.revision.outputs.sign }}
+        run: |
+          version=${RELEASE_TAG#v}
+          stem=Multifora-Rust
+          if [[ "$SIGN_PACKAGE" == 'false' ]]; then
+            stem=Multifora-Rust-Manual
+          fi
+          installer="installer/$stem-Setup-$version.exe"
+          portable="$stem-Win64.zip"
+          assets=("$installer" "$installer.sha256" "$portable" "$portable.sha256")
+          for file in "$installer" "$portable"; do
+            (
+              cd "$(dirname "$file")"
+              name=$(basename "$file")
+              expected=$(sha256sum -- "$name")
+              actual=$(tr -d '\r' < "$name.sha256")
+              if [[ "$actual" != "$expected" ]]; then
+                echo "Контрольная сумма файла $name не совпадает." >&2
+                exit 1
+              fi
+            )
+          done
+
+          tag_ref="repos/$GH_REPO/git/ref/tags/$RELEASE_TAG"
+          if ! gh api "$tag_ref" --silent; then
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$RELEASE_SHA" --silent
+          fi
+          actual_sha=$(gh api "repos/$GH_REPO/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          if [[ "$actual_sha" != "$RELEASE_SHA" ]]; then
+            echo "Тег $RELEASE_TAG указывает на другой коммит. Публикация остановлена." >&2
+            exit 1
+          fi
+
+          if state=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '[.isDraft, .isPrerelease] | @tsv'); then
+            case "$state" in
+              $'false\tfalse')
+                echo "Стабильный выпуск $RELEASE_TAG уже опубликован."
+                exit 0
+                ;;
+              $'true\tfalse') ;;
+              *) echo "Выпуск $RELEASE_TAG относится к предварительному каналу." >&2; exit 1 ;;
+            esac
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes --title "Multifora $version"
+          fi
+          gh release upload "$RELEASE_TAG" --clobber "${assets[@]}"
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest
   signed-package:
-    if: ${{ inputs.sign_release }}
+    if: needs.revision.outputs.sign == 'true'
     name: Подписание и проверка стабильного пакета
     needs: [revision, quality, artcraft, security]
     runs-on: windows-2022
@@ -145,7 +239,7 @@ jobs:
       - name: Настроить отпечаток издателя обновлений
         shell: pwsh
         env:
-          PUBLISHER_SHA256: ${{ vars[inputs.sign_release && 'MULTIFORA_PUBLISHER_SHA256' || null] }}
+          PUBLISHER_SHA256: ${{ vars.MULTIFORA_PUBLISHER_SHA256 }}
         run: |
           if ($env:PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
             throw 'Настройте SHA-256 сертификата издателя в production-signing.'
@@ -159,8 +253,8 @@ jobs:
       - name: Импортировать сертификат в хранилище изолированной среды
         shell: pwsh
         env:
-          SIGNING_PFX_BASE64: ${{ secrets[inputs.sign_release && 'MULTIFORA_SIGNING_PFX_BASE64' || null] }}
-          SIGNING_PFX_PASSWORD: ${{ secrets[inputs.sign_release && 'MULTIFORA_SIGNING_PFX_PASSWORD' || null] }}
+          SIGNING_PFX_BASE64: ${{ secrets.MULTIFORA_SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.MULTIFORA_SIGNING_PFX_PASSWORD }}
         run: |
           if (!$env:SIGNING_PFX_BASE64 -or !$env:SIGNING_PFX_PASSWORD) { throw 'Настройте сертификат подписания в production-signing.' }
           $pfx = Join-Path $env:RUNNER_TEMP ("multifora-signing-" + [guid]::NewGuid() + ".pfx")
