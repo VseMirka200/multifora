@@ -45,6 +45,16 @@ $expectedFiles = @(foreach ($file in $bundleFiles) {
         Hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     }
 })
+$legacyShortcuts = @{}
+if ($Channel -eq 'production') {
+    $programs = [Environment]::GetFolderPath('CommonPrograms')
+    $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+    foreach ($path in (Join-Path $programs 'Мультифора\Мультифора.lnk'), (Join-Path $desktop 'Мультифора.lnk')) {
+        $legacyShortcuts[$path] = if (Test-Path -LiteralPath $path -PathType Leaf) {
+            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        }
+    }
+}
 function Assert-InstalledFiles {
     foreach ($file in $expectedFiles) {
         $installed = Join-Path $destination $file.RelativePath
@@ -80,11 +90,18 @@ function Assert-Preserved {
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve user data') {
         throw 'User data changed or disappeared'
     }
+    foreach ($path in $legacyShortcuts.Keys) {
+        $hash = if (Test-Path -LiteralPath $path -PathType Leaf) {
+            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        }
+        if ($hash -ne $legacyShortcuts[$path]) { throw "Legacy shortcut changed: $path" }
+    }
 }
 function Install-Package {
     $logPath = Join-Path $root ("install-" + [guid]::NewGuid() + ".log")
     Write-Host "Installing $Channel package"
-    Run-Checked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',('/DIR="' + $destination + '"'),('/LOG="' + $logPath + '"')) 180000 $logPath
+    $tasks = if ($Channel -eq 'production') { '/TASKS=desktopicon' } else { '/TASKS=' }
+    Run-Checked $installer @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',$tasks,('/DIR="' + $destination + '"'),('/LOG="' + $logPath + '"')) 180000 $logPath
     $script:packageInstalled = $true
     $script:uninstallAttempted = $false
     if (-not (Test-Path -LiteralPath (Join-Path $destination 'Multifora.exe'))) { throw 'Missing installed EXE' }
