@@ -17,7 +17,6 @@ pub struct SavedSettings {
     pub windows_context_menu: bool,
     pub desktop_shortcut: bool,
     pub start_menu_shortcut: bool,
-    pub auto_check_updates: bool,
     pub auto_update_engines: bool,
     pub sort_descending: bool,
     pub window_maximized: bool,
@@ -201,7 +200,6 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
         windows_context_menu: truth(get("windows_context_menu")),
         desktop_shortcut: truth(get("desktop_shortcut")),
         start_menu_shortcut: truth(get("start_menu_shortcut")),
-        auto_check_updates: truth(get("auto_check_updates")),
         auto_update_engines: get("auto_update_engines") == &Value::Bool(true),
         window_maximized: truth(get("window_maximized")),
         theme_mode: valid(
@@ -246,7 +244,6 @@ impl SavedSettings {
             "windows_context_menu": self.windows_context_menu,
             "desktop_shortcut": self.desktop_shortcut,
             "start_menu_shortcut": self.start_menu_shortcut,
-            "auto_check_updates": self.auto_check_updates,
             "auto_update_engines": self.auto_update_engines,
             "sort_descending": self.sort_descending,
             "window_maximized": self.window_maximized,
@@ -271,6 +268,7 @@ impl SavedSettings {
     /// При записи сохраняет неизвестные поля JSON и прежнюю схему сортировки.
     pub fn profile_json(&self, previous: &Map<String, Value>) -> Map<String, Value> {
         let mut result = previous.clone();
+        result.remove("auto_check_updates");
         let Value::Object(mut values) = self.normalized_json() else {
             unreachable!("normalized settings are an object")
         };

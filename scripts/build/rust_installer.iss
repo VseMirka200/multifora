@@ -4,22 +4,28 @@
 #endif
 
 [Setup]
+AppName=Мультифора
+OutputBaseFilename=Multifora-Setup-{#MyAppVersion}
 #ifdef Production
 AppId={{03513593-C466-485D-A8C7-B8EC9EE1F3E2}
-AppName=Мультифора
 DefaultDirName={autopf}\Multifora-Rust
-DefaultGroupName=Мультифора
+DefaultGroupName=Мультифора (Rust)
 OutputDir=..\..\dist\rust-release\installer
-OutputBaseFilename=Multifora-Rust-Setup-{#MyAppVersion}
-SignTool=multifora
-SignedUninstaller=yes
+#ifdef SignedPackage
+VersionInfoVersion={#MyAppVersion}.1
+#endif
 #else
 AppId={{ACF0158C-1DD8-47EA-AC3C-18B36F2B5342}
-AppName=Мультифора (Rust migration preview)
 DefaultDirName={autopf}\Multifora-Rust-Preview
 DefaultGroupName=Мультифора (Rust preview)
 OutputDir=..\..\dist\rust-migration\installer
-OutputBaseFilename=Multifora-Rust-Preview-Setup-{#MyAppVersion}
+#ifdef SignedPackage
+VersionInfoVersion={#MyAppVersion}.2
+#endif
+#endif
+#ifdef SignedPackage
+SignTool=multifora
+SignedUninstaller=yes
 #endif
 AppVersion={#MyAppVersion}
 AppPublisher=VseMirka200
@@ -52,10 +58,16 @@ Source: "..\..\dist\rust-migration\Multifora\*"; DestDir: "{app}"; Flags: ignore
 #endif
 
 [Icons]
-#ifdef Production
 Name: "{group}\Мультифора"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Мультифора"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+#ifdef Production
+Name: "{autodesktop}\Мультифора (Rust)"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #else
-Name: "{group}\Мультифора (Rust preview)"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Мультифора (Rust preview)"; Filename: "{app}\Multifora.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+#endif
+
+[InstallDelete]
+#ifdef Production
+Type: files; Name: "{group}\Мультифора (Rust).lnk"
+#else
+Type: files; Name: "{group}\Мультифора (Rust preview).lnk"
 #endif

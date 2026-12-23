@@ -33,10 +33,8 @@ impl Drop for Job {
 pub struct Support {
     pub about: bool,
     pub feedback: String,
-    pub status: Option<String>,
     result: Option<UpdateCheck>,
     job: Option<Job>,
-    silent: bool,
     applying: bool,
     pub applied: Option<io::Result<String>>,
 }
@@ -55,24 +53,22 @@ impl Support {
         thread::Builder::new()
             .name("multifora-update-apply".into())
             .spawn(move || {
-                let result = multifora_platform::profile_backup::backup_before_update(&profile)
-                    .and_then(|_| installer.launch(&executable));
+                let result = installer.launch(&executable, || {
+                    multifora_platform::profile_backup::backup_before_update(&profile).map(drop)
+                });
                 let _ = sender.send(Event::Applied(result));
             })?;
-        self.feedback = "Резервное копирование профиля и проверка установщика".into();
+        self.feedback = "Готовим установку…".into();
         self.applying = true;
         self.job = Some(Job { events, cancel });
         Ok(())
     }
-    pub fn check(&mut self, silent: bool) -> io::Result<()> {
+    fn check(&mut self) -> io::Result<()> {
         if self.busy() {
-            if !silent {
-                self.silent = false;
-            }
             return Ok(());
         }
         let executable = std::env::current_exe()?;
-        let channel = Channel::installed(&executable).unwrap_or(Channel::Preview);
+        let channel = Channel::from_executable(&executable).unwrap_or(Channel::Production);
         let (sender, events) = mpsc::channel();
         let cancel = Cancellation::default();
         let token = cancel.clone();
@@ -82,10 +78,8 @@ impl Support {
                 let result = updates::check(env!("CARGO_PKG_VERSION"), channel, &token);
                 let _ = sender.send(Event::Check(result));
             })?;
-        self.silent = silent;
-        if !silent {
-            self.feedback = "Проверяем обновления.".into();
-        }
+        self.result = None;
+        self.feedback = "Проверяем обновления…".into();
         self.job = Some(Job { events, cancel });
         Ok(())
     }
@@ -104,7 +98,7 @@ impl Support {
                 });
                 let _ = sender.send(Event::Download(result));
             })?;
-        self.feedback = "Загрузка обновления".into();
+        self.feedback = "Скачиваем обновление…".into();
         self.job = Some(Job { events, cancel });
         Ok(())
     }
@@ -123,52 +117,41 @@ impl Support {
                     finished = true;
                     match result {
                         Ok(result) => {
-                            let message = match result.comparison {
-                                Some(Ordering::Less) => Some(format!(
-                                    "Доступно обновление: {} → {}.",
-                                    result.current, result.latest
-                                )),
-                                Some(Ordering::Greater) => Some(format!(
-                                    "Локальная версия новее GitHub: {}",
-                                    result.current
-                                )),
-                                Some(Ordering::Equal) => None,
-                                None => Some(format!(
-                                    "Проверка завершена. Текущая: {}, GitHub: {}",
-                                    result.current, result.latest
-                                )),
-                            };
-                            if !self.silent || result.comparison == Some(Ordering::Less) {
-                                self.status = message.clone();
-                            }
-                            if !self.silent {
-                                self.feedback = message.unwrap_or_default();
-                                if result.comparison == Some(Ordering::Less) {
-                                    if !result.installer_available {
-                                        self.feedback.push_str(" Для этой версии пока нет Rust-установщика того же канала с контрольной суммой.");
-                                    } else if std::env::current_exe()
-                                        .ok()
-                                        .and_then(|path| Channel::installed(&path))
-                                        .is_none()
-                                    {
-                                        self.feedback.push_str(" Автоматическое обновление доступно в установленной Windows-версии.");
-                                    }
+                            self.feedback = match result.comparison {
+                                Some(Ordering::Less) => {
+                                    format!(
+                                        "Доступна новая версия {}.",
+                                        result.latest.trim_start_matches('v')
+                                    )
                                 }
-                            }
+                                Some(Ordering::Equal | Ordering::Greater) => {
+                                    "У вас актуальная версия.".into()
+                                }
+                                None if result.release_url.is_none() => "Выпусков пока нет.".into(),
+                                None => "Не удалось сравнить версии.".into(),
+                            };
                             self.result = Some(result);
                         }
-                        Err(error) if !self.silent => {
+                        Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                            self.feedback = "Проверка обновлений отменена.".into();
+                        }
+                        Err(error) => {
                             self.feedback = format!("Не удалось проверить обновления. {error}")
                         }
-                        Err(_) => {}
                     }
                     break;
                 }
                 Ok(Event::Status(status)) => self.feedback = status,
                 Ok(Event::Download(result)) => {
                     finished = true;
-                    match result {
+                    match result.and_then(|installer| {
+                        job.cancel.checkpoint()?;
+                        Ok(installer)
+                    }) {
                         Ok(value) => installer = Some(value),
+                        Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                            self.feedback = "Загрузка обновления отменена.".into();
+                        }
                         Err(error) => {
                             self.feedback = format!("Не удалось установить обновление: {error}")
                         }
@@ -176,6 +159,9 @@ impl Support {
                     break;
                 }
                 Ok(Event::Applied(result)) => {
+                    if let Err(error) = &result {
+                        self.feedback = format!("Не удалось установить обновление. {error}");
+                    }
                     self.applied = Some(result);
                     finished = true;
                     break;
@@ -213,13 +199,16 @@ impl Desktop {
                     ("document", theme::Icon::Document, "Журнал операций"),
                     ("feedback", theme::Icon::Queue, "Обратная связь"),
                     ("help", theme::Icon::Help, "О программе"),
+                    ("donate", theme::Icon::Heart, "Поддержать проект"),
                 ];
                 for row in tiles.chunks(3) {
                     ui.columns_const(|columns: &mut [egui::Ui; 3]| {
                         for (column, &(key, icon, title)) in columns.iter_mut().zip(row) {
                             let enabled = key != "updates" || !self.support_state.busy();
                             let response = column
-                                .add_enabled_ui(enabled, |ui| theme::support_tile(ui, p, icon, title))
+                                .add_enabled_ui(enabled, |ui| {
+                                    theme::support_tile(ui, p, icon, title)
+                                })
                                 .inner;
                             if response.clicked() {
                                 action = Some(key);
@@ -233,40 +222,45 @@ impl Desktop {
                         ui.set_width(ui.available_width());
                         ui.label(&self.support_state.feedback);
                         if self.support_state.busy() {
-                            if !self.support_state.applying() && ui.button("Отмена").clicked() {
+                            if !self.support_state.applying() && ui.button("Отмена").clicked()
+                            {
                                 self.support_state.cancel();
                             }
                             return;
                         }
-                        let Some(result) = self.support_state.result.clone().filter(|result| {
-                            result.installer_available && result.comparison == Some(Ordering::Less)
-                        }) else {
+                        let Some(result) = self
+                            .support_state
+                            .result
+                            .as_ref()
+                            .filter(|result| result.comparison == Some(Ordering::Less))
+                        else {
                             return;
                         };
+                        if let Some(url) = &result.release_url {
+                            ui.hyperlink_to("Открыть выпуск на GitHub", url);
+                        }
+                        if !result.installer_available() {
+                            ui.label("Этот выпуск можно установить вручную.");
+                            return;
+                        }
                         let Ok(exe) = std::env::current_exe() else {
                             return;
                         };
-                        if !updates::publisher_configured() {
-                            ui.label("Проверка сертификата издателя не настроена в этой сборке.");
+                        if Channel::installed(&exe).is_none() || !updates::publisher_configured() {
+                            ui.label("В этой сборке доступно только ручное обновление.");
                             return;
                         }
-                        if Channel::installed(&exe).is_some()
-                            && ui
-                                .add_enabled(!self.app.busy(), egui::Button::new("Установить обновление"))
-                                .clicked()
+                        if ui
+                            .add_enabled(
+                                !self.app.busy()
+                                    && !self.engines.busy()
+                                    && !self.path_intake.busy(),
+                                egui::Button::new("Обновить"),
+                            )
+                            .clicked()
                         {
-                            let choice = rfd::MessageDialog::new()
-                                .set_title("Установка обновления")
-                                .set_description(format!(
-                                    "Скачать проверенный установщик {} с GitHub и запустить установку?",
-                                    result.latest
-                                ))
-                                .set_buttons(rfd::MessageButtons::YesNo)
-                                .show();
-                            if choice == rfd::MessageDialogResult::Yes {
-                                if let Err(error) = self.support_state.download(result, exe) {
-                                    self.error(error);
-                                }
+                            if let Err(error) = self.support_state.download(result.clone(), exe) {
+                                self.error(error);
                             }
                         }
                     });
@@ -277,7 +271,7 @@ impl Desktop {
                 "https://vsemirka200.github.io/multifora/guide/quick-start/",
             )),
             Some("updates") => {
-                if let Err(error) = self.support_state.check(false) {
+                if let Err(error) = self.support_state.check() {
                     self.error(error);
                 }
             }
@@ -286,6 +280,9 @@ impl Desktop {
                 "https://vsemirka200.github.io/multifora/user/feedback/",
             )),
             Some("help") => self.support_state.about = true,
+            Some("donate") => ctx.open_url(egui::OpenUrl::new_tab(
+                "https://vsemirka200.github.io/multifora/#support",
+            )),
             _ => {}
         }
     }

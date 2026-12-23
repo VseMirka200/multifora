@@ -4,9 +4,6 @@ param([ValidateSet('preview','production')][string]$Channel = 'preview')
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
 if (-not $IsWindows) { throw 'Run with PowerShell 7 on Windows.' }
-if ($Channel -eq 'production' -and $env:MULTIFORA_PUBLISHER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
-    throw 'Для стабильной сборки нужен SHA-256 сертификата издателя.'
-}
 cargo build --locked --release --target x86_64-pc-windows-msvc -p multifora-app --bin Multifora
 if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed' }
 $output = if ($Channel -eq 'production') { 'dist/rust-release' } else { 'dist/rust-migration' }

@@ -1,7 +1,7 @@
 //! Поддержка существующих библиотек шаблонов JSON. Порядок шаблонов
 //! в интерфейсе сохраняется благодаря параметру preserve_order у serde_json.
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::{
     templates::{CUSTOM_RENAME_RULE, NUMBERING_MODES, RENAME_RULES},
@@ -10,6 +10,28 @@ use crate::{
 
 pub type TemplateLibrary = Map<String, Value>;
 
+/// Возвращает начальные поля известного правила в формате профиля.
+pub fn default_rename_data(rule: &str) -> Map<String, Value> {
+    let value = match rule {
+        "Добавить текст" => json!({"position":"start","text":"префикс_"}),
+        "Удалить символы" => json!({"position":"start","count":1}),
+        "Удалить определенный текст" => json!({"remove_text":""}),
+        "Заменить текст другим" => json!({"find":"","replace":""}),
+        "Изменить регистр" => json!({"case_mode":"lower"}),
+        "Нумерация" => {
+            json!({"numbering_mode":NUMBERING_MODES[0],"start":1,"step":1,"digits":3,"separator":"_","prefix":"фото_","date_format":0})
+        }
+        "Дата в начале названия" => json!({"date_format":0}),
+        CUSTOM_RENAME_RULE => json!({"template":"фото_{num:03d}_{date}_{name}"}),
+        _ => return Map::new(),
+    };
+    match value {
+        Value::Object(data) => data,
+        _ => Map::new(),
+    }
+}
+
+/// Приводит прежние имена и поля правил к формату текущей версии.
 pub fn migrate_rename_rule(
     rule: &str,
     mut data: Map<String, Value>,

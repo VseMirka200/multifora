@@ -151,6 +151,67 @@ fn conversion_infers_docx_and_only_unambiguous_input_types() {
     }
 }
 
+#[test]
+fn compression_infers_the_type_of_files_selected_for_processing() {
+    use multifora_core::{files::FileItem, operations::PdfMethod};
+
+    let ctx = egui::Context::default();
+    let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+    let resources = multifora_app::controller::Resources {
+        root: scratch.path().to_path_buf(),
+        engine_cache: scratch.path().to_path_buf(),
+    };
+    let mut controller = Controller::open(profile, resources).unwrap();
+    controller.queue.filter.page = Page::Compress;
+    let append = |queue: &mut multifora_app::queue::Queue, name| {
+        queue
+            .append(FileItem::from_parts(scratch.path().join(name), true, 0))
+            .unwrap()
+            .unwrap()
+    };
+    let pdf = append(&mut controller.queue, "report.PDF");
+    append(&mut controller.queue, "notes.docx");
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx),
+        controller,
+        vec![],
+        true,
+    );
+    desktop.refresh();
+    assert_eq!(desktop.compression().compression_type, CompressionKind::Pdf);
+    assert_eq!(desktop.compression().pdf_method, PdfMethod::Auto);
+    assert_eq!(desktop.launch_state().2, 1);
+
+    let image = append(&mut desktop.app.queue, "photo.png");
+    desktop.refresh();
+    assert_eq!(desktop.compression().compression_type, CompressionKind::Pdf);
+
+    desktop.app.queue.set_checked(image, true);
+    desktop.refresh();
+    assert_eq!(
+        desktop.compression().compression_type,
+        CompressionKind::Image
+    );
+    assert_eq!(desktop.compression().level, 65);
+    assert_eq!(desktop.launch_state().2, 1);
+
+    desktop.app.queue.set_checked(pdf, true);
+    desktop.app.queue.set_checked(image, false);
+    desktop.refresh();
+    assert_eq!(desktop.compression().compression_type, CompressionKind::Pdf);
+    assert_eq!(desktop.launch_state().2, 1);
+
+    desktop.app.queue.set_checked(pdf, false);
+    desktop.app.queue.filter.query = "photo".into();
+    desktop.refresh();
+    assert_eq!(
+        desktop.compression().compression_type,
+        CompressionKind::Image
+    );
+    assert_eq!(desktop.launch_state().2, 1);
+}
+
 // Проверяет выбор Word по умолчанию для очереди PDF и обязательное подтверждение.
 #[test]
 fn pdf_queue_defaults_to_word_and_requires_confirmation() {
@@ -395,27 +456,35 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         output.textures_delta.clear();
         output.platform_output
     };
-    let feedback = render_help(vec![])
-        .accesskit_update
-        .unwrap()
-        .nodes
-        .into_iter()
-        .find(|(_, node)| node.label() == Some("Обратная связь"))
-        .unwrap()
-        .0;
-    let output = render_help(vec![egui::Event::AccessKitActionRequest(
-        egui::accesskit::ActionRequest {
-            action: egui::accesskit::Action::Click,
-            target_tree: egui::accesskit::TreeId::ROOT,
-            target_node: feedback,
-            data: None,
-        },
-    )]);
-    assert!(output.commands.iter().any(|command| matches!(
-        command,
-        egui::OutputCommand::OpenUrl(link)
-            if link.url == "https://vsemirka200.github.io/multifora/user/feedback/"
-    )));
+    let nodes = render_help(vec![]).accesskit_update.unwrap().nodes;
+    for (label, url) in [
+        (
+            "Обратная связь",
+            "https://vsemirka200.github.io/multifora/user/feedback/",
+        ),
+        (
+            "Поддержать проект",
+            "https://vsemirka200.github.io/multifora/#support",
+        ),
+    ] {
+        let target_node = nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .unwrap_or_else(|| panic!("Missing control: {label}"))
+            .0;
+        let output = render_help(vec![egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node,
+                data: None,
+            },
+        )]);
+        assert!(output.commands.iter().any(|command| matches!(
+            command,
+            egui::OutputCommand::OpenUrl(link) if link.url == url
+        )));
+    }
 }
 
 // Проверяет отсутствие панели последнего результата в настройках и справке.

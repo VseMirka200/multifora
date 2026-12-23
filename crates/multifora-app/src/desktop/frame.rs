@@ -69,9 +69,6 @@ impl Desktop {
                 Err(error) => self.error(error),
             }
         }
-        if let Some(status) = self.support_state.status.take() {
-            self.app.status = status;
-        }
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }
@@ -86,17 +83,16 @@ impl Desktop {
     }
 
     fn collect_paths(&mut self, ctx: &egui::Context) {
-        if self.dialog.is_none()
-            && !self.closing
-            && !self.app.busy()
-            && !self.support_state.applying()
-        {
+        if self.closing || self.support_state.applying() {
+            return;
+        }
+        if self.dialog.is_none() && !self.app.busy() {
             if let Some((paths, directories, explorer)) = self.path_intake.poll() {
                 self.accept_paths(paths, directories, explorer);
             }
         }
         #[cfg(windows)]
-        if self.smoke_frames.is_none() && !self.closing && !self.support_state.applying() {
+        if self.smoke_frames.is_none() {
             self.poll_explorer_import();
         }
         let paths = ctx.input(|i| {

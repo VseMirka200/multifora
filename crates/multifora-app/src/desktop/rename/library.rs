@@ -1,7 +1,8 @@
 //! Библиотека шаблонов переименования с поддержкой прежнего профиля и JSON-файлов.
-use super::{rename::RenameEditor, theme};
+use super::{theme, RenameEditor};
+use crate::desktop::shortcuts::consume_key_press;
 use eframe::egui;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use multifora_app::controller::Controller;
 use multifora_core::{
     template_library::{
@@ -76,7 +77,11 @@ impl Library {
             .and_then(|v| v.get("created"))
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .unwrap_or_else(|| Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string());
+            .unwrap_or_else(|| {
+                ZonedDateTime::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S")
+                    .to_string()
+            });
         next.insert(
             name.clone(),
             json!({"type":editor.rule,"data":editor.data,"created":created}),
@@ -335,9 +340,9 @@ impl Library {
                     accepted = template_button(confirm, "Подтвердить (Enter)", true).clicked();
                     cancelled = template_button(cancel, "Отмена (Esc)", true).clicked();
                 });
-                cancelled |= super::consume_key_press(ui.ctx(), egui::Key::Escape);
-                accepted = !cancelled
-                    && (accepted || super::consume_key_press(ui.ctx(), egui::Key::Enter));
+                cancelled |= consume_key_press(ui.ctx(), egui::Key::Escape);
+                accepted =
+                    !cancelled && (accepted || consume_key_press(ui.ctx(), egui::Key::Enter));
                 accepted || cancelled
             });
             if accepted {

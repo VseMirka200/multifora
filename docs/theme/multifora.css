@@ -59,6 +59,40 @@ body:has(.multifora-hero) .md-content__inner > h1:first-of-type {
   display: none;
 }
 
+.multifora-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(0.8rem, 3vw, 1.4rem);
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+}
+
+.multifora-support > div {
+  flex: 1 1 15rem;
+}
+
+.multifora-support p {
+  margin: 0 0 0.8rem;
+}
+
+.multifora-support__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.multifora-support__qr,
+.multifora-support__qr img {
+  display: block;
+}
+
+.multifora-support__qr img {
+  border-radius: 0.25rem;
+}
+
 @media (min-width: 46.01em) {
   body:has(.multifora-hero) .md-typeset .grid.cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

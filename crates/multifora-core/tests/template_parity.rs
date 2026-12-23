@@ -26,6 +26,17 @@ fn render(rule: &str, data: serde_json::Value, name: &str, offset: usize) -> Str
 #[test]
 fn standard_rules_and_numbering() {
     for (rule, data, expected) in [
+        ("Добавить текст", json!({}), "префикс_report.pdf"),
+        (
+            "Пользовательский шаблон",
+            json!({"template":null}),
+            "фото_003_2026-12-03_report.pdf",
+        ),
+        (
+            "Нумерация с префиксом",
+            json!({"start":"ошибка","step":null,"digits":false}),
+            "фото_003.pdf",
+        ),
         (
             "Добавить текст",
             json!({"position":"start","text":"pre_"}),

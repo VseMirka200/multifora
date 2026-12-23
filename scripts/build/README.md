@@ -7,4 +7,4 @@
 | [package_rust_preview.ps1](package_rust_preview.ps1) | Собирает установщик и portable ZIP с контрольными суммами SHA-256. Для нестандартного расположения Inno Setup доступен `-InnoCompiler`. |
 | [rust_installer.iss](rust_installer.iss) | Определяет состав, ярлыки и настройки пакета Windows Preview. |
 
-Запускайте скрипты сверху вниз. Версия установщика берётся из Cargo. Инструменты сборки, профиль и порядок проверок описаны в [руководстве по Windows-сборке](../../docs/development/rust-preview.md).
+Запускайте сборку, проверку зависимостей и упаковку в указанном порядке. Версия установщика берётся из Cargo. Для локальной подписи используйте [build_signed_rust_preview.ps1](build_signed_rust_preview.ps1), который выполняет сборку и упаковку Preview с заданным сертификатом. Инструменты сборки, профиль и порядок проверок описаны в [руководстве по Windows-сборке](../../docs/development/rust-preview.md).

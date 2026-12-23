@@ -1,6 +1,7 @@
 //! Снимки файлов и естественная сортировка с сохранением исходного представления путей.
 
 pub mod formats;
+pub(crate) mod names;
 
 use std::{
     ffi::{OsStr, OsString},
@@ -52,7 +53,7 @@ impl FileItem {
             return "Папка".into();
         }
         let name = self.name.to_string_lossy();
-        let (_, suffix) = crate::templates::split_name(&name);
+        let (_, suffix) = names::split_name(&name);
         if suffix.is_empty() {
             "Файл".into()
         } else {

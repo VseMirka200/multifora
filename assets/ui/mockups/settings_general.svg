@@ -67,10 +67,4 @@
 <text x="278" y="474.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Показывать предупреждения внизу окна без всплывающих диалогов.</text>
 <rect x="1036" y="447" width="44" height="24" rx="12" fill="#95B9FF" stroke="none"/>
 <rect x="1060" y="451" width="16" height="16" rx="8" fill="#14243E" stroke="none"/>
-<rect x="258" y="532" width="846" height="118" rx="8" fill="#22252C" stroke="none"/>
-<text x="278" y="562.11" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#F2F4F7">Обновления</text>
-<text x="278" y="587.62" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#F2F4F7">Проверять обновления при запуске</text>
-<text x="278" y="608.96" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#A7B0BF">Проверять новые версии приложения.</text>
-<rect x="1036" y="581" width="44" height="24" rx="12" fill="#95B9FF" stroke="none"/>
-<rect x="1060" y="585" width="16" height="16" rx="8" fill="#14243E" stroke="none"/>
 </svg>

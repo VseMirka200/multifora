@@ -82,7 +82,7 @@ fn certificate_digest(path: &Path, file: &File) -> io::Result<String> {
                                 cert.pbCertEncoded,
                                 cert.cbCertEncoded as usize,
                             );
-                            format!("{:x}", Sha256::digest(der))
+                            hex::encode(Sha256::digest(der))
                         })
                 }
             }
@@ -111,6 +111,49 @@ fn certificate_digest(path: &Path, file: &File) -> io::Result<String> {
 
 #[cfg(not(windows))]
 fn certificate_digest(_path: &Path, _file: &File) -> io::Result<String> {
+    Err(io::Error::from(io::ErrorKind::Unsupported))
+}
+
+#[cfg(windows)]
+pub(super) fn installer_version(path: &Path) -> io::Result<[u64; 4]> {
+    use std::{mem::size_of, ptr};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO,
+    };
+
+    let path = crate::paths::wide_api_path(path)?;
+    let mut handle = 0;
+    // SAFETY: путь оканчивается нулём, указатель handle доступен для записи.
+    let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), &mut handle) };
+    if size == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut data = vec![0u8; size as usize];
+    // SAFETY: буфер выделен под размер ресурса, который вернула Windows.
+    if unsafe { GetFileVersionInfoW(path.as_ptr(), 0, size, data.as_mut_ptr().cast()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut fixed = ptr::null_mut();
+    let mut length = 0;
+    let root = [u16::from(b'\\'), 0];
+    // SAFETY: Windows читает заполненный буфер и возвращает указатель внутрь него.
+    let found =
+        unsafe { VerQueryValueW(data.as_ptr().cast(), root.as_ptr(), &mut fixed, &mut length) };
+    if found == 0 || fixed.is_null() || (length as usize) < size_of::<VS_FIXEDFILEINFO>() {
+        return Err(invalid("В установщике отсутствует ресурс версии"));
+    }
+    // SAFETY: ресурс по-прежнему жив, Windows подтвердила его размер.
+    let version = unsafe { fixed.cast::<VS_FIXEDFILEINFO>().read_unaligned() };
+    if version.dwSignature != 0xfeef04bd {
+        return Err(invalid("Некорректный ресурс версии установщика"));
+    }
+    let high = version.dwFileVersionMS;
+    let low = version.dwFileVersionLS;
+    Ok([high >> 16, high & 0xffff, low >> 16, low & 0xffff].map(u64::from))
+}
+
+#[cfg(not(windows))]
+pub(super) fn installer_version(_path: &Path) -> io::Result<[u64; 4]> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }
 

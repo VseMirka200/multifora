@@ -5,11 +5,10 @@ use multifora_app::engine_settings::Action;
 use multifora_core::settings::SavedSettings;
 use multifora_platform::craft::ENGINES;
 
-fn settings_switches(settings: &SavedSettings) -> [bool; 11] {
+fn settings_switches(settings: &SavedSettings) -> [bool; 10] {
     [
         settings.disable_warning_dialogs,
         settings.skip_copy_confirmations,
-        settings.auto_check_updates,
         settings.auto_clear_enabled,
         settings.auto_clear_for("rename"),
         settings.auto_clear_for("convert"),
@@ -150,9 +149,6 @@ impl Desktop {
                             switch_row(ui,p,&mut self.app.settings.disable_warning_dialogs,None,"Предупреждения в строке состояния");
                             ui.add_space(theme::FIELD_GAP);
                             switch_row(ui,p,&mut self.app.settings.skip_copy_confirmations,None,"Пропускать подтверждение при сохранении копий");
-                        });
-                        section(ui,p,"Обновления",|ui|{
-                            switch_row(ui,p,&mut self.app.settings.auto_check_updates,None,"Проверять обновления при запуске");
                         });
                     }
                     1 => {
@@ -355,6 +351,12 @@ impl Desktop {
                 {
                     action = Some(Action::CheckOnline);
                 }
+                if ui
+                    .add_enabled(checking, egui::Button::new(RichText::new("Отмена").small()))
+                    .clicked()
+                {
+                    self.engines.cancel();
+                }
                 let updates = self.engines.updates();
                 if ui
                     .add_enabled(
@@ -383,13 +385,8 @@ impl Desktop {
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                if busy {
-                    if !checking {
-                        ui.spinner();
-                    }
-                    if ui.button(RichText::new("Отмена").small()).clicked() {
-                        self.engines.cancel();
-                    }
+                if busy && !checking {
+                    ui.spinner();
                 }
                 if !self.engines.feedback.is_empty() {
                     ui.label(RichText::new(&self.engines.feedback).small());
@@ -561,7 +558,6 @@ mod tests {
         let rows = [
             (None, "Предупреждения в строке состояния"),
             (None, "Пропускать подтверждение при сохранении копий"),
-            (None, "Проверять обновления при запуске"),
             (None, "Очищать очередь автоматически"),
             (
                 Some("Обновления движков"),
