@@ -15,14 +15,10 @@ $profile = Join-Path $root 'persistent-profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $sentinel = Join-Path $profile 'user-data.txt'
 Set-Content -LiteralPath $sentinel -Value 'preserve user data'
-$pattern = if ($Channel -eq 'production' -and $Signed) {
-    'dist/rust-release/installer/Multifora-Rust-Setup-*.exe'
-} elseif ($Channel -eq 'production') {
-    'dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe'
-} elseif ($Signed) {
-    'dist/rust-migration/installer/Multifora-Rust-Preview-Signed-Setup-*.exe'
+$pattern = if ($Channel -eq 'production') {
+    'dist/rust-release/installer/Multifora-Setup-*.exe'
 } else {
-    'dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe'
+    'dist/rust-migration/installer/Multifora-Setup-*.exe'
 }
 $installers = @(Get-ChildItem $pattern)
 if ($installers.Count -ne 1) { throw 'Ожидается один установщик выбранного канала.' }

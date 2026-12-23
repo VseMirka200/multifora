@@ -4,7 +4,6 @@ mod dialogs;
 mod explorer_import;
 mod frame;
 mod layout;
-mod library;
 mod motion;
 mod operation;
 mod pages;
@@ -13,7 +12,6 @@ mod path_intake;
 mod progress;
 mod queue;
 mod rename;
-mod rename_preview;
 mod results;
 mod settings;
 mod shortcuts;
@@ -37,10 +35,9 @@ use multifora_core::{
 use multifora_platform::metadata::RenameMetadataCache;
 
 use dialogs::Dialog;
-use library::Library;
 use pages::Pages;
 use parameters::DEFAULT_COMPRESSION_PRESET;
-use rename::RenameEditor;
+use rename::{library::Library, preview::Task, RenameEditor};
 use shortcuts::consume_key_press;
 use theme::Palette;
 
@@ -52,7 +49,7 @@ pub struct Desktop {
     pages: Pages,
     preview: RenamePreview,
     cache: RenameMetadataCache,
-    rename_preview_task: rename_preview::Task,
+    rename_preview_task: Task,
     path_intake: path_intake::PathIntake,
     category: Option<Category>,
     source: Option<Format>,
@@ -137,7 +134,7 @@ impl Desktop {
             pages: Pages::default(),
             preview: RenamePreview::default(),
             cache: RenameMetadataCache::default(),
-            rename_preview_task: rename_preview::Task::default(),
+            rename_preview_task: Task::default(),
             path_intake: path_intake::PathIntake::default(),
             category: None,
             source: None,
@@ -189,11 +186,6 @@ impl Desktop {
                 multifora_app::engine_settings::Action::AutoUpdate,
             ) {
                 result.engines.feedback = error.to_string();
-            }
-        }
-        if !smoke && result.app.settings.auto_check_updates {
-            if let Err(error) = result.support_state.check(true) {
-                result.app.log(&error.to_string(), "WARN");
             }
         }
         #[cfg(windows)]

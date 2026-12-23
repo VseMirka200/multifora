@@ -7,7 +7,7 @@ fn main() {
         resource
             .set_icon("../../assets/icon.ico")
             .set("ProductName", "Мультифора")
-            .set("FileDescription", "Multifora")
+            .set("FileDescription", "Мультифора")
             .set_manifest_file("windows.manifest");
         resource.compile().expect("Windows application resources");
     }

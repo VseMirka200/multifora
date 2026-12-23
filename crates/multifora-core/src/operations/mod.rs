@@ -263,7 +263,7 @@ pub fn converted_name(name: &str, extension: &str) -> String {
     if extension.is_empty() {
         name.to_owned()
     } else {
-        format!("{}{extension}", crate::templates::split_name(name).0)
+        format!("{}{extension}", crate::files::names::split_name(name).0)
     }
 }
 
@@ -275,6 +275,6 @@ pub fn compressed_name(name: &str, extension: &str) -> String {
     };
     format!(
         "{}_compressed{dot}{extension}",
-        crate::templates::split_name(name).0
+        crate::files::names::split_name(name).0
     )
 }

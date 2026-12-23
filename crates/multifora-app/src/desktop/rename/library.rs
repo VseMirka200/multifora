@@ -1,5 +1,6 @@
 //! Библиотека шаблонов переименования с поддержкой прежнего профиля и JSON-файлов.
-use super::{rename::RenameEditor, theme};
+use super::{theme, RenameEditor};
+use crate::desktop::shortcuts::consume_key_press;
 use eframe::egui;
 use jiff::ZonedDateTime;
 use multifora_app::controller::Controller;
@@ -339,9 +340,9 @@ impl Library {
                     accepted = template_button(confirm, "Подтвердить (Enter)", true).clicked();
                     cancelled = template_button(cancel, "Отмена (Esc)", true).clicked();
                 });
-                cancelled |= super::consume_key_press(ui.ctx(), egui::Key::Escape);
-                accepted = !cancelled
-                    && (accepted || super::consume_key_press(ui.ctx(), egui::Key::Enter));
+                cancelled |= consume_key_press(ui.ctx(), egui::Key::Escape);
+                accepted =
+                    !cancelled && (accepted || consume_key_press(ui.ctx(), egui::Key::Enter));
                 accepted || cancelled
             });
             if accepted {

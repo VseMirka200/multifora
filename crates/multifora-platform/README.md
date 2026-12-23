@@ -9,7 +9,7 @@
 | [ipc/](src/ipc/README.md) и [shell/](src/shell/README.md) | Один экземпляр приложения и интеграция с Windows. |
 | [worker/](src/worker/README.md) | Фоновые задачи чтения метаданных и выполнения операций. |
 | [craft/](src/craft/README.md) | Установка, поиск и запуск CLI ArtCraft. |
-| [updates.rs](src/updates.rs) | Проверка выпусков приложения и подготовка обновления. |
+| [updates/](src/updates/mod.rs) | Проверка тегов опубликованных выпусков и подготовка подписанного установщика. |
 
 [Тесты](tests/README.md) проверяют операции на временных файлах и профилях. Для проверки официального CLI есть [пример ArtCraft](examples/README.md).
 

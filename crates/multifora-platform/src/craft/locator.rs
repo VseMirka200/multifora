@@ -1,4 +1,5 @@
 //! Поиск комплектных, обновлённых, отладочных и кешированных движков.
+use super::invalid_data;
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -25,10 +26,6 @@ pub const ENGINES: [Engine; 6] = [
 
 const BUNDLE_KEY_LENGTH: usize = 24;
 const INSTALL_RECORD: &str = "multifora-install.json";
-
-fn invalid(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
-}
 
 fn file_digest(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
@@ -102,12 +99,12 @@ impl EngineRelease {
         let release = Self {
             url: value["url"]
                 .as_str()
-                .ok_or_else(|| invalid("release URL missing"))?
+                .ok_or_else(|| invalid_data("release URL missing"))?
                 .to_owned(),
             size: value["size"]
                 .as_u64()
                 .filter(|n| *n > 0)
-                .ok_or_else(|| invalid("release size invalid"))?,
+                .ok_or_else(|| invalid_data("release size invalid"))?,
             sha256: value["sha256"]
                 .as_str()
                 .filter(|s| {
@@ -115,11 +112,11 @@ impl EngineRelease {
                         && s.bytes()
                             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
                 })
-                .ok_or_else(|| invalid("release SHA-256 invalid"))?
+                .ok_or_else(|| invalid_data("release SHA-256 invalid"))?
                 .to_owned(),
         };
         if release.version(engine).is_none() {
-            return Err(invalid(format!(
+            return Err(invalid_data(format!(
                 "{}: неофициальный URL архива",
                 engine.id()
             )));
@@ -167,7 +164,7 @@ pub fn find_cli(directory: &Path, engine: Engine) -> io::Result<Option<PathBuf>>
                     }
                 }
                 if found.is_some() {
-                    return Err(invalid(format!(
+                    return Err(invalid_data(format!(
                         "{}: найдено несколько копий CLI в {}.",
                         engine.id(),
                         directory.display()
@@ -198,7 +195,7 @@ impl EngineLocator {
     pub fn new(root: PathBuf, cache_root: PathBuf) -> io::Result<Self> {
         let content = fs::read(root.join("releases.json"))?;
         let data: Value =
-            serde_json::from_slice(&content).map_err(|error| invalid(error.to_string()))?;
+            serde_json::from_slice(&content).map_err(|error| invalid_data(error.to_string()))?;
         let releases = ENGINES
             .into_iter()
             .map(|engine| {
@@ -256,14 +253,16 @@ impl EngineLocator {
         let mut contents = Vec::new();
         File::open(&record)?.take(4097).read_to_end(&mut contents)?;
         if contents.len() > 4096 {
-            return Err(invalid("Запись установки CLI слишком велика"));
+            return Err(invalid_data("Запись установки CLI слишком велика"));
         }
         let data: Value = serde_json::from_slice(&contents)?;
         let archive_digest = data["archive_sha256"].as_str().filter(|digest| {
             digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
         });
         let Some(archive_digest) = archive_digest else {
-            return Err(invalid("В записи установки CLI отсутствует хеш архива"));
+            return Err(invalid_data(
+                "В записи установки CLI отсутствует хеш архива",
+            ));
         };
         if data["engine"].as_str() != Some(engine.id())
             || data["version"].as_str() != Some(version)
@@ -272,7 +271,7 @@ impl EngineLocator {
             || file_stamp(cli)? != cli_stamp
             || file_stamp(&record)? != record_stamp
         {
-            return Err(invalid(format!(
+            return Err(invalid_data(format!(
                 "Содержимое установки {} изменилось: {}",
                 engine.id(),
                 cli.display()

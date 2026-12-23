@@ -1,4 +1,5 @@
 //! Команды ArtCraft, включая составные операции PDF.
+use super::invalid_data;
 use super::{CliOutput, CraftRunner};
 use crate::{
     filesystem::{lexists, move_without_overwriting, ScratchDir},
@@ -17,20 +18,17 @@ macro_rules! args {
     ($($arg:expr),* $(,)?) => { vec![$(OsString::from($arg)),*] };
 }
 
-fn invalid(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
-}
 fn path_text(path: &Path) -> io::Result<&str> {
     path.to_str()
-        .ok_or_else(|| invalid("CLI JSON requires a Unicode path"))
+        .ok_or_else(|| invalid_data("CLI JSON requires a Unicode path"))
 }
 fn json_report(text: &str) -> io::Result<Value> {
-    serde_json::from_str(text).map_err(|error| invalid(error.to_string()))
+    serde_json::from_str(text).map_err(|error| invalid_data(error.to_string()))
 }
 fn one_based(page: usize) -> io::Result<String> {
     page.checked_add(1)
         .map(|n| n.to_string())
-        .ok_or_else(|| invalid("page number overflow"))
+        .ok_or_else(|| invalid_data("page number overflow"))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -173,7 +171,7 @@ impl<R: CraftRunner> CraftBridge<R> {
         };
         count
             .filter(|n| *n > 0)
-            .ok_or_else(|| invalid(format!("{}: неизвестный формат ответа info", engine.id())))
+            .ok_or_else(|| invalid_data(format!("{}: неизвестный формат ответа info", engine.id())))
     }
 
     /// Целевой путь должен быть свободен. CLI пишет во временный каталог
@@ -196,10 +194,10 @@ impl<R: CraftRunner> CraftBridge<R> {
         }
         let parent = destination
             .parent()
-            .ok_or_else(|| invalid("output parent missing"))?;
+            .ok_or_else(|| invalid_data("output parent missing"))?;
         let name = destination
             .file_name()
-            .ok_or_else(|| invalid("output name missing"))?;
+            .ok_or_else(|| invalid_data("output name missing"))?;
         let scratch = ScratchDir::new(parent)?;
         let candidate = scratch.path().join(name);
         let result = self.dispatch(engine, operation, &candidate, cancel)?;
@@ -214,7 +212,10 @@ impl<R: CraftRunner> CraftBridge<R> {
             CraftOperation::Convert { .. } | CraftOperation::Text { .. }
         ) && matches!(extension.as_str(), "txt" | "md");
         if !metadata.file_type().is_file() || (!allow_empty && metadata.len() == 0) {
-            return Err(invalid(format!("{}: выходной файл не создан", engine.id())));
+            return Err(invalid_data(format!(
+                "{}: выходной файл не создан",
+                engine.id()
+            )));
         }
         cancel.checkpoint()?;
         move_without_overwriting(&candidate, &destination)?;
@@ -233,7 +234,7 @@ impl<R: CraftRunner> CraftBridge<R> {
             let mut args = options
                 .as_object()
                 .cloned()
-                .ok_or_else(|| invalid("PDF options must be an object"))?;
+                .ok_or_else(|| invalid_data("PDF options must be an object"))?;
             args.insert("doc".into(), json!(1));
             steps.push(json!({"tool":tool,"args":args}));
         }
@@ -241,7 +242,7 @@ impl<R: CraftRunner> CraftBridge<R> {
         let script = scratch.path().join("steps.json");
         fs::write(
             &script,
-            serde_json::to_vec(&steps).map_err(|e| invalid(e.to_string()))?,
+            serde_json::to_vec(&steps).map_err(|e| invalid_data(e.to_string()))?,
         )?;
         self.run(
             Engine::PdfCraft,
@@ -268,12 +269,12 @@ impl<R: CraftRunner> CraftBridge<R> {
         let report = json_report(&response.stdout)?;
         let steps = report["steps"]
             .as_array()
-            .ok_or_else(|| invalid("PdfCraft: отсутствуют шаги отчёта"))?;
+            .ok_or_else(|| invalid_data("PdfCraft: отсутствуют шаги отчёта"))?;
         let exported = steps
             .last()
             .and_then(|s| s["result"].as_array())
             .and_then(|a| a.first())
-            .ok_or_else(|| invalid("PdfCraft: отсутствует результат экспорта"))?;
+            .ok_or_else(|| invalid_data("PdfCraft: отсутствует результат экспорта"))?;
         let mut result = warnings(&CliOutput {
             stdout: exported.to_string(),
             stderr: response.stderr,
@@ -381,7 +382,7 @@ impl<R: CraftRunner> CraftBridge<R> {
             }
         }
         if files.len() != 1 {
-            return Err(invalid(
+            return Err(invalid_data(
                 "PdfCraft: не найден единственный результат оптимизации",
             ));
         }
@@ -403,10 +404,12 @@ impl<R: CraftRunner> CraftBridge<R> {
             .collect::<io::Result<Vec<_>>>()?;
         let first = inputs
             .first()
-            .ok_or_else(|| invalid("Нет документов для объединения"))?;
+            .ok_or_else(|| invalid_data("Нет документов для объединения"))?;
         if engine == Engine::WordCraft {
             if !order.is_empty() {
-                return Err(invalid("DOCX: порядок отдельных страниц не поддерживается"));
+                return Err(invalid_data(
+                    "DOCX: порядок отдельных страниц не поддерживается",
+                ));
             }
             let mut command = args!["run", "--file", first.as_path()];
             for input in &inputs[1..] {
@@ -427,7 +430,7 @@ impl<R: CraftRunner> CraftBridge<R> {
             });
         }
         if engine != Engine::PdfCraft {
-            return Err(invalid("Неподдерживаемый движок объединения"));
+            return Err(invalid_data("Неподдерживаемый движок объединения"));
         }
         let scratch = ScratchDir::new(output.parent().expect("staged output"))?;
         let paths = if order.is_empty() {
@@ -437,7 +440,7 @@ impl<R: CraftRunner> CraftBridge<R> {
             for (index, (source, page)) in order.iter().enumerate() {
                 let source = inputs
                     .get(*source)
-                    .ok_or_else(|| invalid("Неверный индекс документа"))?;
+                    .ok_or_else(|| invalid_data("Неверный индекс документа"))?;
                 let part = scratch.path().join(format!("{index}.pdf"));
                 self.run(
                     engine,
@@ -491,7 +494,7 @@ impl<R: CraftRunner> CraftBridge<R> {
                     PdfCraft if extension == "docx" => {
                         return self.pdf_docx(&input, output, cancel)
                     }
-                    _ => return Err(invalid("Неподдерживаемая конвертация CLI")),
+                    _ => return Err(invalid_data("Неподдерживаемая конвертация CLI")),
                 }
             }
             Render { input, page, dpi } => {
@@ -524,7 +527,7 @@ impl<R: CraftRunner> CraftBridge<R> {
                         "--out",
                         output
                     ],
-                    _ => return Err(invalid("Неподдерживаемый экспорт страниц")),
+                    _ => return Err(invalid_data("Неподдерживаемый экспорт страниц")),
                 }
             }
             Text { input } if engine == PdfCraft => {
@@ -578,7 +581,7 @@ impl<R: CraftRunner> CraftBridge<R> {
                 return self.pdf_compress(&fs::canonicalize(input)?, output, method, cancel)
             }
             _ => {
-                return Err(invalid(format!(
+                return Err(invalid_data(format!(
                     "{}: операция не поддерживается",
                     engine.id()
                 )))

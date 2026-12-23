@@ -47,6 +47,7 @@ plugins:
 
 hooks:
   - scripts/checks/docs/legacy_redirects.py
+  - scripts/checks/docs/support_navigation.py
 
 exclude_docs: |
   /theme/templates/
@@ -73,7 +74,7 @@ validation:
 nav:
   - Главная: README.md
   - Начало работы:
-      - Как получить программу: guide/install.md
+      - Скачать и установить: guide/install.md
       - Первая обработка файлов: guide/quick-start.md
   - Операции с файлами:
       - Переименование: guide/rename.md
