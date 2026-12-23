@@ -31,6 +31,7 @@ fn roundtrip_preserves_unknown_fields_and_template_order() {
     let data = json!({
         "operations_tab_id": "compress", "operations_tab_label": "Объединение",
         "future_field": {"value": 42}, "window_geometry": "01ff",
+        "auto_check_updates": true,
         "custom_templates": {
             "First": {"type":"Добавить текст", "data":{"position":"start","text":"a"}},
             "Second": {"data":{"template":"{name}"}}
@@ -45,6 +46,7 @@ fn roundtrip_preserves_unknown_fields_and_template_order() {
     assert_eq!(settings.window_geometry.as_deref(), Some("01ff"));
     let saved = settings.profile_json(original);
     assert_eq!(saved["future_field"], original["future_field"]);
+    assert!(!saved.contains_key("auto_check_updates"));
     assert_eq!(normalize_settings(&saved), settings);
     let names = saved["custom_templates"]
         .as_object()

@@ -31,35 +31,33 @@ impl PathIntake {
         !self.pending.is_empty()
     }
 
+    /// Выдаёт очередной проверенный пакет в порядке поступления.
     pub(super) fn poll(&mut self) -> Option<(Vec<PathBuf>, bool, bool)> {
         let (paths, _) = self.pending.front()?;
-        if let Some(probe) = &self.probe {
-            let directories = match probe.try_recv() {
+        let directories = if let Some(probe) = &self.probe {
+            match probe.try_recv() {
                 Ok(directories) => directories,
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => paths.iter().any(|path| path.is_dir()),
-            };
-            self.probe = None;
-            return self
-                .pending
-                .pop_front()
-                .map(|(paths, explorer)| (Arc::unwrap_or_clone(paths), directories, explorer));
-        }
-        let checked = paths.clone();
-        let (sender, probe) = mpsc::sync_channel(1);
-        if thread::Builder::new()
-            .name("multifora-import-paths".into())
-            .spawn(move || {
-                let directories = checked.iter().any(|path| path.is_dir());
-                drop(checked);
-                let _ = sender.send(directories);
-            })
-            .is_ok()
-        {
-            self.probe = Some(probe);
-            return None;
-        }
-        let directories = paths.iter().any(|path| path.is_dir());
+            }
+        } else {
+            let checked = paths.clone();
+            let (sender, probe) = mpsc::sync_channel(1);
+            if thread::Builder::new()
+                .name("multifora-import-paths".into())
+                .spawn(move || {
+                    let directories = checked.iter().any(|path| path.is_dir());
+                    drop(checked);
+                    let _ = sender.send(directories);
+                })
+                .is_ok()
+            {
+                self.probe = Some(probe);
+                return None;
+            }
+            paths.iter().any(|path| path.is_dir())
+        };
+        self.probe = None;
         self.pending
             .pop_front()
             .map(|(paths, explorer)| (Arc::unwrap_or_clone(paths), directories, explorer))

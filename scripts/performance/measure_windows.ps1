@@ -41,7 +41,6 @@ try {
             $settings = Join-Path $roaming 'Multifora'
             New-Item -ItemType Directory -Path $settings,$local -Force | Out-Null
             @{
-                auto_check_updates = $false
                 auto_update_engines = $false
                 windows_context_menu = $false
                 desktop_shortcut = $false

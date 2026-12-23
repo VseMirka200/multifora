@@ -69,9 +69,6 @@ impl Desktop {
                 Err(error) => self.error(error),
             }
         }
-        if let Some(status) = self.support_state.status.take() {
-            self.app.status = status;
-        }
         if was_busy != self.app.busy() || count != self.app.queue.rows().len() {
             self.dirty = true;
         }

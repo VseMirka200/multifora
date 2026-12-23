@@ -101,6 +101,7 @@ fn bundled_icons_load_at_control_and_high_dpi_sizes() {
             Icon::Merge,
             Icon::Settings,
             Icon::Help,
+            Icon::Heart,
             Icon::AddFile,
             Icon::AddFolder,
             Icon::Remove,

@@ -39,7 +39,7 @@ try {
     } else {
         if ($signed) { 'Multifora-Rust-Preview-Signed' } else { 'Multifora-Rust-Preview' }
     }
-    $installer = "$output/installer/$stem-Setup-$version.exe"
+    $installer = "$output/installer/Multifora-Setup-$version.exe"
     if ($production) {
         if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Нужна стабильная версия X.Y.Z.' }
         $innoArgs += '/DProduction'

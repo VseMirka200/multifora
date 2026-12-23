@@ -1,4 +1,4 @@
-"""Keep mdBook page URLs available after the move to MkDocs."""
+"""Сохраняет адреса страниц mdBook после перехода на MkDocs."""
 
 import json
 from html import escape
@@ -9,6 +9,7 @@ from mkdocs.utils import get_relative_url
 
 
 def on_files(files, *, config):
+    """Добавляет перенаправления с учётом режима адресов сайта."""
     home = "./" if config.use_directory_urls else "index.html"
     redirects = {
         "README.html": home,

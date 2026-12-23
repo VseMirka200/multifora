@@ -1,4 +1,5 @@
 //! Поиск стабильных выпусков через GitHub с паузой при превышении лимита запросов.
+use super::invalid_data;
 use super::{install::http_client, EngineRelease};
 use crate::version::version_key;
 use crate::worker::Cancellation;
@@ -14,19 +15,16 @@ use std::{
 const RELEASE_BODY_LIMIT: u64 = 4 * 1024 * 1024;
 const RELEASE_TIMEOUT: Duration = Duration::from_secs(20);
 
-fn invalid(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
-}
 fn parse_release(engine: Engine, value: &Value) -> io::Result<EngineRelease> {
     let tag = value["tag_name"]
         .as_str()
-        .ok_or_else(|| invalid("Отсутствует тег"))?;
+        .ok_or_else(|| invalid_data("Отсутствует тег"))?;
     let version = tag
         .strip_prefix('v')
         .filter(|v| version_key(v).is_some())
-        .ok_or_else(|| invalid("Выпуск не является стабильным"))?;
+        .ok_or_else(|| invalid_data("Выпуск не является стабильным"))?;
     if value["draft"].as_bool() != Some(false) || value["prerelease"].as_bool() != Some(false) {
-        return Err(invalid("Выпуск не является стабильным"));
+        return Err(invalid_data("Выпуск не является стабильным"));
     }
     let id = engine.id();
     let name = format!("{id}-{version}-windows-x64-portable.zip");
@@ -37,12 +35,12 @@ fn parse_release(engine: Engine, value: &Value) -> io::Result<EngineRelease> {
                 .iter()
                 .find(|asset| asset["name"].as_str() == Some(&name))
         })
-        .ok_or_else(|| invalid("В выпуске нет переносимого ZIP для Windows x64"))?;
+        .ok_or_else(|| invalid_data("В выпуске нет переносимого ZIP для Windows x64"))?;
     let url = format!("https://github.com/storytold/{id}/releases/download/{tag}/{name}");
     let size = asset["size"]
         .as_u64()
         .filter(|n| *n > 0)
-        .ok_or_else(|| invalid("Неверный размер архива"))?;
+        .ok_or_else(|| invalid_data("Неверный размер архива"))?;
     let sha256 = asset["digest"]
         .as_str()
         .and_then(|s| s.strip_prefix("sha256:"))
@@ -51,9 +49,9 @@ fn parse_release(engine: Engine, value: &Value) -> io::Result<EngineRelease> {
                 && s.bytes()
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         })
-        .ok_or_else(|| invalid("GitHub не предоставил SHA-256 архива"))?;
+        .ok_or_else(|| invalid_data("GitHub не предоставил SHA-256 архива"))?;
     if asset["browser_download_url"].as_str() != Some(&url) {
-        return Err(invalid("Неверный URL архива"));
+        return Err(invalid_data("Неверный URL архива"));
     }
     Ok(EngineRelease {
         url,
@@ -187,7 +185,7 @@ fn fetch_release(
                 "GitHub прислал неполный ответ.",
             )
         } else {
-            invalid("GitHub вернул некорректные данные о выпуске.")
+            invalid_data("GitHub вернул некорректные данные о выпуске.")
         }
     })?;
     parse_release(engine, &value)
@@ -205,7 +203,7 @@ fn read_release_body(input: impl Read) -> io::Result<Vec<u8>> {
             )
         })?;
     if body.len() as u64 > RELEASE_BODY_LIMIT {
-        return Err(invalid("Ответ GitHub превышает допустимый размер."));
+        return Err(invalid_data("Ответ GitHub превышает допустимый размер."));
     }
     Ok(body)
 }

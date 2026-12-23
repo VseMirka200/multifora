@@ -456,27 +456,35 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         output.textures_delta.clear();
         output.platform_output
     };
-    let feedback = render_help(vec![])
-        .accesskit_update
-        .unwrap()
-        .nodes
-        .into_iter()
-        .find(|(_, node)| node.label() == Some("Обратная связь"))
-        .unwrap()
-        .0;
-    let output = render_help(vec![egui::Event::AccessKitActionRequest(
-        egui::accesskit::ActionRequest {
-            action: egui::accesskit::Action::Click,
-            target_tree: egui::accesskit::TreeId::ROOT,
-            target_node: feedback,
-            data: None,
-        },
-    )]);
-    assert!(output.commands.iter().any(|command| matches!(
-        command,
-        egui::OutputCommand::OpenUrl(link)
-            if link.url == "https://vsemirka200.github.io/multifora/user/feedback/"
-    )));
+    let nodes = render_help(vec![]).accesskit_update.unwrap().nodes;
+    for (label, url) in [
+        (
+            "Обратная связь",
+            "https://vsemirka200.github.io/multifora/user/feedback/",
+        ),
+        (
+            "Поддержать проект",
+            "https://vsemirka200.github.io/multifora/#support",
+        ),
+    ] {
+        let target_node = nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .unwrap_or_else(|| panic!("Missing control: {label}"))
+            .0;
+        let output = render_help(vec![egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node,
+                data: None,
+            },
+        )]);
+        assert!(output.commands.iter().any(|command| matches!(
+            command,
+            egui::OutputCommand::OpenUrl(link) if link.url == url
+        )));
+    }
 }
 
 // Проверяет отсутствие панели последнего результата в настройках и справке.

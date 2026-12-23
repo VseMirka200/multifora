@@ -150,8 +150,8 @@ jobs:
           path: |
             dist/rust-release/Multifora-Rust-Manual-Win64.zip
             dist/rust-release/Multifora-Rust-Manual-Win64.zip.sha256
-            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe
-            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
+            dist/rust-release/installer/Multifora-Setup-*.exe
+            dist/rust-release/installer/Multifora-Setup-*.exe.sha256
           if-no-files-found: error
 
   artcraft-candidate:

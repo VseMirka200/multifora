@@ -319,7 +319,7 @@ pub(crate) fn launch_installer_elevated(path: &Path) -> io::Result<()> {
     let path = crate::paths::absolute_path(path)?;
     let path = wide(path.as_os_str())?;
     let verb = wide_text("runas")?;
-    let args = wide_text("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")?;
+    let args = wide_text("/NORESTART /CLOSEAPPLICATIONS")?;
     // SAFETY: строки оканчиваются нулём и действительны до завершения вызова.
     let result = unsafe {
         ShellExecuteW(

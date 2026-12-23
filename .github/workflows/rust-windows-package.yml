@@ -65,6 +65,6 @@ jobs:
           path: |
             dist/rust-migration/Multifora-Rust-Preview-Win64.zip
             dist/rust-migration/Multifora-Rust-Preview-Win64.zip.sha256
-            dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe
-            dist/rust-migration/installer/Multifora-Rust-Preview-Setup-*.exe.sha256
+            dist/rust-migration/installer/Multifora-Setup-*.exe
+            dist/rust-migration/installer/Multifora-Setup-*.exe.sha256
           if-no-files-found: error

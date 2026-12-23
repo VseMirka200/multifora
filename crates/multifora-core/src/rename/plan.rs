@@ -12,7 +12,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::rename::{validate_windows_name, WindowsNameError};
+use super::{validate_windows_name, WindowsNameError};
+use crate::files::names::split_name;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameInput {
@@ -200,13 +201,6 @@ impl Error for RenamePlanError {
 impl From<io::Error> for RenamePlanError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
-    }
-}
-
-fn split_name(name: &str) -> (&str, &str) {
-    match name.rfind('.') {
-        Some(dot) if !name[..dot].bytes().all(|b| b == b'.') => name.split_at(dot),
-        _ => (name, ""),
     }
 }
 

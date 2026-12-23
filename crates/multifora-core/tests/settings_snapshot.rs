@@ -1,8 +1,8 @@
-//! Контрольные значения нормализации настроек из архива.
+//! Регрессионный снимок нормализации архивных профилей.
 use multifora_core::settings::normalize_settings;
 use serde_json::{Map, Value};
 
-// Проверяет совместимость настроек с архивным эталоном.
+// Проверяет результат нормализации архивных настроек в актуальной схеме.
 #[test]
 fn settings_match_archived_contract() {
     let mut hash = 0xcbf29ce484222325_u64;
@@ -17,5 +17,5 @@ fn settings_match_archived_contract() {
         count += 1;
     }
     assert_eq!(count, 22);
-    assert_eq!(hash, 0x5425d0e906205c57);
+    assert_eq!(hash, 0x2de8eb22fddd9d19);
 }

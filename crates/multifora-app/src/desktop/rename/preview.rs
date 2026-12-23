@@ -14,25 +14,25 @@ use multifora_app::{
 use multifora_core::templates::RenameRule;
 use multifora_platform::metadata::RenameMetadataCache;
 
-use super::Desktop;
+use super::super::Desktop;
 
 const INLINE_LIMIT: usize = 32;
 type PreviewResult = (io::Result<ComputedRenamePreview>, RenameMetadataCache);
 
 #[derive(Default)]
-pub(super) struct Task {
+pub(in crate::desktop) struct Task {
     result: Option<Receiver<PreviewResult>>,
     obsolete: bool,
 }
 
 impl Task {
-    pub(super) fn busy(&self) -> bool {
+    pub(in crate::desktop) fn busy(&self) -> bool {
         self.result.is_some()
     }
 }
 
 impl Desktop {
-    pub(super) fn refresh_rename_preview(&mut self) {
+    pub(in crate::desktop) fn refresh_rename_preview(&mut self) {
         if self.rename_preview_task.busy() {
             self.rename_preview_task.obsolete = true;
             self.preview = RenamePreview::default();
@@ -69,7 +69,7 @@ impl Desktop {
         }
     }
 
-    pub(super) fn poll_rename_preview(&mut self) {
+    pub(in crate::desktop) fn poll_rename_preview(&mut self) {
         let Some(result) = &self.rename_preview_task.result else {
             return;
         };

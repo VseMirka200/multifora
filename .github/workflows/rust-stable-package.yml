@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       sign_release:
-        description: Подписать стабильный пакет для автообновления
+        description: Подписать стабильный пакет Windows
         type: boolean
         default: false
       release_tag:
@@ -134,8 +134,8 @@ jobs:
           path: |
             dist/rust-release/Multifora-Rust-Manual-Win64.zip
             dist/rust-release/Multifora-Rust-Manual-Win64.zip.sha256
-            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe
-            dist/rust-release/installer/Multifora-Rust-Manual-Setup-*.exe.sha256
+            dist/rust-release/installer/Multifora-Setup-*.exe
+            dist/rust-release/installer/Multifora-Setup-*.exe.sha256
           if-no-files-found: error
   publish:
     name: Публикация стабильного выпуска
@@ -172,7 +172,7 @@ jobs:
           if [[ "$SIGN_PACKAGE" == 'false' ]]; then
             stem=Multifora-Rust-Manual
           fi
-          installer="installer/$stem-Setup-$version.exe"
+          installer="installer/Multifora-Setup-$version.exe"
           portable="$stem-Win64.zip"
           assets=("$installer" "$installer.sha256" "$portable" "$portable.sha256")
           for file in "$installer" "$portable"; do
@@ -236,7 +236,7 @@ jobs:
           rustup toolchain install stable --profile minimal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           rustup override set stable
-      - name: Настроить отпечаток издателя обновлений
+      - name: Настроить отпечаток издателя пакета
         shell: pwsh
         env:
           PUBLISHER_SHA256: ${{ vars.MULTIFORA_PUBLISHER_SHA256 }}
@@ -290,6 +290,6 @@ jobs:
             dist/rust-release/Multifora-Rust-Win64.zip
             dist/rust-release/Multifora-Rust-Win64.zip.sha256
             dist/rust-release/native-imports.txt
-            dist/rust-release/installer/Multifora-Rust-Setup-*.exe
-            dist/rust-release/installer/Multifora-Rust-Setup-*.sha256
+            dist/rust-release/installer/Multifora-Setup-*.exe
+            dist/rust-release/installer/Multifora-Setup-*.exe.sha256
           if-no-files-found: error

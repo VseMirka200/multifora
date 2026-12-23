@@ -7,8 +7,8 @@
 | [queue/](queue/README.md) и [explorer_import.rs](explorer_import.rs) | Таблицу, поиск, фильтры, выделение и группировку путей из Проводника. |
 | [parameters.rs](parameters.rs) и [operation.rs](operation.rs) | Параметры, подготовку запуска и подтверждение операций. |
 | [dialogs.rs](dialogs.rs), [windows.rs](windows.rs) и [progress.rs](progress.rs) | Диалоги, дополнительные окна и ход обработки. |
-| [rename.rs](rename.rs), [library.rs](library.rs) и [pages.rs](pages.rs) | Редактор переименования, библиотеку шаблонов и сетку страниц. |
-| [settings.rs](settings.rs), [support.rs](support.rs) и [results.rs](results.rs) | Настройки, помощь, обновления и результаты. |
+| [rename/](rename/mod.rs) и [pages/](pages/mod.rs) | Редактор переименования, библиотеку шаблонов, предпросмотр новых имён и сетку страниц объединения. |
+| [settings.rs](settings.rs), [support.rs](support.rs) и [results.rs](results.rs) | Настройки, справка с ручной проверкой обновлений и результаты. |
 | [theme/](theme/README.md) и [motion.rs](motion.rs) | Общие элементы оформления и анимацию переходов. |
 
 [Макеты и значки](../../../../assets/ui/README.md) лежат в ресурсах приложения. Тесты взаимодействия находятся в [tests.rs](tests.rs) и рядом с соответствующими панелями.
