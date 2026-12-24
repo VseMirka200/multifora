@@ -1,5 +1,5 @@
 use super::*;
-use egui::accesskit::{Action, ActionRequest, Node, NodeId, TreeId};
+use egui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
 
 fn frame(
     ctx: &egui::Context,
@@ -273,4 +273,63 @@ fn numbering_field_keeps_its_size_when_editing() {
         })
         .collect();
     assert_eq!(focus_outlines, [field_rect]);
+}
+
+#[test]
+fn caret_stays_centered_when_numbering_separator_is_empty() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx, "dark");
+    ctx.enable_accesskit();
+    let session = Map::from_iter([("selected_template".into(), json!("Нумерация"))]);
+    let mut editor = RenameEditor::restore(Some(&session));
+    editor.data.insert("separator".into(), json!(""));
+
+    let (nodes, _) = frame(&ctx, &mut editor, vec![]);
+    let (id, field) = nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TextInput)
+        .unwrap();
+    let bounds = field.bounds().unwrap();
+    let (output, _) = render(&ctx, &mut editor, vec![request(*id, Action::Focus)]);
+    let caret = output.platform_output.ime.unwrap().cursor_rect;
+
+    let center_y = ((bounds.y0 + bounds.y1) / 2.0) as f32;
+    assert!(
+        (caret.center().y - center_y).abs() <= 1.0,
+        "{caret:?} in {bounds:?}"
+    );
+}
+
+#[test]
+fn rename_text_fields_accept_unicode_typing_and_paste() {
+    for (rule, key, mode) in [
+        ("Добавить текст", "text", None),
+        ("Удалить определенный текст", "remove_text", None),
+        ("Заменить текст другим", "find", None),
+        ("Заменить текст другим", "replace", None),
+        ("Нумерация", "separator", Some(NUMBERING_MODES[0])),
+        ("Нумерация", "prefix", Some(NUMBERING_MODES[1])),
+        (CUSTOM_RENAME_RULE, "template", None),
+    ] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, "dark");
+        ctx.enable_accesskit();
+        let session = Map::from_iter([("selected_template".into(), json!(rule))]);
+        let mut editor = RenameEditor::restore(Some(&session));
+        editor.data.insert(key.into(), json!("_"));
+        if let Some(mode) = mode {
+            editor.data.insert("numbering_mode".into(), json!(mode));
+        }
+
+        let (nodes, _) = frame(&ctx, &mut editor, vec![]);
+        let (id, _) = nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some("_"))
+            .unwrap_or_else(|| panic!("Missing text field {rule}/{key}"));
+        frame(&ctx, &mut editor, vec![request(*id, Action::Focus)]);
+        render(&ctx, &mut editor, vec![egui::Event::Text("Ж".into())]);
+        assert_eq!(editor.data[key], "_Ж", "{rule}/{key}");
+        render(&ctx, &mut editor, vec![egui::Event::Paste("—é😀".into())]);
+        assert_eq!(editor.data[key], "_Ж—é😀", "{rule}/{key}");
+    }
 }

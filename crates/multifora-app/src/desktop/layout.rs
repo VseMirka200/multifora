@@ -101,11 +101,7 @@ impl Desktop {
             return;
         }
         const BOTTOM_MARGIN: i8 = 10;
-        let height = (self.footer_controls_height(ui)
-            + theme::GAP
-            + ui.spacing().item_spacing.y
-            + f32::from(BOTTOM_MARGIN))
-        .ceil();
+        let height = (self.footer_controls_height(ui) + f32::from(BOTTOM_MARGIN)).ceil();
         egui::Panel::bottom("result_footer")
             .exact_size(height)
             .resizable(false)
@@ -127,57 +123,25 @@ impl Desktop {
 
     fn footer_controls_height(&self, ui: &egui::Ui) -> f32 {
         let spacing = ui.spacing().item_spacing.y;
-        let result_height = ui.text_style_height(&egui::TextStyle::Body) + spacing;
-        let status_height = if !self.app.status_for_footer().is_empty()
-            || self.app.queue.counts().hidden_checked > 0
-        {
+        let warning_height = if self.app.queue.counts().hidden_checked > 0 {
             ui.text_style_height(&egui::TextStyle::Small) + spacing
         } else {
             0.0
         };
-        let launch_height = ACTION + ui.text_style_height(&egui::TextStyle::Small) + spacing;
-        (ACTION + status_height + result_height).max(launch_height)
+        ACTION + warning_height
     }
 
     fn footer(&mut self, ui: &mut egui::Ui) {
-        ui.add(egui::Separator::default().spacing(theme::GAP));
-
-        let icon = match self.app.queue.filter.page {
-            Page::Rename => theme::Icon::Rename,
-            Page::Convert => theme::Icon::Convert,
-            Page::Compress => theme::Icon::Compress,
-            Page::Merge => theme::Icon::Merge,
-            Page::Home => {
-                self.footer_info(ui);
-                return;
-            }
-        };
-        let (label, enabled, count) = self.launch_state();
+        if self.app.queue.filter.page == Page::Home {
+            self.footer_info(ui);
+            return;
+        }
+        let (label, enabled, _) = self.launch_state();
         let label = format!("{label} (Enter)");
-        let action_width = theme::icon_button_width(ui, &label);
-        let includes_folders = self.app.queue.filter.page == Page::Rename
-            && self.preview.files.iter().any(|file| !file.is_file);
-        let noun = file_count_label(count, includes_folders);
-        let verb = if matches!(noun, "файл" | "элемент") {
-            "Будет обработан"
-        } else {
-            "Будет обработано"
-        };
-        let count_label = format!("{verb} {count} {noun}");
-        let count_width = ui.fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(
-                    count_label.clone(),
-                    egui::TextStyle::Small.resolve(ui.style()),
-                    self.palette.muted,
-                )
-                .size()
-                .x
-        });
-        let launch_width = action_width.max(count_width);
+        let action_width = theme::button_width(ui, &label);
         let height = self.footer_controls_height(ui);
         let info_width =
-            (ui.available_width() - launch_width - ui.spacing().item_spacing.x).max(0.0);
+            (ui.available_width() - action_width - ui.spacing().item_spacing.x).max(0.0);
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
                 Vec2::new(info_width, height),
@@ -188,11 +152,10 @@ impl Desktop {
                 },
             );
             ui.allocate_ui_with_layout(
-                Vec2::new(launch_width, height),
+                Vec2::new(action_width, height),
                 Layout::top_down(Align::Max),
                 |ui| {
-                    ui.small(count_label);
-                    let button = theme::primary_button(ui, self.palette, icon, label, enabled)
+                    let button = theme::primary_button(self.palette, label, enabled)
                         .min_size(Vec2::new(action_width, ACTION));
                     if ui.add_enabled(enabled, button).clicked() {
                         self.launch();
@@ -204,35 +167,20 @@ impl Desktop {
 
     fn footer_info(&mut self, ui: &mut egui::Ui) {
         let hidden_checked = self.app.queue.counts().hidden_checked;
-        let status = self.app.status_for_footer();
-        if hidden_checked > 0 || !status.is_empty() {
+        if hidden_checked > 0 {
             let line_height = ui.text_style_height(&egui::TextStyle::Small);
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width(), line_height),
                 Layout::left_to_right(Align::Center),
                 |ui| {
-                    if hidden_checked > 0 {
-                        ui.label(
-                            RichText::new(format!("Не участвуют из отмеченных: {hidden_checked}"))
-                                .small()
-                                .color(self.palette.warning),
-                        );
-                    }
-                    if !status.is_empty() {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(status).small().color(self.palette.muted),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(status);
-                    }
+                    ui.label(
+                        RichText::new(format!("Не участвуют из выделенных: {hidden_checked}"))
+                            .small()
+                            .color(self.palette.warning),
+                    );
                 },
             );
         }
-        let summary = results::summary(self.app.last_result.as_ref());
-        ui.add(egui::Label::new(summary.as_ref()).truncate())
-            .on_hover_text(summary.as_ref());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let files = self
@@ -257,7 +205,7 @@ impl Desktop {
             if ui
                 .add_enabled(
                     self.app.last_result.is_some(),
-                    theme::icon_text_button(ui, theme::Icon::Help, "Подробности (Ctrl+3)")
+                    theme::text_button("Подробности (Ctrl+3)")
                         .min_size(Vec2::new(0.0, ACTION))
                         .frame(false),
                 )
@@ -269,7 +217,7 @@ impl Desktop {
                 && ui
                     .add_enabled(
                         self.app.can_undo_rename(),
-                        egui::Button::new("Откатить (F)")
+                        theme::text_button("Откатить (F)")
                             .min_size(Vec2::new(0.0, ACTION))
                             .frame(false),
                     )
@@ -280,18 +228,5 @@ impl Desktop {
                 self.undo_rename();
             }
         });
-    }
-}
-
-fn file_count_label(count: usize, includes_folders: bool) -> &'static str {
-    let forms = if includes_folders {
-        ["элемент", "элемента", "элементов"]
-    } else {
-        ["файл", "файла", "файлов"]
-    };
-    match (count % 10, count % 100) {
-        (1, tail) if tail != 11 => forms[0],
-        (2..=4, tail) if !(12..=14).contains(&tail) => forms[1],
-        _ => forms[2],
     }
 }

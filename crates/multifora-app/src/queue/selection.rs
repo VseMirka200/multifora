@@ -144,6 +144,19 @@ impl Queue {
         }
     }
 
+    pub fn replace_selection(&mut self, ids: impl IntoIterator<Item = QueueId>) {
+        let ids: HashSet<_> = ids.into_iter().collect();
+        let mut changed = false;
+        for row in &mut self.rows {
+            let selected = ids.contains(&row.id);
+            changed |= row.checked != selected;
+            row.checked = selected;
+        }
+        if changed {
+            self.invalidate_checks();
+        }
+    }
+
     pub fn check_visible(&mut self, value: bool, apply_operation: bool) {
         let visible = self.visible_rows(apply_operation);
         let mut visible = visible.iter().peekable();

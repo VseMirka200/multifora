@@ -194,12 +194,16 @@ impl Desktop {
             .id_salt("support_page")
             .show(ui, |ui| {
                 let tiles = [
-                    ("guide", theme::Icon::Guide, "Руководство"),
-                    ("updates", theme::Icon::Updates, "Проверить обновления"),
-                    ("document", theme::Icon::Document, "Журнал операций"),
-                    ("feedback", theme::Icon::Queue, "Обратная связь"),
-                    ("help", theme::Icon::Help, "О программе"),
-                    ("donate", theme::Icon::Heart, "Поддержать проект"),
+                    ("guide", Some(theme::Icon::Guide), "Руководство"),
+                    (
+                        "updates",
+                        Some(theme::Icon::Updates),
+                        "Проверить обновления",
+                    ),
+                    ("document", Some(theme::Icon::Document), "Журнал операций"),
+                    ("feedback", Some(theme::Icon::Queue), "Обратная связь"),
+                    ("help", Some(theme::Icon::Help), "О программе"),
+                    ("donate", Some(theme::Icon::Heart), "Поддержать проект"),
                 ];
                 for row in tiles.chunks(3) {
                     ui.columns_const(|columns: &mut [egui::Ui; 3]| {

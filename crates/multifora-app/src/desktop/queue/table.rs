@@ -1,17 +1,25 @@
 //! Виртуализированная таблица файлов, её колонки и действия строк.
 
 use super::{file_name_cell, theme, Desktop, Dialog, QueueInput};
-use eframe::egui::{
-    self,
-    scroll_area::{DragScroll, ScrollSource},
-    Align, Layout, RichText, Vec2,
-};
+use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::{
     controller::format_size,
     queue::{Page, RenameTone, RowStatus, SortColumn},
 };
 use multifora_core::queue::QueueId;
+
+pub(super) const CELL_PADDING: i8 = 10;
+const WARNING_STATUS: &str = "Предупреждение";
+
+const COLUMNS: [(&str, Option<SortColumn>, f32); 6] = [
+    ("Старое имя", Some(SortColumn::Name), 2.0),
+    ("Новое имя", Some(SortColumn::NewName), 2.0),
+    ("Тип файла", Some(SortColumn::Type), 1.0),
+    ("Размер файла", Some(SortColumn::Size), 1.0),
+    ("Исходная папка", Some(SortColumn::Folder), 2.0),
+    ("Статус", None, 1.0),
+];
 
 impl Desktop {
     pub(in crate::desktop) fn empty_queue(&mut self, ui: &mut egui::Ui) {
@@ -97,25 +105,14 @@ impl Desktop {
     }
 
     pub(in crate::desktop) fn table(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width().round();
-        let viewport_changed = self
-            .queue_viewport_width
-            .replace(width)
-            .is_some_and(|previous| previous != width);
         ui.scope(|ui| {
             ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-            egui::ScrollArea::horizontal()
-                .id_salt("file_queue_horizontal")
-                .auto_shrink([false, false])
-                .scroll_source(ScrollSource {
-                    drag: DragScroll::Never,
-                    ..Default::default()
-                })
-                .show(ui, |ui| self.show_table(ui, viewport_changed));
+            ui.style_mut().interaction.selectable_labels = false;
+            self.show_table(ui);
         });
     }
 
-    fn show_table(&mut self, ui: &mut egui::Ui, viewport_changed: bool) {
+    fn show_table(&mut self, ui: &mut egui::Ui) {
         let ids = self.app.queue.visible_rows(false);
         let page = self.app.queue.filter.page;
         let compression_preset = (self.compression_kind, self.compression_preset);
@@ -123,19 +120,31 @@ impl Desktop {
         let mut actions = Vec::new();
         let mut input = QueueInput::new(ui);
         let ui_enabled = ui.is_enabled() && !self.app.busy();
+        let can_hover = ui_enabled && ui.input(|input| input.pointer.has_pointer());
+        let hover_id = ui.make_persistent_id("file_queue_hovered_row");
+        let previous_hover = ui.data(|data| data.get_temp::<Option<QueueId>>(hover_id).flatten());
+        let mut hovered_row = None;
         let mut sort = None;
-        let mut all = !ids.is_empty()
-            && ids
-                .iter()
-                .all(|id| self.app.queue.row(*id).is_some_and(|row| row.checked));
-        let mut check_all = None;
-        const CHECK_WIDTH: f32 = 36.0;
-        const CHECK_INSET: f32 = (CHECK_WIDTH - theme::CHECKBOX_SIZE) / 2.0;
         const ROW_HEIGHT: f32 = 32.0;
-        let spacing = ui.spacing().item_spacing.x;
+        let table_style = ui.visuals().table;
+        let cell_padding = egui::Margin {
+            left: CELL_PADDING,
+            right: CELL_PADDING,
+            ..table_style.cell_margin
+        };
+        let cell_margin = cell_padding.sum();
+        let header_height = ui.text_style_height(&egui::TextStyle::Button)
+            + 2.0 * f32::from(CELL_PADDING)
+            - cell_margin.y;
+        let inset = table_style.outer_stroke.width;
+        let header_outer_height = header_height + cell_margin.y + table_style.header_stroke.width;
+        let rows_height = ids.len() as f32 * (ROW_HEIGHT + cell_margin.y)
+            + ids.len().saturating_sub(1) as f32 * table_style.row_stroke.width;
+        let body_height = (ui.available_height() - header_outer_height - 2.0 * inset).max(0.0);
+        let scrolls = rows_height > body_height;
         let header_rect = egui::Rect::from_min_size(
             ui.cursor().min,
-            egui::vec2(ui.available_width(), ROW_HEIGHT),
+            egui::vec2(ui.available_width(), header_outer_height + inset),
         );
         ui.painter().rect_filled(
             header_rect,
@@ -147,50 +156,48 @@ impl Desktop {
             self.palette.raised,
         );
         let row_spacing = ui.spacing().item_spacing.y;
-        let scroll_width = ui.spacing().scroll.allocated_width();
+        let scroll_width = if scrolls {
+            ui.spacing().scroll.allocated_width()
+        } else {
+            0.0
+        };
+        let available_width = (header_rect.width()
+            - 2.0 * inset
+            - scroll_width
+            - COLUMNS.len() as f32 * cell_margin.x)
+            .floor()
+            .max(0.0);
+        let (mut widths, minimums) = queue_column_widths(ui, available_width);
         ui.spacing_mut().item_spacing.y = 0.0;
-        let resize_stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
-        let column_width = (header_rect.width() - CHECK_WIDTH - 6.0 * spacing - scroll_width) / 6.0;
-        let builder = TableBuilder::new(ui)
+        let mut table = TableBuilder::new(ui)
             .id_salt("file_queue")
             .striped(true)
-            .resizable(true)
+            .cell_margin(cell_padding)
+            .sense(egui::Sense::CLICK | egui::Sense::DRAG)
             .cell_layout(Layout::left_to_right(Align::Center).with_cross_justify(true))
             .min_scrolled_height(0.0)
-            .vscroll(!ids.is_empty())
-            .column(Column::exact(CHECK_WIDTH).resizable(false))
-            .columns(Column::initial(column_width).at_least(100.0).clip(true), 6);
-        if viewport_changed {
-            builder.reset();
+            .vscroll(scrolls);
+        for width in widths {
+            table = table.column(Column::exact(width).clip(true));
         }
-        builder
-            .header(ROW_HEIGHT, |mut header| {
-                header.col(|ui| {
-                    ui.add_space(CHECK_INSET);
-                    if ui
-                        .add_enabled(!ids.is_empty(), theme::checkbox(&mut all, ""))
-                        .changed()
-                    {
-                        check_all = Some(all);
-                    }
-                });
-                for (title, column) in [
-                    ("Старое имя", SortColumn::Name),
-                    ("Новое имя", SortColumn::NewName),
-                    ("Тип файла", SortColumn::Type),
-                    ("Размер файла", SortColumn::Size),
-                    ("Исходная папка", SortColumn::Folder),
-                ] {
+        table
+            .header(header_height, |mut header| {
+                for (title, column, _) in COLUMNS {
                     header.col(|ui| {
-                        if ui.add(table_heading(self.palette, title)).clicked() {
-                            sort = Some(column);
+                        if let Some(column) = column {
+                            if ui.add(table_heading(self.palette, title)).clicked() {
+                                sort = Some(column);
+                            }
+                        } else {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(title).strong().color(self.palette.text),
+                                )
+                                .truncate(),
+                            );
                         }
                     });
                 }
-                header.col(|ui| {
-                    ui.label(RichText::new("Статус").strong().color(self.palette.text));
-                });
             })
             .body(|mut body| {
                 let bounds = body.max_rect();
@@ -203,57 +210,19 @@ impl Desktop {
                     let index = row.index();
                     let id = ids[index];
                     let entry = self.app.queue.row(id).expect("visible row");
-                    row.col(|ui| {
-                        ui.add_space(CHECK_INSET);
-                        let mut checked = entry.checked;
-                        let response = ui.add(theme::checkbox(&mut checked, ""));
-                        response.context_menu(|ui| {
-                            if ui.button("Убрать из списка").clicked() {
-                                actions.push(RowAction::Remove(id));
-                                ui.close();
-                            }
-                            if ui.button("Выше").clicked() {
-                                actions.push(RowAction::Move(index, -1));
-                                ui.close();
-                            }
-                            if ui.button("Ниже").clicked() {
-                                actions.push(RowAction::Move(index, 1));
-                                ui.close();
-                            }
-                        });
-                        input.checkbox(index, response, entry.checked);
-                    });
+                    row.set_hovered(can_hover && previous_hover == Some(id));
+                    row.set_selected(entry.checked);
+                    let mut name_response = None;
                     row.col(|ui| {
                         ui.spacing_mut().button_padding.x = 0.0;
                         let name = entry.item.name.to_string_lossy();
-                        let selected = self.app.queue.highlighted.contains(&id);
-                        let widgets = &mut ui.visuals_mut().widgets;
-                        let hovered = widgets.hovered;
-                        widgets.hovered = widgets.inactive;
-                        if !selected {
-                            widgets.hovered.weak_bg_fill = egui::Color32::TRANSPARENT;
-                            widgets.hovered.bg_stroke.color = egui::Color32::TRANSPARENT;
-                        }
-                        let response =
-                            ui.add(file_name_cell(name.as_ref(), selected, ui.available_size()));
-                        input.file_name(index, &response);
-                        ui.visuals_mut().widgets.hovered = hovered;
-                        if response.double_clicked() {
-                            actions.push(RowAction::Open(id));
-                        } else if response.clicked() && (modifiers.command || modifiers.shift) {
-                            actions.push(RowAction::Select(id));
-                        }
-                        response.context_menu(|ui| {
-                            if ui.button("Открыть").clicked() {
-                                actions.push(RowAction::Open(id));
-                                ui.close();
-                            }
-                            #[cfg(windows)]
-                            if ui.button("Копировать файлы").clicked() {
-                                actions.push(RowAction::Copy(id));
-                                ui.close();
-                            }
-                        });
+                        name_response = Some(
+                            ui.add(
+                                file_name_cell(name.as_ref(), entry.checked, ui.available_size())
+                                    .frame(false),
+                            )
+                            .on_hover_text(name),
+                        );
                     });
                     row.col(|ui| {
                         let name = entry.preview.name.to_string_lossy();
@@ -263,17 +232,9 @@ impl Desktop {
                             self.palette.accent
                         };
                         ui.add(
-                            egui::Label::new(RichText::new(name.as_ref()).color(color))
-                                .truncate()
-                                .sense(egui::Sense::click()),
+                            egui::Label::new(RichText::new(name.as_ref()).color(color)).truncate(),
                         )
-                        .on_hover_text(name)
-                        .context_menu(|ui| {
-                            if ui.button("Переименовать (F2)").clicked() {
-                                actions.push(RowAction::Rename(id));
-                                ui.close();
-                            }
-                        });
+                        .on_hover_text(name);
                     });
                     row.col(|ui| {
                         let mut format = entry.item.type_label();
@@ -348,7 +309,7 @@ impl Desktop {
                                 ("Без изменений", detail.as_str(), self.palette.muted)
                             }
                             Some(RowStatus::Warning(detail)) => {
-                                ("Предупреждение", detail.as_str(), self.palette.warning)
+                                (WARNING_STATUS, detail.as_str(), self.palette.warning)
                             }
                             Some(RowStatus::Error(detail)) => {
                                 ("Ошибка", detail.as_str(), self.palette.error)
@@ -369,21 +330,72 @@ impl Desktop {
                         ui.add(egui::Label::new(RichText::new(status).color(color)).truncate())
                             .on_hover_text(detail);
                     });
-                    input.row(index, row.response().rect);
+                    let response = row.response() | name_response.expect("name cell response");
+                    // A nested file button can own hover while the pointer is still in the row.
+                    if can_hover && response.container_contains_pointer() {
+                        hovered_row = Some(id);
+                    }
+                    input.row(index, response.rect);
+                    input.drag_row(index, &response);
+                    if response.double_clicked()
+                        && !modifiers.command
+                        && !modifiers.shift
+                        && self.selection_anchor == Some(id)
+                    {
+                        actions.push(RowAction::Select(id));
+                        actions.push(RowAction::Open(id));
+                    } else if response.clicked() {
+                        actions.push(RowAction::Click(id));
+                    }
+                    response.context_menu(|ui| {
+                        if ui.button("Открыть").clicked() {
+                            actions.push(RowAction::Open(id));
+                            ui.close();
+                        }
+                        if ui.button("Переименовать (F2)").clicked() {
+                            actions.push(RowAction::Rename(id));
+                            ui.close();
+                        }
+                        #[cfg(windows)]
+                        if ui.button("Копировать файлы").clicked() {
+                            actions.push(RowAction::Copy(id));
+                            ui.close();
+                        }
+                        if ui.button("Убрать из списка").clicked() {
+                            actions.push(RowAction::Remove(id));
+                            ui.close();
+                        }
+                        if ui.button("Выше").clicked() {
+                            actions.push(RowAction::Move(index, -1));
+                            ui.close();
+                        }
+                        if ui.button("Ниже").clicked() {
+                            actions.push(RowAction::Move(index, 1));
+                            ui.close();
+                        }
+                    });
                 })
             });
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = resize_stroke;
+        if hovered_row != previous_hover {
+            ui.data_mut(|data| data.insert_temp(hover_id, hovered_row));
+            ui.ctx().request_repaint();
+        }
         ui.spacing_mut().item_spacing.y = row_spacing;
+        resize_queue_columns(
+            ui,
+            header_rect.shrink(inset),
+            cell_margin.x,
+            &mut widths,
+            minimums,
+        );
+        let width_id = ui.make_persistent_id("file_queue_widths");
+        ui.data_mut(|data| data.insert_temp(width_id, (available_width, widths)));
         if ids.is_empty() {
             self.empty_queue(ui);
         }
         self.apply_queue_input(ui, &ids, input);
         if self.app.busy() {
             return;
-        }
-        if let Some(value) = check_all {
-            self.app.queue.check_visible(value, false);
-            self.dirty = true;
         }
         if let Some(column) = sort {
             self.app.queue.toggle_sort(column);
@@ -392,14 +404,13 @@ impl Desktop {
         }
         for action in actions {
             match action {
-                RowAction::Select(id) => {
-                    self.select_queue_row(&ids, id, modifiers.command, modifiers.shift);
-                }
+                RowAction::Click(id) => self.click_queue_row(&ids, id, modifiers),
+                RowAction::Select(id) => self.select_queue_row(&ids, id, false, false),
                 RowAction::Rename(id) => self.begin_manual_rename(id),
                 #[cfg(windows)]
                 RowAction::Copy(id) => {
-                    if self.app.queue.highlighted.contains(&id) {
-                        self.copy_requested = Some(self.highlighted_paths());
+                    if self.queue_row_selected(id) {
+                        self.copy_requested = Some(self.selected_queue_paths());
                     } else if let Some(row) = self.app.queue.row(id) {
                         self.copy_requested = Some(vec![row.item.path.clone()]);
                     }
@@ -422,7 +433,93 @@ impl Desktop {
     }
 }
 
+fn queue_column_widths(
+    ui: &egui::Ui,
+    available: f32,
+) -> ([f32; COLUMNS.len()], [f32; COLUMNS.len()]) {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let mut minimums = ui.fonts_mut(|fonts| {
+        COLUMNS.map(|(title, sort, _)| {
+            let sample = if sort.is_some() {
+                title
+            } else {
+                WARNING_STATUS
+            };
+            fonts
+                .layout_no_wrap(sample.to_owned(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+                .ceil()
+                + 12.0
+        })
+    });
+    let minimum_total = minimums.iter().sum::<f32>();
+    let scale = (available / minimum_total).min(1.0);
+    minimums.iter_mut().for_each(|width| *width *= scale);
+
+    let width_id = ui.make_persistent_id("file_queue_widths");
+    let saved = ui.data_mut(|data| data.get_temp::<(f32, [f32; COLUMNS.len()])>(width_id));
+    let widths = saved
+        .filter(|(budget, widths)| {
+            *budget == available
+                && widths
+                    .iter()
+                    .zip(minimums)
+                    .all(|(&width, min)| width >= min)
+        })
+        .map_or_else(
+            || {
+                let extra = (available - minimum_total).max(0.0);
+                let total_weight = COLUMNS.iter().map(|(_, _, weight)| weight).sum::<f32>();
+                std::array::from_fn(|index| {
+                    minimums[index] + extra * COLUMNS[index].2 / total_weight
+                })
+            },
+            |(_, widths)| widths,
+        );
+    (widths, minimums)
+}
+
+fn resize_queue_columns(
+    ui: &egui::Ui,
+    header: egui::Rect,
+    column_margin: f32,
+    widths: &mut [f32; COLUMNS.len()],
+    minimums: [f32; COLUMNS.len()],
+) {
+    let mut x = header.left();
+    let grab_radius = ui.style().interaction.resize_grab_radius_side;
+    for index in 0..widths.len() - 1 {
+        x += widths[index] + column_margin;
+        let grip =
+            egui::Rect::from_x_y_ranges((x - grab_radius)..=(x + grab_radius), header.y_range());
+        let id = ui.make_persistent_id(("file_queue_column_grip", index));
+        let response = ui.interact(grip, id, egui::Sense::DRAG);
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeColumn);
+        }
+        if response.dragged_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                let shrink = (widths[index] - minimums[index]).max(0.0);
+                let grow = (widths[index + 1] - minimums[index + 1]).max(0.0);
+                let delta = (pointer.x - x).clamp(-shrink, grow);
+                if delta != 0.0 {
+                    widths[index] += delta;
+                    widths[index + 1] -= delta;
+                    ui.ctx().request_repaint();
+                    x += delta;
+                }
+            }
+        }
+        if response.hovered() || response.dragged() {
+            ui.painter()
+                .vline(x, header.y_range(), ui.visuals().widgets.hovered.bg_stroke);
+        }
+    }
+}
+
 enum RowAction {
+    Click(QueueId),
     Select(QueueId),
     Open(QueueId),
     Rename(QueueId),
@@ -433,5 +530,7 @@ enum RowAction {
 }
 
 fn table_heading(palette: theme::Palette, label: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(label).strong().color(palette.text)).frame(false)
+    egui::Button::new(RichText::new(label).strong().color(palette.text))
+        .frame(false)
+        .truncate()
 }

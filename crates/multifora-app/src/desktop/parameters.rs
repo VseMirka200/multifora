@@ -380,7 +380,7 @@ fn folder_picker(ui: &mut egui::Ui, path: &mut String) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         const BROWSE: &str = "Выбрать папку";
-        let button_width = theme::icon_button_width(ui, BROWSE);
+        let button_width = theme::button_width(ui, BROWSE);
         let field_width = ui.available_width() - button_width - ui.spacing().item_spacing.x;
         changed |= ui
             .add_sized(
@@ -388,7 +388,7 @@ fn folder_picker(ui: &mut egui::Ui, path: &mut String) -> bool {
                 egui::TextEdit::singleline(path).hint_text("Выберите папку сохранения"),
             )
             .changed();
-        if theme::icon_button(ui, theme::Icon::Folder, BROWSE).clicked() {
+        if ui.add(theme::text_button(BROWSE)).clicked() {
             let mut dialog = rfd::FileDialog::new().set_title(BROWSE);
             if std::path::Path::new(path).is_dir() {
                 dialog = dialog.set_directory(path.as_str());

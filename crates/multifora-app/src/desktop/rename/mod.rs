@@ -295,19 +295,18 @@ impl RenameEditor {
         let response = edit.response.response.labelled_by(label.id);
         let mut action = None;
         let token = ui.columns_const(|[save, manage, insert]| {
-            let save_button = theme::icon_text_button(save, theme::Icon::Save, "Сохранить");
+            let save_button = theme::text_button("Сохранить");
             if theme::centered_button(save, true, save_button)
                 .on_hover_text("Сохранить текущее правило как шаблон")
                 .clicked()
             {
                 action = Some(TemplateAction::Save);
             }
-            let manage_button = theme::icon_text_button(manage, theme::Icon::Queue, "Шаблоны");
+            let manage_button = theme::text_button("Шаблоны");
             if theme::centered_button(manage, true, manage_button).clicked() {
                 action = Some(TemplateAction::Manage);
             }
-            let insert_button =
-                theme::icon_text_button(insert, theme::Icon::AddFile, "Вставить поле");
+            let insert_button = theme::text_button("Вставить поле");
             let menu_button = theme::centered_button(insert, true, insert_button);
             field_menu(&menu_button)
         });
@@ -348,12 +347,9 @@ fn field_menu(button: &egui::Response) -> Option<String> {
                     if index > 0 {
                         ui.separator();
                     }
-                    for (label, token, icon) in *fields {
+                    for (label, token) in *fields {
                         if ui
-                            .add(
-                                theme::icon_text_button(ui, *icon, format!("{label} · {token}"))
-                                    .frame(false),
-                            )
+                            .add(theme::text_button(format!("{label} · {token}")).frame(false))
                             .clicked()
                         {
                             selected = Some((*token).to_owned());
@@ -362,16 +358,14 @@ fn field_menu(button: &egui::Response) -> Option<String> {
                     }
                 }
                 ui.separator();
-                for (title, field, icon) in [
-                    ("Текущая дата", "date", theme::Icon::Calendar),
-                    ("Дата создания", "created", theme::Icon::Calendar),
-                    ("Дата изменения", "modified", theme::Icon::Calendar),
-                    ("Дата файла", "file_date", theme::Icon::Calendar),
-                    ("Дата съёмки (EXIF)", "exif_date", theme::Icon::Camera),
+                for (title, field) in [
+                    ("Текущая дата", "date"),
+                    ("Дата создания", "created"),
+                    ("Дата изменения", "modified"),
+                    ("Дата файла", "file_date"),
+                    ("Дата съёмки (EXIF)", "exif_date"),
                 ] {
-                    let button = theme::icon_text_button(ui, icon, title)
-                        .frame(false)
-                        .right_text(egui::menu::SubMenuButton::arrow_atom(None));
+                    let button = theme::text_button(title).frame(false);
                     egui::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
                         for format in DateChoice::ALL {
                             if ui.button(format.example()).clicked() {
@@ -393,27 +387,23 @@ fn field_menu(button: &egui::Response) -> Option<String> {
     selected
 }
 
-const TEMPLATE_FIELDS: &[&[(&str, &str, theme::Icon)]] = &[
+const TEMPLATE_FIELDS: &[&[(&str, &str)]] = &[
     &[
-        ("Исходное имя", "{name}", theme::Icon::Rename),
-        ("Имя строчными", "{name:lower}", theme::Icon::Rename),
-        ("Имя прописными", "{name:upper}", theme::Icon::Rename),
-        ("Имя с заглавных букв", "{name:title}", theme::Icon::Rename),
-        ("Расширение без точки", "{ext}", theme::Icon::Document),
-        ("Имя родительской папки", "{parent}", theme::Icon::Folder),
-        ("Размер файла в байтах", "{size}", theme::Icon::Help),
+        ("Исходное имя", "{name}"),
+        ("Имя строчными", "{name:lower}"),
+        ("Имя прописными", "{name:upper}"),
+        ("Имя с заглавных букв", "{name:title}"),
+        ("Расширение без точки", "{ext}"),
+        ("Имя родительской папки", "{parent}"),
+        ("Размер файла в байтах", "{size}"),
     ],
     &[
-        (
-            "Порядковый номер",
-            "{num:03d,start=1,step=1}",
-            theme::Icon::Number,
-        ),
-        ("Номер без ведущих нулей", "{num:1d}", theme::Icon::Number),
+        ("Порядковый номер", "{num:03d,start=1,step=1}"),
+        ("Номер без ведущих нулей", "{num:1d}"),
     ],
     &[
-        ("Ширина изображения", "{width}", theme::Icon::Width),
-        ("Высота изображения", "{height}", theme::Icon::Height),
+        ("Ширина изображения", "{width}"),
+        ("Высота изображения", "{height}"),
     ],
 ];
 #[cfg(test)]

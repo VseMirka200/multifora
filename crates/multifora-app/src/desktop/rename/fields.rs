@@ -21,14 +21,16 @@ pub(super) fn text(
         .to_owned();
     ui.vertical(|ui| {
         let label = theme::field_label(ui, label);
+        let mut edit = egui::TextEdit::singleline(&mut value)
+            .id_salt(key)
+            .align(egui::Align2::LEFT_CENTER)
+            .char_limit(limit);
+        // В egui даже пустая подсказка влияет на позицию курсора.
+        if !placeholder.is_empty() {
+            edit = edit.hint_text(placeholder);
+        }
         if ui
-            .add_sized(
-                [ui.available_width(), theme::CONTROL],
-                egui::TextEdit::singleline(&mut value)
-                    .id_salt(key)
-                    .hint_text(placeholder)
-                    .char_limit(limit),
-            )
+            .add_sized([ui.available_width(), theme::CONTROL], edit)
             .labelled_by(label.id)
             .changed()
             && data.get(key).and_then(Value::as_str) != Some(value.as_str())

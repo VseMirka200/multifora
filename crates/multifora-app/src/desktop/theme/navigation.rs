@@ -124,7 +124,12 @@ pub fn navigation_button(
     )
 }
 
-pub fn support_tile(ui: &mut egui::Ui, p: Palette, icon: Icon, title: &str) -> egui::Response {
+pub fn support_tile(
+    ui: &mut egui::Ui,
+    p: Palette,
+    icon: Option<Icon>,
+    title: &str,
+) -> egui::Response {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 96.0), egui::Sense::click());
     let hover = ui.ctx().animate_bool_with_time(
@@ -149,25 +154,36 @@ pub fn support_tile(ui: &mut egui::Ui, p: Palette, icon: Icon, title: &str) -> e
         Stroke::new(1.0_f32, mix(p.border, p.accent, hover * 0.6)),
         egui::StrokeKind::Inside,
     );
-    const TILE_ICON_SIZE: f32 = 32.0;
-    let icon_rect = egui::Rect::from_min_size(
-        rect.left_top() + Vec2::splat(14.0),
-        Vec2::splat(TILE_ICON_SIZE),
-    );
-    icon.image(ui, IconTone::Accent, TILE_ICON_SIZE)
-        .paint_at(ui, icon_rect);
+    let (text_pos, alignment) = if let Some(icon) = icon {
+        const TILE_ICON_SIZE: f32 = 32.0;
+        let icon_rect = egui::Rect::from_min_size(
+            rect.left_top() + Vec2::splat(14.0),
+            Vec2::splat(TILE_ICON_SIZE),
+        );
+        icon.image(ui, IconTone::Accent, TILE_ICON_SIZE)
+            .paint_at(ui, icon_rect);
+        paint_icon(
+            ui,
+            Icon::Next,
+            rect.right_center() - Vec2::new(20.0, 0.0),
+            NAV_ICON_SIZE,
+        );
+        (
+            rect.left_bottom() + Vec2::new(14.0, -14.0),
+            egui::Align2::LEFT_BOTTOM,
+        )
+    } else {
+        (
+            rect.left_center() + Vec2::new(14.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+        )
+    };
     ui.painter().text(
-        rect.left_bottom() + Vec2::new(14.0, -14.0),
-        egui::Align2::LEFT_BOTTOM,
+        text_pos,
+        alignment,
         title,
         FontId::proportional(SECTION_TEXT_SIZE),
         p.text,
-    );
-    paint_icon(
-        ui,
-        Icon::Next,
-        rect.right_center() - Vec2::new(20.0, 0.0),
-        NAV_ICON_SIZE,
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)

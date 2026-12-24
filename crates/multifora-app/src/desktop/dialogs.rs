@@ -11,7 +11,12 @@ use super::{consume_key_press, Desktop};
 pub(super) enum Dialog {
     Message(String, String),
     Folders(Vec<PathBuf>, bool),
-    Confirm(Option<ConfirmedOperation>, String),
+    Confirm {
+        operation: Option<ConfirmedOperation>,
+        title: &'static str,
+        action: &'static str,
+        message: String,
+    },
     Remove(HashSet<QueueId>, bool, bool),
     ManualRename(QueueId, String),
     Close,
@@ -30,7 +35,7 @@ impl Desktop {
         let title = match &dialog {
             Dialog::Message(title, _) => title.clone(),
             Dialog::Folders(..) => "Добавление папки".into(),
-            Dialog::Confirm(_, _) => "Подтверждение".into(),
+            Dialog::Confirm { title, .. } => (*title).into(),
             Dialog::Remove(_, _, _) => "Удаление из списка".into(),
             Dialog::ManualRename(_, _) => "Переименование".into(),
             Dialog::Close => "Закрытие приложения".into(),
@@ -66,16 +71,16 @@ impl Desktop {
                         self.dirty = true;
                     }
                 }
-                Dialog::Confirm(prepared,message)=>{
+                Dialog::Confirm { operation, action, message, .. } => {
                     ui.label(message.as_str());
-                    if let Some(p)=prepared.as_ref(){if p.hidden_checked()>0{ui.colored_label(self.palette.warning,format!("Скрытые отмеченные элементы не участвуют: {}",p.hidden_checked()));}}
+                    if let Some(p)=operation.as_ref(){if p.hidden_checked()>0{ui.colored_label(self.palette.warning,format!("Скрытые выделенные элементы не участвуют: {}",p.hidden_checked()));}}
                     ui.horizontal(|ui| {
-                        let confirm = ui.button("Подтвердить (Enter)").clicked();
+                        let confirm = ui.button(*action).clicked();
                         let cancel = ui.button("Отмена (Esc)").clicked();
                         if cancel {
                             keep = false;
                         } else if confirm || consume_key_press(ui.ctx(), egui::Key::Enter) {
-                            if let Some(operation) = prepared.take() {
+                            if let Some(operation) = operation.take() {
                                 if let Err(error) = self.app.start_confirmed(operation) {
                                     self.error(error);
                                 }

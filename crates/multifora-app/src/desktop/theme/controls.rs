@@ -3,10 +3,10 @@
 use super::{
     icons::{Icon, IconTone},
     interaction::{indicator_rect, mix, paint_hover, selection_shape},
-    Palette, CARD_INSET, CHECKBOX_SIZE, CONTROL, DIALOG_INSET, GAP, ICON_SIZE,
-    POPUP_INDICATOR_WIDTH, SWITCH_HEIGHT, SWITCH_WIDTH,
+    Palette, CARD_INSET, CHECKBOX_SIZE, CONTROL, DIALOG_INSET, GAP, ICON_SIZE, SWITCH_HEIGHT,
+    SWITCH_WIDTH,
 };
-use eframe::egui::{self, AtomExt as _, Color32, CornerRadius, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, Stroke, Vec2};
 
 pub fn card(p: Palette) -> egui::Frame {
     egui::Frame::new()
@@ -68,7 +68,11 @@ pub fn dialog(
 }
 
 pub fn icon_button(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
-    ui.add(icon_text_button(ui, icon, text))
+    ui.add(
+        egui::Button::new((icon.image(ui, IconTone::Normal, ICON_SIZE), text))
+            .gap(GAP)
+            .min_size(Vec2::new(0.0, CONTROL)),
+    )
 }
 
 pub fn centered_button(
@@ -83,47 +87,24 @@ pub fn centered_button(
     .inner
 }
 
-pub fn icon_text_button<'a>(
-    ui: &egui::Ui,
-    icon: Icon,
-    text: impl Into<egui::WidgetText> + 'a,
-) -> egui::Button<'a> {
+pub fn text_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     let text: egui::WidgetText = text.into();
-    egui::Button::new((icon.image(ui, IconTone::Normal, ICON_SIZE), text))
-        .gap(GAP)
-        .min_size(Vec2::new(0.0, CONTROL))
+    egui::Button::new(text).min_size(Vec2::new(0.0, CONTROL))
 }
 
-pub fn update_check_button(
-    ui: &mut egui::Ui,
-    label: egui::RichText,
-    enabled: bool,
-    checking: bool,
-) -> egui::Response {
-    if !checking {
-        return ui.add_enabled(enabled, icon_text_button(ui, Icon::Updates, label));
-    }
-
-    let spinner_id = egui::IdSalt::new("update_check_spinner");
-    let icon_space = egui::Atom::custom(spinner_id, Vec2::splat(ICON_SIZE));
-    let button = ui
-        .add_enabled_ui(false, |ui| {
-            egui::Button::new((icon_space, label))
-                .gap(GAP)
-                .min_size(Vec2::new(0.0, CONTROL))
-                .atom_ui(ui)
-        })
-        .inner;
-    if let Some(rect) = button.rect(spinner_id) {
-        let palette = Palette::new(!ui.visuals().dark_mode);
-        egui::Spinner::new()
-            .color(palette.accent)
-            .paint_at(ui, rect);
-    }
-    button.response
+pub fn update_check_button(ui: &mut egui::Ui, enabled: bool, checking: bool) -> egui::Response {
+    let label = if checking {
+        "Проверяем обновления…"
+    } else {
+        "Проверить обновления"
+    };
+    ui.add_enabled(
+        enabled && !checking,
+        text_button(egui::RichText::new(label).small()),
+    )
 }
 
-fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+pub fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let width = ui.fonts_mut(|fonts| {
         fonts
@@ -138,36 +119,6 @@ pub fn icon_button_width(ui: &egui::Ui, text: &str) -> f32 {
     button_width(ui, text) + ICON_SIZE + GAP
 }
 
-pub fn popup_button(ui: &egui::Ui, label: String, width: f32) -> egui::Button<'static> {
-    let label_width = width - 2.0 * ui.spacing().button_padding.x - GAP - POPUP_INDICATOR_WIDTH;
-    let indicator_space = egui::Atom {
-        size: Some(Vec2::new(POPUP_INDICATOR_WIDTH, 0.0)),
-        ..Default::default()
-    };
-    egui::Button::new((label.atom_max_width(label_width), indicator_space))
-        .gap(GAP)
-        .min_size(Vec2::new(width, CONTROL))
-        .truncate()
-}
-
-pub fn paint_popup_indicator(ui: &egui::Ui, button: &egui::Response) {
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(button));
-    let center = button.rect.right_center()
-        - Vec2::new(
-            ui.spacing().button_padding.x + POPUP_INDICATOR_WIDTH / 2.0,
-            0.0,
-        );
-    let direction = if open { -1.0 } else { 1.0 };
-    let color = Palette::new(!ui.visuals().dark_mode).muted;
-    ui.painter().add(egui::Shape::line(
-        vec![
-            center + Vec2::new(-4.0, -2.0 * direction),
-            center + Vec2::new(0.0, 2.0 * direction),
-            center + Vec2::new(4.0, -2.0 * direction),
-        ],
-        Stroke::new(1.2, color),
-    ));
-}
 pub fn field_label(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let palette = Palette::new(!ui.visuals().dark_mode);
     ui.label(egui::RichText::new(text).small().color(palette.muted))
@@ -261,29 +212,38 @@ pub fn primary_icon_button(
     icon: Icon,
     text: &str,
 ) -> egui::Response {
-    ui.add(primary_button(ui, p, icon, text, ui.is_enabled()))
+    let enabled = ui.is_enabled();
+    let tone = if enabled {
+        IconTone::Primary
+    } else {
+        IconTone::Normal
+    };
+    let label = primary_label(p, text, enabled);
+    let button = egui::Button::new((icon.image(ui, tone, ICON_SIZE), label)).gap(GAP);
+    ui.add(style_primary_button(button, p, enabled))
 }
 
-pub fn primary_button(
-    ui: &egui::Ui,
+pub fn primary_button(p: Palette, text: impl Into<String>, enabled: bool) -> egui::Button<'static> {
+    style_primary_button(
+        egui::Button::new(primary_label(p, text, enabled)),
+        p,
+        enabled,
+    )
+}
+
+fn primary_label(p: Palette, text: impl Into<String>, enabled: bool) -> egui::RichText {
+    egui::RichText::new(text).color(if enabled { p.on_accent } else { p.muted })
+}
+
+fn style_primary_button(
+    button: egui::Button<'static>,
     p: Palette,
-    icon: Icon,
-    text: impl Into<String>,
     enabled: bool,
 ) -> egui::Button<'static> {
-    let (tone, color, fill) = if enabled {
-        (IconTone::Primary, p.on_accent, p.accent)
-    } else {
-        (IconTone::Normal, p.muted, p.raised)
-    };
-    egui::Button::new((
-        icon.image(ui, tone, ICON_SIZE),
-        egui::RichText::new(text).color(color),
-    ))
-    .fill(fill)
-    .stroke(Stroke::new(1.0, p.border))
-    .gap(GAP)
-    .min_size(Vec2::new(0.0, CONTROL))
+    button
+        .fill(if enabled { p.accent } else { p.raised })
+        .stroke(Stroke::new(1.0, p.border))
+        .min_size(Vec2::new(0.0, CONTROL))
 }
 
 pub fn checkbox<'a>(value: &'a mut bool, label: impl Into<String> + 'a) -> impl egui::Widget + 'a {

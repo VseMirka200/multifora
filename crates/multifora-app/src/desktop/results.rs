@@ -1,6 +1,5 @@
 //! Действия с результатами, уникальные пути вывода и таблица подробностей.
 use std::{
-    borrow::Cow,
     collections::HashSet,
     path::{Path, PathBuf},
 };
@@ -30,7 +29,7 @@ pub enum Action {
 }
 
 pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<Action> {
-    let button = theme::icon_text_button(ui, theme::Icon::Folder, label)
+    let button = theme::text_button(label)
         .min_size(egui::vec2(0.0, theme::ACTION))
         .frame(false);
     match paths {
@@ -68,28 +67,6 @@ pub fn path_button(ui: &mut egui::Ui, label: &str, paths: &[PathBuf]) -> Option<
             action
         }
     }
-}
-
-pub fn summary(result: Option<&OperationResult>) -> Cow<'static, str> {
-    let Some(result) = result else {
-        return "Новых файлов: 0 · Обновлено: 0 · Ошибок: 0 · Предупреждений: 0".into();
-    };
-    let saved: u64 = result
-        .compression_sizes
-        .iter()
-        .map(|item| item.before.saturating_sub(item.after))
-        .sum();
-    let mut text = format!(
-        "Новых файлов: {} · Обновлено: {} · Ошибок: {} · Предупреждений: {}",
-        result.new_files.len(),
-        result.updated_files.len(),
-        result.errors.len(),
-        result.warnings.len()
-    );
-    if !result.compression_sizes.is_empty() {
-        text.push_str(&format!(" · Экономия: {}", format_size(saved)));
-    }
-    text.into()
 }
 
 pub fn details(ui: &mut egui::Ui, p: Palette, result: &OperationResult, technical: bool) {

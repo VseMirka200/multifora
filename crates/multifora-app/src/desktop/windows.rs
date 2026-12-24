@@ -52,13 +52,13 @@ impl Desktop {
                         });
                     ui.separator();
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        export = theme::primary_icon_button(
-                            ui,
-                            self.palette,
-                            theme::Icon::Save,
-                            "Сохранить журнал (S)",
-                        )
-                        .clicked()
+                        export = ui
+                            .add(theme::primary_button(
+                                self.palette,
+                                "Сохранить журнал (S)",
+                                ui.is_enabled(),
+                            ))
+                            .clicked()
                             || ui.input(|input| {
                                 !input.modifiers.command && input.key_pressed(egui::Key::S)
                             });

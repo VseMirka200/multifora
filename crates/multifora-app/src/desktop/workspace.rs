@@ -11,6 +11,16 @@ impl Desktop {
         ctx: &egui::Context,
         dialog_open: bool,
     ) {
+        if !dialog_open && !self.settings && !self.help && !self.app.busy() {
+            let background = ui.interact(
+                ui.max_rect(),
+                ui.make_persistent_id("workspace_background"),
+                egui::Sense::CLICK,
+            );
+            if background.clicked() {
+                self.clear_queue_selection();
+            }
+        }
         egui::Panel::top("navigation")
             .frame(
                 egui::Frame::new()

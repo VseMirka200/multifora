@@ -81,7 +81,6 @@ pub struct Desktop {
     dirty: bool,
     selection_anchor: Option<QueueId>,
     queue_gestures: queue::QueueGestures,
-    queue_viewport_width: Option<f32>,
     closing: bool,
     smoke_frames: Option<u32>,
     #[cfg(windows)]
@@ -166,7 +165,6 @@ impl Desktop {
             dirty: true,
             selection_anchor: None,
             queue_gestures: queue::QueueGestures::default(),
-            queue_viewport_width: None,
             closing: false,
             smoke_frames: smoke.then_some(0),
             #[cfg(windows)]

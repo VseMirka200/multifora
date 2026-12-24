@@ -88,7 +88,6 @@ pub struct Queue {
     has_relative_paths: bool,
     next_id: u64,
     visible: selection::VisibleCache,
-    pub highlighted: HashSet<QueueId>,
     pub filter: QueueFilter,
     pub sort: Option<Sort>,
 }
@@ -157,7 +156,6 @@ impl Queue {
 
     pub fn remove(&mut self, ids: &HashSet<QueueId>) {
         self.rows.retain(|row| !ids.contains(&row.id));
-        self.highlighted.retain(|id| !ids.contains(id));
         self.rebuild_indices();
         self.rebuild_keys();
     }
@@ -169,7 +167,6 @@ impl Queue {
         self.keys.clear();
         self.keys_dirty = false;
         self.has_relative_paths = false;
-        self.highlighted.clear();
     }
 
     fn rebuild_indices(&mut self) {

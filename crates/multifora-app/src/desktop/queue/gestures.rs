@@ -5,15 +5,14 @@ use multifora_core::queue::QueueId;
 
 use super::{theme, Desktop, Page};
 
-enum Gesture {
-    Check { last: QueueId, value: bool },
-    Move { lead: QueueId, group: Vec<QueueId> },
+struct RowDrag {
+    lead: QueueId,
+    group: Vec<QueueId>,
 }
 
 #[derive(Default)]
 pub(in crate::desktop) struct QueueGestures {
-    active: Option<Gesture>,
-    check_anchor: Option<QueueId>,
+    active: Option<RowDrag>,
 }
 
 impl QueueGestures {
@@ -24,15 +23,11 @@ impl QueueGestures {
 
 pub(super) struct QueueInput {
     pointer: Option<Pos2>,
-    pressed: bool,
     down: bool,
     released: bool,
-    shift: bool,
     cancelled: bool,
     bounds: Rect,
     rows: Vec<(usize, Rect)>,
-    check_start: Option<(usize, bool)>,
-    check_click: Option<(usize, bool)>,
     move_start: Option<usize>,
 }
 
@@ -40,15 +35,11 @@ impl QueueInput {
     pub(super) fn new(ui: &egui::Ui) -> Self {
         ui.input(|input| Self {
             pointer: input.pointer.interact_pos(),
-            pressed: input.pointer.button_pressed(egui::PointerButton::Primary),
             down: input.pointer.primary_down(),
             released: input.pointer.button_released(egui::PointerButton::Primary),
-            shift: input.modifiers.shift,
             cancelled: !input.focused || input.key_pressed(egui::Key::Escape),
             bounds: Rect::NOTHING,
             rows: Vec::new(),
-            check_start: None,
-            check_click: None,
             move_start: None,
         })
     }
@@ -69,15 +60,7 @@ impl QueueInput {
         }
     }
 
-    pub(super) fn checkbox(&mut self, index: usize, response: egui::Response, value: bool) {
-        if self.pressed && response.enabled() && response.contains_pointer() {
-            self.check_start = Some((index, !value));
-        } else if response.changed() {
-            self.check_click = Some((index, !value));
-        }
-    }
-
-    pub(super) fn file_name(&mut self, index: usize, response: &egui::Response) {
+    pub(super) fn drag_row(&mut self, index: usize, response: &egui::Response) {
         if response.drag_started_by(egui::PointerButton::Primary) {
             self.move_start = Some(index);
         }
@@ -123,7 +106,7 @@ fn moved_order(ids: &[QueueId], group: &[QueueId], before: usize) -> Vec<QueueId
 }
 
 impl Desktop {
-    pub(super) fn queue_gesture_active(&self) -> bool {
+    pub(in crate::desktop) fn queue_gesture_active(&self) -> bool {
         self.queue_gestures.active.is_some()
     }
 
@@ -132,107 +115,46 @@ impl Desktop {
             self.queue_gestures.cancel();
             return;
         }
-        let position = |id| ids.iter().position(|candidate| *candidate == id);
-        if let Some((index, value)) = input.check_start.or(input
-            .check_click
-            .filter(|_| self.queue_gestures.active.is_none()))
-        {
-            let anchor = if input.shift {
-                self.queue_gestures
-                    .check_anchor
-                    .and_then(position)
-                    .unwrap_or(index)
-            } else {
-                index
-            };
-            self.mark_queue_range(ids, anchor, index, value);
-            self.queue_gestures.check_anchor = Some(ids[anchor]);
-            if input.check_start.is_some() {
-                self.queue_gestures.active = Some(Gesture::Check {
-                    last: ids[index],
-                    value,
-                });
-            }
-        } else if let Some(index) = input
+        if let Some(index) = input
             .move_start
             .filter(|_| self.queue_gestures.active.is_none())
         {
             let lead = ids[index];
-            if !self.app.queue.highlighted.contains(&lead) {
-                self.app.queue.highlighted =
-                    if self.app.queue.row(lead).is_some_and(|row| row.checked) {
-                        ids.iter()
-                            .copied()
-                            .filter(|&id| self.app.queue.row(id).is_some_and(|row| row.checked))
-                            .collect()
-                    } else {
-                        HashSet::from([lead])
-                    };
-                self.selection_anchor = Some(lead);
+            if !self.queue_row_selected(lead) {
+                self.select_queue_row(ids, lead, false, false);
             }
             let group = ids
                 .iter()
                 .copied()
-                .filter(|id| self.app.queue.highlighted.contains(id))
+                .filter(|&id| self.queue_row_selected(id))
                 .collect();
-            self.queue_gestures.active = Some(Gesture::Move { lead, group });
+            self.queue_gestures.active = Some(RowDrag { lead, group });
         }
 
         let active = self.queue_gestures.active.take();
-        if let (Some(gesture), Some(pointer)) = (&active, input.pointer) {
-            match gesture {
-                Gesture::Check { last, value } if input.down || input.released => {
-                    if let (Some(from), Some(&(to, _))) = (
-                        position(*last),
-                        input.rows.iter().find(|(_, rect)| {
-                            rect.contains(pointer) && input.bounds.contains(pointer)
-                        }),
-                    ) {
-                        if from != to {
-                            self.mark_queue_range(ids, from, to, *value);
-                            if input.down {
-                                self.queue_gestures.active = Some(Gesture::Check {
-                                    last: ids[to],
-                                    value: *value,
-                                });
-                                return;
-                            }
-                        }
+        if let (Some(drag), Some(pointer)) = (&active, input.pointer) {
+            let target = input.drop_target(pointer);
+            if input.released {
+                if let Some((before, _)) = target {
+                    let order = moved_order(ids, &drag.group, before);
+                    let merge = self.app.queue.filter.page == Page::Merge;
+                    if order != ids && self.app.queue.reorder_visible(&order, merge) {
+                        self.dirty = true;
+                        self.save();
                     }
                 }
-                Gesture::Move { lead, group } => {
-                    let target = input.drop_target(pointer);
-                    if input.released {
-                        if let Some((before, _)) = target {
-                            let order = moved_order(ids, group, before);
-                            let merge = self.app.queue.filter.page == Page::Merge;
-                            if order != ids && self.app.queue.reorder_visible(&order, merge) {
-                                self.dirty = true;
-                                self.save();
-                            }
-                        }
-                    } else if input.down {
-                        if let Some((_, y)) = target {
-                            self.paint_queue_drop_target(ui, input.bounds, y);
-                        }
-                        self.paint_queue_drag(ui, *lead, group.len(), pointer);
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                        ui.ctx().request_repaint();
-                    }
+            } else if input.down {
+                if let Some((_, y)) = target {
+                    self.paint_queue_drop_target(ui, input.bounds, y);
                 }
-                _ => {}
+                self.paint_queue_drag(ui, drag.lead, drag.group.len(), pointer);
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                ui.ctx().request_repaint();
             }
         }
         if input.down && !input.released {
             self.queue_gestures.active = active;
         }
-    }
-
-    fn mark_queue_range(&mut self, ids: &[QueueId], from: usize, to: usize, value: bool) {
-        for &id in &ids[from.min(to)..=from.max(to)] {
-            self.app.queue.set_checked(id, value);
-        }
-        self.dirty = true;
     }
 
     fn paint_queue_drop_target(&self, ui: &egui::Ui, bounds: Rect, y: f32) {

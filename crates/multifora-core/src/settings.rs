@@ -14,6 +14,7 @@ pub struct SavedSettings {
     pub auto_clear_enabled: bool,
     pub disable_warning_dialogs: bool,
     pub skip_copy_confirmations: bool,
+    pub skip_operation_confirmations: bool,
     pub windows_context_menu: bool,
     pub desktop_shortcut: bool,
     pub start_menu_shortcut: bool,
@@ -197,6 +198,7 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
         auto_clear_by_operation,
         disable_warning_dialogs: truth(get("disable_warning_dialogs")),
         skip_copy_confirmations: get("skip_copy_confirmations") == &Value::Bool(true),
+        skip_operation_confirmations: get("skip_operation_confirmations") == &Value::Bool(true),
         windows_context_menu: truth(get("windows_context_menu")),
         desktop_shortcut: truth(get("desktop_shortcut")),
         start_menu_shortcut: truth(get("start_menu_shortcut")),
@@ -237,7 +239,7 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
 
 impl SavedSettings {
     pub fn normalized_json(&self) -> Value {
-        json!({
+        let mut settings = json!({
             "auto_clear_enabled": self.auto_clear_enabled,
             "disable_warning_dialogs": self.disable_warning_dialogs,
             "skip_copy_confirmations": self.skip_copy_confirmations,
@@ -262,13 +264,18 @@ impl SavedSettings {
             "custom_templates": self.custom_templates,
             "template_session": self.template_session,
             "window_geometry": self.window_geometry,
-        })
+        });
+        if self.skip_operation_confirmations {
+            settings["skip_operation_confirmations"] = Value::Bool(true);
+        }
+        settings
     }
 
     /// При записи сохраняет неизвестные поля JSON и прежнюю схему сортировки.
     pub fn profile_json(&self, previous: &Map<String, Value>) -> Map<String, Value> {
         let mut result = previous.clone();
         result.remove("auto_check_updates");
+        result.remove("skip_operation_confirmations");
         let Value::Object(mut values) = self.normalized_json() else {
             unreachable!("normalized settings are an object")
         };

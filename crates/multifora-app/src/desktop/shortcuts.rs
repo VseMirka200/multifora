@@ -27,6 +27,18 @@ pub(super) fn consume_key_press(ctx: &egui::Context, key: egui::Key) -> bool {
 
 impl Desktop {
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if !self.app.busy()
+            && !self.settings
+            && !self.help
+            && !self.results
+            && !self.logs
+            && !self.queue_gesture_active()
+            && !egui::Popup::is_any_open(ctx)
+            && consume_key_press(ctx, egui::Key::Escape)
+        {
+            self.request_queue_clear();
+            return;
+        }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
             if ctx.input(|i| i.modifiers.shift) {
                 self.add_folder();
@@ -37,24 +49,16 @@ impl Desktop {
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique("queue_search")));
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space))
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A))
             && !self.app.busy()
             && !self.settings
             && !self.help
             && !self.logs
             && !self.results
         {
-            let selected = self.visible_highlighted();
-            let value = selected
-                .iter()
-                .any(|id| self.app.queue.row(*id).is_some_and(|row| !row.checked));
-            for id in selected {
-                self.app.queue.set_checked(id, value);
-            }
+            self.app.queue.replace_selection(self.queue_view_ids());
+            self.selection_anchor = None;
             self.dirty = true;
-        }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
-            self.app.queue.highlighted = self.queue_view_ids().into_iter().collect();
         }
         if !self.app.busy()
             && !self.settings
@@ -114,7 +118,7 @@ impl Desktop {
             let ids: Vec<_> = self
                 .queue_view_ids()
                 .into_iter()
-                .filter(|id| self.app.queue.highlighted.contains(id))
+                .filter(|&id| self.queue_row_selected(id))
                 .collect();
             if let [id] = ids.as_slice() {
                 self.begin_manual_rename(*id);
@@ -124,7 +128,7 @@ impl Desktop {
         }
         #[cfg(windows)]
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::C)) {
-            self.copy_requested = Some(self.highlighted_paths());
+            self.copy_requested = Some(self.selected_queue_paths());
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Delete)) && !self.app.busy() {
             self.request_queue_removal();

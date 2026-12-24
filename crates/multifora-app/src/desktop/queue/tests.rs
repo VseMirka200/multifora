@@ -1,9 +1,9 @@
 use super::*;
 use multifora_app::controller::Controller;
 
-// Проверяет сохранение ширины столбцов общей очереди и прокрутку до статуса.
+// Проверяет границы общей таблицы при перетаскивании разделителя и сужении окна.
 #[test]
-fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
+fn shared_queue_columns_fit_after_dragging_and_resizing() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -14,14 +14,18 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
     };
     let mut controller = Controller::open(profile, resources).unwrap();
     for name in ["document.txt", "source.pdf"] {
-        controller
+        let id = controller
             .queue
             .append(multifora_core::files::FileItem::from_parts(
                 scratch.path().join(name),
                 true,
                 0,
             ))
+            .unwrap()
             .unwrap();
+        controller.queue.row_mut(id).unwrap().status = Some(
+            multifora_app::queue::RowStatus::Warning("Описание предупреждения".into()),
+        );
     }
     let mut desktop = Desktop::new(
         &eframe::CreationContext::_new_kittest(ctx.clone()),
@@ -32,6 +36,7 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
     desktop.set_page(Page::Rename);
 
     let mut frame = eframe::Frame::_new_kittest();
+    let window_width = std::cell::Cell::new(1128.0);
     let mut render = |page, events| {
         if desktop.app.queue.filter.page != page {
             desktop.set_page(page);
@@ -40,7 +45,7 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(900.0, 550.0),
+                    egui::vec2(window_width.get(), 550.0),
                 )),
                 events,
                 ..Default::default()
@@ -48,10 +53,11 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
             |ctx| ctx.root_ui(|ui| eframe::App::ui(&mut desktop, ui, &mut frame)),
         );
         output.textures_delta.clear();
-        output.platform_output
-    };
-    let heading = |output: &egui::PlatformOutput, name| {
         output
+    };
+    let heading = |output: &egui::FullOutput, name| {
+        output
+            .platform_output
             .accesskit_update
             .as_ref()
             .unwrap()
@@ -66,8 +72,64 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
     render(rename, vec![]);
     let before = render(rename, vec![]);
     let before_name = heading(&before, "Новое имя");
+    let before_status = heading(&before, "Статус");
+    let padding = f32::from(super::table::CELL_PADDING);
+    let title_pos = before
+        .shapes
+        .iter()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Старое имя" => {
+                Some(text.pos)
+            }
+            _ => None,
+        })
+        .expect("painted table heading");
+    let header = before
+        .shapes
+        .iter()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Rect(shape)
+                if shape.corner_radius.nw == 6
+                    && shape.corner_radius.ne == 6
+                    && shape.corner_radius.sw == 0
+                    && shape.rect.contains(title_pos) =>
+            {
+                Some(shape.rect)
+            }
+            _ => None,
+        })
+        .expect("table header background");
+    let offset = title_pos - header.min;
+    assert!(
+        (offset.x - padding).abs() <= 1.0 && (offset.y - padding).abs() <= 1.0,
+        "{offset:?}"
+    );
+    let file_pos = before
+        .shapes
+        .iter()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == "document.txt" => Some(text.pos),
+            _ => None,
+        })
+        .expect("painted file name");
+    assert!((file_pos.x - title_pos.x).abs() <= 1.0);
+    let row_right = before
+        .shapes
+        .iter()
+        .filter_map(|item| match &item.shape {
+            egui::Shape::Rect(shape)
+                if shape.rect.y_range().contains(file_pos.y)
+                    && shape.rect.height() <= header.height() =>
+            {
+                Some(shape.rect.right())
+            }
+            _ => None,
+        })
+        .max_by(f32::total_cmp)
+        .expect("painted row");
+    assert!((row_right - header.right()).abs() <= 1.5);
     let border = egui::pos2(
-        before_name.x0 as f32 - ctx.global_style().spacing.item_spacing.x * 0.5,
+        before_name.x0 as f32 - padding,
         ((before_name.y0 + before_name.y1) * 0.5) as f32,
     );
     let button = |pos, pressed| egui::Event::PointerButton {
@@ -77,60 +139,63 @@ fn shared_queue_keeps_column_widths_and_scrolls_to_the_status() {
         modifiers: egui::Modifiers::NONE,
     };
     let on_border = render(rename, vec![egui::Event::PointerMoved(border)]);
-    assert_eq!(on_border.cursor_icon, egui::CursorIcon::ResizeColumn);
+    assert_eq!(
+        on_border.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn
+    );
     render(rename, vec![button(border, true)]);
-    let destination = border + egui::vec2(240.0, 0.0);
+    let destination = egui::pos2(window_width.get() + 200.0, border.y);
     let dragging = render(rename, vec![egui::Event::PointerMoved(destination)]);
-    assert_eq!(dragging.cursor_icon, egui::CursorIcon::ResizeColumn);
+    assert_eq!(
+        dragging.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn
+    );
     render(rename, vec![button(destination, false)]);
     let resized = render(rename, vec![]);
     let resized_name = heading(&resized, "Новое имя");
     assert!(
-        resized_name.x0 > before_name.x0 + 200.0,
+        resized_name.x0 > before_name.x0 + 10.0,
         "{before_name:?} -> {resized_name:?}"
     );
+    let resized_status = heading(&resized, "Статус");
+    assert!((resized_status.x0 - before_status.x0).abs() <= 1.0);
+    assert!((resized_status.x1 - before_status.x1).abs() <= 1.0);
     for page in [Page::Convert, Page::Compress] {
         let switched = render(page, vec![]);
-        assert_eq!(heading(&switched, "Новое имя").x0, resized_name.x0);
+        assert!((heading(&switched, "Новое имя").x0 - resized_name.x0).abs() <= 1.0);
         assert!(heading(&switched, "document.txt").y0 >= heading(&switched, "Новое имя").y1);
     }
-    let status_before_scroll = heading(&resized, "Статус");
-    assert!(status_before_scroll.x0 > 900.0);
-    let compress = render(Page::Compress, vec![]);
-    let compress_header = heading(&compress, "Новое имя");
-    render(
-        Page::Compress,
-        vec![
-            egui::Event::PointerMoved(egui::pos2(
-                destination.x,
-                (compress_header.y1 + 10.0) as f32,
-            )),
-            egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(-300.0, 0.0),
-                modifiers: egui::Modifiers::NONE,
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-            },
-        ],
-    );
-    let mut scrolled = render(Page::Compress, vec![]);
-    for _ in 0..24 {
-        scrolled = render(Page::Compress, vec![]);
+    window_width.set(900.0);
+    let narrow = render(Page::Compress, vec![]);
+    let mut right = 0.0;
+    for title in [
+        "Старое имя",
+        "Новое имя",
+        "Тип файла",
+        "Размер файла",
+        "Исходная папка",
+        "Статус",
+    ] {
+        let bounds = heading(&narrow, title);
+        assert!(
+            bounds.x0 >= right && bounds.x1 <= 900.0,
+            "{title}: {bounds:?}"
+        );
+        right = bounds.x1;
     }
-    assert!(heading(&scrolled, "Статус").x1 <= 900.0);
+    assert!(narrow.shapes.iter().any(|item| {
+        matches!(&item.shape, egui::Shape::Text(text)
+            if text.galley.text() == "Предупреждение" && !text.galley.elided)
+    }));
     let merge = render(Page::Merge, vec![]);
     assert!(heading(&merge, "source.pdf").y0 > heading(&merge, "Исходные документы").y0);
     let returned = render(rename, vec![]);
-    assert_eq!(
-        heading(&returned, "Статус").x0,
-        heading(&scrolled, "Статус").x0
-    );
+    assert!((heading(&returned, "Статус").x0 - heading(&narrow, "Статус").x0).abs() <= 1.0);
 }
 
-// Проверяет протягивание по флажкам, клики с модификаторами и перетаскивание группы в очереди.
+// Проверяет клики по строкам, выбор файлов для операции и перетаскивание группы.
 #[test]
-fn queue_accepts_checkbox_sweeps_modifier_clicks_and_group_drops() {
+fn queue_selects_rows_with_clicks_and_drags_selected_groups() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -157,7 +222,9 @@ fn queue_accepts_checkbox_sweeps_modifier_clicks_and_group_drops() {
         true,
     );
     let ids = desktop.app.queue.visible_ids(true);
+    let time = std::cell::Cell::new(0.0);
     let render = |desktop: &mut Desktop, mut events: Vec<egui::Event>, modifiers| {
+        time.set(time.get() + 1.0 / 60.0);
         events.insert(0, egui::Event::ModifiersChanged(modifiers));
         let mut output = ctx.run_pass(
             egui::RawInput {
@@ -166,40 +233,37 @@ fn queue_accepts_checkbox_sweeps_modifier_clicks_and_group_drops() {
                     egui::vec2(900.0, 550.0),
                 )),
                 events,
+                time: Some(time.get()),
                 ..Default::default()
             },
-            |ctx| {
-                ctx.root_ui(|ui| {
-                    egui::CentralPanel::default()
-                        .show(ui, |ui| desktop.table(ui))
-                        .inner
-                })
-            },
+            |ctx| ctx.root_ui(|ui| desktop.show_workspace(ui, ctx, false)),
         );
         output.textures_delta.clear();
         output
     };
     let no_mod = egui::Modifiers::NONE;
     render(&mut desktop, vec![], no_mod);
-    let nodes = render(&mut desktop, vec![], no_mod)
-        .platform_output
-        .accesskit_update
-        .unwrap()
-        .nodes;
+    let initial = render(&mut desktop, vec![], no_mod);
+    let name_text = initial
+        .shapes
+        .iter()
+        .find_map(|item| match &item.shape {
+            egui::Shape::Text(text) if text.galley.text() == "file1.txt" => {
+                Some(text.pos + egui::vec2(5.0, text.galley.size().y / 2.0))
+            }
+            _ => None,
+        })
+        .expect("painted file name");
+    let nodes = initial.platform_output.accesskit_update.unwrap().nodes;
     let center = |rect: egui::accesskit::Rect| {
         egui::pos2(
             ((rect.x0 + rect.x1) / 2.0) as f32,
             ((rect.y0 + rect.y1) / 2.0) as f32,
         )
     };
-    let mut boxes: Vec<_> = nodes
+    assert!(nodes
         .iter()
-        .filter(|(_, node)| node.role() == egui::accesskit::Role::CheckBox)
-        .filter_map(|(_, node)| node.bounds())
-        .map(center)
-        .collect();
-    boxes.sort_by(|a, b| a.y.total_cmp(&b.y));
-    assert_eq!(boxes.len(), 6);
+        .all(|(_, node)| node.role() != egui::accesskit::Role::CheckBox));
     let names: Vec<_> = (0..5)
         .map(|index| {
             let label = format!("file{index}.txt");
@@ -228,57 +292,77 @@ fn queue_accepts_checkbox_sweeps_modifier_clicks_and_group_drops() {
             modifiers,
         );
     };
-    let checks = |desktop: &Desktop| {
-        desktop
-            .app
-            .queue
-            .rows()
-            .iter()
-            .map(|row| row.checked)
-            .collect::<Vec<_>>()
+    let click = |desktop: &mut Desktop, pos, modifiers| {
+        pointer(desktop, pos, true, modifiers);
+        pointer(desktop, pos, false, modifiers);
     };
-    pointer(&mut desktop, boxes[1], true, no_mod);
-    render(
-        &mut desktop,
-        vec![egui::Event::PointerMoved(boxes[3])],
-        no_mod,
-    );
-    pointer(&mut desktop, boxes[3], false, no_mod);
-    assert_eq!(checks(&desktop), [true, true, true, false, false]);
+    let selected = |desktop: &Desktop| desktop.app.queue.selected_ids(true, true).0;
+    let other_cell = names[1] + egui::vec2(180.0, 0.0);
+    let hover_fill = ctx.global_style().visuals.table_hovered_row_fill();
+    let row_highlighted = |output: &egui::FullOutput| {
+        [name_text, other_cell].into_iter().all(|point| {
+            output.shapes.iter().any(|item| {
+                matches!(&item.shape, egui::Shape::Rect(shape)
+                    if shape.fill == hover_fill && shape.rect.contains(point))
+            })
+        })
+    };
+    for point in [other_cell, name_text] {
+        render(&mut desktop, vec![egui::Event::PointerMoved(point)], no_mod);
+        assert!(row_highlighted(&render(&mut desktop, vec![], no_mod)));
+    }
+    time.set(time.get() + 1.0);
+    assert!(row_highlighted(&render(&mut desktop, vec![], no_mod)));
+    assert!(desktop.app.queue.rows().iter().all(|row| !row.checked));
+    render(&mut desktop, vec![egui::Event::PointerGone], no_mod);
+    assert!(!row_highlighted(&render(&mut desktop, vec![], no_mod)));
+    click(&mut desktop, other_cell, no_mod);
+    assert_eq!(selected(&desktop), [ids[1]]);
+    assert!(desktop.dialog.is_none());
+    time.set(time.get() + 1.0);
+    click(&mut desktop, other_cell, no_mod);
+    assert_eq!(selected(&desktop), ids);
+    assert!(desktop.dialog.is_none());
 
+    time.set(time.get() + 1.0);
+    click(&mut desktop, names[1], no_mod);
+    let blank = names[4] + egui::vec2(0.0, 42.0);
+    click(&mut desktop, blank, no_mod);
+    assert_eq!(selected(&desktop), ids);
+    assert!(desktop.selection_anchor.is_none());
+
+    click(&mut desktop, names[1], no_mod);
     let ctrl = egui::Modifiers {
         ctrl: true,
         command: true,
         ..no_mod
     };
-    pointer(&mut desktop, boxes[2], true, ctrl);
-    pointer(&mut desktop, boxes[2], false, ctrl);
-    assert_eq!(checks(&desktop), [true, false, true, false, false]);
+    click(&mut desktop, names[3], ctrl);
+    assert_eq!(selected(&desktop), [ids[1], ids[3]]);
     let shift = egui::Modifiers {
         shift: true,
         ..no_mod
     };
-    pointer(&mut desktop, boxes[5], true, shift);
-    pointer(&mut desktop, boxes[5], false, shift);
-    assert_eq!(checks(&desktop), [true; 5]);
+    click(&mut desktop, names[4], shift);
+    assert_eq!(selected(&desktop), [ids[3], ids[4]]);
 
-    pointer(&mut desktop, names[1], true, no_mod);
-    pointer(&mut desktop, names[1], false, no_mod);
-    assert!(desktop.app.queue.highlighted.is_empty());
-    pointer(&mut desktop, names[0], true, ctrl);
-    pointer(&mut desktop, names[0], false, ctrl);
-    pointer(&mut desktop, names[2], true, ctrl);
-    pointer(&mut desktop, names[2], false, ctrl);
-    assert_eq!(
-        desktop.app.queue.highlighted,
-        HashSet::from([ids[0], ids[2]])
-    );
-    pointer(&mut desktop, names[4], true, no_mod);
-    pointer(&mut desktop, names[4], false, no_mod);
-    assert_eq!(
-        desktop.app.queue.highlighted,
-        HashSet::from([ids[0], ids[2]])
-    );
+    #[cfg(windows)]
+    {
+        // Несуществующий файл позволяет проверить команду открытия без запуска стороннего приложения.
+        time.set(time.get() + 1.0);
+        click(&mut desktop, names[1], no_mod);
+        assert_eq!(selected(&desktop), [ids[1]]);
+        time.set(time.get() + 1.0);
+        click(&mut desktop, names[1], no_mod);
+        assert_eq!(selected(&desktop), ids);
+        assert!(desktop.dialog.is_none());
+        click(&mut desktop, names[1], no_mod);
+        assert!(matches!(desktop.dialog.take(), Some(Dialog::Message(..))));
+        assert_eq!(selected(&desktop), [ids[1]]);
+    }
+    click(&mut desktop, names[0], no_mod);
+    click(&mut desktop, names[2], ctrl);
+    assert_eq!(selected(&desktop), [ids[0], ids[2]]);
     let target = names[4] + egui::vec2(0.0, 8.0);
     pointer(&mut desktop, names[2], true, no_mod);
     let preview = render(
@@ -395,9 +479,9 @@ fn filter_menu_stays_below_the_button_when_the_list_needs_to_shrink() {
     assert!(commands.x1 <= button_bounds.x1);
 }
 
-// Проверяет удаление только видимых отмеченных строк или строк, соответствующих фильтру.
+// Проверяет удаление только видимых выделенных строк или строк, соответствующих фильтру.
 #[test]
-fn queue_toolbar_removes_only_visible_selected_rows_or_filter_matches() {
+fn queue_removal_respects_filters_on_the_toolbar_and_clears_all_with_escape() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -434,27 +518,24 @@ fn queue_toolbar_removes_only_visible_selected_rows_or_filter_matches() {
         std::fs::write(path, b"example").unwrap();
     }
 
-    for (query, extension, highlighted, checked, expected, label) in [
+    for (query, extension, selected, expected, label) in [
         (
             "match",
             None,
             &[0, 2][..],
-            &[1, 2][..],
             &[0][..],
-            "Убрать выделенные (1)",
+            "Убрать выделенные (1) · Delete",
         ),
         (
             "match",
             None,
-            &[2][..],
             &[1, 2][..],
             &[1][..],
-            "Убрать отмеченные (1)",
+            "Убрать выделенные (1) · Delete",
         ),
         (
             "",
             Some(".txt"),
-            &[][..],
             &[][..],
             &[0, 1][..],
             "Убрать найденные (2)",
@@ -469,10 +550,7 @@ fn queue_toolbar_removes_only_visible_selected_rows_or_filter_matches() {
                 .unwrap()
                 .unwrap()
         });
-        queue.highlighted = highlighted.iter().map(|&index| ids[index]).collect();
-        for &index in checked {
-            queue.set_checked(ids[index], true);
-        }
+        queue.replace_selection(selected.iter().map(|&index| ids[index]));
         queue.filter.query = query.into();
         if let Some(extension) = extension {
             queue.filter.extensions = HashSet::from([extension.into()]);
@@ -515,6 +593,50 @@ fn queue_toolbar_removes_only_visible_selected_rows_or_filter_matches() {
             );
             assert_eq!(std::fs::read(&paths[index]).unwrap(), b"example");
         }
+    }
+
+    let key = |key, pressed| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    desktop.app.queue.clear();
+    desktop.app.queue.filter.reset();
+    for path in &paths {
+        desktop
+            .app
+            .queue
+            .append(multifora_platform::metadata::read_file_item(path, true).unwrap())
+            .unwrap();
+    }
+    desktop.app.queue.filter.query = "match".into();
+    desktop.refresh();
+    assert_eq!(desktop.queue_view_ids().len(), 2);
+    assert!(desktop.app.queue.rows().iter().all(|row| !row.checked));
+    let ids: HashSet<_> = desktop.app.queue.rows().iter().map(|row| row.id).collect();
+    assert_eq!(ids.len(), 3);
+    render(&mut desktop, vec![key(egui::Key::Escape, true)]);
+    assert!(matches!(&desktop.dialog, Some(Dialog::Remove(rows, false, false)) if *rows == ids));
+    render(
+        &mut desktop,
+        vec![key(egui::Key::Escape, false), key(egui::Key::Escape, true)],
+    );
+    assert!(desktop.dialog.is_none());
+    assert_eq!(desktop.app.queue.rows().len(), ids.len());
+    render(
+        &mut desktop,
+        vec![key(egui::Key::Escape, false), key(egui::Key::Escape, true)],
+    );
+    render(
+        &mut desktop,
+        vec![key(egui::Key::Enter, false), key(egui::Key::Enter, true)],
+    );
+    assert!(desktop.dialog.is_none());
+    assert!(desktop.app.queue.rows().is_empty());
+    for path in &paths {
+        assert_eq!(std::fs::read(path).unwrap(), b"example");
     }
 }
 
@@ -573,7 +695,7 @@ fn queue_toolbar_buttons_fit_at_minimum_window_width() {
             .and_then(|(_, node)| node.bounds())
             .unwrap_or_else(|| panic!("Missing control: {label}"))
     };
-    let clear = bounds(&nodes, "Убрать все (64)");
+    let clear = bounds(&nodes, "Убрать все (64) · Esc");
     let filters = bounds(&nodes, "Фильтры");
     assert!(!nodes
         .iter()

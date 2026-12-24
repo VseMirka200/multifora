@@ -11,6 +11,22 @@ use super::{Desktop, Dialog};
 
 impl Desktop {
     pub(super) fn confirm(&mut self, prepared: PreparedOperation, mut message: String) {
+        let word_to_pdf = matches!(
+            &prepared.request,
+            OperationRequest::Convert(request) if request.target_format == Format::Pdf
+        ) && prepared.files.iter().any(|file| {
+            matches!(
+                Format::from_path(&file.path),
+                Some(Format::Doc | Format::Docx)
+            )
+        });
+        if self.app.settings.skip_operation_confirmations && !word_to_pdf {
+            if let Err(error) = self.app.start(prepared) {
+                self.error(error);
+            }
+            return;
+        }
+
         let pdf_to_word = matches!(
             &prepared.request,
             OperationRequest::Convert(request) if request.target_format == Format::Docx
@@ -23,16 +39,24 @@ impl Desktop {
                 "\n\nПри преобразовании PDF в Word оформление может измениться. Проверьте текст, таблицы и расположение изображений после конвертации.",
             );
         }
-        if !pdf_to_word && !prepared.changes_sources() && self.app.settings.skip_copy_confirmations
-        {
-            if let Err(error) = self.app.start(prepared) {
-                self.error(error);
+        let (title, action) = match &prepared.request {
+            OperationRequest::Rename(_) => {
+                ("Подтверждение переименования", "Переименовать (Enter)")
             }
-        } else {
-            match ConfirmedOperation::capture(prepared) {
-                Ok(operation) => self.dialog = Some(Dialog::Confirm(Some(operation), message)),
-                Err(error) => self.error(error),
+            OperationRequest::Convert(_) => ("Подтверждение конвертации", "Конвертировать (Enter)"),
+            OperationRequest::Compress(_) => ("Подтверждение сжатия", "Сжать (Enter)"),
+            OperationRequest::Merge(_) => ("Подтверждение объединения", "Объединить (Enter)"),
+        };
+        match ConfirmedOperation::capture(prepared) {
+            Ok(operation) => {
+                self.dialog = Some(Dialog::Confirm {
+                    operation: Some(operation),
+                    title,
+                    action,
+                    message,
+                });
             }
+            Err(error) => self.error(error),
         }
     }
     pub(super) fn launch(&mut self) {
@@ -50,7 +74,7 @@ impl Desktop {
                 }
                 let request = self.preview.request.clone().expect("validated preview");
                 let message = format!(
-                    "Изменятся имена {} файлов или папок в их исходных папках.",
+                    "Имена файлов и папок изменятся на диске.\nОбъектов для переименования: {}.",
                     request.pairs.len()
                 );
                 self.confirm(
@@ -102,9 +126,13 @@ impl Desktop {
                     };
                     req.output_dir = folder;
                 }
+                let target = req.target_format.label();
                 match self.app.prepare_conversion(req) {
                     Ok(p) => {
-                        let message = format!("Конвертировать файлов: {}?", p.files.len());
+                        let message = format!(
+                            "Файлов для конвертации: {}.\nФормат результата: {target}.\nИсходные файлы сохранятся.",
+                            p.files.len()
+                        );
                         self.confirm(p, message);
                     }
                     Err(error) => self.error(error),
@@ -113,12 +141,12 @@ impl Desktop {
             Page::Compress => match self.app.prepare_compression(self.compression()) {
                 Ok(p) => {
                     let message = format!(
-                        "Сжать файлов: {}?{}",
+                        "Файлов для сжатия: {}.\n{}",
                         p.files.len(),
                         if p.changes_sources() {
-                            "\nИсходные файлы будут заменены только меньшими результатами."
+                            "Исходный файл будет заменён, только если результат окажется меньше."
                         } else {
-                            ""
+                            "Сжатые копии сохранятся отдельно. Исходные файлы сохранятся."
                         }
                     );
                     self.confirm(p, message);
@@ -167,7 +195,8 @@ impl Desktop {
                         match plan.request(path) {
                             Ok(request) => {
                                 let message = format!(
-                                    "Объединить документы в {}?\n{}",
+                                    "Документов для объединения: {}.\nБудет создан файл {}. Исходные документы сохранятся.\n{}",
+                                    files.len(),
                                     request.output_format.id().to_uppercase(),
                                     request.output_path.display()
                                 );

@@ -33,16 +33,15 @@ fn names(queue: &Queue) -> Vec<String> {
         .collect()
 }
 
-// Проверяет, что фильтр сохраняет отметки скрытых строк независимо от подсветки.
+// Проверяет, что фильтр сохраняет выделение скрытых строк.
 #[test]
-fn filters_keep_hidden_checks_and_highlights_independent() {
+fn filters_keep_hidden_selection() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut queue = Queue::default();
     let a = add(&mut queue, dir.path(), "Straße02.pdf");
     let b = add(&mut queue, dir.path(), "photo.jpg");
     let c = add(&mut queue, dir.path(), "report10.pdf");
     queue.set_checked(b, true);
-    queue.highlighted.insert(a);
     queue.filter.page = Page::Convert;
     queue.filter.category = Some(Category::Document);
     queue.filter.source = Some(Format::Pdf);
@@ -66,7 +65,6 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
         counts.total_bytes - counts.checked_bytes,
         queue.row(b).unwrap().item.size
     );
-    assert_eq!(queue.highlighted, HashSet::from([a]));
     queue.filter.query = "STRASSE".into();
     assert_eq!(queue.visible_ids(true), vec![a]);
     queue.filter.types.remove(&FileType::Document);

@@ -1,4 +1,4 @@
-//! Панель очереди, поиск, фильтры и действия над отмеченными строками.
+//! Панель очереди, поиск, фильтры и действия над выделенными строками.
 
 use super::{theme, Desktop, Dialog};
 use eframe::egui::{self, RichText, Vec2};
@@ -14,13 +14,11 @@ fn filter_options<T: Eq + std::hash::Hash + Clone>(
     let choices: Vec<_> = choices.into_iter().collect();
     theme::field_label(ui, title);
     let mut changed = false;
-    if theme::icon_button(ui, theme::Icon::ClearSelection, "Снять все отметки").clicked()
-    {
+    if ui.add(theme::text_button("Снять все отметки")).clicked() {
         selected.clear();
         changed = true;
     }
-    if theme::icon_button(ui, theme::Icon::SelectAll, "Вернуть все отметки").clicked()
-    {
+    if ui.add(theme::text_button("Вернуть все отметки")).clicked() {
         selected.extend(choices.iter().map(|(value, _)| value.clone()));
         changed = true;
     }
@@ -39,21 +37,17 @@ fn filter_options<T: Eq + std::hash::Hash + Clone>(
     changed
 }
 
+fn remove_selected_label(count: usize) -> String {
+    format!("Убрать выделенные ({count}) · Delete")
+}
+
 impl Desktop {
     pub(in crate::desktop) fn queue_toolbar(&mut self, ui: &mut egui::Ui) {
         const FILTER_WIDTH: f32 = 108.0;
         ui.horizontal(|ui| {
             let total = self.app.queue.rows().len();
             let filter_active = self.app.queue.filter.is_active();
-            let remove_width = [
-                "Убрать выделенные",
-                "Убрать отмеченные",
-                "Убрать найденные",
-                "Убрать все",
-            ]
-            .into_iter()
-            .map(|label| theme::icon_button_width(ui, &format!("{label} ({total})")))
-            .fold(0.0, f32::max);
+            let remove_width = theme::button_width(ui, &remove_selected_label(total));
             let reset_width = 88.0;
             let count_width = ui.fonts_mut(|fonts| {
                 fonts
@@ -91,8 +85,10 @@ impl Desktop {
             );
             self.dirty |= search.changed();
 
-            let filters = ui.add(theme::popup_button(ui, "Фильтры".into(), FILTER_WIDTH));
-            theme::paint_popup_indicator(ui, &filters);
+            let filters = ui.add_sized(
+                [FILTER_WIDTH, theme::CONTROL],
+                theme::text_button("Фильтры"),
+            );
             self.queue_filters(ui, &filters);
 
             let mut visible = self.queue_view_ids();
@@ -115,25 +111,24 @@ impl Desktop {
                 }
             }
 
-            let (mut label, mut ids) = self.removal_selection(&visible);
-            if ids.is_empty() && !visible.is_empty() {
-                label = if self.app.queue.filter.is_active() || visible.len() < total {
-                    "Убрать найденные"
-                } else {
-                    "Убрать все"
-                };
-                ids.extend(visible);
-            }
-            let label = if ids.is_empty() {
+            let mut ids = self.visible_selection(&visible);
+            let label = if !ids.is_empty() {
+                remove_selected_label(ids.len())
+            } else if visible.is_empty() {
                 "Убрать из списка".to_owned()
             } else {
-                format!("{label} ({})", ids.len())
+                let count = visible.len();
+                ids.extend(visible);
+                if self.app.queue.filter.is_active() || count < total {
+                    format!("Убрать найденные ({count})")
+                } else {
+                    format!("Убрать все ({count}) · Esc")
+                }
             };
             if ui
                 .add_enabled(
                     !ids.is_empty() && !self.app.busy(),
-                    theme::icon_text_button(ui, theme::Icon::Remove, label)
-                        .min_size(Vec2::new(remove_width, theme::CONTROL)),
+                    theme::text_button(label).min_size(Vec2::new(remove_width, theme::CONTROL)),
                 )
                 .clicked()
             {
