@@ -56,6 +56,31 @@ fn click(target: NodeId) -> Vec<egui::Event> {
     vec![request(target, Action::Click)]
 }
 
+#[test]
+fn rule_drafts_survive_switching_and_reopening_the_editor() {
+    let mut editor = RenameEditor::restore(None);
+    editor.select_rule("Добавить текст");
+    editor.data.insert("text".into(), json!("Фото — "));
+    editor.select_rule("Заменить текст другим");
+    editor.data.insert("find".into(), json!("Старый"));
+    editor.data.insert("replace".into(), json!("Новый"));
+    editor.select_rule("Добавить текст");
+    assert_eq!(editor.data["text"], "Фото — ");
+
+    let mut reopened = RenameEditor::restore(Some(&editor.session()));
+    assert_eq!(reopened.data["text"], "Фото — ");
+    reopened.select_rule("Заменить текст другим");
+    assert_eq!(reopened.data["find"], "Старый");
+    assert_eq!(reopened.data["replace"], "Новый");
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let (nodes, _) = frame(&ctx, &mut reopened, vec![]);
+    assert!(nodes
+        .iter()
+        .all(|(_, node)| node.label() != Some("Шаблоны")));
+}
+
 // Проверяет, что поле нумерации сообщает об изменении только после правки значения.
 #[test]
 fn reports_changes_only_when_the_numbering_value_is_edited() {
@@ -201,8 +226,8 @@ fn numbering_controls_follow_the_selected_mode() {
     assert!(rule.x1 < mode_label.x0);
     assert_eq!(rule.y0, mode_label.y0);
     assert_eq!(rule.y0, separator.y0);
-    let [start, step, digits] =
-        ["Начало", "Шаг", "Цифры"].map(|label| control(&nodes, label).1.bounds().unwrap());
+    let [start, step, digits] = ["Первый номер", "Шаг", "Количество цифр"]
+        .map(|label| control(&nodes, label).1.bounds().unwrap());
     assert_eq!(start.x0, mode_label.x0);
     assert!(separator.y1 < start.y0);
     for (left, right) in [(start, step), (step, digits)] {
@@ -216,7 +241,7 @@ fn numbering_controls_follow_the_selected_mode() {
     assert!(nodes.iter().all(|(_, node)| {
         !matches!(
             node.label(),
-            Some("Увеличить «Начало»" | "Уменьшить «Начало»")
+            Some("Увеличить «Первый номер»" | "Уменьшить «Первый номер»")
         )
     }));
     frame(
@@ -253,6 +278,8 @@ fn numbering_field_keeps_its_size_when_editing() {
     let edited = nodes.iter().find(|(node_id, _)| node_id == id).unwrap();
     assert_eq!(edited.1.value(), Some("3"));
     assert_eq!(edited.1.bounds(), Some(bounds));
+    let caret = output.platform_output.ime.unwrap().cursor_rect;
+    assert!((f64::from(caret.center().y) - (bounds.y0 + bounds.y1) / 2.0).abs() <= 1.5);
     let field_rect = egui::Rect::from_min_max(
         egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
         egui::pos2(bounds.x1 as f32, bounds.y1 as f32),

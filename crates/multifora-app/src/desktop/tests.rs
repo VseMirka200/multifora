@@ -143,16 +143,19 @@ fn desktop_text_fields_accept_unicode_paste() {
             |ctx| ctx.root_ui(|ui| eframe::App::ui(desktop, ui, &mut frame)),
         );
         output.textures_delta.clear();
-        output.platform_output.accesskit_update.unwrap().nodes
+        (
+            output.platform_output.accesskit_update.unwrap().nodes,
+            output.platform_output.ime,
+        )
     };
     let mut check_paste = |desktop: &mut Desktop, initial: &str| {
         render(desktop, vec![]);
-        let nodes = render(desktop, vec![]);
-        let (id, _) = nodes
+        let (nodes, _) = render(desktop, vec![]);
+        let (id, field) = nodes
             .iter()
             .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some(initial))
             .unwrap_or_else(|| panic!("Missing text field with value {initial:?}"));
-        render(
+        let (_, ime) = render(
             desktop,
             vec![egui::Event::AccessKitActionRequest(ActionRequest {
                 action: Action::Focus,
@@ -161,7 +164,17 @@ fn desktop_text_fields_accept_unicode_paste() {
                 data: None,
             })],
         );
-        let nodes = render(desktop, vec![egui::Event::Paste("—Жé😀".into())]);
+        let bounds = field.bounds().unwrap();
+        let caret = ime.unwrap().cursor_rect;
+        assert!(
+            (bounds.y1 - bounds.y0 - f64::from(theme::CONTROL)).abs() <= 1.0,
+            "{initial}: {bounds:?}"
+        );
+        assert!(
+            (f64::from(caret.center().y) - (bounds.y0 + bounds.y1) / 2.0).abs() <= 1.5,
+            "{initial}: {caret:?} in {bounds:?}"
+        );
+        let (nodes, _) = render(desktop, vec![egui::Event::Paste("—Жé😀".into())]);
         let edited = nodes.iter().find(|(node_id, _)| node_id == id).unwrap();
         assert_eq!(edited.1.value().unwrap(), format!("{initial}—Жé😀"));
     };
@@ -188,11 +201,13 @@ fn desktop_text_fields_accept_unicode_paste() {
     ));
     check_paste(&mut desktop, "file");
     desktop.dialog = None;
+    desktop.app.queue.filter.page = Page::Rename;
     desktop.rename.rule = multifora_core::templates::CUSTOM_RENAME_RULE.into();
     desktop
         .rename
         .data
         .insert("template".into(), "{name}".into());
+    check_paste(&mut desktop, "{name}");
     desktop.library.begin_save(&desktop.rename, &desktop.app);
     check_paste(&mut desktop, "Мой шаблон 1");
 }
@@ -541,10 +556,10 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
     let mut frame = eframe::Frame::_new_kittest();
 
     for (page, action) in [
-        (Page::Rename, "Переименовать (Enter)"),
-        (Page::Convert, "Конвертировать (Enter)"),
-        (Page::Compress, "Сжать файлы (Enter)"),
-        (Page::Merge, "Объединить (Enter)"),
+        (Page::Rename, "Переименовать"),
+        (Page::Convert, "Конвертировать"),
+        (Page::Compress, "Сжать файлы"),
+        (Page::Merge, "Объединить"),
     ] {
         desktop.set_page(page);
         let mut input = egui::RawInput {
@@ -608,7 +623,12 @@ fn empty_operation_pages_keep_the_queue_and_actions_visible() {
         };
         let add = bounds("Добавить файлы");
         let launch = bounds(action);
-        let details = bounds("Подробности (Ctrl+3)");
+        let details = bounds("Подробности");
+        if page == Page::Rename {
+            let reason = bounds("Добавьте файлы или папки.");
+            assert!(reason.x1 <= launch.x0);
+            assert!(bounds("Правило").y1 <= heading.y0);
+        }
         assert!(add.y1 < details.y0 && details.y1 <= 550.0);
         assert!(heading.y1 < add.y0 && add.y1 < launch.y0);
         assert!(nodes.iter().all(
@@ -784,7 +804,7 @@ fn last_result_is_hidden_in_settings_and_help() {
         let nodes = output.platform_output.accesskit_update.unwrap().nodes;
         let details_visible = nodes
             .iter()
-            .any(|(_, node)| node.label().or_else(|| node.value()) == Some("Подробности (Ctrl+3)"));
+            .any(|(_, node)| node.label().or_else(|| node.value()) == Some("Подробности"));
         assert_eq!(details_visible, !settings && !help);
         assert!(nodes.iter().all(|(_, node)| node
             .label()

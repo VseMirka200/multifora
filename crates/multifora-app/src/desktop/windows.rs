@@ -1,6 +1,10 @@
 use eframe::egui::{self, Align, Layout, RichText};
 
-use super::{results, theme, Desktop};
+use super::{
+    results,
+    theme::{self, ButtonHint},
+    Desktop,
+};
 
 impl Desktop {
     pub(super) fn supplemental_windows(&mut self, ctx: &egui::Context) {
@@ -55,14 +59,17 @@ impl Desktop {
                         export = ui
                             .add(theme::primary_button(
                                 self.palette,
-                                "Сохранить журнал (S)",
+                                "Сохранить журнал",
                                 ui.is_enabled(),
                             ))
+                            .shortcut_hint("Сохранить журнал операций в текстовый файл.", "S")
                             .clicked()
                             || ui.input(|input| {
                                 !input.modifiers.command && input.key_pressed(egui::Key::S)
                             });
-                        ui.button("Закрыть (Esc)").clicked()
+                        ui.button("Закрыть")
+                            .shortcut_hint("Закрыть журнал операций.", "Esc")
+                            .clicked()
                     })
                     .inner
                 },
@@ -98,7 +105,7 @@ impl Desktop {
                                 &mut self.result_technical,
                                 "Технические подробности",
                             ));
-                            if ui.button("Копировать").clicked() {
+                            if ui.button("Копировать").hint("Скопировать отчёт об операции в буфер обмена.").clicked() {
                                 ctx.copy_text(format!("{result:#?}"));
                             }
                             if ui
@@ -109,6 +116,7 @@ impl Desktop {
                                         && !self.app.busy(),
                                     egui::Button::new("Повторить"),
                                 )
+                                .hint("Повторить обработку файлов, для которых операция завершилась ошибкой.")
                                 .clicked()
                             {
                                 retry = true;

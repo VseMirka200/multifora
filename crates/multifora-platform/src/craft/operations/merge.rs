@@ -1,7 +1,7 @@
 //! Проверка плана и сборка PDF или DOCX из выбранных документов.
 
 use super::{
-    super::{CraftOperation, CraftRunner},
+    super::{validate_docx_package, CraftOperation, CraftRunner},
     invalid, name, Operations,
 };
 use crate::{
@@ -34,6 +34,13 @@ impl<R: CraftRunner> Operations<'_, R> {
 
     pub(super) fn merge(&mut self, req: &MergeRequest, files: &[OperationFile]) -> io::Result<()> {
         self.validate_merge(req, files)?;
+        for item in files
+            .iter()
+            .filter(|item| Format::Docx.matches_path(&item.path))
+        {
+            self.cancel.checkpoint()?;
+            validate_docx_package(&item.path)?;
+        }
         let dest = absolute_path(&req.output_path)?;
         let key = normalized_path_key(&dest)?;
         for item in files {

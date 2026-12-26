@@ -13,6 +13,7 @@ pub const TAB_IDS: [&str; 5] = ["home", "rename", "convert", "compress", "merge"
 pub struct SavedSettings {
     pub auto_clear_enabled: bool,
     pub disable_warning_dialogs: bool,
+    pub disable_button_hints: bool,
     pub skip_copy_confirmations: bool,
     pub skip_operation_confirmations: bool,
     pub windows_context_menu: bool,
@@ -197,6 +198,7 @@ pub fn normalize_settings(data: &Map<String, Value>) -> SavedSettings {
         auto_clear_enabled,
         auto_clear_by_operation,
         disable_warning_dialogs: truth(get("disable_warning_dialogs")),
+        disable_button_hints: get("disable_button_hints") == &Value::Bool(true),
         skip_copy_confirmations: get("skip_copy_confirmations") == &Value::Bool(true),
         skip_operation_confirmations: get("skip_operation_confirmations") == &Value::Bool(true),
         windows_context_menu: truth(get("windows_context_menu")),
@@ -268,6 +270,9 @@ impl SavedSettings {
         if self.skip_operation_confirmations {
             settings["skip_operation_confirmations"] = Value::Bool(true);
         }
+        if self.disable_button_hints {
+            settings["disable_button_hints"] = Value::Bool(true);
+        }
         settings
     }
 
@@ -276,6 +281,7 @@ impl SavedSettings {
         let mut result = previous.clone();
         result.remove("auto_check_updates");
         result.remove("skip_operation_confirmations");
+        result.remove("disable_button_hints");
         let Value::Object(mut values) = self.normalized_json() else {
             unreachable!("normalized settings are an object")
         };

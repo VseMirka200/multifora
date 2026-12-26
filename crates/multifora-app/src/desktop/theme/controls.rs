@@ -6,7 +6,7 @@ use super::{
     Palette, CARD_INSET, CHECKBOX_SIZE, CONTROL, DIALOG_INSET, GAP, ICON_SIZE, SWITCH_HEIGHT,
     SWITCH_WIDTH,
 };
-use eframe::egui::{self, Color32, CornerRadius, Stroke, Vec2};
+use eframe::egui::{self, AtomExt, Color32, CornerRadius, Stroke, Vec2};
 
 pub fn card(p: Palette) -> egui::Frame {
     egui::Frame::new()
@@ -87,9 +87,53 @@ pub fn centered_button(
     .inner
 }
 
+pub fn text_input(text: &mut dyn egui::TextBuffer, width: f32) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text)
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(super::INPUT_MARGIN)
+        .desired_width(width)
+        .min_size(egui::vec2(0.0, CONTROL))
+}
+
 pub fn text_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     let text: egui::WidgetText = text.into();
     egui::Button::new(text).min_size(Vec2::new(0.0, CONTROL))
+}
+
+const BUTTON_HINTS_DISABLED: &str = "button_hints_disabled";
+
+pub fn set_button_hints_disabled(ctx: &egui::Context, disabled: bool) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(BUTTON_HINTS_DISABLED), disabled));
+}
+
+pub fn button_hints_disabled(ctx: &egui::Context) -> bool {
+    ctx.data(|data| {
+        data.get_temp(egui::Id::unique(BUTTON_HINTS_DISABLED))
+            .unwrap_or(false)
+    })
+}
+
+pub trait ButtonHint {
+    fn hint(self, description: impl Into<egui::WidgetText>) -> Self;
+
+    fn shortcut_hint(self, description: &str, keys: &str) -> Self
+    where
+        Self: Sized,
+    {
+        self.hint(format!("{description}\n({keys})"))
+    }
+}
+
+impl ButtonHint for egui::Response {
+    fn hint(self, description: impl Into<egui::WidgetText>) -> Self {
+        if button_hints_disabled(&self.ctx) {
+            self
+        } else if self.enabled() {
+            self.on_hover_text(description)
+        } else {
+            self.on_disabled_hover_text(description)
+        }
+    }
 }
 
 pub fn update_check_button(ui: &mut egui::Ui, enabled: bool, checking: bool) -> egui::Response {
@@ -102,6 +146,7 @@ pub fn update_check_button(ui: &mut egui::Ui, enabled: bool, checking: bool) -> 
         enabled && !checking,
         text_button(egui::RichText::new(label).small()),
     )
+    .hint("Проверить, доступна ли новая версия.")
 }
 
 pub fn button_width(ui: &egui::Ui, text: &str) -> f32 {
@@ -128,18 +173,36 @@ pub fn combo_box(id: &str, width: f32) -> egui::ComboBox<'_> {
     egui::ComboBox::from_id_salt(id)
         .width(width)
         .wrap_mode(egui::TextWrapMode::Truncate)
-        .icon(|_, _, _, _| {})
+        .icon(|ui, rect, visuals, _| {
+            paint_dropdown_arrow(ui, rect.center(), visuals.fg_stroke.color);
+        })
 }
 
-pub fn segmented(ui: &mut egui::Ui, options: &[&str], selected: usize) -> Option<usize> {
-    segmented_with_tooltips(ui, options, selected, &[])
+pub fn dropdown_button(label: &'static str) -> egui::Button<'static> {
+    let arrow = egui::Atom::paint(Vec2::splat(14.0), |ui, args| {
+        paint_dropdown_arrow(ui, args.rect.center(), ui.visuals().text_color());
+    })
+    .atom_grow(true)
+    .atom_align(egui::Align2::RIGHT_CENTER);
+    egui::Button::new((label, arrow)).min_size(Vec2::new(0.0, CONTROL))
+}
+
+fn paint_dropdown_arrow(ui: &egui::Ui, center: egui::Pos2, color: Color32) {
+    ui.painter().add(egui::Shape::line(
+        vec![
+            center + egui::vec2(-4.0, -2.0),
+            center + egui::vec2(0.0, 2.0),
+            center + egui::vec2(4.0, -2.0),
+        ],
+        Stroke::new(1.5, color),
+    ));
 }
 
 pub fn segmented_with_tooltips(
     ui: &mut egui::Ui,
     options: &[&str],
     selected: usize,
-    tooltips: &[String],
+    tooltips: &[impl AsRef<str>],
 ) -> Option<usize> {
     let palette = Palette::new(!ui.visuals().dark_mode);
     let border = Stroke::new(1.0, palette.border);
@@ -166,7 +229,7 @@ pub fn segmented_with_tooltips(
                 .frame(false);
             let response = ui.add_sized([width, CONTROL], button);
             if let Some(tooltip) = tooltips.get(index) {
-                response.clone().on_hover_text(tooltip);
+                response.clone().hint(tooltip.as_ref());
             }
             if active {
                 target = Some(response.rect.shrink(2.0));

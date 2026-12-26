@@ -32,6 +32,45 @@ impl Task {
 }
 
 impl Desktop {
+    pub(in crate::desktop) fn rename_block_reason(&self) -> String {
+        if self.app.busy() {
+            return "Дождитесь завершения текущей задачи.".into();
+        }
+        if self.app.queue.rows().is_empty() {
+            return "Добавьте файлы или папки.".into();
+        }
+        if self.app.queue.selected_rows(true, false).0.is_empty() {
+            return "Покажите или выделите файлы в очереди.".into();
+        }
+        if self.rename_preview_task.busy() {
+            return "Обновляется предпросмотр переименования.".into();
+        }
+        if let Some(error) = &self.preview.error {
+            return error.clone();
+        }
+        if self.preview.issues.iter().any(|issue| issue.blocking()) {
+            return "Исправьте недопустимые имена в столбце «Статус».".into();
+        }
+        let missing_text = match self.rename.rule.as_str() {
+            "Добавить текст" => {
+                Some(("text", "Введите текст, который нужно добавить."))
+            }
+            "Удалить определенный текст" => {
+                Some(("remove_text", "Введите текст, который нужно удалить."))
+            }
+            "Заменить текст другим" => {
+                Some(("find", "Введите текст, который нужно найти."))
+            }
+            _ => None,
+        };
+        if let Some((field, message)) = missing_text {
+            if self.rename.data[field].as_str().is_none_or(str::is_empty) {
+                return message.into();
+            }
+        }
+        "Выбранное правило не меняет имена.".into()
+    }
+
     pub(in crate::desktop) fn refresh_rename_preview(&mut self) {
         if self.rename_preview_task.busy() {
             self.rename_preview_task.obsolete = true;

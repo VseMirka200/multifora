@@ -77,7 +77,6 @@ pub struct Desktop {
     result_paths: Option<Vec<PathBuf>>,
     result_technical: bool,
     progress_window: progress::ProgressWindow,
-    collapsed: bool,
     dirty: bool,
     selection_anchor: Option<QueueId>,
     queue_gestures: queue::QueueGestures,
@@ -104,6 +103,7 @@ impl Desktop {
     ) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         theme::install_fonts(&cc.egui_ctx);
+        theme::set_button_hints_disabled(&cc.egui_ctx, app.settings.disable_button_hints);
         let palette = theme::apply(&cc.egui_ctx, &app.settings.theme_mode);
         let rename = RenameEditor::restore(app.settings.template_session.as_ref());
         if app.queue.filter.page == Page::Home {
@@ -161,7 +161,6 @@ impl Desktop {
             result_paths: None,
             result_technical: false,
             progress_window: progress::ProgressWindow::default(),
-            collapsed: false,
             dirty: true,
             selection_anchor: None,
             queue_gestures: queue::QueueGestures::default(),

@@ -680,15 +680,33 @@ fn merge_rechecks_stamps_after_cli_and_preserves_input() {
     let pdf = input(dir.path(), "first.pdf");
     let docx = input(dir.path(), "second.docx");
     let output = dir.path().join("merged.pdf");
-    let request = OperationRequest::Merge(MergeRequest {
-        output_format: MergeFormat::Pdf,
-        output_path: output.clone(),
-        page_order: vec![(0, 0), (1, 0)],
-        source_stamps: vec![file_stamp(&pdf).unwrap(), file_stamp(&docx).unwrap()],
-    });
+    let request = || {
+        OperationRequest::Merge(MergeRequest {
+            output_format: MergeFormat::Pdf,
+            output_path: output.clone(),
+            page_order: vec![(0, 0), (1, 0)],
+            source_stamps: vec![file_stamp(&pdf).unwrap(), file_stamp(&docx).unwrap()],
+        })
+    };
     let sources = [item(&pdf), item(&docx)];
     let cancel = Cancellation::default();
     let mut bridge = CraftBridge::new(Recorder::default());
+    let invalid_docx = run_craft(&mut bridge, &request(), &sources, &cancel, &mut |_| {});
+    assert_eq!(invalid_docx.outcome(), Outcome::Failed);
+    assert!(invalid_docx.errors[0]
+        .message
+        .contains("«second.docx» как DOCX"));
+    assert!(bridge.runner.calls.is_empty());
+    assert!(!output.exists());
+
+    let mut package = zip::ZipWriter::new(fs::File::create(&docx).unwrap());
+    for name in ["[Content_Types].xml", "_rels/.rels"] {
+        package
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+    }
+    package.finish().unwrap();
+    let request = request();
     let result = run_craft(&mut bridge, &request, &sources, &cancel, &mut |_| {});
     assert_eq!(result.new_files.len(), 1);
     assert_eq!(fs::read(&pdf).unwrap(), b"source");

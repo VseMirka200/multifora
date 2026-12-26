@@ -1,5 +1,6 @@
 //! Поиск локальных движков ArtCraft и типизированные команды.
 mod bridge;
+mod document;
 mod frames;
 mod install;
 mod locator;
@@ -8,6 +9,7 @@ mod process;
 mod releases;
 
 pub use bridge::{CraftBridge, CraftOperation, CraftResult};
+pub use document::{validate_docx_package, InvalidDocx};
 pub use locator::{find_cli, EngineLocator, EngineRelease, Installation, ENGINES};
 pub use process::{execute_cli, CliOutput, CraftRunner, InstalledRunner};
 

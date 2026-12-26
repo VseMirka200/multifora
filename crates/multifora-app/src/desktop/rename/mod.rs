@@ -5,6 +5,7 @@ pub(super) mod library;
 pub(super) mod preview;
 
 use super::theme;
+use super::theme::ButtonHint;
 use eframe::egui::{self, TextBuffer};
 use fields::{choice_buttons, date, number, text};
 use multifora_core::{
@@ -12,6 +13,7 @@ use multifora_core::{
     templates::{DateChoice, RenameRule, CUSTOM_RENAME_RULE, NUMBERING_MODES, RENAME_RULES},
 };
 use serde_json::{json, Map, Value};
+use std::mem;
 
 pub enum TemplateAction {
     Save,
@@ -30,6 +32,8 @@ pub struct RenameEditor {
     pub rule: String,
     pub data: Map<String, Value>,
     numbering_values: [Option<[i64; 3]>; 3],
+    rule_drafts: Map<String, Value>,
+    session_fields: Map<String, Value>,
 }
 impl RenameEditor {
     /// Восстанавливает параметры с учётом прежних имён правил.
@@ -47,20 +51,57 @@ impl RenameEditor {
         if !RENAME_RULES.contains(&rule.as_str()) {
             rule = RENAME_RULES[0].into();
         }
+        let mut session_fields = session.cloned().unwrap_or_default();
+        session_fields.remove("selected_template");
+        session_fields.remove("template_data");
+        let rule_drafts = session_fields
+            .remove("rule_drafts")
+            .and_then(|value| value.as_object().cloned())
+            .unwrap_or_default();
+        let numbering_values = session_fields
+            .remove("numbering_values")
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
         let mut editor = Self {
             data: default_rename_data(&rule),
             rule,
-            numbering_values: [None; 3],
+            numbering_values,
+            rule_drafts,
+            session_fields,
         };
         editor.data.extend(data);
         editor
     }
     /// Собирает поля сессии для сохранения в профиле.
     pub fn session(&self) -> Map<String, Value> {
-        Map::from_iter([
-            ("selected_template".into(), json!(self.rule)),
-            ("template_data".into(), Value::Object(self.data.clone())),
-        ])
+        let mut session = self.session_fields.clone();
+        session.insert("selected_template".into(), json!(self.rule));
+        session.insert("template_data".into(), Value::Object(self.data.clone()));
+        if !self.rule_drafts.is_empty() {
+            session.insert(
+                "rule_drafts".into(),
+                Value::Object(self.rule_drafts.clone()),
+            );
+        }
+        if self.numbering_values.iter().any(Option::is_some) {
+            session.insert("numbering_values".into(), json!(self.numbering_values));
+        }
+        session
+    }
+
+    fn select_rule(&mut self, rule: &str) -> bool {
+        if self.rule == rule {
+            return false;
+        }
+        self.rule_drafts.insert(
+            mem::replace(&mut self.rule, rule.to_owned()),
+            Value::Object(mem::take(&mut self.data)),
+        );
+        self.data = default_rename_data(rule);
+        if let Some(Value::Object(data)) = self.rule_drafts.remove(rule) {
+            self.data.extend(data);
+        }
+        true
     }
     /// Преобразует значения редактора в правило для предпросмотра и обработки.
     pub fn typed(&self) -> Result<RenameRule, String> {
@@ -69,37 +110,26 @@ impl RenameEditor {
     pub(super) fn show(&mut self, ui: &mut egui::Ui) -> EditorResponse {
         let mut rule_changed = false;
         let mut action = None;
-        let numbering = self.rule == "Нумерация";
-        let share = if numbering { 0.32 } else { 0.275 };
-        let rule_width = (ui.available_width() * share).max(250.0);
+        const RULE_WIDTH: f32 = 250.0;
         let changed = ui
             .horizontal_top(|ui| {
                 ui.vertical(|ui| {
-                    ui.set_width(rule_width);
+                    ui.set_width(RULE_WIDTH);
                     let label = theme::field_label(ui, "Правило");
-                    egui::ComboBox::from_id_salt("rename_rule")
-                        .width(rule_width)
-                        .wrap_mode(egui::TextWrapMode::Truncate)
-                        .selected_text(&self.rule)
+                    let selected_rule = self.rule.clone();
+                    theme::combo_box("rename_rule", RULE_WIDTH)
+                        .selected_text(&selected_rule)
                         .show_ui(ui, |ui| {
                             for rule in RENAME_RULES {
-                                let selected = self.rule == rule;
-                                if ui.selectable_label(selected, rule).clicked() {
-                                    if !selected {
-                                        self.rule = rule.to_owned();
-                                        rule_changed = true;
-                                    }
+                                if ui.selectable_label(selected_rule == rule, rule).clicked() {
+                                    rule_changed = self.select_rule(rule);
                                     ui.close();
                                 }
                             }
                         })
                         .response
-                        .labelled_by(label.id);
-                    if rule_changed {
-                        self.data = default_rename_data(&self.rule);
-                        self.numbering_values = [None; 3];
-                        ui.ctx().request_repaint();
-                    }
+                        .labelled_by(label.id)
+                        .hint(selected_rule);
                 });
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
@@ -112,7 +142,7 @@ impl RenameEditor {
                         "Удалить символы" => self.position_fields(
                             ui,
                             ["С начала", "С конца"],
-                            |ui, data| number(ui, data, "count", "Символов", 1..=100, false),
+                            |ui, data| number(ui, data, "count", "Символов", 1..=100),
                         ),
                         "Удалить определенный текст" => text(
                             ui,
@@ -128,7 +158,7 @@ impl RenameEditor {
                                     find,
                                     &mut self.data,
                                     "find",
-                                    "Что заменить:",
+                                    "Найти",
                                     "старый текст",
                                     usize::MAX,
                                 );
@@ -136,7 +166,7 @@ impl RenameEditor {
                                     replace,
                                     &mut self.data,
                                     "replace",
-                                    "На что заменить:",
+                                    "Заменить на",
                                     "новый текст",
                                     usize::MAX,
                                 );
@@ -242,8 +272,16 @@ impl RenameEditor {
 
     fn numbering_mode(&mut self, ui: &mut egui::Ui) -> bool {
         let current = self.numbering_index();
-        let Some(mode) = theme::segmented(ui, &["Простая", "С префиксом", "С датой"], current)
-        else {
+        let Some(mode) = theme::segmented_with_tooltips(
+            ui,
+            &["Простая", "С префиксом", "С датой"],
+            current,
+            &[
+                "Добавить к имени порядковый номер.",
+                "Использовать префикс перед порядковым номером.",
+                "Использовать дату вместе с порядковым номером.",
+            ],
+        ) else {
             return false;
         };
         if mode != current {
@@ -274,11 +312,11 @@ impl RenameEditor {
         ui.columns_const::<3, _>(|columns| {
             let mut changed = false;
             for (ui, (key, label, range)) in columns.iter_mut().zip([
-                ("start", "Начало", 1..=9999),
+                ("start", "Первый номер", 1..=9999),
                 ("step", "Шаг", 1..=100),
-                ("digits", "Цифры", 1..=6),
+                ("digits", "Количество цифр", 1..=6),
             ]) {
-                changed |= number(ui, &mut self.data, key, label, range, true);
+                changed |= number(ui, &mut self.data, key, label, range);
             }
             changed
         })
@@ -287,9 +325,8 @@ impl RenameEditor {
     fn custom_fields(&mut self, ui: &mut egui::Ui) -> (bool, Option<TemplateAction>) {
         let mut mask = self.data["template"].as_str().unwrap_or("").to_owned();
         let label = theme::field_label(ui, "Маска имени");
-        let mut edit = egui::TextEdit::singleline(&mut mask)
+        let mut edit = theme::text_input(&mut mask, ui.available_width())
             .id_salt("rename_template_mask")
-            .min_size(egui::vec2(ui.available_width(), theme::CONTROL))
             .hint_text("Например, фото_{num:03d}_{name}")
             .show(ui);
         let response = edit.response.response.labelled_by(label.id);
@@ -302,12 +339,15 @@ impl RenameEditor {
             {
                 action = Some(TemplateAction::Save);
             }
-            let manage_button = theme::text_button("Шаблоны");
-            if theme::centered_button(manage, true, manage_button).clicked() {
+            if theme::centered_button(manage, true, theme::text_button("Шаблоны"))
+                .hint("Открыть библиотеку сохранённых шаблонов.")
+                .clicked()
+            {
                 action = Some(TemplateAction::Manage);
             }
             let insert_button = theme::text_button("Вставить поле");
-            let menu_button = theme::centered_button(insert, true, insert_button);
+            let menu_button = theme::centered_button(insert, true, insert_button)
+                .hint("Выбрать поле для вставки в маску имени.");
             field_menu(&menu_button)
         });
         if let Some(token) = token {
@@ -350,6 +390,7 @@ fn field_menu(button: &egui::Response) -> Option<String> {
                     for (label, token) in *fields {
                         if ui
                             .add(theme::text_button(format!("{label} · {token}")).frame(false))
+                            .hint(format!("Вставить поле «{label}» в маску имени."))
                             .clicked()
                         {
                             selected = Some((*token).to_owned());
@@ -366,18 +407,24 @@ fn field_menu(button: &egui::Response) -> Option<String> {
                     ("Дата съёмки (EXIF)", "exif_date"),
                 ] {
                     let button = theme::text_button(title).frame(false);
-                    egui::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-                        for format in DateChoice::ALL {
-                            if ui.button(format.example()).clicked() {
-                                let spec = format.specifier();
-                                selected = Some(if spec.is_empty() {
-                                    format!("{{{field}}}")
-                                } else {
-                                    format!("{{{field}:{spec}}}")
-                                });
+                    let (response, _) =
+                        egui::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+                            for format in DateChoice::ALL {
+                                if ui
+                                    .button(format.example())
+                                    .hint("Вставить дату в показанном формате.")
+                                    .clicked()
+                                {
+                                    let spec = format.specifier();
+                                    selected = Some(if spec.is_empty() {
+                                        format!("{{{field}}}")
+                                    } else {
+                                        format!("{{{field}:{spec}}}")
+                                    });
+                                }
                             }
-                        }
-                    });
+                        });
+                    response.hint(format!("Выбрать формат для поля «{title}»."));
                 }
             });
         if selected.is_some() {

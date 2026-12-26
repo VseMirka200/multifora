@@ -2058,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "multifora-app"
-version = "3.1.0"
+version = "3.1.4"
 dependencies = [
  "eframe",
  "egui_extras",
@@ -2074,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "multifora-core"
-version = "3.1.0"
+version = "3.1.4"
 dependencies = [
  "jiff",
  "serde_json",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "multifora-platform"
-version = "3.1.0"
+version = "3.1.4"
 dependencies = [
  "digest-io",
  "hex",

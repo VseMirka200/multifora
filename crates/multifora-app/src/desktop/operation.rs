@@ -40,12 +40,10 @@ impl Desktop {
             );
         }
         let (title, action) = match &prepared.request {
-            OperationRequest::Rename(_) => {
-                ("Подтверждение переименования", "Переименовать (Enter)")
-            }
-            OperationRequest::Convert(_) => ("Подтверждение конвертации", "Конвертировать (Enter)"),
-            OperationRequest::Compress(_) => ("Подтверждение сжатия", "Сжать (Enter)"),
-            OperationRequest::Merge(_) => ("Подтверждение объединения", "Объединить (Enter)"),
+            OperationRequest::Rename(_) => ("Подтверждение переименования", "Переименовать"),
+            OperationRequest::Convert(_) => ("Подтверждение конвертации", "Конвертировать"),
+            OperationRequest::Compress(_) => ("Подтверждение сжатия", "Сжать"),
+            OperationRequest::Merge(_) => ("Подтверждение объединения", "Объединить"),
         };
         match ConfirmedOperation::capture(prepared) {
             Ok(operation) => {
@@ -247,6 +245,12 @@ impl Desktop {
             ),
             Page::Home => ("Обработка", 0, 1),
         };
-        (label, count >= minimum && !self.app.busy(), count)
+        let source_problem =
+            self.app.queue.filter.page == Page::Merge && self.pages.source_problem().is_some();
+        (
+            label,
+            count >= minimum && !self.app.busy() && !source_problem,
+            count,
+        )
     }
 }

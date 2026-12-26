@@ -53,7 +53,7 @@ impl Desktop {
                         return;
                     }
                     let page = self.app.queue.filter.page;
-                    if !self.collapsed && !matches!(page, Page::Merge | Page::Home) {
+                    if matches!(page, Page::Rename | Page::Convert | Page::Compress) {
                         theme::card(self.palette).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));

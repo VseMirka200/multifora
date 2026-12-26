@@ -1,7 +1,10 @@
 //! Сетка страниц, фоновая загрузка и устойчивые идентификаторы страниц.
 mod preview;
 
-use super::{motion, theme};
+use super::{
+    motion,
+    theme::{self, ButtonHint},
+};
 use eframe::egui;
 use multifora_app::{
     controller::Controller,
@@ -29,7 +32,7 @@ pub struct Pages {
     requested: HashSet<PageIndex>,
     source_probe: Option<SourceProbe>,
     ready: bool,
-    error: Option<String>,
+    error: Option<std::io::Error>,
     source_error: bool,
     changed: bool,
     next_check: Instant,
@@ -85,19 +88,23 @@ impl Pages {
             self.dragging = None;
         }
         let can_retry = self.error.is_some() && !self.source_error;
-        if can_retry && ui.button("Повторить предпросмотр").clicked() {
+        if can_retry
+            && ui
+                .button("Повторить предпросмотр")
+                .hint("Заново загрузить изображения страниц.")
+                .clicked()
+        {
             self.signature = Arc::default();
             self.sync(app, true);
         }
-        if let Some(error) = &self.error {
+        if let Some(error) = self.source_problem() {
+            ui.colored_label(palette.error, error.to_string());
+        } else if let Some(error) = &self.error {
             ui.colored_label(
                 palette.error,
-                if self.source_error {
-                    error.clone()
-                } else {
-                    format!("Предпросмотр недоступен. Можно объединить документы целиком. {error}")
-                },
-            );
+                "Предпросмотр недоступен. Можно объединить документы целиком.",
+            )
+            .on_hover_text(error.to_string());
         }
         if self.changed {
             ui.colored_label(ui.visuals().warn_fg_color,"Исходные файлы изменились. Проверьте предпросмотр и заново выберите или переставьте страницы.");

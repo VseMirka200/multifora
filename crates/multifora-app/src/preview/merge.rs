@@ -5,7 +5,10 @@ use multifora_core::{
     merge::{FileStamp, PageIndex},
 };
 use multifora_platform::{
-    craft::{CraftBridge, CraftOperation, CraftRunner, EngineLocator, InstalledRunner},
+    craft::{
+        validate_docx_package, CraftBridge, CraftOperation, CraftRunner, EngineLocator,
+        InstalledRunner,
+    },
     filesystem::ScratchDir,
     metadata::file_stamp,
     worker::Cancellation,
@@ -186,22 +189,30 @@ fn render(
     cancel: &Cancellation,
     sender: &SyncSender<PreviewEvent>,
 ) -> io::Result<()> {
-    let mut bridge = preview_bridge(resources, documents)?;
+    let mut bridge = preview_bridge(resources, documents, cancel)?;
     render_documents(&mut bridge, documents, cancel, sender)
 }
 
 fn preview_bridge(
     resources: Resources,
     documents: &[Source],
+    cancel: &Cancellation,
 ) -> io::Result<CraftBridge<InstalledRunner>> {
+    let mut needs_wordcraft = false;
+    for source in documents
+        .iter()
+        .filter(|source| Format::Docx.matches_path(&source.path))
+    {
+        cancel.checkpoint()?;
+        verify(source)?;
+        validate_docx_package(&source.path)?;
+        needs_wordcraft = true;
+    }
     let locator = EngineLocator::new(resources.root.join("engines"), resources.engine_cache)?;
     // Предпросмотр использует уже установленные движки, чтобы избежать неожиданной загрузки.
     // Объединение документов по-прежнему может устанавливать движки по требованию.
     locator.require(Engine::PdfCraft)?;
-    if documents
-        .iter()
-        .any(|source| Format::Docx.matches_path(&source.path))
-    {
+    if needs_wordcraft {
         locator.require(Engine::WordCraft)?;
     }
     Ok(CraftBridge::new(InstalledRunner { locator }))
@@ -301,7 +312,7 @@ fn render_visible(
 ) -> io::Result<()> {
     const COPY_BUDGET: u64 = 2 * 1024 * 1024 * 1024;
     const PAGE_LIMIT: usize = 100_000;
-    let mut bridge = preview_bridge(resources, sources)?;
+    let mut bridge = preview_bridge(resources, sources, cancel)?;
     let mut documents = Vec::with_capacity(sources.len());
     let mut available = Vec::new();
     let mut bytes = 0_u64;
@@ -365,6 +376,25 @@ fn render_documents(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_reports_an_invalid_docx_before_looking_for_engines() {
+        use multifora_platform::craft::InvalidDocx;
+
+        let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let path = scratch.path().join("empty.docx");
+        fs::write(&path, []).unwrap();
+        let document = Source::read(&path).unwrap();
+        let resources = Resources {
+            root: scratch.path().to_owned(),
+            engine_cache: scratch.path().to_owned(),
+        };
+        let error = preview_bridge(resources, &[document], &Cancellation::default())
+            .err()
+            .expect("invalid DOCX must fail even without the engines installed");
+        assert!(error.get_ref().is_some_and(|e| e.is::<InvalidDocx>()));
+        assert!(error.to_string().contains("«empty.docx»"));
+    }
 
     #[cfg(windows)]
     // Проверяет, что исходник можно удалить, пока движок держит открытой его копию для предпросмотра.

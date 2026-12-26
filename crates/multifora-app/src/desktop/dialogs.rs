@@ -4,8 +4,8 @@ use eframe::egui;
 use multifora_app::controller::{ConfirmedOperation, FolderMode};
 use multifora_core::queue::QueueId;
 
-#[cfg(windows)]
 use super::theme;
+use super::theme::ButtonHint;
 use super::{consume_key_press, Desktop};
 
 pub(super) enum Dialog {
@@ -53,7 +53,10 @@ impl Desktop {
                 match &mut dialog {
                     Dialog::Message(_, message) => {
                         ui.label(message.as_str());
-                        if ui.button("Закрыть (Enter / Esc)").clicked()
+                        if ui
+                            .button("Закрыть")
+                            .shortcut_hint("Закрыть сообщение.", "Enter / Esc")
+                            .clicked()
                             || consume_key_press(ui.ctx(), egui::Key::Enter)
                         {
                             keep = false;
@@ -68,11 +71,32 @@ impl Desktop {
                         if *has_files {
                             ui.label("Отдельно выбранные файлы добавятся при любом варианте.");
                         }
-                        let folders = ui.button("Только выбранные папки (Enter)").clicked();
-                        let tree = ui.button("Папки и всё содержимое (2)").clicked();
-                        let contents = ui.button("Только файлы из папок (3)").clicked();
+                        let folders = ui
+                            .button("Только выбранные папки")
+                            .shortcut_hint(
+                                "Добавить выбранные папки как отдельные строки.",
+                                "Enter",
+                            )
+                            .clicked();
+                        let tree = ui
+                            .button("Папки и всё содержимое")
+                            .shortcut_hint(
+                                "Добавить папки, подпапки и поддерживаемые файлы на всех уровнях.",
+                                "2",
+                            )
+                            .clicked();
+                        let contents = ui
+                            .button("Только файлы из папок")
+                            .shortcut_hint(
+                                "Добавить поддерживаемые файлы, в том числе из подпапок.",
+                                "3",
+                            )
+                            .clicked();
                         let skip = *has_files && ui.button("Пропустить папки").clicked();
-                        let cancel = ui.button("Отмена (Esc)").clicked();
+                        let cancel = ui
+                            .button("Отмена")
+                            .shortcut_hint("Отменить добавление этого набора.", "Esc")
+                            .clicked();
                         let mode = if skip {
                             Some(FolderMode::SkipFolders)
                         } else if tree || consume_key_press(ui.ctx(), egui::Key::Num2) {
@@ -116,8 +140,14 @@ impl Desktop {
                             }
                         }
                         ui.horizontal(|ui| {
-                            let confirm = ui.button(*action).clicked();
-                            let cancel = ui.button("Отмена (Esc)").clicked();
+                            let confirm = ui
+                                .button(*action)
+                                .shortcut_hint("Подтвердить и начать операцию.", "Enter")
+                                .clicked();
+                            let cancel = ui
+                                .button("Отмена")
+                                .shortcut_hint("Закрыть окно и отменить действие.", "Esc")
+                                .clicked();
                             if cancel {
                                 keep = false;
                             } else if confirm || consume_key_press(ui.ctx(), egui::Key::Enter) {
@@ -148,8 +178,17 @@ impl Desktop {
                             }
                         }
                         ui.horizontal(|ui| {
-                            let remove = ui.button("Убрать из списка (Enter)").clicked();
-                            let cancel = ui.button("Отмена (Esc)").clicked();
+                            let remove = ui
+                                .button("Убрать из списка")
+                                .shortcut_hint(
+                                    "Убрать указанные строки с выбранными параметрами.",
+                                    "Enter",
+                                )
+                                .clicked();
+                            let cancel = ui
+                                .button("Отмена")
+                                .shortcut_hint("Закрыть окно и отменить действие.", "Esc")
+                                .clicked();
                             if cancel {
                                 keep = false;
                             } else if remove || consume_key_press(ui.ctx(), egui::Key::Enter) {
@@ -170,11 +209,18 @@ impl Desktop {
                         });
                     }
                     Dialog::ManualRename(id, name) => {
-                        ui.label("Новое имя:");
-                        ui.add(egui::TextEdit::singleline(name).return_key(None));
+                        let label = theme::field_label(ui, "Новое имя");
+                        ui.add(theme::text_input(name, ui.available_width()).return_key(None))
+                            .labelled_by(label.id);
                         ui.horizontal(|ui| {
-                            let rename = ui.button("Переименовать (Enter)").clicked();
-                            let cancel = ui.button("Отмена (Esc)").clicked();
+                            let rename = ui
+                                .button("Переименовать")
+                                .shortcut_hint("Сохранить новое имя файла или папки.", "Enter")
+                                .clicked();
+                            let cancel = ui
+                                .button("Отмена")
+                                .shortcut_hint("Закрыть окно и отменить действие.", "Esc")
+                                .clicked();
                             if cancel {
                                 keep = false;
                             } else if rename || consume_key_press(ui.ctx(), egui::Key::Enter) {
@@ -189,9 +235,21 @@ impl Desktop {
                     Dialog::Close => {
                         ui.label("Выполняется операция. Выберите действие перед закрытием.");
                         ui.horizontal(|ui| {
-                            let wait = ui.button("Дождаться завершения (Enter)").clicked();
-                            let stop = ui.button("Отменить операцию и закрыть (2)").clicked();
-                            let resume = ui.button("Продолжить работу (Esc)").clicked();
+                            let wait = ui
+                                .button("Дождаться завершения")
+                                .shortcut_hint(
+                                    "Закрыть программу после завершения операции.",
+                                    "Enter",
+                                )
+                                .clicked();
+                            let stop = ui
+                                .button("Отменить операцию и закрыть")
+                                .shortcut_hint("Остановить операцию и закрыть программу.", "2")
+                                .clicked();
+                            let resume = ui
+                                .button("Продолжить работу")
+                                .shortcut_hint("Оставить программу открытой.", "Esc")
+                                .clicked();
                             if resume {
                                 keep = false;
                             } else if stop || consume_key_press(ui.ctx(), egui::Key::Num2) {

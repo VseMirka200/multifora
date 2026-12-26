@@ -1,4 +1,7 @@
-use super::{theme, Desktop};
+use super::{
+    theme::{self, ButtonHint},
+    Desktop,
+};
 use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::engine_settings::Action;
@@ -8,8 +11,11 @@ use multifora_platform::craft::ENGINES;
 const SKIP_OPERATION_CONFIRMATIONS_LABEL: &str =
     "Пропускать подтверждения и предупреждения перед запуском";
 
-fn settings_switches(settings: &SavedSettings) -> [bool; 9] {
+const DISABLE_BUTTON_HINTS_LABEL: &str = "Отключить подсказки кнопок";
+
+fn settings_switches(settings: &SavedSettings) -> [bool; 10] {
     [
+        settings.disable_button_hints,
         settings.skip_operation_confirmations,
         settings.auto_clear_enabled,
         settings.auto_clear_for("rename"),
@@ -93,12 +99,12 @@ impl Desktop {
                 let style = theme::NavigationStyle::Sidebar;
                 theme::navigation(ui, p, style, |ui| {
                     let buttons = [
-                        (0, "Основные", theme::Icon::Settings),
-                        (1, "Очередь файлов", theme::Icon::Queue),
-                        (2, "Windows", theme::Icon::Folder),
-                        (3, "Движки", theme::Icon::Convert),
-                    ].map(|(index, label, icon)| {
-                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, style).0
+                        (0, "Основные", theme::Icon::Settings, "Настроить тему и подтверждение операций."),
+                        (1, "Очередь файлов", theme::Icon::Queue, "Настроить автоматическую очистку очереди."),
+                        (2, "Windows", theme::Icon::Folder, "Настроить ярлыки и добавление файлов из Проводника."),
+                        (3, "Движки", theme::Icon::Convert, "Проверить версии и обновить движки обработки."),
+                    ].map(|(index, label, icon, description)| {
+                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, style).0.hint(description)
                     });
                     let keyboard = theme::arrow_selection(ui, &buttons, egui::Key::ArrowUp, egui::Key::ArrowDown);
                     if let Some(index) = keyboard.or_else(|| buttons.iter().position(egui::Response::clicked)) {
@@ -128,6 +134,11 @@ impl Desktop {
                                     let (rect, response) = column.allocate_exact_size(size, egui::Sense::click());
                                     let selected = self.app.settings.theme_mode == id;
                                     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+                                    let response = response.hint(match id {
+                                        "system" => "Использовать тему Windows.",
+                                        "dark" => "Использовать тёмную тему программы.",
+                                        _ => "Использовать светлую тему программы.",
+                                    });
                                     let fill = if response.hovered() { p.raised } else { p.window };
                                     column.painter().rect(rect, 6, fill, egui::Stroke::new(1.0_f32, if selected { p.accent } else { p.border }), egui::StrokeKind::Inside);
                                     let preview_rect = egui::Rect::from_min_size(
@@ -146,6 +157,13 @@ impl Desktop {
                                     }
                                 }
                             });
+                            ui.add_space(theme::FIELD_GAP);
+                            let disabled = &mut self.app.settings.disable_button_hints;
+                            let previous = *disabled;
+                            switch_row(ui, p, disabled, None, DISABLE_BUTTON_HINTS_LABEL);
+                            if *disabled != previous {
+                                theme::set_button_hints_disabled(ui.ctx(), *disabled);
+                            }
                         });
                         self.confirmation_settings(ui);
                     }
@@ -379,6 +397,7 @@ impl Desktop {
                                             enabled,
                                             egui::Button::new(RichText::new(label).small()),
                                         )
+                                        .hint(format!("{label} движок {}.", name))
                                         .clicked()
                                     {
                                         if let Some(release) = state.latest.clone() {
@@ -397,6 +416,7 @@ impl Desktop {
                 }
                 if ui
                     .add_enabled(checking, egui::Button::new(RichText::new("Отмена").small()))
+                    .hint("Остановить проверку обновлений движков.")
                     .clicked()
                 {
                     self.engines.cancel();
@@ -407,6 +427,7 @@ impl Desktop {
                         enabled && !updates.is_empty(),
                         egui::Button::new(RichText::new("Обновить всё").small()),
                     )
+                    .hint("Установить все доступные обновления движков.")
                     .clicked()
                 {
                     action = Some(Action::Install(updates));
@@ -414,6 +435,7 @@ impl Desktop {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .button(RichText::new("Лицензии и авторство").small())
+                        .hint("Открыть сведения о лицензиях и авторах компонентов.")
                         .clicked()
                     {
                         if let Err(error) = super::open_file(
@@ -467,6 +489,14 @@ impl Desktop {
                                     theme::text_button(RichText::new("Создать ярлык").small())
                                         .min_size(Vec2::new(128.0, theme::CONTROL)),
                                 )
+                                .hint(match location {
+                                    shell::ShortcutLocation::Desktop => {
+                                        "Создать ярлык программы на рабочем столе."
+                                    }
+                                    shell::ShortcutLocation::StartMenu => {
+                                        "Создать ярлык программы в меню «Пуск»."
+                                    }
+                                })
                                 .clicked()
                             {
                                 match shell::shortcut_path(location)
@@ -509,6 +539,11 @@ impl Desktop {
                                 )
                                 .min_size(Vec2::new(128.0, theme::CONTROL)),
                             )
+                            .hint(if installed {
+                                "Убрать команду добавления файлов из меню Проводника."
+                            } else {
+                                "Добавить в меню Проводника команду отправки файлов в очередь."
+                            })
                             .clicked()
                         {
                             let result = if installed {
@@ -581,6 +616,75 @@ mod tests {
         let description = left("Сжатие PDF и экспорт в Word, текст или изображения");
         assert!(left("PdfCraft") < description);
         assert!(description < left("0.23.2"));
+    }
+
+    #[test]
+    fn button_hint_switch_applies_and_persists_both_states() {
+        use egui::accesskit::{Action, ActionRequest, NodeId, TreeId};
+        use multifora_app::controller::{Controller, Resources};
+        use multifora_platform::{filesystem::ScratchDir, profile::Profile};
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(scratch.path());
+        let resources = Resources {
+            root: scratch.path().to_owned(),
+            engine_cache: scratch.path().to_owned(),
+        };
+        let open = || Controller::open(profile.clone(), resources.clone()).unwrap();
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            open(),
+            vec![],
+            true,
+        );
+        let render = |desktop: &mut Desktop, click: Option<NodeId>| {
+            let events = click
+                .map(|target_node| {
+                    egui::Event::AccessKitActionRequest(ActionRequest {
+                        action: Action::Click,
+                        target_node,
+                        target_tree: TreeId::ROOT,
+                        data: None,
+                    })
+                })
+                .into_iter()
+                .collect();
+            let mut output = ctx.run_pass(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    ctx.root_ui(|ui| desktop.settings_ui(ui, ctx));
+                },
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap().nodes
+        };
+        let nodes = render(&mut desktop, None);
+        let switch = nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == egui::accesskit::Role::Switch
+                    && node.label() == Some(DISABLE_BUTTON_HINTS_LABEL)
+            })
+            .unwrap()
+            .0;
+        for disabled in [true, false] {
+            render(&mut desktop, Some(switch));
+            let nodes = render(&mut desktop, None);
+            let theme_button = nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Button
+                        && node.label() == Some("Как в системе")
+                })
+                .unwrap();
+            assert_eq!(theme_button.1.description().is_none(), disabled);
+            assert_eq!(open().settings.disable_button_hints, disabled);
+        }
     }
 
     // Проверяет центрирование переключателей относительно их подписей.

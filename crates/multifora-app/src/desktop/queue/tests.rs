@@ -73,7 +73,7 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
     let before = render(rename, vec![]);
     let before_name = heading(&before, "Новое имя");
     let before_status = heading(&before, "Статус");
-    let padding = f32::from(super::table::CELL_PADDING);
+    let padding = f32::from(theme::CARD_INSET);
     let title_pos = before
         .shapes
         .iter()
@@ -104,14 +104,17 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
         (offset.x - padding).abs() <= 1.0 && (offset.y - padding).abs() <= 1.0,
         "{offset:?}"
     );
-    let file_pos = before
-        .shapes
-        .iter()
-        .find_map(|item| match &item.shape {
-            egui::Shape::Text(text) if text.galley.text() == "document.txt" => Some(text.pos),
-            _ => None,
-        })
-        .expect("painted file name");
+    let painted_text = |label| {
+        before
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
+                _ => None,
+            })
+            .expect("painted queue text")
+    };
+    let file_pos = painted_text("document.txt");
     assert!((file_pos.x - title_pos.x).abs() <= 1.0);
     let row_right = before
         .shapes
@@ -273,7 +276,7 @@ fn queue_selects_rows_with_clicks_and_drags_selected_groups() {
                 .and_then(|(_, node)| node.bounds())
                 .unwrap();
             assert!(rect.x1 - rect.x0 >= 100.0);
-            assert!((rect.y1 - rect.y0 - 32.0).abs() <= 1.0);
+            assert!((rect.y1 - rect.y0 - f64::from(theme::ROW)).abs() <= 1.0);
             egui::pos2(rect.x1 as f32 - 8.0, center(rect).y)
         })
         .collect();
@@ -481,7 +484,7 @@ fn filter_menu_stays_below_the_button_when_the_list_needs_to_shrink() {
 
 // Проверяет удаление только видимых выделенных строк или строк, соответствующих фильтру.
 #[test]
-fn queue_removal_respects_filters_on_the_toolbar_and_clears_all_with_escape() {
+fn queue_removal_uses_the_same_scope_for_the_toolbar_and_delete() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -524,14 +527,14 @@ fn queue_removal_respects_filters_on_the_toolbar_and_clears_all_with_escape() {
             None,
             &[0, 2][..],
             &[0][..],
-            "Убрать выделенные (1) · Delete",
+            "Убрать выделенные (1)",
         ),
         (
             "match",
             None,
             &[1, 2][..],
             &[1][..],
-            "Убрать выделенные (1) · Delete",
+            "Убрать выделенные (1)",
         ),
         (
             "",
@@ -556,10 +559,13 @@ fn queue_removal_respects_filters_on_the_toolbar_and_clears_all_with_escape() {
             queue.filter.extensions = HashSet::from([extension.into()]);
         }
 
-        let (button, _) = render(&mut desktop, vec![])
+        let (button, node) = render(&mut desktop, vec![])
             .into_iter()
             .find(|(_, node)| node.label() == Some(label))
             .unwrap();
+        assert!(node
+            .description()
+            .is_some_and(|description| description.ends_with("\n(Delete)")));
         render(
             &mut desktop,
             vec![egui::Event::AccessKitActionRequest(
@@ -615,20 +621,24 @@ fn queue_removal_respects_filters_on_the_toolbar_and_clears_all_with_escape() {
     desktop.refresh();
     assert_eq!(desktop.queue_view_ids().len(), 2);
     assert!(desktop.app.queue.rows().iter().all(|row| !row.checked));
-    let ids: HashSet<_> = desktop.app.queue.rows().iter().map(|row| row.id).collect();
-    assert_eq!(ids.len(), 3);
-    render(&mut desktop, vec![key(egui::Key::Escape, true)]);
-    assert!(matches!(&desktop.dialog, Some(Dialog::Remove(rows, false, false)) if *rows == ids));
+    let visible: HashSet<_> = desktop.queue_view_ids().into_iter().collect();
+    render(&mut desktop, vec![key(egui::Key::Delete, true)]);
+    assert!(
+        matches!(&desktop.dialog, Some(Dialog::Remove(rows, false, false)) if *rows == visible)
+    );
     render(
         &mut desktop,
-        vec![key(egui::Key::Escape, false), key(egui::Key::Escape, true)],
+        vec![key(egui::Key::Delete, false), key(egui::Key::Escape, true)],
     );
     assert!(desktop.dialog.is_none());
-    assert_eq!(desktop.app.queue.rows().len(), ids.len());
+    assert_eq!(desktop.app.queue.rows().len(), 3);
+    desktop.app.queue.filter.reset();
+    desktop.refresh();
     render(
         &mut desktop,
-        vec![key(egui::Key::Escape, false), key(egui::Key::Escape, true)],
+        vec![key(egui::Key::Escape, false), key(egui::Key::Delete, true)],
     );
+    assert!(matches!(&desktop.dialog, Some(Dialog::Remove(rows, false, false)) if rows.len() == 3));
     render(
         &mut desktop,
         vec![key(egui::Key::Enter, false), key(egui::Key::Enter, true)],
@@ -695,7 +705,7 @@ fn queue_toolbar_buttons_fit_at_minimum_window_width() {
             .and_then(|(_, node)| node.bounds())
             .unwrap_or_else(|| panic!("Missing control: {label}"))
     };
-    let clear = bounds(&nodes, "Убрать все (64) · Esc");
+    let clear = bounds(&nodes, "Убрать все (64)");
     let filters = bounds(&nodes, "Фильтры");
     assert!(!nodes
         .iter()

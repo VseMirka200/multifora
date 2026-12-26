@@ -7,6 +7,7 @@ use multifora_core::queue::QueueId;
 use std::collections::HashSet;
 #[cfg(windows)]
 use std::path::PathBuf;
+use theme::ButtonHint;
 
 mod gestures;
 mod table;
@@ -30,15 +31,17 @@ impl Desktop {
             .collect()
     }
 
-    pub(super) fn request_queue_removal(&mut self) {
-        let ids = self.visible_selection(&self.queue_view_ids());
-        if !ids.is_empty() {
-            self.dialog = Some(Dialog::Remove(ids, false, false));
+    fn queue_removal_targets(&self, visible: Vec<QueueId>) -> (HashSet<QueueId>, bool) {
+        let selected = self.visible_selection(&visible);
+        if selected.is_empty() {
+            (visible.into_iter().collect(), false)
+        } else {
+            (selected, true)
         }
     }
 
-    pub(super) fn request_queue_clear(&mut self) {
-        let ids: HashSet<_> = self.app.queue.rows().iter().map(|row| row.id).collect();
+    pub(super) fn request_queue_removal(&mut self) {
+        let (ids, _) = self.queue_removal_targets(self.queue_view_ids());
         if !ids.is_empty() {
             self.dialog = Some(Dialog::Remove(ids, false, false));
         }
@@ -150,6 +153,7 @@ impl Desktop {
         egui::ScrollArea::vertical()
             .id_salt("merge_sources")
             .show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = theme::ROW;
                 input.track_scroll(ui, ui.clip_rect(), self.queue_gesture_active() && enabled);
                 for (index, &id) in ids.iter().enumerate() {
                     let Some(row) = self.app.queue.row(id) else {
@@ -158,14 +162,16 @@ impl Desktop {
                     if index > 0 {
                         ui.separator();
                     }
+                    let name = row.item.name.to_string_lossy();
                     let response = ui.add_enabled(
                         enabled,
                         file_name_cell(
-                            &row.item.name.to_string_lossy(),
+                            &name,
                             row.checked,
                             egui::vec2(ui.available_width(), theme::ROW),
                         ),
                     );
+                    let response = file_name_hint(response, &name);
                     input.drag_row(index, &response);
                     if response.double_clicked()
                         && !modifiers.command
@@ -195,6 +201,14 @@ fn file_name_cell(name: &str, selected: bool, size: Vec2) -> egui::Button<'_> {
         .min_size(size)
         .truncate()
         .sense(egui::Sense::CLICK | egui::Sense::DRAG)
+}
+
+fn file_name_hint(response: egui::Response, name: &str) -> egui::Response {
+    if theme::button_hints_disabled(&response.ctx) {
+        response.on_hover_text(name)
+    } else {
+        response.hint(format!("{name}\nОткрыть двойным щелчком."))
+    }
 }
 
 #[cfg(test)]

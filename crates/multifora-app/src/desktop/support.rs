@@ -12,6 +12,7 @@ use std::{
     thread,
 };
 
+use super::theme::ButtonHint;
 use super::{theme, Desktop};
 
 enum Event {
@@ -194,27 +195,55 @@ impl Desktop {
             .id_salt("support_page")
             .show(ui, |ui| {
                 let tiles = [
-                    ("guide", Some(theme::Icon::Guide), "Руководство"),
+                    (
+                        "guide",
+                        Some(theme::Icon::Guide),
+                        "Руководство",
+                        "Открыть руководство по работе с программой.",
+                    ),
                     (
                         "updates",
                         Some(theme::Icon::Updates),
                         "Проверить обновления",
+                        "Проверить, доступна ли новая версия Мультифоры.",
                     ),
-                    ("document", Some(theme::Icon::Document), "Журнал операций"),
-                    ("feedback", Some(theme::Icon::Queue), "Обратная связь"),
-                    ("help", Some(theme::Icon::Help), "О программе"),
-                    ("donate", Some(theme::Icon::Heart), "Поддержать проект"),
+                    (
+                        "document",
+                        Some(theme::Icon::Document),
+                        "Журнал операций",
+                        "Посмотреть ход операций и сообщения об ошибках.",
+                    ),
+                    (
+                        "feedback",
+                        Some(theme::Icon::Queue),
+                        "Обратная связь",
+                        "Открыть страницу для сообщений об ошибках и предложений.",
+                    ),
+                    (
+                        "help",
+                        Some(theme::Icon::Help),
+                        "О программе",
+                        "Посмотреть версию, сведения об авторах и лицензии.",
+                    ),
+                    (
+                        "donate",
+                        Some(theme::Icon::Heart),
+                        "Поддержать проект",
+                        "Открыть страницу поддержки разработки.",
+                    ),
                 ];
                 for row in tiles.chunks(3) {
                     ui.columns_const(|columns: &mut [egui::Ui; 3]| {
-                        for (column, &(key, icon, title)) in columns.iter_mut().zip(row) {
+                        for (column, &(key, icon, title, description)) in
+                            columns.iter_mut().zip(row)
+                        {
                             let enabled = key != "updates" || !self.support_state.busy();
                             let response = column
                                 .add_enabled_ui(enabled, |ui| {
                                     theme::support_tile(ui, p, icon, title)
                                 })
                                 .inner;
-                            if response.clicked() {
+                            if response.hint(description).clicked() {
                                 action = Some(key);
                             }
                         }
@@ -226,7 +255,11 @@ impl Desktop {
                         ui.set_width(ui.available_width());
                         ui.label(&self.support_state.feedback);
                         if self.support_state.busy() {
-                            if !self.support_state.applying() && ui.button("Отмена").clicked()
+                            if !self.support_state.applying()
+                                && ui
+                                    .button("Отмена")
+                                    .hint("Остановить проверку или загрузку обновления.")
+                                    .clicked()
                             {
                                 self.support_state.cancel();
                             }
@@ -261,6 +294,7 @@ impl Desktop {
                                     && !self.path_intake.busy(),
                                 egui::Button::new("Обновить"),
                             )
+                            .hint("Скачать установщик новой версии и начать обновление.")
                             .clicked()
                         {
                             if let Err(error) = self.support_state.download(result.clone(), exe) {
@@ -327,7 +361,7 @@ impl Desktop {
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
                             ui.label("командой ArtCraft.");
-                            licenses = ui.link("Лицензии и авторство").clicked();
+                            licenses = ui.link("Лицензии и авторство").hint("Открыть сведения о лицензиях компонентов.").clicked();
                         },
                     );
                 });
@@ -336,9 +370,16 @@ impl Desktop {
                 let copy_width = 172.0;
                 let other_width =
                     (ui.available_width() - copy_width - 2.0 * ui.spacing().item_spacing.x) / 2.0;
-                for (index, label) in ["GitHub (G)", "Документация (D)", "Скопировать версию (C)"]
-                    .into_iter()
-                    .enumerate()
+                for (index, (label, description)) in [
+                    ("GitHub", "Открыть репозиторий программы."),
+                    ("Документация", "Открыть сайт с руководством."),
+                    (
+                        "Скопировать версию",
+                        "Скопировать название и номер версии программы.",
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
                 {
                     let button = ui.add_sized(
                         [
@@ -347,7 +388,11 @@ impl Desktop {
                         ],
                         egui::Button::new(RichText::new(label).small()),
                     );
-                    if button.clicked() || ui.input(|input| input.key_pressed(keys[index])) {
+                    if button
+                        .shortcut_hint(description, keys[index].name())
+                        .clicked()
+                        || ui.input(|input| input.key_pressed(keys[index]))
+                    {
                         match index {
                             0 => ui.ctx().open_url(egui::OpenUrl::new_tab(
                                 "https://github.com/VseMirka200/multifora",

@@ -1,6 +1,6 @@
 //! Виртуализированная таблица файлов, её колонки и действия строк.
 
-use super::{file_name_cell, theme, Desktop, Dialog, QueueInput};
+use super::{file_name_cell, file_name_hint, theme, Desktop, Dialog, QueueInput};
 use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::{
@@ -8,16 +8,16 @@ use multifora_app::{
     queue::{Page, RenameTone, RowStatus, SortColumn},
 };
 use multifora_core::queue::QueueId;
+use theme::ButtonHint;
 
-pub(super) const CELL_PADDING: i8 = 10;
 const WARNING_STATUS: &str = "Предупреждение";
 
 const COLUMNS: [(&str, Option<SortColumn>, f32); 6] = [
-    ("Старое имя", Some(SortColumn::Name), 2.0),
-    ("Новое имя", Some(SortColumn::NewName), 2.0),
+    ("Старое имя", Some(SortColumn::Name), 3.0),
+    ("Новое имя", Some(SortColumn::NewName), 3.0),
     ("Тип файла", Some(SortColumn::Type), 1.0),
     ("Размер файла", Some(SortColumn::Size), 1.0),
-    ("Исходная папка", Some(SortColumn::Folder), 2.0),
+    ("Исходная папка", Some(SortColumn::Folder), 3.0),
     ("Статус", None, 1.0),
 ];
 
@@ -74,6 +74,10 @@ impl Desktop {
                                             theme::Icon::AddFile,
                                             ADD_FILES,
                                         )
+                                        .shortcut_hint(
+                                            "Выбрать файлы и добавить их в очередь.",
+                                            "Ctrl+O",
+                                        )
                                         .clicked()
                                         {
                                             self.add_files();
@@ -83,17 +87,28 @@ impl Desktop {
                                             theme::Icon::AddFolder,
                                             ADD_FOLDER,
                                         )
+                                        .shortcut_hint(
+                                            "Выбрать папку для добавления.",
+                                            "Ctrl+Shift+O",
+                                        )
                                         .clicked()
                                         {
                                             self.add_folder();
                                         }
                                     });
                                 } else if unsupported {
-                                    if ui.button("Показать общую очередь").clicked()
+                                    if ui
+                                        .button("Показать общую очередь")
+                                        .hint("Показать все файлы и папки в очереди.")
+                                        .clicked()
                                     {
                                         self.set_page(Page::Home);
                                     }
-                                } else if ui.button("Сбросить фильтры").clicked() {
+                                } else if ui
+                                    .button("Сбросить фильтры")
+                                    .hint("Показать строки, скрытые поиском и фильтрами.")
+                                    .clicked()
+                                {
                                     self.app.queue.filter.reset();
                                     self.dirty = true;
                                 }
@@ -125,20 +140,19 @@ impl Desktop {
         let previous_hover = ui.data(|data| data.get_temp::<Option<QueueId>>(hover_id).flatten());
         let mut hovered_row = None;
         let mut sort = None;
-        const ROW_HEIGHT: f32 = 32.0;
         let table_style = ui.visuals().table;
         let cell_padding = egui::Margin {
-            left: CELL_PADDING,
-            right: CELL_PADDING,
+            left: theme::CARD_INSET,
+            right: theme::CARD_INSET,
             ..table_style.cell_margin
         };
         let cell_margin = cell_padding.sum();
         let header_height = ui.text_style_height(&egui::TextStyle::Button)
-            + 2.0 * f32::from(CELL_PADDING)
+            + 2.0 * f32::from(theme::CARD_INSET)
             - cell_margin.y;
         let inset = table_style.outer_stroke.width;
         let header_outer_height = header_height + cell_margin.y + table_style.header_stroke.width;
-        let rows_height = ids.len() as f32 * (ROW_HEIGHT + cell_margin.y)
+        let rows_height = ids.len() as f32 * (theme::ROW + cell_margin.y)
             + ids.len().saturating_sub(1) as f32 * table_style.row_stroke.width;
         let body_height = (ui.available_height() - header_outer_height - 2.0 * inset).max(0.0);
         let scrolls = rows_height > body_height;
@@ -185,7 +199,11 @@ impl Desktop {
                 for (title, column, _) in COLUMNS {
                     header.col(|ui| {
                         if let Some(column) = column {
-                            if ui.add(table_heading(self.palette, title)).clicked() {
+                            if ui
+                                .add(table_heading(self.palette, title))
+                                .hint("Отсортировать очередь по этой колонке.")
+                                .clicked()
+                            {
                                 sort = Some(column);
                             }
                         } else {
@@ -206,7 +224,7 @@ impl Desktop {
                     bounds,
                     self.queue_gesture_active() && ui_enabled,
                 );
-                body.rows(ROW_HEIGHT, ids.len(), |mut row| {
+                body.rows(theme::ROW, ids.len(), |mut row| {
                     let index = row.index();
                     let id = ids[index];
                     let entry = self.app.queue.row(id).expect("visible row");
@@ -214,15 +232,16 @@ impl Desktop {
                     row.set_selected(entry.checked);
                     let mut name_response = None;
                     row.col(|ui| {
+                        ui.spacing_mut().interact_size.y = theme::ROW;
                         ui.spacing_mut().button_padding.x = 0.0;
                         let name = entry.item.name.to_string_lossy();
-                        name_response = Some(
+                        name_response = Some(file_name_hint(
                             ui.add(
                                 file_name_cell(name.as_ref(), entry.checked, ui.available_size())
                                     .frame(false),
-                            )
-                            .on_hover_text(name),
-                        );
+                            ),
+                            &name,
+                        ));
                     });
                     row.col(|ui| {
                         let name = entry.preview.name.to_string_lossy();
@@ -348,28 +367,55 @@ impl Desktop {
                         actions.push(RowAction::Click(id));
                     }
                     response.context_menu(|ui| {
-                        if ui.button("Открыть").clicked() {
+                        if ui
+                            .button("Открыть")
+                            .hint("Открыть файл в связанной программе.")
+                            .clicked()
+                        {
                             actions.push(RowAction::Open(id));
                             ui.close();
                         }
-                        if ui.button("Переименовать (F2)").clicked() {
+                        if ui
+                            .button("Переименовать")
+                            .shortcut_hint("Ввести новое имя для этого файла.", "F2")
+                            .clicked()
+                        {
                             actions.push(RowAction::Rename(id));
                             ui.close();
                         }
                         #[cfg(windows)]
-                        if ui.button("Копировать файлы").clicked() {
+                        if ui
+                            .button("Копировать файлы")
+                            .shortcut_hint(
+                                "Скопировать файлы, чтобы вставить их в Проводнике.",
+                                "Ctrl+C для выделенных файлов",
+                            )
+                            .clicked()
+                        {
                             actions.push(RowAction::Copy(id));
                             ui.close();
                         }
-                        if ui.button("Убрать из списка").clicked() {
+                        if ui
+                            .button("Убрать из списка")
+                            .hint("Открыть подтверждение удаления строк из очереди.")
+                            .clicked()
+                        {
                             actions.push(RowAction::Remove(id));
                             ui.close();
                         }
-                        if ui.button("Выше").clicked() {
+                        if ui
+                            .button("Выше")
+                            .hint("Переместить строку на одну позицию вверх.")
+                            .clicked()
+                        {
                             actions.push(RowAction::Move(index, -1));
                             ui.close();
                         }
-                        if ui.button("Ниже").clicked() {
+                        if ui
+                            .button("Ниже")
+                            .hint("Переместить строку на одну позицию вниз.")
+                            .clicked()
+                        {
                             actions.push(RowAction::Move(index, 1));
                             ui.close();
                         }

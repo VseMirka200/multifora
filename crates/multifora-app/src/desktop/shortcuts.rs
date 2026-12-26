@@ -4,6 +4,16 @@ use super::Desktop;
 use eframe::egui;
 use multifora_app::queue::Page;
 
+pub(super) fn operation_key(page: Page) -> Option<egui::Key> {
+    match page {
+        Page::Rename => Some(egui::Key::F5),
+        Page::Convert => Some(egui::Key::F6),
+        Page::Compress => Some(egui::Key::F7),
+        Page::Merge => Some(egui::Key::F8),
+        Page::Home => None,
+    }
+}
+
 pub(super) fn consume_key_press(ctx: &egui::Context, key: egui::Key) -> bool {
     ctx.input_mut(|input| {
         let Some(index) = input.events.iter().position(|event| {
@@ -34,9 +44,9 @@ impl Desktop {
             && !self.logs
             && !self.queue_gesture_active()
             && !egui::Popup::is_any_open(ctx)
-            && consume_key_press(ctx, egui::Key::Escape)
+            && consume_key_press(ctx, egui::Key::Delete)
         {
-            self.request_queue_clear();
+            self.request_queue_removal();
             return;
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
@@ -90,14 +100,10 @@ impl Desktop {
             {
                 self.undo_rename();
             }
-            let key = match self.app.queue.filter.page {
-                Page::Rename => Some(egui::Key::F5),
-                Page::Convert => Some(egui::Key::F6),
-                Page::Compress => Some(egui::Key::F7),
-                Page::Merge => Some(egui::Key::F8),
-                Page::Home => None,
-            };
-            if key.is_some_and(|key| ctx.input(|i| i.key_pressed(key))) && self.launch_state().1 {
+            if operation_key(self.app.queue.filter.page)
+                .is_some_and(|key| ctx.input(|i| i.key_pressed(key)))
+                && self.launch_state().1
+            {
                 self.launch();
             }
         }
@@ -129,9 +135,6 @@ impl Desktop {
         #[cfg(windows)]
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::C)) {
             self.copy_requested = Some(self.selected_queue_paths());
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Delete)) && !self.app.busy() {
-            self.request_queue_removal();
         }
     }
 }
