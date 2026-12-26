@@ -147,12 +147,11 @@ pub fn run_rename_verified(
                 .or_else(|| path_identity(&file.path).ok())
         })
         .collect();
-    let result = move_files(
+    let result = move_rename_files(
         files,
         &targets,
         &identities,
         cancel,
-        "Переименование",
         recovery_root,
         &mut emit,
     );
@@ -171,6 +170,72 @@ pub fn run_rename_verified(
     }
     if !undo.is_empty() {
         emit(OperationEvent::RenameRecorded(undo));
+    }
+    result
+}
+
+fn move_rename_files(
+    files: &[OperationFile],
+    targets: &[PathBuf],
+    identities: &[Option<PathIdentity>],
+    cancel: &Cancellation,
+    recovery_root: Option<&Path>,
+    mut emit: impl FnMut(OperationEvent),
+) -> OperationResult {
+    let folders: std::collections::HashSet<_> = files
+        .iter()
+        .filter(|file| !file.is_file)
+        .filter_map(|file| crate::paths::normalized_path_key(&file.path).ok())
+        .collect();
+    let nested = !folders.is_empty()
+        && files.iter().any(|file| {
+            file.path.ancestors().skip(1).any(|ancestor| {
+                crate::paths::normalized_path_key(ancestor).is_ok_and(|key| folders.contains(&key))
+            })
+        });
+    if !nested {
+        return move_files(
+            files,
+            targets,
+            identities,
+            cancel,
+            "Переименование",
+            recovery_root,
+            emit,
+        );
+    }
+
+    // Дочерние имена ещё доступны в исходной папке. Конфликты соседей остаются в одной транзакции.
+    let depth = |index: &usize| files[*index].path.components().count();
+    let mut order: Vec<_> = (0..files.len()).collect();
+    order.sort_by_key(|index| std::cmp::Reverse(depth(index)));
+    let mut result = OperationResult::default();
+    let mut completed = 0;
+    for group in order.chunk_by(|first, second| depth(first) == depth(second)) {
+        let sources: Vec<_> = group.iter().map(|&index| files[index].clone()).collect();
+        let destinations: Vec<_> = group.iter().map(|&index| targets[index].clone()).collect();
+        let expected: Vec<_> = group.iter().map(|&index| identities[index]).collect();
+        let batch = move_files(
+            &sources,
+            &destinations,
+            &expected,
+            cancel,
+            "Переименование",
+            recovery_root,
+            |event| match event {
+                OperationEvent::Progress(value) => emit(OperationEvent::Progress(
+                    ((completed * 100 + usize::from(value) * group.len()) / files.len()) as u8,
+                )),
+                event => emit(event),
+            },
+        );
+        completed += group.len();
+        result.updated_files.extend(batch.updated_files);
+        result.errors.extend(batch.errors);
+        result.cancelled = batch.cancelled;
+        if result.cancelled || !result.errors.is_empty() {
+            break;
+        }
     }
     result
 }

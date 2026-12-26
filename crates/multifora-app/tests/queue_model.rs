@@ -207,6 +207,39 @@ fn preview_resolves_real_conflicts_without_touching_files() {
     assert!(dir.path().join("b.pdf").exists());
 }
 
+#[test]
+fn remove_chars_preview_uses_the_full_folder_name() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut queue = Queue::default();
+    let folder = dir.path().join("ОП.08-01-Учебно");
+    fs::create_dir(&folder).unwrap();
+    let folder_id = queue
+        .append(read_file_item(&folder, true).unwrap())
+        .unwrap()
+        .unwrap();
+    let file_id = add(&mut queue, dir.path(), "ОП.08-02-Теория");
+    queue.filter.page = Page::Rename;
+
+    for (position, expected) in [("start", "-01-Учебно"), ("end", "ОП.08-01-У")] {
+        let data = json!({"position": position, "count": 5});
+        let rule = RenameRule::from_data("Удалить символы", data.as_object().unwrap()).unwrap();
+        let preview = refresh_rename(
+            &mut queue,
+            &rule,
+            Date::new(2026, 12, 14).unwrap(),
+            &mut RenameMetadataCache::default(),
+        )
+        .unwrap();
+        assert!(preview.can_start(), "{position}");
+        assert_eq!(queue.row(folder_id).unwrap().preview.name, expected);
+        assert_eq!(queue.row(file_id).unwrap().preview.name, "ОП.08-02-Теория");
+        assert_eq!(
+            preview.request.unwrap().pairs,
+            [(folder.clone(), expected.to_owned())]
+        );
+    }
+}
+
 // Проверяет сохранение отсутствующих файлов в очереди объединения и их удаление в остальных режимах.
 #[test]
 fn missing_files_are_retained_in_merge_and_removed_elsewhere() {

@@ -211,15 +211,20 @@ impl Desktop {
     fn receive_paths(&mut self, paths: Vec<PathBuf>) {
         self.path_intake.submit(paths);
     }
-    fn accept_paths(&mut self, paths: Vec<PathBuf>, directories: bool, explorer: bool) {
-        if directories {
-            self.dialog = Some(Dialog::Folders(paths, explorer));
+    fn accept_paths(&mut self, paths: Vec<PathBuf>, kinds: path_intake::PathKinds, explorer: bool) {
+        if kinds.folders {
+            self.dialog = Some(Dialog::Folders {
+                paths,
+                explorer,
+                has_files: kinds.files,
+            });
         } else {
             self.start_path_import(paths, FolderMode::Folder, explorer);
         }
-        self.dirty = true;
     }
+
     fn start_path_import(&mut self, paths: Vec<PathBuf>, mode: FolderMode, explorer: bool) {
+        self.dirty = true;
         #[cfg(windows)]
         if explorer {
             match self.app.import_with_receipt(paths, mode) {
@@ -245,9 +250,10 @@ impl Desktop {
         if let Some(paths) = rfd::FileDialog::new()
             .set_title("Добавить файлы")
             .add_filter("Поддерживаемые файлы", &extensions)
+            .add_filter("Все файлы", &["*"])
             .pick_files()
         {
-            self.accept_paths(paths, false, false);
+            self.start_path_import(paths, FolderMode::Folder, false);
         }
     }
     fn add_folder(&mut self) {
@@ -255,7 +261,14 @@ impl Desktop {
             .set_title("Добавить папку")
             .pick_folder()
         {
-            self.accept_paths(vec![path], true, false);
+            self.accept_paths(
+                vec![path],
+                path_intake::PathKinds {
+                    folders: true,
+                    files: false,
+                },
+                false,
+            );
         }
     }
     fn refresh(&mut self) {
@@ -287,7 +300,8 @@ impl Desktop {
         self.app.queue.filter.category = self.category;
         self.app.queue.filter.source = self.source;
         match self.app.queue.filter.page {
-            Page::Rename => self.refresh_rename_preview(),
+            Page::Rename if !self.app.scanning() => self.refresh_rename_preview(),
+            Page::Rename => {}
             Page::Convert => {
                 if let Some(request) = self.conversion() {
                     refresh_conversion_preview(&mut self.app.queue, &request);

@@ -3,6 +3,114 @@ use eframe::egui;
 use std::time::Duration;
 
 #[test]
+fn dropped_folder_prompts_once_and_imports_the_selected_tree() {
+    #[derive(Debug)]
+    struct DroppedFolder(PathBuf);
+
+    impl egui::DroppedFile for DroppedFolder {
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            Err("A folder has no file contents".into())
+        }
+    }
+
+    let ctx = egui::Context::default();
+    let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let parent = scratch.path().join("Документы");
+    let child = parent.join("Вложенная папка");
+    let file = child.join("отчёт.pdf");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::write(&file, b"example").unwrap();
+    let profile = multifora_platform::profile::Profile::from_home(scratch.path());
+    let resources = multifora_app::controller::Resources {
+        root: scratch.path().to_owned(),
+        engine_cache: scratch.path().to_owned(),
+    };
+    let mut desktop = Desktop::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Controller::open(profile, resources).unwrap(),
+        vec![],
+        true,
+    );
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut render = |desktop: &mut Desktop, input| {
+        let mut output = ctx.run_pass(input, |ctx| {
+            ctx.root_ui(|ui| eframe::App::ui(desktop, ui, &mut frame));
+        });
+        output.textures_delta.clear();
+    };
+    desktop.accept_paths(
+        vec![parent.clone(), file.clone()],
+        path_intake::PathKinds {
+            folders: true,
+            files: true,
+        },
+        false,
+    );
+    render(
+        &mut desktop,
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        },
+    );
+    assert!(desktop.dialog.is_none());
+    assert!(!desktop.app.busy());
+    assert!(desktop.app.queue.rows().is_empty());
+    render(
+        &mut desktop,
+        egui::RawInput {
+            dropped_files: vec![std::sync::Arc::new(DroppedFolder(parent.clone()))],
+            ..Default::default()
+        },
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while desktop.dialog.is_none() {
+        assert!(std::time::Instant::now() < deadline);
+        render(&mut desktop, egui::RawInput::default());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(matches!(desktop.dialog, Some(Dialog::Folders { .. })));
+    render(
+        &mut desktop,
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Num2,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        },
+    );
+    while desktop.app.busy() || desktop.path_intake.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        render(&mut desktop, egui::RawInput::default());
+        assert!(desktop.dialog.is_none());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(desktop.dialog.is_none());
+    let imported: Vec<_> = desktop
+        .app
+        .queue
+        .rows()
+        .iter()
+        .map(|row| row.item.path.clone())
+        .collect();
+    assert_eq!(imported, [parent, child, file]);
+}
+
+#[test]
 fn desktop_text_fields_accept_unicode_paste() {
     use egui::accesskit::{Action, ActionRequest, Role, TreeId};
 

@@ -488,6 +488,16 @@ impl<R: CraftRunner> CraftBridge<R> {
                 match engine {
                     VectorCraft => args!["--safe-mode", "convert", input, output],
                     WordCraft if extension == "pdf" => args!["convert", input, output, "--strict"],
+                    PhotoCraft if extension == "ico" => args![
+                        "run",
+                        input,
+                        "--cmd",
+                        "file.automate.fitImage",
+                        "--params",
+                        r#"{"width":256,"height":256,"dontEnlarge":true}"#,
+                        "--out",
+                        output
+                    ],
                     WordCraft | DeckCraft | GridCraft | PhotoCraft => {
                         args!["convert", input, output]
                     }

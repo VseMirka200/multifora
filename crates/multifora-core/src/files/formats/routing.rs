@@ -80,6 +80,7 @@ const PHOTO_INPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Heic,
     Format::Heif,
 ];
@@ -91,6 +92,7 @@ const PHOTO_OUTPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Pdf,
 ];
 const VECTOR_FORMATS: &[Format] = &[
@@ -110,6 +112,7 @@ const IMAGE_INPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Heic,
     Format::Heif,
     Format::Svg,
@@ -128,6 +131,7 @@ const IMAGE_TARGETS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Pdf,
     Format::Svg,
     Format::Svgz,
@@ -337,6 +341,9 @@ pub fn route(source: Format, target: Format, category: Option<Category>) -> Opti
     }
 
     if matches!(category, None | Some(Image)) {
+        if (source, target) == (Svg, Ico) {
+            return Some(Route::convert(PhotoCraft));
+        }
         if (source == Svg && (VECTOR_FORMATS.contains(&target) || PHOTO_OUTPUTS.contains(&target)))
             || (VECTOR_FORMATS.contains(&source) && target == Svg)
         {

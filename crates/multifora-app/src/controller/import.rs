@@ -12,6 +12,7 @@ use super::Controller;
 pub enum FolderMode {
     Folder,
     Contents,
+    Tree,
     SkipFolders,
 }
 
@@ -82,8 +83,8 @@ impl Controller {
         let request = ScanRequest::Import {
             paths,
             existing: self.queue.keys().clone(),
-            allow_directories: mode == FolderMode::Folder,
-            expand_directories: mode == FolderMode::Contents,
+            allow_directories: matches!(mode, FolderMode::Folder | FolderMode::Tree),
+            expand_directories: matches!(mode, FolderMode::Contents | FolderMode::Tree),
         };
         let worker = start_scan(request, 128)?;
         self.status = "Чтение метаданных файлов".into();

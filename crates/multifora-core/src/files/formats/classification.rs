@@ -25,7 +25,6 @@ const IMAGE_EXTRA: &[&str] = &[
     ".hdr",
     ".icb",
     ".icns",
-    ".ico",
     ".iff",
     ".ilbm",
     ".j2c",
