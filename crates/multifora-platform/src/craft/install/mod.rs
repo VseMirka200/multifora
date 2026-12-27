@@ -13,7 +13,10 @@ use crate::{
 };
 use archive::extract_archive;
 use multifora_core::formats::Engine;
-use reqwest::blocking::{Client, Response};
+use reqwest::{
+    blocking::{Client, Response},
+    StatusCode,
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
@@ -60,12 +63,33 @@ pub(super) fn http_client() -> io::Result<Client> {
         .map_err(io::Error::other)
 }
 
-fn response(client: &Client, url: &str) -> io::Result<Response> {
-    client
-        .get(url)
-        .send()
-        .and_then(Response::error_for_status)
-        .map_err(io::Error::other)
+fn response(client: &Client, url: &str) -> reqwest::Result<Response> {
+    client.get(url).send().and_then(Response::error_for_status)
+}
+
+fn license_response(client: &Client, url: &str, cancel: &Cancellation) -> io::Result<Response> {
+    for seconds in [1, 2, 4] {
+        cancel.checkpoint()?;
+        match response(client, url) {
+            Err(error)
+                if matches!(
+                    error.status(),
+                    Some(
+                        StatusCode::BAD_GATEWAY
+                            | StatusCode::SERVICE_UNAVAILABLE
+                            | StatusCode::GATEWAY_TIMEOUT
+                    )
+                ) => {}
+            result => return result.map_err(io::Error::other),
+        }
+        // Проверяем отмену каждые 100 мс во время ожидания повторного запроса.
+        for _ in 0..seconds * 10 {
+            cancel.checkpoint()?;
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    cancel.checkpoint()?;
+    response(client, url).map_err(io::Error::other)
 }
 
 fn validate_release(engine: Engine, release: &EngineRelease) -> io::Result<&str> {
@@ -190,7 +214,7 @@ impl EngineInstaller {
                 "https://raw.githubusercontent.com/storytold/{}/v{version}/{name}",
                 engine.id()
             );
-            response(&self.client, &url)?
+            license_response(&self.client, &url, cancel)?
                 .take(LICENSE_LIMIT + 1)
                 .read_to_end(&mut bytes)?;
         }
@@ -390,7 +414,7 @@ impl EngineInstaller {
         let content = scratch.path().join("package");
         let mut file = File::create(&archive)?;
         download_from(
-            response(&self.client, &release.url)?,
+            response(&self.client, &release.url).map_err(io::Error::other)?,
             &mut file,
             release,
             cancel,

@@ -6,4 +6,4 @@
 cargo run --release --locked -p multifora-platform --example artcraft_smoke -- pdfcraft
 ```
 
-Поддерживаются `pdfcraft`, `wordcraft`, `deckcraft`, `gridcraft`, `photocraft` и `vectorcraft`. Если нужный CLI недоступен локально, пример загружает закреплённый выпуск. Проверку всех движков запускает [rust-artcraft-smoke.yml](../../../.github/workflows/rust-artcraft-smoke.yml).
+Поддерживаются `pdfcraft`, `wordcraft`, `deckcraft`, `gridcraft`, `photocraft` и `vectorcraft`. Если нужный CLI недоступен локально, пример загружает закреплённый выпуск из [манифеста движков](../../../engines/releases.json) и проверяет его тем же [установщиком](../src/craft/README.md), что и приложение. Проверку всех движков запускает [rust-artcraft-smoke.yml](../../../.github/workflows/rust-artcraft-smoke.yml).

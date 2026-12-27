@@ -211,96 +211,19 @@ impl Pages {
                                         return;
                                     }
                                     let card_rect = cell.translate(animated_slot - target_slot);
-                                    // show_rows включает запасную строку за краем области прокрутки.
+                                    // Видимость карточки проверяется по её положению во время анимации.
                                     if !ui.is_rect_visible(card_rect) {
                                         return;
                                     }
                                     visible_pages.insert(page);
-                                    let mut card = ui.new_child(
-                                        egui::UiBuilder::new()
-                                            .id_salt("card")
-                                            .max_rect(card_rect)
-                                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                                    let response = self.show_card(
+                                        ui,
+                                        page,
+                                        position,
+                                        card_rect,
+                                        cell.size(),
+                                        palette,
                                     );
-                                    let (fill, border) = if self.order.selected.contains(&page) {
-                                        (palette.selection, palette.accent)
-                                    } else {
-                                        (palette.surface, palette.border)
-                                    };
-                                    let frame = egui::Frame::new()
-                                        .fill(fill)
-                                        .stroke(egui::Stroke::new(1.0, border))
-                                        .corner_radius(6)
-                                        .inner_margin(5);
-                                    let content_size = (cell.size() - frame.total_margin().sum())
-                                        .max(egui::vec2(1.0, 0.0));
-                                    let response = frame
-                                        .show(&mut card, |ui| {
-                                            ui.allocate_ui_with_layout(
-                                                content_size,
-                                                egui::Layout::left_to_right(egui::Align::Center),
-                                                |ui| {
-                                                    ui.set_min_size(content_size);
-                                                    ui.label((position + 1).to_string());
-                                                    if let Some(image) = self.image(ui.ctx(), page)
-                                                    {
-                                                        ui.add(
-                                                            egui::Image::new(image)
-                                                                .fit_to_exact_size(egui::vec2(
-                                                                    46.0, 58.0,
-                                                                ))
-                                                                .maintain_aspect_ratio(true),
-                                                        );
-                                                    }
-                                                    let source = self.signature.get(page.0);
-                                                    let mut text_height = ui
-                                                        .text_style_height(&egui::TextStyle::Small);
-                                                    if source.is_some() {
-                                                        text_height +=
-                                                            ui.text_style_height(
-                                                                &egui::TextStyle::Body,
-                                                            ) + ui.spacing().item_spacing.y;
-                                                    }
-                                                    ui.allocate_ui_with_layout(
-                                                        egui::vec2(
-                                                            ui.available_width(),
-                                                            text_height,
-                                                        ),
-                                                        egui::Layout::top_down(egui::Align::Min),
-                                                        |ui| {
-                                                            if let Some(source) = source {
-                                                                ui.add(
-                                                                    egui::Label::new(
-                                                                        source
-                                                                            .path
-                                                                            .file_name()
-                                                                            .unwrap_or_default()
-                                                                            .to_string_lossy(),
-                                                                    )
-                                                                    .truncate(),
-                                                                )
-                                                                .on_hover_text(
-                                                                    source
-                                                                        .path
-                                                                        .display()
-                                                                        .to_string(),
-                                                                );
-                                                            }
-                                                            ui.label(
-                                                                egui::RichText::new(format!(
-                                                                    "Страница {}",
-                                                                    page.1 + 1
-                                                                ))
-                                                                .small()
-                                                                .color(palette.muted),
-                                                            );
-                                                        },
-                                                    );
-                                                },
-                                            );
-                                        })
-                                        .response
-                                        .interact(egui::Sense::click_and_drag());
                                     if response.clicked() {
                                         clicked = Some(page);
                                     }
@@ -372,6 +295,84 @@ impl Pages {
         if let Some(rect) = loading_rect {
             show_loading(ui, rect, palette);
         }
+    }
+
+    fn show_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        page: PageIndex,
+        position: usize,
+        card_rect: egui::Rect,
+        cell_size: egui::Vec2,
+        palette: theme::Palette,
+    ) -> egui::Response {
+        let mut card = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("card")
+                .max_rect(card_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        let (fill, border) = if self.order.selected.contains(&page) {
+            (palette.selection, palette.accent)
+        } else {
+            (palette.surface, palette.border)
+        };
+        let frame = egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, border))
+            .corner_radius(6)
+            .inner_margin(5);
+        let content_size = (cell_size - frame.total_margin().sum()).max(egui::vec2(1.0, 0.0));
+        frame
+            .show(&mut card, |ui| {
+                ui.allocate_ui_with_layout(
+                    content_size,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_size(content_size);
+                        ui.label((position + 1).to_string());
+                        if let Some(image) = self.image(ui.ctx(), page) {
+                            ui.add(
+                                egui::Image::new(image)
+                                    .fit_to_exact_size(egui::vec2(46.0, 58.0))
+                                    .maintain_aspect_ratio(true),
+                            );
+                        }
+                        let source = self.signature.get(page.0);
+                        let mut text_height = ui.text_style_height(&egui::TextStyle::Small);
+                        if source.is_some() {
+                            text_height += ui.text_style_height(&egui::TextStyle::Body)
+                                + ui.spacing().item_spacing.y;
+                        }
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(ui.available_width(), text_height),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                if let Some(source) = source {
+                                    ui.add(
+                                        egui::Label::new(
+                                            source
+                                                .path
+                                                .file_name()
+                                                .unwrap_or_default()
+                                                .to_string_lossy(),
+                                        )
+                                        .truncate(),
+                                    )
+                                    .on_hover_text(source.path.display().to_string());
+                                }
+                                ui.label(
+                                    egui::RichText::new(format!("Страница {}", page.1 + 1))
+                                        .small()
+                                        .color(palette.muted),
+                                );
+                            },
+                        );
+                    },
+                );
+            })
+            .response
+            .interact(egui::Sense::click_and_drag())
     }
 
     fn paint_drag_preview(&self, ui: &egui::Ui, page: PageIndex, pointer: egui::Pos2, lift: f32) {

@@ -4,6 +4,16 @@ use multifora_app::controller::Controller;
 // Проверяет границы общей таблицы при перетаскивании разделителя и сужении окна.
 #[test]
 fn shared_queue_columns_fit_after_dragging_and_resizing() {
+    assert_shared_queue_columns_fit(true);
+}
+
+#[cfg(windows)]
+#[test]
+fn shared_queue_columns_fit_with_windows_fonts() {
+    assert_shared_queue_columns_fit(false);
+}
+
+fn assert_shared_queue_columns_fit(use_default_fonts: bool) {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let scratch = multifora_platform::filesystem::ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -33,6 +43,9 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
         vec![],
         true,
     );
+    if use_default_fonts {
+        ctx.set_fonts(egui::FontDefinitions::default());
+    }
     desktop.set_page(Page::Rename);
 
     let mut frame = eframe::Frame::_new_kittest();
@@ -70,16 +83,21 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
     };
     let rename = Page::Rename;
     render(rename, vec![]);
+    if use_default_fonts {
+        ctx.fonts(|fonts| {
+            assert_eq!(fonts.definitions(), &egui::FontDefinitions::default());
+        });
+    }
     let before = render(rename, vec![]);
     let before_name = heading(&before, "Новое имя");
     let before_status = heading(&before, "Статус");
     let padding = f32::from(theme::CARD_INSET);
-    let title_pos = before
+    let title_rect = before
         .shapes
         .iter()
         .find_map(|item| match &item.shape {
             egui::Shape::Text(text) if text.galley.text() == "Старое имя" => {
-                Some(text.pos)
+                Some(text.galley.rect.translate(text.pos.to_vec2()))
             }
             _ => None,
         })
@@ -92,17 +110,22 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
                 if shape.corner_radius.nw == 6
                     && shape.corner_radius.ne == 6
                     && shape.corner_radius.sw == 0
-                    && shape.rect.contains(title_pos) =>
+                    && shape.rect.contains(title_rect.min) =>
             {
                 Some(shape.rect)
             }
             _ => None,
         })
         .expect("table header background");
-    let offset = title_pos - header.min;
+    let left_padding = title_rect.left() - header.left();
     assert!(
-        (offset.x - padding).abs() <= 1.0 && (offset.y - padding).abs() <= 1.0,
-        "{offset:?}"
+        (left_padding - padding).abs() <= 1.0,
+        "Горизонтальный отступ заголовка: {left_padding}"
+    );
+    // Метрики шрифта меняют положение текста внутри кнопки заголовка.
+    assert!(
+        header.contains_rect(title_rect),
+        "Область текста {title_rect:?}, фон заголовка {header:?}"
     );
     let painted_text = |label| {
         before
@@ -115,7 +138,7 @@ fn shared_queue_columns_fit_after_dragging_and_resizing() {
             .expect("painted queue text")
     };
     let file_pos = painted_text("document.txt");
-    assert!((file_pos.x - title_pos.x).abs() <= 1.0);
+    assert!((file_pos.x - title_rect.left()).abs() <= 1.0);
     let row_right = before
         .shapes
         .iter()

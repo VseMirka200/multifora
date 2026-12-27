@@ -187,6 +187,14 @@ fn custom_fields_escaping_and_multiple_numbers() {
             .unwrap(),
         "{0014}_0014_14_a.jpg"
     );
+    let template =
+        parse_custom_template("{num width=2,start=10:width=4,step=2}_{num}_{num:,}").unwrap();
+    assert_eq!(
+        template
+            .render_item("a.jpg", true, 2, today(), &Metadata::new())
+            .unwrap(),
+        "0014_0014_014.jpg"
+    );
     assert_eq!(
         parse_custom_template("{name}")
             .unwrap()

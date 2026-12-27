@@ -511,6 +511,7 @@ use multifora_core::{
 use multifora_platform::{
     craft::run_craft,
     metadata::{file_stamp, read_file_item},
+    worker::OperationEvent,
 };
 
 fn item(path: &Path) -> OperationFile {
@@ -537,6 +538,40 @@ fn compression(replace: bool) -> OperationRequest {
         image_output_dir: PathBuf::new(),
         pdf_output_dir: PathBuf::new(),
     })
+}
+
+// Проверяет завершение пробной конвертации после первой попытки, даже если CLI вернул ошибку.
+#[test]
+fn sample_conversion_stops_after_first_failure() {
+    let dir = scratch();
+    let files = ["first.pdf", "second.pdf"].map(|name| item(&input(dir.path(), name)));
+    let mut bridge = CraftBridge::new(Recorder {
+        fail: true,
+        ..Recorder::default()
+    });
+    let request = OperationRequest::Convert(ConversionRequest {
+        target_format: Format::Txt,
+        sample: true,
+        ..conversion()
+    });
+    let mut progress = Vec::new();
+    let result = run_craft(
+        &mut bridge,
+        &request,
+        &files,
+        &Cancellation::default(),
+        &mut |event| {
+            if let OperationEvent::Progress(value) = event {
+                progress.push(value);
+            }
+        },
+    );
+
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].path.as_ref(), Some(&files[0].path));
+    assert_eq!(bridge.runner.calls.len(), 1);
+    assert_eq!(progress, [50]);
 }
 
 // Проверяет сверку ранее созданных файлов при повторном экспорте и защиту от перезаписи.
