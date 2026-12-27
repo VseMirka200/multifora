@@ -81,9 +81,23 @@ pub enum StandardRule {
 }
 
 impl StandardRule {
-    /// Строит имя для строки очереди. Нумерация использует смещение от нуля.
+    /// Строит имя файла. Нумерация использует смещение от нуля.
     pub fn render(&self, name: &str, offset: usize, today: Date) -> Result<String, TemplateError> {
-        let (stem, suffix) = split_name(name);
+        self.render_item(name, true, offset, today)
+    }
+
+    pub(super) fn render_item(
+        &self,
+        name: &str,
+        is_file: bool,
+        offset: usize,
+        today: Date,
+    ) -> Result<String, TemplateError> {
+        let (stem, suffix) = if is_file {
+            split_name(name)
+        } else {
+            (name, "")
+        };
         let result = match self {
             Self::Add {
                 position: Position::Start,

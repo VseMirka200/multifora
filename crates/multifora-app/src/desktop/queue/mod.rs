@@ -7,6 +7,7 @@ use multifora_core::queue::QueueId;
 use std::collections::HashSet;
 #[cfg(windows)]
 use std::path::PathBuf;
+use theme::ButtonHint;
 
 mod gestures;
 mod table;
@@ -22,26 +23,25 @@ impl Desktop {
             .visible_ids(self.app.queue.filter.page == Page::Merge)
     }
 
-    fn removal_selection(&self, visible: &[QueueId]) -> (&'static str, HashSet<QueueId>) {
-        let queue = &self.app.queue;
-        let highlighted: HashSet<_> = visible
+    fn visible_selection(&self, visible: &[QueueId]) -> HashSet<QueueId> {
+        visible
             .iter()
             .copied()
-            .filter(|id| queue.highlighted.contains(id))
-            .collect();
-        if !highlighted.is_empty() {
-            return ("Убрать выделенные", highlighted);
+            .filter(|&id| self.queue_row_selected(id))
+            .collect()
+    }
+
+    fn queue_removal_targets(&self, visible: Vec<QueueId>) -> (HashSet<QueueId>, bool) {
+        let selected = self.visible_selection(&visible);
+        if selected.is_empty() {
+            (visible.into_iter().collect(), false)
+        } else {
+            (selected, true)
         }
-        let checked = visible
-            .iter()
-            .copied()
-            .filter(|id| queue.row(*id).is_some_and(|row| row.checked))
-            .collect();
-        ("Убрать отмеченные", checked)
     }
 
     pub(super) fn request_queue_removal(&mut self) {
-        let (_, ids) = self.removal_selection(&self.queue_view_ids());
+        let (ids, _) = self.queue_removal_targets(self.queue_view_ids());
         if !ids.is_empty() {
             self.dialog = Some(Dialog::Remove(ids, false, false));
         }
@@ -54,25 +54,31 @@ impl Desktop {
         }
     }
 
-    pub(super) fn visible_highlighted(&self) -> HashSet<QueueId> {
-        self.queue_view_ids()
-            .into_iter()
-            .filter(|id| self.app.queue.highlighted.contains(id))
-            .collect()
+    pub(super) fn queue_row_selected(&self, id: QueueId) -> bool {
+        self.app.queue.row(id).is_some_and(|row| row.checked)
+    }
+
+    pub(super) fn clear_queue_selection(&mut self) {
+        let counts = self.app.queue.counts();
+        if counts.checked > 0 || counts.hidden_checked > 0 {
+            self.app.queue.replace_selection([]);
+            self.dirty = true;
+        }
+        self.selection_anchor = None;
     }
     fn context_ids(&self, id: QueueId) -> HashSet<QueueId> {
-        if self.app.queue.highlighted.contains(&id) {
-            self.visible_highlighted()
+        if self.queue_row_selected(id) {
+            self.visible_selection(&self.queue_view_ids())
         } else {
             HashSet::from([id])
         }
     }
     #[cfg(windows)]
-    pub(super) fn highlighted_paths(&self) -> Vec<PathBuf> {
+    pub(super) fn selected_queue_paths(&self) -> Vec<PathBuf> {
         self.queue_view_ids()
             .into_iter()
-            .filter(|id| self.app.queue.highlighted.contains(id))
             .filter_map(|id| self.app.queue.row(id))
+            .filter(|row| row.checked)
             .map(|row| row.item.path.clone())
             .collect()
     }
@@ -94,30 +100,48 @@ impl Desktop {
     }
 
     fn select_queue_row(&mut self, ids: &[QueueId], id: QueueId, extend: bool, range: bool) {
-        let anchor = self
-            .selection_anchor
-            .and_then(|id| ids.iter().position(|candidate| *candidate == id));
-        if range {
-            if let (Some(from), Some(to)) =
-                (anchor, ids.iter().position(|candidate| *candidate == id))
-            {
-                if !extend {
-                    self.app.queue.highlighted.clear();
+        let position = |id| ids.iter().position(|candidate| *candidate == id);
+        if let (true, Some(from), Some(to)) = (
+            range,
+            self.selection_anchor.and_then(position),
+            position(id),
+        ) {
+            let range = ids[from.min(to)..=from.max(to)].iter().copied();
+            if extend {
+                for id in range {
+                    self.app.queue.set_checked(id, true);
                 }
-                self.app
-                    .queue
-                    .highlighted
-                    .extend(ids[from.min(to)..=from.max(to)].iter().copied());
-                return;
+            } else {
+                self.app.queue.replace_selection(range);
             }
+        } else {
+            if extend {
+                self.app.queue.set_checked(id, !self.queue_row_selected(id));
+            } else {
+                self.app.queue.replace_selection([id]);
+            }
+            self.selection_anchor = Some(id);
         }
-        if !extend {
-            self.app.queue.highlighted.clear();
+        self.dirty = true;
+    }
+
+    fn click_queue_row(&mut self, ids: &[QueueId], id: QueueId, modifiers: egui::Modifiers) {
+        if !modifiers.command
+            && !modifiers.shift
+            && self.queue_row_selected(id)
+            && !self
+                .app
+                .queue
+                .rows()
+                .iter()
+                .any(|row| row.checked && row.id != id)
+        {
+            self.app.queue.set_checked(id, false);
+            self.selection_anchor = Some(id);
+            self.dirty = true;
+        } else {
+            self.select_queue_row(ids, id, modifiers.command, modifiers.shift);
         }
-        if !self.app.queue.highlighted.insert(id) && extend {
-            self.app.queue.highlighted.remove(&id);
-        }
-        self.selection_anchor = Some(id);
     }
 
     pub(super) fn merge_sources(&mut self, ui: &mut egui::Ui, ids: &[QueueId]) {
@@ -129,6 +153,7 @@ impl Desktop {
         egui::ScrollArea::vertical()
             .id_salt("merge_sources")
             .show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = theme::ROW;
                 input.track_scroll(ui, ui.clip_rect(), self.queue_gesture_active() && enabled);
                 for (index, &id) in ids.iter().enumerate() {
                     let Some(row) = self.app.queue.row(id) else {
@@ -137,36 +162,35 @@ impl Desktop {
                     if index > 0 {
                         ui.separator();
                     }
-                    let response = ui
-                        .horizontal(|ui| {
-                            let mut checked = row.checked;
-                            let checkbox =
-                                ui.add_enabled(enabled, theme::checkbox(&mut checked, ""));
-                            input.checkbox(index, checkbox, row.checked);
-                            let name = ui.add_enabled(
-                                enabled,
-                                file_name_cell(
-                                    &row.item.name.to_string_lossy(),
-                                    self.app.queue.highlighted.contains(&id),
-                                    egui::vec2(ui.available_width(), 0.0),
-                                ),
-                            );
-                            input.file_name(index, &name);
-                            if name.double_clicked() {
-                                opened = Some(id);
-                            } else if name.clicked() && (modifiers.command || modifiers.shift) {
-                                selected = Some(id);
-                            }
-                        })
-                        .response;
+                    let name = row.item.name.to_string_lossy();
+                    let response = ui.add_enabled(
+                        enabled,
+                        file_name_cell(
+                            &name,
+                            row.checked,
+                            egui::vec2(ui.available_width(), theme::ROW),
+                        ),
+                    );
+                    let response = file_name_hint(response, &name);
+                    input.drag_row(index, &response);
+                    if response.double_clicked()
+                        && !modifiers.command
+                        && !modifiers.shift
+                        && self.selection_anchor == Some(id)
+                    {
+                        opened = Some(id);
+                    } else if response.clicked() {
+                        selected = Some(id);
+                    }
                     input.row(index, response.rect);
                 }
             });
         self.apply_queue_input(ui, ids, input);
         if let Some(id) = selected {
-            self.select_queue_row(ids, id, modifiers.command, modifiers.shift);
+            self.click_queue_row(ids, id, modifiers);
         }
         if let Some(id) = opened {
+            self.select_queue_row(ids, id, false, false);
             self.open_queue_file(id);
         }
     }
@@ -176,7 +200,15 @@ fn file_name_cell(name: &str, selected: bool, size: Vec2) -> egui::Button<'_> {
     egui::Button::selectable(selected, (name, egui::Atom::grow()))
         .min_size(size)
         .truncate()
-        .sense(egui::Sense::click_and_drag())
+        .sense(egui::Sense::CLICK | egui::Sense::DRAG)
+}
+
+fn file_name_hint(response: egui::Response, name: &str) -> egui::Response {
+    if theme::button_hints_disabled(&response.ctx) {
+        response.on_hover_text(name)
+    } else {
+        response.hint(format!("{name}\nОткрыть двойным щелчком."))
+    }
 }
 
 #[cfg(test)]

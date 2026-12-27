@@ -1,14 +1,22 @@
-use super::{theme, Desktop};
+use super::{
+    theme::{self, ButtonHint},
+    Desktop,
+};
 use eframe::egui::{self, Align, Layout, RichText, Vec2};
 use egui_extras::{Column, TableBuilder};
 use multifora_app::engine_settings::Action;
 use multifora_core::settings::SavedSettings;
 use multifora_platform::craft::ENGINES;
 
+const SKIP_OPERATION_CONFIRMATIONS_LABEL: &str =
+    "Пропускать подтверждения и предупреждения перед запуском";
+
+const DISABLE_BUTTON_HINTS_LABEL: &str = "Отключить подсказки кнопок";
+
 fn settings_switches(settings: &SavedSettings) -> [bool; 10] {
     [
-        settings.disable_warning_dialogs,
-        settings.skip_copy_confirmations,
+        settings.disable_button_hints,
+        settings.skip_operation_confirmations,
         settings.auto_clear_enabled,
         settings.auto_clear_for("rename"),
         settings.auto_clear_for("convert"),
@@ -91,12 +99,12 @@ impl Desktop {
                 let style = theme::NavigationStyle::Sidebar;
                 theme::navigation(ui, p, style, |ui| {
                     let buttons = [
-                        (0, "Основные", theme::Icon::Settings),
-                        (1, "Очередь файлов", theme::Icon::Queue),
-                        (2, "Windows", theme::Icon::Folder),
-                        (3, "Движки", theme::Icon::Convert),
-                    ].map(|(index, label, icon)| {
-                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, style).0
+                        (0, "Основные", theme::Icon::Settings, "Настроить тему и подтверждение операций."),
+                        (1, "Очередь файлов", theme::Icon::Queue, "Настроить автоматическую очистку очереди."),
+                        (2, "Windows", theme::Icon::Folder, "Настроить ярлыки и добавление файлов из Проводника."),
+                        (3, "Движки", theme::Icon::Convert, "Проверить версии и обновить движки обработки."),
+                    ].map(|(index, label, icon, description)| {
+                        theme::navigation_button(ui, p, icon, label, self.settings_page == index, style).0.hint(description)
                     });
                     let keyboard = theme::arrow_selection(ui, &buttons, egui::Key::ArrowUp, egui::Key::ArrowDown);
                     if let Some(index) = keyboard.or_else(|| buttons.iter().position(egui::Response::clicked)) {
@@ -126,6 +134,11 @@ impl Desktop {
                                     let (rect, response) = column.allocate_exact_size(size, egui::Sense::click());
                                     let selected = self.app.settings.theme_mode == id;
                                     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+                                    let response = response.hint(match id {
+                                        "system" => "Использовать тему Windows.",
+                                        "dark" => "Использовать тёмную тему программы.",
+                                        _ => "Использовать светлую тему программы.",
+                                    });
                                     let fill = if response.hovered() { p.raised } else { p.window };
                                     column.painter().rect(rect, 6, fill, egui::Stroke::new(1.0_f32, if selected { p.accent } else { p.border }), egui::StrokeKind::Inside);
                                     let preview_rect = egui::Rect::from_min_size(
@@ -144,12 +157,15 @@ impl Desktop {
                                     }
                                 }
                             });
-                        });
-                        section(ui,p,"Уведомления",|ui|{
-                            switch_row(ui,p,&mut self.app.settings.disable_warning_dialogs,None,"Предупреждения в строке состояния");
                             ui.add_space(theme::FIELD_GAP);
-                            switch_row(ui,p,&mut self.app.settings.skip_copy_confirmations,None,"Пропускать подтверждение при сохранении копий");
+                            let disabled = &mut self.app.settings.disable_button_hints;
+                            let previous = *disabled;
+                            switch_row(ui, p, disabled, None, DISABLE_BUTTON_HINTS_LABEL);
+                            if *disabled != previous {
+                                theme::set_button_hints_disabled(ui.ctx(), *disabled);
+                            }
                         });
+                        self.confirmation_settings(ui);
                     }
                     1 => {
                         section(ui,p,"Автоочистка",|ui|{
@@ -183,6 +199,30 @@ impl Desktop {
         }
     }
 
+    fn confirmation_settings(&mut self, ui: &mut egui::Ui) {
+        let palette = self.palette;
+        let settings = &mut self.app.settings;
+        section(
+            ui,
+            palette,
+            "Подтверждение операций",
+            |ui| {
+                switch_row(
+                    ui,
+                    palette,
+                    &mut settings.skip_operation_confirmations,
+                    None,
+                    SKIP_OPERATION_CONFIRMATIONS_LABEL,
+                );
+                ui.label(
+                RichText::new("Действует и при переименовании или замене исходных файлов. Конвертация Word в PDF всегда требует подтверждения.")
+                        .small()
+                        .color(palette.muted),
+                );
+            },
+        );
+    }
+
     fn engine_settings(&mut self, ui: &mut egui::Ui) {
         let p = self.palette;
         theme::card(p).show(ui, |ui| {
@@ -210,6 +250,34 @@ impl Desktop {
             let busy = self.engines.busy();
             let checking = self.engines.checking_online();
             let enabled = !busy && !self.app.busy();
+            let engine_labels = [
+                (
+                    "PdfCraft",
+                    "Сжатие PDF и экспорт в Word, текст или изображения",
+                ),
+                (
+                    "WordCraft",
+                    "Конвертация документов Word и ODT, экспорт в PDF",
+                ),
+                (
+                    "DeckCraft",
+                    "Экспорт презентаций PowerPoint в PDF и изображения",
+                ),
+                ("GridCraft", "Конвертация таблиц Excel, ODS и CSV"),
+                ("PhotoCraft", "Сжатие и конвертация изображений"),
+                (
+                    "VectorCraft",
+                    "Векторная графика и экспорт страниц PDF в SVG",
+                ),
+            ];
+            const INSTALL: &str = "Установить";
+            const UPDATE: &str = "Обновить";
+            let has_install_action = ENGINES.iter().any(|&engine| {
+                self.engines
+                    .states
+                    .get(&engine)
+                    .is_some_and(|state| state.can_install(engine))
+            });
             let versions = ENGINES.map(|engine| {
                 let Some(state) = self.engines.states.get(&engine) else {
                     return ("—".to_owned(), p.text);
@@ -240,53 +308,54 @@ impl Desktop {
                 };
                 (label, color)
             });
-            let version_font = egui::TextStyle::Small.resolve(ui.style());
-            let version_width = ui.fonts_mut(|fonts| {
-                versions
-                    .iter()
-                    .map(|(label, color)| {
+            let name_font = egui::TextStyle::Body.resolve(ui.style());
+            let small_font = egui::TextStyle::Small.resolve(ui.style());
+            let (name_width, description_width, version_width, action_width) =
+                ui.fonts_mut(|fonts| {
+                    let mut measure = |text: &str, font: &egui::FontId| {
                         fonts
-                            .layout_no_wrap(label.clone(), version_font.clone(), *color)
+                            .layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE)
                             .size()
                             .x
-                    })
-                    .fold(0.0, f32::max)
-                    .ceil()
-                    .min(208.0)
-            });
+                            .ceil()
+                    };
+                    let name_width = engine_labels
+                        .iter()
+                        .map(|(name, _)| measure(name, &name_font))
+                        .fold(0.0, f32::max);
+                    let description_width = engine_labels
+                        .iter()
+                        .map(|(_, description)| measure(description, &small_font))
+                        .fold(0.0, f32::max);
+                    let version_width = versions
+                        .iter()
+                        .map(|(label, _)| measure(label, &small_font))
+                        .fold(0.0, f32::max)
+                        .min(208.0);
+                    let action_width = if has_install_action {
+                        measure(INSTALL, &small_font).max(measure(UPDATE, &small_font))
+                            + 2.0 * ui.spacing().button_padding.x
+                    } else {
+                        0.0
+                    };
+                    (name_width, description_width, version_width, action_width)
+                });
+            let cell_margins = 4.0 * ui.visuals().table.cell_margin.sum().x;
+            let available_description =
+                ui.available_width() - cell_margins - name_width - version_width - action_width;
+            let description_width = description_width.min(available_description.max(0.0));
             TableBuilder::new(ui)
                 .id_salt("engine_table")
                 .vscroll(false)
                 .striped(true)
                 .cell_layout(Layout::left_to_right(Align::Center))
-                .column(Column::auto())
-                .column(Column::remainder().clip(true))
+                .column(Column::exact(name_width))
+                .column(Column::exact(description_width).clip(true))
                 .column(Column::exact(version_width))
-                .column(Column::auto())
+                .column(Column::remainder())
                 .body(|mut body| {
-                    for ((engine, (name, description)), (version, color)) in ENGINES
-                        .into_iter()
-                        .zip([
-                            (
-                                "PdfCraft",
-                                "Сжатие PDF и экспорт в Word, текст или изображения",
-                            ),
-                            (
-                                "WordCraft",
-                                "Конвертация документов Word и ODT, экспорт в PDF",
-                            ),
-                            (
-                                "DeckCraft",
-                                "Экспорт презентаций PowerPoint в PDF и изображения",
-                            ),
-                            ("GridCraft", "Конвертация таблиц Excel, ODS и CSV"),
-                            ("PhotoCraft", "Сжатие и конвертация изображений"),
-                            (
-                                "VectorCraft",
-                                "Векторная графика и экспорт страниц PDF в SVG",
-                            ),
-                        ])
-                        .zip(versions)
+                    for ((engine, (name, description)), (version, color)) in
+                        ENGINES.into_iter().zip(engine_labels).zip(versions)
                     {
                         let state = self.engines.states.get(&engine);
                         body.row(theme::ROW + 8.0, |mut row| {
@@ -317,42 +386,37 @@ impl Desktop {
                                 else {
                                     return;
                                 };
-                                if ui
-                                    .add_enabled(
-                                        enabled,
-                                        egui::Button::new(
-                                            RichText::new(if state.path.is_some() {
-                                                "Обновить"
-                                            } else {
-                                                "Установить"
-                                            })
-                                            .small(),
-                                        ),
-                                    )
-                                    .clicked()
-                                {
-                                    if let Some(release) = state.latest.clone() {
-                                        action = Some(Action::Install(vec![(engine, release)]));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let label = if state.path.is_some() {
+                                        UPDATE
+                                    } else {
+                                        INSTALL
+                                    };
+                                    if ui
+                                        .add_enabled(
+                                            enabled,
+                                            egui::Button::new(RichText::new(label).small()),
+                                        )
+                                        .hint(format!("{label} движок {}.", name))
+                                        .clicked()
+                                    {
+                                        if let Some(release) = state.latest.clone() {
+                                            action = Some(Action::Install(vec![(engine, release)]));
+                                        }
                                     }
-                                }
+                                });
                             });
                         });
                     }
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                if theme::update_check_button(
-                    ui,
-                    RichText::new("Проверить обновления").small(),
-                    enabled,
-                    checking,
-                )
-                .clicked()
-                {
+                if theme::update_check_button(ui, enabled, checking).clicked() {
                     action = Some(Action::CheckOnline);
                 }
                 if ui
                     .add_enabled(checking, egui::Button::new(RichText::new("Отмена").small()))
+                    .hint("Остановить проверку обновлений движков.")
                     .clicked()
                 {
                     self.engines.cancel();
@@ -363,6 +427,7 @@ impl Desktop {
                         enabled && !updates.is_empty(),
                         egui::Button::new(RichText::new("Обновить всё").small()),
                     )
+                    .hint("Установить все доступные обновления движков.")
                     .clicked()
                 {
                     action = Some(Action::Install(updates));
@@ -370,6 +435,7 @@ impl Desktop {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .button(RichText::new("Лицензии и авторство").small())
+                        .hint("Открыть сведения о лицензиях и авторах компонентов.")
                         .clicked()
                     {
                         if let Err(error) = super::open_file(
@@ -385,7 +451,7 @@ impl Desktop {
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                if busy && !checking {
+                if busy {
                     ui.spinner();
                 }
                 if !self.engines.feedback.is_empty() {
@@ -420,13 +486,17 @@ impl Desktop {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui
                                 .add(
-                                    theme::icon_text_button(
-                                        ui,
-                                        theme::Icon::AddFile,
-                                        RichText::new("Создать ярлык").small(),
-                                    )
-                                    .min_size(Vec2::new(128.0, theme::CONTROL)),
+                                    theme::text_button(RichText::new("Создать ярлык").small())
+                                        .min_size(Vec2::new(128.0, theme::CONTROL)),
                                 )
+                                .hint(match location {
+                                    shell::ShortcutLocation::Desktop => {
+                                        "Создать ярлык программы на рабочем столе."
+                                    }
+                                    shell::ShortcutLocation::StartMenu => {
+                                        "Создать ярлык программы в меню «Пуск»."
+                                    }
+                                })
                                 .clicked()
                             {
                                 match shell::shortcut_path(location)
@@ -459,13 +529,7 @@ impl Desktop {
                             shell::is_context_menu_registered(&exe, true).unwrap_or(false);
                         if ui
                             .add(
-                                theme::icon_text_button(
-                                    ui,
-                                    if installed {
-                                        theme::Icon::Remove
-                                    } else {
-                                        theme::Icon::AddFile
-                                    },
+                                theme::text_button(
                                     RichText::new(if installed {
                                         "Удалить пункт"
                                     } else {
@@ -475,6 +539,11 @@ impl Desktop {
                                 )
                                 .min_size(Vec2::new(128.0, theme::CONTROL)),
                             )
+                            .hint(if installed {
+                                "Убрать команду добавления файлов из меню Проводника."
+                            } else {
+                                "Добавить в меню Проводника команду отправки файлов в очередь."
+                            })
                             .clicked()
                         {
                             let result = if installed {
@@ -549,6 +618,75 @@ mod tests {
         assert!(description < left("0.23.2"));
     }
 
+    #[test]
+    fn button_hint_switch_applies_and_persists_both_states() {
+        use egui::accesskit::{Action, ActionRequest, NodeId, TreeId};
+        use multifora_app::controller::{Controller, Resources};
+        use multifora_platform::{filesystem::ScratchDir, profile::Profile};
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let scratch = ScratchDir::new(&std::env::temp_dir()).unwrap();
+        let profile = Profile::from_home(scratch.path());
+        let resources = Resources {
+            root: scratch.path().to_owned(),
+            engine_cache: scratch.path().to_owned(),
+        };
+        let open = || Controller::open(profile.clone(), resources.clone()).unwrap();
+        let mut desktop = Desktop::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            open(),
+            vec![],
+            true,
+        );
+        let render = |desktop: &mut Desktop, click: Option<NodeId>| {
+            let events = click
+                .map(|target_node| {
+                    egui::Event::AccessKitActionRequest(ActionRequest {
+                        action: Action::Click,
+                        target_node,
+                        target_tree: TreeId::ROOT,
+                        data: None,
+                    })
+                })
+                .into_iter()
+                .collect();
+            let mut output = ctx.run_pass(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    ctx.root_ui(|ui| desktop.settings_ui(ui, ctx));
+                },
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap().nodes
+        };
+        let nodes = render(&mut desktop, None);
+        let switch = nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == egui::accesskit::Role::Switch
+                    && node.label() == Some(DISABLE_BUTTON_HINTS_LABEL)
+            })
+            .unwrap()
+            .0;
+        for disabled in [true, false] {
+            render(&mut desktop, Some(switch));
+            let nodes = render(&mut desktop, None);
+            let theme_button = nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Button
+                        && node.label() == Some("Как в системе")
+                })
+                .unwrap();
+            assert_eq!(theme_button.1.description().is_none(), disabled);
+            assert_eq!(open().settings.disable_button_hints, disabled);
+        }
+    }
+
     // Проверяет центрирование переключателей относительно их подписей.
     #[test]
     fn settings_switches_center_on_their_text() {
@@ -556,8 +694,7 @@ mod tests {
         theme::apply(&ctx, "dark");
         ctx.enable_accesskit();
         let rows = [
-            (None, "Предупреждения в строке состояния"),
-            (None, "Пропускать подтверждение при сохранении копий"),
+            (None, SKIP_OPERATION_CONFIRMATIONS_LABEL),
             (None, "Очищать очередь автоматически"),
             (
                 Some("Обновления движков"),

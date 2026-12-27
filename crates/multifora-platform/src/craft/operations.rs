@@ -96,6 +96,34 @@ impl<R: CraftRunner> Operations<'_, R> {
         self.status(format!("Ошибка: {}", error.message));
         self.result.errors.push(error);
     }
+
+    fn run_files(
+        &mut self,
+        files: &[OperationFile],
+        sample: bool,
+        mut process: impl FnMut(&mut Self, &OperationFile) -> io::Result<()>,
+    ) {
+        for (index, item) in files.iter().enumerate() {
+            if self.cancel.is_cancelled() {
+                break;
+            }
+            self.status(format!(
+                "{}/{}: {}",
+                index + 1,
+                files.len(),
+                item.name.to_string_lossy()
+            ));
+            match process(self, item) {
+                Ok(()) => self.result.completed_inputs.push(item.path.clone()),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => break,
+                Err(error) => self.report_error(Some(item), error),
+            }
+            self.progress((index + 1) * 100 / files.len());
+            if sample {
+                break;
+            }
+        }
+    }
 }
 
 /// Выполняет типизированный запрос. Исполнитель выбирает двоичные файлы ArtCraft.
@@ -110,7 +138,7 @@ pub fn run_craft<R: CraftRunner>(
     run_craft_with_source_revisions(bridge, request, files, &HashMap::new(), cancel, emit)
 }
 
-/// Перед обработкой каждого исходника сверяет его состояние с утверждённым запросом.
+/// Сверяет переданные снимки исходников при сжатии с заменой.
 pub fn run_craft_with_source_revisions<R: CraftRunner>(
     bridge: &mut CraftBridge<R>,
     request: &OperationRequest,
@@ -168,36 +196,13 @@ pub fn run_craft_with_recovery<R: CraftRunner>(
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => ops.report_error(None, error),
         },
-        OperationRequest::Convert(_) | OperationRequest::Compress(_) => {
-            if matches!(request, OperationRequest::Convert(_)) {
-                ops.status(format!("Получено файлов: {}", files.len()));
-                ops.status("Проверка форматов и маршрутов конвертации");
-            }
-            for (i, item) in files.iter().enumerate() {
-                if cancel.is_cancelled() {
-                    break;
-                }
-                ops.status(format!(
-                    "{}/{}: {}",
-                    i + 1,
-                    files.len(),
-                    item.name.to_string_lossy()
-                ));
-                let work = match request {
-                    OperationRequest::Convert(req) => ops.convert(item, req),
-                    OperationRequest::Compress(req) => ops.compress(item, req),
-                    _ => unreachable!(),
-                };
-                match work {
-                    Ok(()) => ops.result.completed_inputs.push(item.path.clone()),
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => break,
-                    Err(error) => ops.report_error(Some(item), error),
-                }
-                ops.progress((i + 1) * 100 / files.len());
-                if matches!(request,OperationRequest::Convert(req) if req.sample) {
-                    break;
-                }
-            }
+        OperationRequest::Convert(req) => {
+            ops.status(format!("Получено файлов: {}", files.len()));
+            ops.status("Проверка форматов и маршрутов конвертации");
+            ops.run_files(files, req.sample, |ops, item| ops.convert(item, req));
+        }
+        OperationRequest::Compress(req) => {
+            ops.run_files(files, false, |ops, item| ops.compress(item, req));
         }
         OperationRequest::Rename(_) => unreachable!(),
     }

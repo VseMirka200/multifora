@@ -80,6 +80,7 @@ const PHOTO_INPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Heic,
     Format::Heif,
 ];
@@ -91,6 +92,7 @@ const PHOTO_OUTPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Pdf,
 ];
 const VECTOR_FORMATS: &[Format] = &[
@@ -110,6 +112,7 @@ const IMAGE_INPUTS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Heic,
     Format::Heif,
     Format::Svg,
@@ -128,6 +131,7 @@ const IMAGE_TARGETS: &[Format] = &[
     Format::Bmp,
     Format::Tiff,
     Format::Gif,
+    Format::Ico,
     Format::Pdf,
     Format::Svg,
     Format::Svgz,
@@ -284,69 +288,82 @@ impl Route {
     }
 }
 
-/// Порядок проверок важен для HTML, который входит в две категории.
+/// Если категория не указана, для общих маршрутов HTML приоритет у документов.
 pub fn route(source: Format, target: Format, category: Option<Category>) -> Option<Route> {
-    use Category::*;
-    use Engine::*;
-    use Format::*;
-
-    if source == target || matches!((source, target), (Jpg, Jpeg) | (Jpeg, Jpg)) {
+    if source == target
+        || matches!(
+            (source, target),
+            (Format::Jpg, Format::Jpeg) | (Format::Jpeg, Format::Jpg)
+        )
+    {
         return None;
     }
 
-    if matches!(category, None | Some(Spreadsheet))
-        && GRID_INPUTS.contains(&source)
-        && GRID_OUTPUTS.contains(&target)
-        && (category == Some(Spreadsheet)
-            || !WORD_INPUTS.contains(&source)
-            || !WORD_OUTPUTS.contains(&target))
-    {
-        return Some(Route::convert(GridCraft));
+    if let Some(category) = category {
+        return route_in_category(source, target, category);
     }
+    Category::ALL
+        .into_iter()
+        .find_map(|category| route_in_category(source, target, category))
+}
 
-    if matches!(category, None | Some(Presentation))
-        && DECK_INPUTS.contains(&source)
-        && DECK_OUTPUTS.contains(&target)
-    {
-        return Some(if target == Png {
-            Route::render(DeckCraft)
-        } else {
-            Route::convert(DeckCraft)
-        });
-    }
-
-    if matches!(category, None | Some(Document)) {
-        if source == Pdf {
-            match target {
-                Docx => return Some(Route::convert(PdfCraft)),
-                Svg => return Some(Route::render(VectorCraft)),
-                Txt => return Some(Route::new(PdfCraft, RouteOperation::Text)),
-                _ if PDF_IMAGE_OUTPUTS.contains(&target) => {
-                    return Some(Route::render(PdfCraft));
-                }
-                _ => {}
-            }
-        }
-        if WORD_INPUTS.contains(&source) && WORD_OUTPUTS.contains(&target) {
-            return Some(if target == Png {
-                Route::render(WordCraft)
-            } else {
-                Route::convert(WordCraft)
-            });
-        }
-    }
-
-    if matches!(category, None | Some(Image)) {
-        if (source == Svg && (VECTOR_FORMATS.contains(&target) || PHOTO_OUTPUTS.contains(&target)))
-            || (VECTOR_FORMATS.contains(&source) && target == Svg)
+fn route_in_category(source: Format, target: Format, category: Category) -> Option<Route> {
+    match category {
+        Category::Document => document_route(source, target),
+        Category::Image => image_route(source, target),
+        Category::Presentation
+            if DECK_INPUTS.contains(&source) && DECK_OUTPUTS.contains(&target) =>
         {
-            return Some(Route::convert(VectorCraft));
+            Some(document_or_deck_output(Engine::DeckCraft, target))
         }
-        if PHOTO_INPUTS.contains(&source) && PHOTO_OUTPUTS.contains(&target) {
-            return Some(Route::convert(PhotoCraft));
+        Category::Spreadsheet
+            if GRID_INPUTS.contains(&source) && GRID_OUTPUTS.contains(&target) =>
+        {
+            Some(Route::convert(Engine::GridCraft))
         }
+        _ => None,
     }
-    None
+}
+
+fn document_or_deck_output(engine: Engine, target: Format) -> Route {
+    if target == Format::Png {
+        Route::render(engine)
+    } else {
+        Route::convert(engine)
+    }
+}
+
+fn document_route(source: Format, target: Format) -> Option<Route> {
+    use Engine::*;
+    use Format::*;
+
+    if source == Pdf {
+        return match target {
+            Docx => Some(Route::convert(PdfCraft)),
+            Svg => Some(Route::render(VectorCraft)),
+            Txt => Some(Route::new(PdfCraft, RouteOperation::Text)),
+            _ if PDF_IMAGE_OUTPUTS.contains(&target) => Some(Route::render(PdfCraft)),
+            _ => None,
+        };
+    }
+    (WORD_INPUTS.contains(&source) && WORD_OUTPUTS.contains(&target))
+        .then(|| document_or_deck_output(WordCraft, target))
+}
+
+fn image_route(source: Format, target: Format) -> Option<Route> {
+    use Engine::*;
+    use Format::*;
+
+    let engine = match (source, target) {
+        (Svg, Ico) => PhotoCraft,
+        (Svg, _) if VECTOR_FORMATS.contains(&target) || PHOTO_OUTPUTS.contains(&target) => {
+            VectorCraft
+        }
+        (_, Svg) if VECTOR_FORMATS.contains(&source) => VectorCraft,
+        _ if PHOTO_INPUTS.contains(&source) && PHOTO_OUTPUTS.contains(&target) => PhotoCraft,
+        _ => return None,
+    };
+    Some(Route::convert(engine))
 }
 
 pub fn route_for_path(path: &Path, target: Format, category: Option<Category>) -> Option<Route> {

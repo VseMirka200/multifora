@@ -6,9 +6,10 @@ use multifora_app::{
     merge_preview::{start_visible_preview, PageOrder, PreviewEvent, Source},
 };
 use multifora_core::{formats::supports_merge, merge::PageIndex, queue::QueueId};
-use multifora_platform::metadata::file_stamp;
+use multifora_platform::{craft::InvalidDocx, metadata::file_stamp};
 use std::{
     collections::HashSet,
+    io,
     path::{Path, PathBuf},
     sync::{
         mpsc::{self, TryRecvError},
@@ -84,7 +85,10 @@ impl Pages {
                 self.clear();
                 self.next_check = next_check;
                 self.source_error = true;
-                self.error = Some(format!("Нет доступа к исходным документам: {error}"));
+                self.error = Some(io::Error::new(
+                    error.kind(),
+                    format!("Нет доступа к исходным документам: {error}"),
+                ));
                 return;
             }
         };
@@ -108,7 +112,7 @@ impl Pages {
                 self.job = Some(job);
                 self.requests = Some(requests);
             }
-            Err(error) => self.error = Some(error.to_string()),
+            Err(error) => self.error = Some(error),
         }
     }
     pub fn busy(&self) -> bool {
@@ -141,12 +145,12 @@ impl Pages {
                     }
                 }
                 Ok(PreviewEvent::Finished(result)) => {
-                    finished = Some(result.map_err(|error| error.to_string()));
+                    finished = Some(result);
                     break;
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    finished = Some(Err("Предпросмотр прерван".into()));
+                    finished = Some(Err(io::Error::other("Предпросмотр прерван")));
                     break;
                 }
             }
@@ -217,9 +221,15 @@ impl Pages {
             }
         }
     }
+    pub(in crate::desktop) fn source_problem(&self) -> Option<&io::Error> {
+        self.error.as_ref().filter(|error| {
+            self.source_error || error.get_ref().is_some_and(|e| e.is::<InvalidDocx>())
+        })
+    }
+
     pub fn order_for(&self, app: &Controller) -> Result<Vec<PageIndex>, String> {
-        if self.source_error {
-            return Err(self.error.clone().unwrap_or_default());
+        if let Some(error) = self.source_problem() {
+            return Err(error.to_string());
         }
         let (ids, _) = app.queue.selected_rows(true, true);
         let mut sources = self.signature.iter();

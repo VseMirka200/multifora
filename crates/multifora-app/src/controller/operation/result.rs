@@ -10,7 +10,12 @@ use multifora_platform::{
     filesystem::{metadata::read_file_item, paths::normalized_path_key},
     worker::issue,
 };
-use std::{collections::HashSet, io, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    io,
+    path::PathBuf,
+    sync::Arc,
+};
 
 impl Controller {
     pub(super) fn finish_operation(&mut self, mut result: OperationResult) {
@@ -65,6 +70,9 @@ impl Controller {
         let undo = job.request.is_none();
         if undo {
             self.rename_undo.apply_result(&result);
+        }
+        if undo || matches!(job.request.as_deref(), Some(OperationRequest::Rename(_))) {
+            resolve_moved_paths(&mut result.updated_files, undo);
         }
         let merge = matches!(job.request.as_deref(), Some(OperationRequest::Merge(_)));
         let sample =
@@ -155,5 +163,47 @@ impl Controller {
             files,
             hidden_checked: 0,
         })
+    }
+}
+
+fn resolve_moved_paths(changes: &mut [(OperationFile, PathBuf)], undo: bool) {
+    // Журнал отката использует пути каждого шага. Очереди и окну результатов нужны пути до и после всего пакета.
+    let folders: HashMap<_, _> = changes
+        .iter()
+        .filter(|(source, _)| !source.is_file)
+        .filter_map(|(source, target)| {
+            let (from, to) = if undo {
+                (target, &source.path)
+            } else {
+                (&source.path, target)
+            };
+            normalized_path_key(from).ok().map(|key| (key, to.clone()))
+        })
+        .collect();
+    if folders.is_empty() {
+        return;
+    }
+    for (source, target) in changes {
+        let path = if undo { &mut source.path } else { target };
+        let mut relocated = None;
+        for ancestor in path.ancestors().skip(1) {
+            if let Some(folder) = normalized_path_key(ancestor)
+                .ok()
+                .and_then(|key| folders.get(&key))
+            {
+                let current = relocated.as_deref().unwrap_or(path.as_path());
+                let suffix: PathBuf = current
+                    .components()
+                    .skip(ancestor.components().count())
+                    .collect();
+                relocated = Some(folder.join(suffix));
+            }
+        }
+        if let Some(relocated) = relocated {
+            *path = relocated;
+            if undo {
+                source.folder = source.path.parent().map(PathBuf::from).unwrap_or_default();
+            }
+        }
     }
 }

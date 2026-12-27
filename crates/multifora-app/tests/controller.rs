@@ -8,10 +8,12 @@ use std::{
 use multifora_app::{
     controller::{ConfirmedOperation, Controller, FolderMode, PreparedOperation, Resources},
     queue::Page,
+    rename_preview::refresh_rename,
 };
 use multifora_core::{
     files::OperationFile,
     operations::{OperationRequest, Outcome, RenameRequest},
+    templates::RenameRule,
 };
 use multifora_platform::{filesystem::ScratchDir, profile::Profile};
 
@@ -43,20 +45,31 @@ fn import_queue_summary_and_real_rename_lifecycle() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut app = controller(&dir);
     let source = dir.path().join("a.pdf");
-    let ignored = dir.path().join("a.unknown");
+    let extra = dir.path().join("a.unknown");
     fs::write(&source, b"original").unwrap();
-    fs::write(&ignored, b"ignored").unwrap();
+    fs::write(&extra, b"extra").unwrap();
     app.import(
-        vec![source.clone(), source.clone(), ignored],
+        vec![
+            source.clone(),
+            source.clone(),
+            extra.clone(),
+            dir.path().join("missing"),
+        ],
         FolderMode::Folder,
     )
     .unwrap();
     drain(&mut app);
     let summary = app.last_import.unwrap();
     assert_eq!(
-        (summary.added, summary.duplicates, summary.unsupported),
-        (1, 1, 1)
+        (
+            summary.added,
+            summary.duplicates,
+            summary.unsupported,
+            summary.unavailable
+        ),
+        (2, 1, 0, 1)
     );
+    assert_eq!(app.queue.rows()[1].item.path, extra);
     let row = &app.queue.rows()[0];
     let id = row.id;
     let file = OperationFile::from(&row.item);
@@ -101,6 +114,140 @@ fn import_queue_summary_and_real_rename_lifecycle() {
     assert!(app.last_request.is_none());
     assert_ne!(app.last_result.as_ref(), Some(&last_result));
     assert!(app.journal_text().contains("Откат переименования"));
+}
+
+#[test]
+fn folder_rename_and_undo_keep_imported_descendants_in_the_queue() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let folder = dir.path().join("folder");
+    let child = folder.join("sub");
+    fs::create_dir_all(&child).unwrap();
+    let file = child.join("data.txt");
+    fs::write(&file, b"source").unwrap();
+    let mut app = controller(&dir);
+    app.import(vec![folder.clone()], FolderMode::Tree).unwrap();
+    drain(&mut app);
+    let parent_id = app.queue.rows()[0].id;
+    let child_id = app.queue.rows()[1].id;
+    let file_id = app.queue.rows()[2].id;
+    app.queue.set_checked(file_id, true);
+
+    app.manual_rename(parent_id, "renamed").unwrap();
+    let new_child = dir.path().join("renamed/sub");
+    let new_file = new_child.join("data.txt");
+    assert_eq!(app.queue.row(child_id).unwrap().item.path, new_child);
+    assert_eq!(app.queue.row(file_id).unwrap().item.path, new_file);
+    assert!(app.queue.row(file_id).unwrap().checked);
+    app.import(vec![new_file], FolderMode::Folder).unwrap();
+    drain(&mut app);
+    assert_eq!(app.last_import.unwrap().duplicates, 1);
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(app.queue.row(child_id).unwrap().item.path, child);
+    assert_eq!(app.queue.row(file_id).unwrap().item.path, file);
+    assert_eq!(fs::read(&file).unwrap(), b"source");
+
+    let files = [parent_id, child_id]
+        .into_iter()
+        .map(|id| OperationFile::from(&app.queue.row(id).unwrap().item))
+        .collect();
+    app.start(PreparedOperation {
+        request: OperationRequest::Rename(RenameRequest {
+            pairs: vec![(folder, "batch".into()), (child.clone(), "nested".into())],
+        }),
+        files,
+        hidden_checked: 0,
+    })
+    .unwrap();
+    drain(&mut app);
+    assert_eq!(
+        app.last_result.as_ref().unwrap().outcome(),
+        Outcome::Success
+    );
+    let nested = dir.path().join("batch/nested");
+    assert_eq!(app.queue.row(child_id).unwrap().item.path, nested);
+    assert!(app
+        .last_result
+        .as_ref()
+        .unwrap()
+        .updated_files
+        .iter()
+        .any(|(_, target)| *target == nested));
+    assert_eq!(
+        app.queue.row(file_id).unwrap().item.path,
+        nested.join("data.txt")
+    );
+
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    assert_eq!(
+        app.last_result.as_ref().unwrap().outcome(),
+        Outcome::Success
+    );
+    assert_eq!(app.queue.row(child_id).unwrap().item.path, child);
+    assert_eq!(app.queue.row(file_id).unwrap().item.path, file);
+    assert_eq!(fs::read(file).unwrap(), b"source");
+}
+
+#[test]
+fn renaming_only_the_selected_folder_updates_separately_added_files() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let folder = dir.path().join("Фото");
+    let nested = folder.join("2026");
+    let other = dir.path().join("Фотоархив");
+    fs::create_dir_all(&nested).unwrap();
+    fs::create_dir(&other).unwrap();
+    let file = nested.join("отчёт.txt");
+    let neighbor = other.join("отчёт.txt");
+    fs::write(&file, b"inside").unwrap();
+    fs::write(&neighbor, b"outside").unwrap();
+
+    let mut app = controller(&dir);
+    app.import(
+        vec![file.clone(), neighbor.clone(), folder.clone()],
+        FolderMode::Folder,
+    )
+    .unwrap();
+    drain(&mut app);
+    let [file_id, neighbor_id, folder_id] = std::array::from_fn(|index| app.queue.rows()[index].id);
+    app.queue.filter.page = Page::Rename;
+    app.queue.set_checked(folder_id, true);
+    let data = serde_json::json!({"text": "Архив_", "position": "start"});
+    let rule = RenameRule::from_data("Добавить текст", data.as_object().unwrap()).unwrap();
+    let preview = refresh_rename(
+        &mut app.queue,
+        &rule,
+        jiff::civil::Date::new(2026, 12, 27).unwrap(),
+        &mut Default::default(),
+    )
+    .unwrap();
+    let request = preview.request.unwrap();
+    assert_eq!(request.pairs, [(folder, "Архив_Фото".to_owned())]);
+    app.start(PreparedOperation {
+        request: OperationRequest::Rename(request),
+        files: preview.files,
+        hidden_checked: preview.hidden_checked,
+    })
+    .unwrap();
+    drain(&mut app);
+
+    let new_parent = dir.path().join("Архив_Фото/2026");
+    let new_file = new_parent.join("отчёт.txt");
+    let row = app.queue.row(file_id).unwrap();
+    assert_eq!(row.item.path, new_file);
+    assert_eq!(row.item.folder, new_parent);
+    assert_eq!(row.preview.folder, new_parent);
+    assert!(!row.checked);
+    assert_eq!(app.queue.row(neighbor_id).unwrap().item.path, neighbor);
+    assert_eq!(fs::read(new_file).unwrap(), b"inside");
+    assert_eq!(fs::read(&neighbor).unwrap(), b"outside");
+
+    app.undo_rename().unwrap();
+    drain(&mut app);
+    let row = app.queue.row(file_id).unwrap();
+    assert_eq!(row.item.path, file);
+    assert_eq!(row.preview.folder, nested);
+    assert_eq!(fs::read(file).unwrap(), b"inside");
 }
 
 // Проверяет защиту повреждённого файла профиля от перезаписи.

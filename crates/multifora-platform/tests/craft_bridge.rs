@@ -511,6 +511,7 @@ use multifora_core::{
 use multifora_platform::{
     craft::run_craft,
     metadata::{file_stamp, read_file_item},
+    worker::OperationEvent,
 };
 
 fn item(path: &Path) -> OperationFile {
@@ -537,6 +538,40 @@ fn compression(replace: bool) -> OperationRequest {
         image_output_dir: PathBuf::new(),
         pdf_output_dir: PathBuf::new(),
     })
+}
+
+// Проверяет завершение пробной конвертации после первой попытки, даже если CLI вернул ошибку.
+#[test]
+fn sample_conversion_stops_after_first_failure() {
+    let dir = scratch();
+    let files = ["first.pdf", "second.pdf"].map(|name| item(&input(dir.path(), name)));
+    let mut bridge = CraftBridge::new(Recorder {
+        fail: true,
+        ..Recorder::default()
+    });
+    let request = OperationRequest::Convert(ConversionRequest {
+        target_format: Format::Txt,
+        sample: true,
+        ..conversion()
+    });
+    let mut progress = Vec::new();
+    let result = run_craft(
+        &mut bridge,
+        &request,
+        &files,
+        &Cancellation::default(),
+        &mut |event| {
+            if let OperationEvent::Progress(value) = event {
+                progress.push(value);
+            }
+        },
+    );
+
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].path.as_ref(), Some(&files[0].path));
+    assert_eq!(bridge.runner.calls.len(), 1);
+    assert_eq!(progress, [50]);
 }
 
 // Проверяет сверку ранее созданных файлов при повторном экспорте и защиту от перезаписи.
@@ -680,15 +715,33 @@ fn merge_rechecks_stamps_after_cli_and_preserves_input() {
     let pdf = input(dir.path(), "first.pdf");
     let docx = input(dir.path(), "second.docx");
     let output = dir.path().join("merged.pdf");
-    let request = OperationRequest::Merge(MergeRequest {
-        output_format: MergeFormat::Pdf,
-        output_path: output.clone(),
-        page_order: vec![(0, 0), (1, 0)],
-        source_stamps: vec![file_stamp(&pdf).unwrap(), file_stamp(&docx).unwrap()],
-    });
+    let request = || {
+        OperationRequest::Merge(MergeRequest {
+            output_format: MergeFormat::Pdf,
+            output_path: output.clone(),
+            page_order: vec![(0, 0), (1, 0)],
+            source_stamps: vec![file_stamp(&pdf).unwrap(), file_stamp(&docx).unwrap()],
+        })
+    };
     let sources = [item(&pdf), item(&docx)];
     let cancel = Cancellation::default();
     let mut bridge = CraftBridge::new(Recorder::default());
+    let invalid_docx = run_craft(&mut bridge, &request(), &sources, &cancel, &mut |_| {});
+    assert_eq!(invalid_docx.outcome(), Outcome::Failed);
+    assert!(invalid_docx.errors[0]
+        .message
+        .contains("«second.docx» как DOCX"));
+    assert!(bridge.runner.calls.is_empty());
+    assert!(!output.exists());
+
+    let mut package = zip::ZipWriter::new(fs::File::create(&docx).unwrap());
+    for name in ["[Content_Types].xml", "_rels/.rels"] {
+        package
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+    }
+    package.finish().unwrap();
+    let request = request();
     let result = run_craft(&mut bridge, &request, &sources, &cancel, &mut |_| {});
     assert_eq!(result.new_files.len(), 1);
     assert_eq!(fs::read(&pdf).unwrap(), b"source");

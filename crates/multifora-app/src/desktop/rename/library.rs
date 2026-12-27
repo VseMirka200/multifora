@@ -1,5 +1,8 @@
 //! Библиотека шаблонов переименования с поддержкой прежнего профиля и JSON-файлов.
-use super::{theme, RenameEditor};
+use super::{
+    theme::{self, ButtonHint},
+    RenameEditor,
+};
 use crate::desktop::shortcuts::consume_key_press;
 use eframe::egui;
 use jiff::ZonedDateTime;
@@ -112,7 +115,8 @@ impl Library {
             self.error = Some(error);
             return false;
         }
-        *editor = next;
+        editor.select_rule(&next.rule);
+        editor.data = next.data;
         self.loaded = Some(name.into());
         app.status = format!("Применён шаблон «{name}»");
         self.open = false;
@@ -208,27 +212,33 @@ impl Library {
                             } else {
                                 (palette.raised, palette.muted)
                             };
-                            let apply_button = egui::Button::new(
-                                egui::RichText::new("Применить (Enter)").color(text),
-                            )
-                            .fill(fill)
-                            .stroke(egui::Stroke::new(1.0, palette.border))
-                            .min_size(egui::vec2(0.0, theme::CONTROL));
-                            if theme::centered_button(apply_ui, can_apply, apply_button).clicked()
+                            let apply_button =
+                                egui::Button::new(egui::RichText::new("Применить").color(text))
+                                    .fill(fill)
+                                    .stroke(egui::Stroke::new(1.0, palette.border))
+                                    .min_size(egui::vec2(0.0, theme::CONTROL));
+                            if theme::centered_button(apply_ui, can_apply, apply_button)
+                                .shortcut_hint(
+                                    "Подставить выбранный шаблон в параметры переименования.",
+                                    "Enter",
+                                )
+                                .clicked()
                                 || (can_apply && shortcut(apply_ui, egui::Key::Enter))
                             {
                                 apply = true;
                             }
                             let rename = template_button(
                                 rename_ui,
-                                "Переименовать (R)",
+                                "Переименовать",
                                 self.selected.is_some(),
-                            );
-                            let delete = template_button(
-                                delete_ui,
-                                "Удалить (Del)",
-                                self.selected.is_some(),
-                            );
+                            )
+                            .shortcut_hint("Изменить имя выбранного шаблона.", "R");
+                            let delete =
+                                template_button(delete_ui, "Удалить", self.selected.is_some())
+                                    .shortcut_hint(
+                                        "Удалить выбранный шаблон после подтверждения.",
+                                        "Delete",
+                                    );
                             if let Some(name) = self.selected.clone() {
                                 if rename.clicked() || shortcut(rename_ui, egui::Key::R) {
                                     self.prompt = Some(Prompt::Rename(name.clone(), name));
@@ -239,7 +249,9 @@ impl Library {
                             }
                         });
                         ui.columns_const(|[import, export, close]| {
-                            if template_button(import, "Импорт JSON (I)", true).clicked()
+                            if template_button(import, "Импорт JSON", true)
+                                .shortcut_hint("Загрузить шаблоны из файла JSON.", "I")
+                                .clicked()
                                 || shortcut(import, egui::Key::I)
                             {
                                 if let Some(path) = rfd::FileDialog::new()
@@ -267,9 +279,10 @@ impl Library {
                             }
                             if template_button(
                                 export,
-                                "Экспорт JSON (E)",
+                                "Экспорт JSON",
                                 !app.settings.custom_templates.is_empty(),
                             )
+                            .shortcut_hint("Сохранить все шаблоны в файл JSON.", "E")
                             .clicked()
                                 || (!app.settings.custom_templates.is_empty()
                                     && shortcut(export, egui::Key::E))
@@ -287,7 +300,10 @@ impl Library {
                                     }
                                 }
                             }
-                            if template_button(close, "Закрыть (Esc)", true).clicked() {
+                            if template_button(close, "Закрыть", true)
+                                .shortcut_hint("Закрыть окно шаблонов.", "Esc")
+                                .clicked()
+                            {
                                 self.open = false;
                             }
                         });
@@ -312,9 +328,9 @@ impl Library {
             let mut accepted = false;
             let mut cancelled = false;
             let (title, height) = match &prompt {
-                Prompt::Save(_) => ("Сохранить шаблон", 105.0),
+                Prompt::Save(_) => ("Сохранить шаблон", 115.0),
                 Prompt::Overwrite(_) => ("Сохранить шаблон", 125.0),
-                Prompt::Rename(_, _) => ("Переименовать шаблон", 105.0),
+                Prompt::Rename(_, _) => ("Переименовать шаблон", 115.0),
                 Prompt::Delete(_) => ("Удалить шаблон", 125.0),
             };
             let palette = theme::Palette::new(ctx.theme() == egui::Theme::Light);
@@ -322,11 +338,8 @@ impl Library {
                 match &mut prompt {
                     Prompt::Save(name) | Prompt::Rename(_, name) => {
                         let label = theme::field_label(ui, "Имя шаблона");
-                        ui.add_sized(
-                            [ui.available_width(), theme::CONTROL],
-                            egui::TextEdit::singleline(name).return_key(None),
-                        )
-                        .labelled_by(label.id);
+                        ui.add(theme::text_input(name, ui.available_width()).return_key(None))
+                            .labelled_by(label.id);
                     }
                     Prompt::Overwrite(name) => {
                         ui.label(format!("Обновить шаблон «{name}»?"));
@@ -337,8 +350,12 @@ impl Library {
                 }
                 ui.add_space(theme::SECTION_GAP - ui.spacing().item_spacing.y);
                 ui.columns_const(|[confirm, cancel]| {
-                    accepted = template_button(confirm, "Подтвердить (Enter)", true).clicked();
-                    cancelled = template_button(cancel, "Отмена (Esc)", true).clicked();
+                    accepted = template_button(confirm, "Подтвердить", true)
+                        .shortcut_hint("Подтвердить действие с шаблоном.", "Enter")
+                        .clicked();
+                    cancelled = template_button(cancel, "Отмена", true)
+                        .shortcut_hint("Вернуться к шаблонам без изменений.", "Esc")
+                        .clicked();
                 });
                 cancelled |= consume_key_press(ui.ctx(), egui::Key::Escape);
                 accepted =

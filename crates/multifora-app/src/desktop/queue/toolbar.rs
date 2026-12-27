@@ -1,9 +1,10 @@
-//! Панель очереди, поиск, фильтры и действия над отмеченными строками.
+//! Панель очереди, поиск, фильтры и действия над выделенными строками.
 
 use super::{theme, Desktop, Dialog};
 use eframe::egui::{self, RichText, Vec2};
 use multifora_app::queue::{extension_options, FILE_TYPES};
 use std::collections::HashSet;
+use theme::ButtonHint;
 
 fn filter_options<T: Eq + std::hash::Hash + Clone>(
     ui: &mut egui::Ui,
@@ -14,12 +15,18 @@ fn filter_options<T: Eq + std::hash::Hash + Clone>(
     let choices: Vec<_> = choices.into_iter().collect();
     theme::field_label(ui, title);
     let mut changed = false;
-    if theme::icon_button(ui, theme::Icon::ClearSelection, "Снять все отметки").clicked()
+    if ui
+        .add(theme::text_button("Снять все отметки"))
+        .hint("Исключить все варианты из этого фильтра.")
+        .clicked()
     {
         selected.clear();
         changed = true;
     }
-    if theme::icon_button(ui, theme::Icon::SelectAll, "Вернуть все отметки").clicked()
+    if ui
+        .add(theme::text_button("Вернуть все отметки"))
+        .hint("Включить все варианты этого фильтра.")
+        .clicked()
     {
         selected.extend(choices.iter().map(|(value, _)| value.clone()));
         changed = true;
@@ -39,21 +46,17 @@ fn filter_options<T: Eq + std::hash::Hash + Clone>(
     changed
 }
 
+fn remove_selected_label(count: usize) -> String {
+    format!("Убрать выделенные ({count})")
+}
+
 impl Desktop {
     pub(in crate::desktop) fn queue_toolbar(&mut self, ui: &mut egui::Ui) {
         const FILTER_WIDTH: f32 = 108.0;
         ui.horizontal(|ui| {
             let total = self.app.queue.rows().len();
             let filter_active = self.app.queue.filter.is_active();
-            let remove_width = [
-                "Убрать выделенные",
-                "Убрать отмеченные",
-                "Убрать найденные",
-                "Убрать все",
-            ]
-            .into_iter()
-            .map(|label| theme::icon_button_width(ui, &format!("{label} ({total})")))
-            .fold(0.0, f32::max);
+            let remove_width = theme::button_width(ui, &remove_selected_label(total));
             let reset_width = 88.0;
             let count_width = ui.fonts_mut(|fonts| {
                 fonts
@@ -73,13 +76,11 @@ impl Desktop {
             let search_width = (ui.available_width() - controls_width).max(64.0);
             let search = ui.add_sized(
                 [search_width, theme::CONTROL],
-                egui::TextEdit::singleline(&mut self.app.queue.filter.query)
+                theme::text_input(&mut self.app.queue.filter.query, search_width)
                     .id(egui::Id::unique("queue_search"))
                     .margin(egui::Margin {
                         left: 32,
-                        right: 8,
-                        top: 4,
-                        bottom: 4,
+                        ..theme::INPUT_MARGIN
                     })
                     .hint_text("Поиск по имени"),
             );
@@ -90,10 +91,16 @@ impl Desktop {
                 16.0,
             );
             self.dirty |= search.changed();
+            search.on_hover_text("Найти файлы и папки по имени.\n(Ctrl+F)");
 
-            let filters = ui.add(theme::popup_button(ui, "Фильтры".into(), FILTER_WIDTH));
-            theme::paint_popup_indicator(ui, &filters);
-            self.queue_filters(ui, &filters);
+            let filters = ui.add_sized(
+                [FILTER_WIDTH, theme::CONTROL],
+                theme::dropdown_button("Фильтры"),
+            );
+            self.queue_filters(
+                ui,
+                &filters.hint("Ограничить список по типу файлов и расширению."),
+            );
 
             let mut visible = self.queue_view_ids();
             if filter_active {
@@ -107,6 +114,7 @@ impl Desktop {
                 );
                 if ui
                     .add_sized([reset_width, theme::CONTROL], egui::Button::new("Сбросить"))
+                    .hint("Очистить поиск и восстановить все фильтры.")
                     .clicked()
                 {
                     self.app.queue.filter.reset();
@@ -115,26 +123,35 @@ impl Desktop {
                 }
             }
 
-            let (mut label, mut ids) = self.removal_selection(&visible);
-            if ids.is_empty() && !visible.is_empty() {
-                label = if self.app.queue.filter.is_active() || visible.len() < total {
-                    "Убрать найденные"
-                } else {
-                    "Убрать все"
-                };
-                ids.extend(visible);
-            }
-            let label = if ids.is_empty() {
-                "Убрать из списка".to_owned()
+            let (ids, selected_only) = self.queue_removal_targets(visible);
+            let count = ids.len();
+            let (label, description) = if selected_only {
+                (
+                    remove_selected_label(count),
+                    "Убрать видимые выделенные строки из очереди.",
+                )
+            } else if count == 0 {
+                (
+                    "Убрать из списка".to_owned(),
+                    "Нет видимых строк, которые можно убрать.",
+                )
+            } else if self.app.queue.filter.is_active() || count < total {
+                (
+                    format!("Убрать найденные ({count})"),
+                    "Убрать строки, показанные в текущем списке.",
+                )
             } else {
-                format!("{label} ({})", ids.len())
+                (
+                    format!("Убрать все ({count})"),
+                    "Убрать все строки из очереди после подтверждения.",
+                )
             };
             if ui
                 .add_enabled(
                     !ids.is_empty() && !self.app.busy(),
-                    theme::icon_text_button(ui, theme::Icon::Remove, label)
-                        .min_size(Vec2::new(remove_width, theme::CONTROL)),
+                    theme::text_button(label).min_size(Vec2::new(remove_width, theme::CONTROL)),
                 )
+                .shortcut_hint(description, "Delete")
                 .clicked()
             {
                 self.dialog = Some(Dialog::Remove(ids, false, false));

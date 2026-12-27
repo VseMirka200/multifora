@@ -6,7 +6,7 @@ use std::{
 
 use eframe::egui::{self, RichText, Vec2};
 
-use super::theme::Palette;
+use super::theme::{ButtonHint, Palette};
 
 #[derive(Default)]
 pub struct ProgressWindow {
@@ -103,12 +103,17 @@ impl ProgressWindow {
                                         "Отмена"
                                     }),
                                 )
+                                .hint("Запросить остановку текущей операции.")
                                 .clicked()
                             {
                                 self.cancelling = true;
                                 cancel = true;
                             }
-                        } else if ui.button("Закрыть").clicked() {
+                        } else if ui
+                            .button("Закрыть")
+                            .hint("Закрыть окно хода операции.")
+                            .clicked()
+                        {
                             self.completed_at = None;
                         }
                     });

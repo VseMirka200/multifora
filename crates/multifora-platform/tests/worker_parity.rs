@@ -64,33 +64,49 @@ fn folder_scan_keeps_mixed_order_filters_and_duplicates() {
     fs::create_dir_all(&sub).unwrap();
     let inside = file(&folder, "inside.png");
     let ignored = file(&folder, "ignored.xyz");
+    let explicit = file(dir.path(), "README");
     let nested = file(&sub, "nested.pdf");
-    let worker = start_scan(
-        ScanRequest::Contents {
-            entries: vec![
-                (first.clone(), false),
-                (folder, true),
-                (last.clone(), false),
-                (inside.clone(), false),
-            ],
-            existing: HashSet::from([normalized_path_key(&last).unwrap()]),
-        },
-        2,
-    )
-    .unwrap();
-    let mut collected = Vec::new();
-    loop {
-        match worker.events.recv_timeout(Duration::from_secs(10)).unwrap() {
-            ScanEvent::Batch(batch) => collected.extend(batch.into_iter().map(|item| item.path)),
-            ScanEvent::Finished(report) => {
-                assert_eq!(report.unsupported_paths, vec![ignored]);
-                assert_eq!(report.duplicates, 2);
-                break;
+    for (include_directories, expected, duplicates) in [
+        (false, vec![&first, &inside, &nested, &explicit], 2),
+        (
+            true,
+            vec![&first, &folder, &inside, &sub, &nested, &explicit],
+            3,
+        ),
+    ] {
+        let worker = start_scan(
+            ScanRequest::Import {
+                paths: vec![
+                    first.clone(),
+                    folder.clone(),
+                    last.clone(),
+                    inside.clone(),
+                    sub.clone(),
+                    explicit.clone(),
+                ],
+                existing: HashSet::from([normalized_path_key(&last).unwrap()]),
+                allow_directories: include_directories,
+                expand_directories: true,
+            },
+            2,
+        )
+        .unwrap();
+        let mut collected = Vec::new();
+        loop {
+            match worker.events.recv_timeout(Duration::from_secs(10)).unwrap() {
+                ScanEvent::Batch(batch) => {
+                    collected.extend(batch.into_iter().map(|item| item.path))
+                }
+                ScanEvent::Finished(report) => {
+                    assert_eq!(report.unsupported_paths, vec![ignored.clone()]);
+                    assert_eq!(report.duplicates, duplicates);
+                    break;
+                }
             }
         }
+        worker.join().unwrap();
+        assert_eq!(collected.iter().collect::<Vec<_>>(), expected);
     }
-    worker.join().unwrap();
-    assert_eq!(collected, vec![first, inside, nested]);
 }
 
 // Проверяет завершение отменённого фонового сканирования при заполненном буфере.
@@ -197,7 +213,7 @@ fn rename_undo_rejects_occupied_names_and_replaced_objects() {
     );
 }
 
-// Проверяет восстановление имён каталога и вложенного объекта.
+// Проверяет порядок перемещения каталога и вложенного объекта и прогресс всей операции.
 #[test]
 fn rename_undo_restores_a_folder_and_its_renamed_child() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
@@ -205,26 +221,36 @@ fn rename_undo_restores_a_folder_and_its_renamed_child() {
     fs::create_dir(&folder).unwrap();
     let child = file(&folder, "child");
     let files =
-        [&child, &folder].map(|path| OperationFile::from(&read_file_item(path, true).unwrap()));
+        [&folder, &child].map(|path| OperationFile::from(&read_file_item(path, true).unwrap()));
     let request = RenameRequest {
         pairs: vec![
-            (child.clone(), "new-child".into()),
             (folder, "new-folder".into()),
+            (child.clone(), "new-child".into()),
         ],
     };
     let cancel = Cancellation::default();
     let mut undo = None;
-    let result = run_rename(&request, &files, &cancel, |event| {
-        if let OperationEvent::RenameRecorded(record) = event {
-            undo = Some(record);
-        }
+    let mut progress = Vec::new();
+    let result = run_rename(&request, &files, &cancel, |event| match event {
+        OperationEvent::RenameRecorded(record) => undo = Some(record),
+        OperationEvent::Progress(value) => progress.push(value),
+        _ => {}
     });
     assert_eq!(result.outcome(), Outcome::Success);
+    assert_eq!(progress, [50, 100]);
+    assert_eq!(result.updated_files[0].0.path, child);
     assert!(dir.path().join("new-folder").join("new-child").is_file());
 
     let mut undo = undo.unwrap();
-    let result = run_rename_undo(&undo, &cancel, |_| {});
+    progress.clear();
+    let result = run_rename_undo(&undo, &cancel, |event| {
+        if let OperationEvent::Progress(value) = event {
+            progress.push(value);
+        }
+    });
     assert_eq!(result.outcome(), Outcome::Success, "{:?}", result.errors);
+    assert_eq!(progress, [50, 100]);
+    assert_eq!(result.updated_files[0].1, dir.path().join("folder"));
     undo.apply_result(&result);
     assert!(undo.is_empty());
     assert_eq!(fs::read_to_string(child).unwrap(), "child");

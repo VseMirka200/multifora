@@ -33,16 +33,15 @@ fn names(queue: &Queue) -> Vec<String> {
         .collect()
 }
 
-// Проверяет, что фильтр сохраняет отметки скрытых строк независимо от подсветки.
+// Проверяет, что фильтр сохраняет выделение скрытых строк.
 #[test]
-fn filters_keep_hidden_checks_and_highlights_independent() {
+fn filters_keep_hidden_selection() {
     let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
     let mut queue = Queue::default();
     let a = add(&mut queue, dir.path(), "Straße02.pdf");
     let b = add(&mut queue, dir.path(), "photo.jpg");
     let c = add(&mut queue, dir.path(), "report10.pdf");
     queue.set_checked(b, true);
-    queue.highlighted.insert(a);
     queue.filter.page = Page::Convert;
     queue.filter.category = Some(Category::Document);
     queue.filter.source = Some(Format::Pdf);
@@ -66,7 +65,6 @@ fn filters_keep_hidden_checks_and_highlights_independent() {
         counts.total_bytes - counts.checked_bytes,
         queue.row(b).unwrap().item.size
     );
-    assert_eq!(queue.highlighted, HashSet::from([a]));
     queue.filter.query = "STRASSE".into();
     assert_eq!(queue.visible_ids(true), vec![a]);
     queue.filter.types.remove(&FileType::Document);
@@ -207,6 +205,39 @@ fn preview_resolves_real_conflicts_without_touching_files() {
     );
     assert!(dir.path().join("a.pdf").exists());
     assert!(dir.path().join("b.pdf").exists());
+}
+
+#[test]
+fn remove_chars_preview_uses_the_full_folder_name() {
+    let dir = ScratchDir::new(&std::env::temp_dir()).unwrap();
+    let mut queue = Queue::default();
+    let folder = dir.path().join("ОП.08-01-Учебно");
+    fs::create_dir(&folder).unwrap();
+    let folder_id = queue
+        .append(read_file_item(&folder, true).unwrap())
+        .unwrap()
+        .unwrap();
+    let file_id = add(&mut queue, dir.path(), "ОП.08-02-Теория");
+    queue.filter.page = Page::Rename;
+
+    for (position, expected) in [("start", "-01-Учебно"), ("end", "ОП.08-01-У")] {
+        let data = json!({"position": position, "count": 5});
+        let rule = RenameRule::from_data("Удалить символы", data.as_object().unwrap()).unwrap();
+        let preview = refresh_rename(
+            &mut queue,
+            &rule,
+            Date::new(2026, 12, 14).unwrap(),
+            &mut RenameMetadataCache::default(),
+        )
+        .unwrap();
+        assert!(preview.can_start(), "{position}");
+        assert_eq!(queue.row(folder_id).unwrap().preview.name, expected);
+        assert_eq!(queue.row(file_id).unwrap().preview.name, "ОП.08-02-Теория");
+        assert_eq!(
+            preview.request.unwrap().pairs,
+            [(folder.clone(), expected.to_owned())]
+        );
+    }
 }
 
 // Проверяет сохранение отсутствующих файлов в очереди объединения и их удаление в остальных режимах.

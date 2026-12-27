@@ -87,18 +87,17 @@ impl Desktop {
             return;
         }
         if self.dialog.is_none() && !self.app.busy() {
-            if let Some((paths, directories, explorer)) = self.path_intake.poll() {
-                self.accept_paths(paths, directories, explorer);
+            if let Some((paths, kinds, explorer)) = self.path_intake.poll() {
+                self.accept_paths(paths, kinds, explorer);
             }
         }
         #[cfg(windows)]
         if self.smoke_frames.is_none() {
             self.poll_explorer_import();
         }
-        let paths = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
+        let paths = ctx.input_mut(|i| {
+            std::mem::take(&mut i.raw.dropped_files)
+                .into_iter()
                 .map(|file| file.path().to_path_buf())
                 .collect::<Vec<_>>()
         });

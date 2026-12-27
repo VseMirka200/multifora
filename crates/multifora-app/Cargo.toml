@@ -13,7 +13,7 @@ multifora-platform = { path = "../multifora-platform" }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 
-eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "x11", "accesskit", "links"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "x11", "accesskit", "links", "clipboard"] }
 egui_extras = { version = "=0.38.1", features = ["svg", "image"] }
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 image = { version = "0.25", default-features = false, features = ["ico", "png"] }

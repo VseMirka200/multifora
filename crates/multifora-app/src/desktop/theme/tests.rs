@@ -36,41 +36,25 @@ fn palette_text_contrasts_with_its_surfaces() {
     }
 }
 
-// Проверяет, что индикатор проверки обновлений помещается в кнопку.
+// Проверяет текстовое состояние кнопки во время проверки обновлений.
 #[test]
-fn update_check_spinner_stays_inside_the_button() {
+fn update_check_button_shows_checking_text_and_is_disabled() {
     let ctx = egui::Context::default();
-    egui_extras::install_image_loaders(&ctx);
-    let render = |checking: bool, time| {
-        let mut bounds = egui::Rect::NOTHING;
-        let mut output = ctx.run_pass(
-            egui::RawInput {
-                time: Some(time),
-                ..Default::default()
-            },
-            |ctx| {
-                ctx.root_ui(|ui| {
-                    let button = update_check_button(
-                        ui,
-                        egui::RichText::new("Проверить обновления"),
-                        !checking,
-                        checking,
-                    );
-                    assert_eq!(button.enabled(), !checking);
-                    bounds = button.rect;
-                });
-            },
-        );
+    ctx.enable_accesskit();
+    for (checking, label) in [
+        (false, "Проверить обновления"),
+        (true, "Проверяем обновления…"),
+    ] {
+        let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|ui| {
+                let button = update_check_button(ui, true, checking);
+                assert_eq!(button.enabled(), !checking);
+            });
+        });
         output.textures_delta.clear();
-        (bounds, output.shapes)
-    };
-    let (idle, _) = render(false, 0.1);
-    let (checking, shapes) = render(true, 0.2);
-    assert_eq!(idle, checking);
-    assert!(shapes
-        .iter()
-        .any(|item| matches!(&item.shape, egui::Shape::Path(_))
-            && checking.contains_rect(item.shape.visual_bounding_rect())));
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        assert!(nodes.iter().any(|(_, node)| node.label() == Some(label)));
+    }
 }
 
 // Проверяет загрузку встроенных значков в размерах элементов управления и для высокого DPI.
@@ -104,22 +88,12 @@ fn bundled_icons_load_at_control_and_high_dpi_sizes() {
             Icon::Heart,
             Icon::AddFile,
             Icon::AddFolder,
-            Icon::Remove,
-            Icon::Save,
             Icon::Queue,
             Icon::Folder,
             Icon::Guide,
-            Icon::Updates,
             Icon::Document,
-            Icon::Calendar,
-            Icon::Camera,
-            Icon::Number,
-            Icon::Width,
-            Icon::Height,
             Icon::Search,
             Icon::Next,
-            Icon::ClearSelection,
-            Icon::SelectAll,
         ] {
             for light in [false, true] {
                 for tone in [

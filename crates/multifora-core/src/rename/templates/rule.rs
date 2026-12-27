@@ -102,7 +102,7 @@ impl RenameRule {
         metadata: &Metadata,
     ) -> Result<String, TemplateError> {
         match self {
-            Self::Standard(rule) => rule.render(name, offset, today),
+            Self::Standard(rule) => rule.render_item(name, is_file, offset, today),
             Self::Custom(template) => template.render_item(name, is_file, offset, today, metadata),
         }
     }

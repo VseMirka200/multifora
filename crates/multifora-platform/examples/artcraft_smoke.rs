@@ -200,6 +200,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &cancel,
             )?;
             assert_magic(&output, b"\x89PNG")?;
+
+            let small_icon = root.join("small.ico");
+            bridge.produce(
+                engine,
+                CraftOperation::Convert { input: &output },
+                &small_icon,
+                &cancel,
+            )?;
+            assert_magic(&small_icon, b"\x00\x00\x01\x00\x01\x00\x10\x09")?;
+
+            let vector = root.join("large.svg");
+            fs::write(
+                &vector,
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><rect width="640" height="320" fill="red"/></svg>"#,
+            )?;
+            let icon = root.join("large.ico");
+            bridge.produce(
+                engine,
+                CraftOperation::Convert { input: &vector },
+                &icon,
+                &cancel,
+            )?;
+            assert_magic(&icon, b"\x00\x00\x01\x00\x01\x00\x00\x80")?;
+
+            let restored = root.join("restored.png");
+            bridge.produce(
+                engine,
+                CraftOperation::Convert { input: &icon },
+                &restored,
+                &cancel,
+            )?;
+            assert_magic(&restored, b"\x89PNG")?;
         }
         Engine::VectorCraft => {
             let input = root.join("input.svg");

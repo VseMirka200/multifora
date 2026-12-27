@@ -62,11 +62,11 @@ cargo +stable run --locked -p multifora-app --bin Multifora
 
 | Компонент | Назначение |
 | --- | --- |
-| [`multifora-core`](crates/multifora-core) | Правила обработки, форматы и шаблоны |
-| [`multifora-platform`](crates/multifora-platform) | Файловые операции, профиль, журнал, движки и интеграция с Windows |
-| [`multifora-app`](crates/multifora-app) | Интерфейс eframe/egui, очередь и предпросмотр |
+| [`multifora-core`](crates/multifora-core/README.md) | Правила обработки, форматы и шаблоны |
+| [`multifora-platform`](crates/multifora-platform/README.md) | Файловые операции, профиль, журнал, движки и интеграция с Windows |
+| [`multifora-app`](crates/multifora-app/README.md) | Интерфейс eframe/egui, очередь и предпросмотр |
 
-[Архитектура](docs/architecture.md) · [Windows-сборка](docs/development/rust-preview.md) · [GitHub Actions](.github/workflows/README.md) · [Журнал изменений](docs/project/changelog.md)
+[Архитектура](docs/architecture.md) · [Проверки перед PR](docs/development/contributing.md#проверки) · [Windows-сборка](docs/development/rust-preview.md) · [GitHub Actions](.github/workflows/README.md) · [Журнал изменений](docs/project/changelog.md)
 
 ## Обратная связь и лицензия
 

@@ -11,6 +11,16 @@ impl Desktop {
         ctx: &egui::Context,
         dialog_open: bool,
     ) {
+        if !dialog_open && !self.settings && !self.help && !self.app.busy() {
+            let background = ui.interact(
+                ui.max_rect(),
+                ui.make_persistent_id("workspace_background"),
+                egui::Sense::CLICK,
+            );
+            if background.clicked() {
+                self.clear_queue_selection();
+            }
+        }
         egui::Panel::top("navigation")
             .frame(
                 egui::Frame::new()
@@ -43,7 +53,7 @@ impl Desktop {
                         return;
                     }
                     let page = self.app.queue.filter.page;
-                    if !self.collapsed && !matches!(page, Page::Merge | Page::Home) {
+                    if matches!(page, Page::Rename | Page::Convert | Page::Compress) {
                         theme::card(self.palette).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!self.app.busy(), |ui| self.parameters(ui));

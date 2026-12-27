@@ -88,7 +88,6 @@ pub struct Queue {
     has_relative_paths: bool,
     next_id: u64,
     visible: selection::VisibleCache,
-    pub highlighted: HashSet<QueueId>,
     pub filter: QueueFilter,
     pub sort: Option<Sort>,
 }
@@ -157,7 +156,6 @@ impl Queue {
 
     pub fn remove(&mut self, ids: &HashSet<QueueId>) {
         self.rows.retain(|row| !ids.contains(&row.id));
-        self.highlighted.retain(|id| !ids.contains(id));
         self.rebuild_indices();
         self.rebuild_keys();
     }
@@ -169,7 +167,6 @@ impl Queue {
         self.keys.clear();
         self.keys_dirty = false;
         self.has_relative_paths = false;
-        self.highlighted.clear();
     }
 
     fn rebuild_indices(&mut self) {
@@ -238,38 +235,40 @@ impl Queue {
                 }
             }
         }
-        let rows: HashMap<_, _> = if result.updated_files.is_empty() {
-            HashMap::new()
-        } else {
-            self.rows
-                .iter()
-                .enumerate()
-                .filter_map(|(index, row)| {
-                    normalized_path_key(&row.item.path)
-                        .ok()
-                        .map(|key| (key, index))
-                })
-                .collect()
-        };
-        for (source, target) in &result.updated_files {
-            let Ok(key) = normalized_path_key(&source.path) else {
-                continue;
-            };
-            let Some(index) = rows.get(&key) else {
-                continue;
-            };
-            let row = &mut self.rows[*index];
-            self.keys_dirty = true;
-            match read_file_item(target, true) {
-                Ok(item) => row.item = item,
-                Err(error) => {
-                    // Сохраняем новый путь даже при ошибке чтения метаданных.
-                    row.item =
-                        FileItem::from_parts(target.clone(), row.item.is_file, row.item.size);
-                    problems.push(format!("{}: {error}", target.display()));
+        if !result.updated_files.is_empty() {
+            let mut moved = HashMap::new();
+            let mut folders = HashMap::new();
+            for (source, target) in &result.updated_files {
+                if let Ok(key) = normalized_path_key(&source.path) {
+                    if !source.is_file {
+                        folders.insert(key.clone(), target);
+                    }
+                    moved.insert(key, target);
                 }
             }
-            row.preview.reset(&row.item);
+            for row in &mut self.rows {
+                let target = normalized_path_key(&row.item.path)
+                    .ok()
+                    .and_then(|key| moved.get(&key).copied());
+                if let Some(target) = target {
+                    row.item = read_file_item(target, true).unwrap_or_else(|error| {
+                        problems.push(format!("{}: {error}", target.display()));
+                        FileItem::from_parts(target.clone(), row.item.is_file, row.item.size)
+                    });
+                } else if !folders.is_empty() {
+                    let relocated = row.item.path.ancestors().skip(1).find_map(|ancestor| {
+                        let key = normalized_path_key(ancestor).ok()?;
+                        let folder = folders.get(&key)?;
+                        Some(folder.join(row.item.path.strip_prefix(ancestor).ok()?))
+                    });
+                    let Some(target) = relocated else { continue };
+                    row.item = FileItem::from_parts(target, row.item.is_file, row.item.size);
+                } else {
+                    continue;
+                }
+                self.keys_dirty = true;
+                row.preview.reset(&row.item);
+            }
         }
         if self.keys_dirty || self.has_relative_paths {
             self.rebuild_keys();

@@ -27,6 +27,7 @@ pub enum Format {
     Bmp,
     Tiff,
     Gif,
+    Ico,
     Svg,
     Svgz,
     Ai,
@@ -39,7 +40,7 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Ppt,
         Self::Pptx,
         Self::Doc,
@@ -63,6 +64,7 @@ impl Format {
         Self::Bmp,
         Self::Tiff,
         Self::Gif,
+        Self::Ico,
         Self::Svg,
         Self::Svgz,
         Self::Ai,
@@ -99,6 +101,7 @@ impl Format {
             Self::Bmp => "BMP",
             Self::Tiff => "TIFF",
             Self::Gif => "GIF",
+            Self::Ico => "ICO",
             Self::Svg => "SVG",
             Self::Svgz => "SVGZ",
             Self::Ai => "AI",
@@ -136,6 +139,7 @@ impl Format {
             Self::Bmp => &[".bmp", ".dib"],
             Self::Tiff => &[".tif", ".tiff"],
             Self::Gif => &[".gif"],
+            Self::Ico => &[".ico"],
             Self::Svg => &[".svg"],
             Self::Svgz => &[".svgz"],
             Self::Ai => &[".ai"],

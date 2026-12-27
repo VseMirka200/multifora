@@ -125,20 +125,12 @@ impl Controller {
         {
             return Err(invalid("Выберите папку сохранения"));
         }
-        let (ids, hidden_checked) = self.conversion_rows(&req);
-        let files = ids
-            .iter()
-            .filter_map(|&id| self.queue.row(id))
-            .map(|row| OperationFile::from(&row.item))
-            .collect::<Vec<_>>();
-        if files.is_empty() {
-            return Err(invalid("Нет подходящих файлов для конвертации"));
-        }
-        Ok(PreparedOperation {
-            request: OperationRequest::Convert(req),
-            files,
-            hidden_checked,
-        })
+        let selection = self.conversion_rows(&req);
+        self.prepare_selected(
+            OperationRequest::Convert(req),
+            selection,
+            "Нет подходящих файлов для конвертации",
+        )
     }
 
     pub fn conversion_selection(&self, req: &ConversionRequest) -> (Vec<QueueId>, usize) {
@@ -164,17 +156,30 @@ impl Controller {
         {
             return Err(invalid("Выберите папку сохранения"));
         }
-        let (ids, hidden_checked) = self.compression_rows(req.compression_type);
+        let selection = self.compression_rows(req.compression_type);
+        self.prepare_selected(
+            OperationRequest::Compress(req),
+            selection,
+            "Нет подходящих файлов для сжатия",
+        )
+    }
+
+    fn prepare_selected(
+        &self,
+        request: OperationRequest,
+        (ids, hidden_checked): (Arc<[QueueId]>, usize),
+        empty_message: &str,
+    ) -> io::Result<PreparedOperation> {
         let files = ids
             .iter()
             .filter_map(|&id| self.queue.row(id))
             .map(|row| OperationFile::from(&row.item))
             .collect::<Vec<_>>();
         if files.is_empty() {
-            return Err(invalid("Нет подходящих файлов для сжатия"));
+            return Err(invalid(empty_message));
         }
         Ok(PreparedOperation {
-            request: OperationRequest::Compress(req),
+            request,
             files,
             hidden_checked,
         })

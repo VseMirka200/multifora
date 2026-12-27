@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::mpsc,
@@ -12,9 +12,12 @@ use multifora_core::{
     rename::plan::RenameInput,
 };
 
-use crate::filesystem::{
-    metadata::{path_identity, PathIdentity},
-    rename::{execute_batch_checked, resolve_plan, RenameUndo},
+use crate::{
+    filesystem::{
+        metadata::{path_identity, PathIdentity},
+        rename::{execute_batch_checked, resolve_plan, RenameUndo},
+    },
+    paths::normalized_path_key,
 };
 
 use super::{Cancellation, Worker};
@@ -96,7 +99,8 @@ pub fn run_rename_with_recovery(
     run_rename_verified(request, files, &[], cancel, recovery_root, emit)
 }
 
-/// Сохраняет идентичность исходников, подтверждённую интерфейсом до запуска потока.
+/// Использует идентичность исходников, которую интерфейс зафиксировал при подтверждении.
+/// Для остальных исходников получает её перед перемещением.
 pub fn run_rename_verified(
     request: &RenameRequest,
     files: &[OperationFile],
@@ -136,32 +140,26 @@ pub fn run_rename_verified(
             return result;
         }
     };
-    let identities: Vec<_> = files
+    let moves: Vec<_> = files
         .iter()
+        .zip(&targets)
         .enumerate()
-        .map(|(index, file)| {
-            expected
+        .map(|(index, (file, target))| RenameMove {
+            file,
+            target,
+            identity: expected
                 .get(index)
                 .copied()
                 .flatten()
-                .or_else(|| path_identity(&file.path).ok())
+                .or_else(|| path_identity(&file.path).ok()),
         })
         .collect();
-    let result = move_files(
-        files,
-        &targets,
-        &identities,
-        cancel,
-        "Переименование",
-        recovery_root,
-        &mut emit,
-    );
-    let mut undo = RenameUndo::default();
-    let identities: HashMap<_, _> = files
+    let identities: HashMap<_, _> = moves
         .iter()
-        .zip(identities)
-        .map(|(file, identity)| (&file.path, identity))
+        .map(|entry| (&entry.file.path, entry.identity))
         .collect();
+    let result = move_rename_files(moves, cancel, recovery_root, &mut emit);
+    let mut undo = RenameUndo::default();
     for (source, target) in &result.updated_files {
         undo.record(
             source,
@@ -173,6 +171,42 @@ pub fn run_rename_verified(
         emit(OperationEvent::RenameRecorded(undo));
     }
     result
+}
+
+struct RenameMove<'a> {
+    file: &'a OperationFile,
+    target: &'a PathBuf,
+    identity: Option<PathIdentity>,
+}
+
+fn move_rename_files(
+    mut moves: Vec<RenameMove<'_>>,
+    cancel: &Cancellation,
+    recovery_root: Option<&Path>,
+    emit: impl FnMut(OperationEvent),
+) -> OperationResult {
+    let label = "Переименование";
+    let folders: HashSet<_> = moves
+        .iter()
+        .map(|entry| entry.file)
+        .filter(|file| !file.is_file)
+        .filter_map(|file| normalized_path_key(&file.path).ok())
+        .collect();
+    let nested = !folders.is_empty()
+        && moves.iter().any(|entry| {
+            entry.file.path.ancestors().skip(1).any(|ancestor| {
+                normalized_path_key(ancestor).is_ok_and(|key| folders.contains(&key))
+            })
+        });
+    if !nested {
+        return move_files(&moves, cancel, label, recovery_root, emit);
+    }
+
+    // Дочерние объекты нужно переместить, пока доступны их исходные родительские пути.
+    let depth = |entry: &RenameMove<'_>| entry.file.path.components().count();
+    moves.sort_by_key(|entry| std::cmp::Reverse(depth(entry)));
+    let groups = moves.chunk_by(|first, second| depth(first) == depth(second));
+    move_groups(groups, moves.len(), cancel, label, recovery_root, emit)
 }
 
 pub fn run_rename_undo(
@@ -187,7 +221,7 @@ pub fn run_rename_undo_with_recovery(
     undo: &RenameUndo,
     cancel: &Cancellation,
     recovery_root: Option<&Path>,
-    mut emit: impl FnMut(OperationEvent),
+    emit: impl FnMut(OperationEvent),
 ) -> OperationResult {
     if let Err(error) = undo.check() {
         return OperationResult {
@@ -195,29 +229,47 @@ pub fn run_rename_undo_with_recovery(
             ..OperationResult::default()
         };
     }
-    let mut entries: Vec<_> = undo.entries.iter().collect();
-    let depth = |entry: &&crate::rename::RenameChange| entry.original.components().count();
-    entries.sort_by_key(depth);
+    let mut moves: Vec<_> = undo
+        .entries
+        .iter()
+        .map(|entry| RenameMove {
+            file: &entry.current,
+            target: &entry.original,
+            identity: entry.identity,
+        })
+        .collect();
+    // При откате сначала восстанавливаются родительские пути, по которым доступны потомки.
+    let depth = |entry: &RenameMove<'_>| entry.target.components().count();
+    moves.sort_by_key(depth);
+    let groups = moves.chunk_by(|first, second| depth(first) == depth(second));
+    move_groups(
+        groups,
+        moves.len(),
+        cancel,
+        "Откат переименования",
+        recovery_root,
+        emit,
+    )
+}
+
+fn move_groups<'a>(
+    groups: impl Iterator<Item = &'a [RenameMove<'a>]>,
+    total: usize,
+    cancel: &Cancellation,
+    label: &str,
+    recovery_root: Option<&Path>,
+    mut emit: impl FnMut(OperationEvent),
+) -> OperationResult {
     let mut result = OperationResult::default();
     let mut completed = 0;
-    for group in entries.chunk_by(|first, second| depth(first) == depth(second)) {
-        let files: Vec<_> = group.iter().map(|entry| entry.current.clone()).collect();
-        let targets: Vec<_> = group.iter().map(|entry| entry.original.clone()).collect();
-        let identities: Vec<_> = group.iter().map(|entry| entry.identity).collect();
-        let batch = move_files(
-            &files,
-            &targets,
-            &identities,
-            cancel,
-            "Откат переименования",
-            recovery_root,
-            |event| match event {
-                OperationEvent::Progress(value) => emit(OperationEvent::Progress(
-                    ((completed * 100 + usize::from(value) * group.len()) / entries.len()) as u8,
-                )),
-                event => emit(event),
-            },
-        );
+    for group in groups {
+        let batch = move_files(group, cancel, label, recovery_root, |event| match event {
+            OperationEvent::Progress(value) => {
+                let progress = (completed * 100 + usize::from(value) * group.len()) / total;
+                emit(OperationEvent::Progress(progress as u8));
+            }
+            event => emit(event),
+        });
         completed += group.len();
         result.updated_files.extend(batch.updated_files);
         result.errors.extend(batch.errors);
@@ -230,41 +282,43 @@ pub fn run_rename_undo_with_recovery(
 }
 
 fn move_files(
-    files: &[OperationFile],
-    targets: &[PathBuf],
-    identities: &[Option<PathIdentity>],
+    moves: &[RenameMove<'_>],
     cancel: &Cancellation,
     label: &str,
     recovery_root: Option<&Path>,
     mut emit: impl FnMut(OperationEvent),
 ) -> OperationResult {
-    let sources: Vec<_> = files.iter().map(|file| file.path.clone()).collect();
+    let sources: Vec<_> = moves.iter().map(|entry| entry.file.path.clone()).collect();
+    let targets: Vec<_> = moves.iter().map(|entry| entry.target.clone()).collect();
+    let identities: Vec<_> = moves.iter().map(|entry| entry.identity).collect();
     let mut result = OperationResult::default();
     match execute_batch_checked(
         &sources,
-        targets,
+        &targets,
         recovery_root,
-        identities,
+        &identities,
         || cancel.is_cancelled(),
         |index| {
             emit(OperationEvent::Status(format!(
                 "{label}: {}",
-                files[index].name.to_string_lossy()
+                moves[index].file.name.to_string_lossy()
             )));
             emit(OperationEvent::Progress(
-                ((index + 1) * 100 / files.len()) as u8,
+                ((index + 1) * 100 / moves.len()) as u8,
             ));
         },
     ) {
         Ok(outcome) => {
             for (index, error) in outcome.errors {
-                let item = files.get(index);
+                let item = moves.get(index).map(|entry| entry.file);
                 let message = rename_error(&error);
                 emit(OperationEvent::Status(status_error(item, &message)));
                 result.errors.push(issue(item, message, Some(error.kind())));
             }
             for (index, target) in outcome.successes {
-                result.updated_files.push((files[index].clone(), target));
+                result
+                    .updated_files
+                    .push((moves[index].file.clone(), target));
             }
             result.cancelled = outcome.cancelled;
         }

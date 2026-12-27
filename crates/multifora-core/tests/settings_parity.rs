@@ -25,6 +25,27 @@ fn legacy_profile_and_defaults() {
     assert!(settings.sort_descending);
 }
 
+#[test]
+fn skipping_all_operation_confirmations_requires_opt_in() {
+    let data = json!({
+        "skip_copy_confirmations": true,
+        "skip_confirmation_by_operation": {"convert": true, "compress": true, "merge": true}
+    });
+    let original = data.as_object().unwrap();
+    let mut settings = normalize_settings(original);
+    assert!(!settings.skip_operation_confirmations);
+    settings.skip_operation_confirmations = true;
+    let saved = settings.profile_json(original);
+    assert_eq!(
+        saved["skip_confirmation_by_operation"],
+        original["skip_confirmation_by_operation"]
+    );
+    let mut reopened = normalize_settings(&saved);
+    assert!(reopened.skip_operation_confirmations);
+    reopened.skip_operation_confirmations = false;
+    assert!(!normalize_settings(&reopened.profile_json(&saved)).skip_operation_confirmations);
+}
+
 // Проверяет сохранение неизвестных полей JSON и порядка шаблонов при чтении и записи.
 #[test]
 fn roundtrip_preserves_unknown_fields_and_template_order() {

@@ -44,10 +44,6 @@ pub enum ScanRequest {
         allow_directories: bool,
         expand_directories: bool,
     },
-    Contents {
-        entries: Vec<(PathBuf, bool)>,
-        existing: HashSet<PathKey>,
-    },
 }
 
 #[derive(Debug, Default)]
@@ -70,57 +66,6 @@ fn scan_candidates(
     mut emit: impl FnMut(PathBuf, &mut ScanReport) -> bool,
 ) -> ScanReport {
     let mut report = ScanReport::default();
-    let request = match request {
-        ScanRequest::Import {
-            paths,
-            existing,
-            allow_directories,
-            expand_directories,
-        } => {
-            let entries = paths
-                .into_iter()
-                .take_while(|_| !cancel.is_cancelled())
-                .map(|path| {
-                    let directory = path.is_dir();
-                    (path, directory)
-                });
-            if expand_directories {
-                ScanRequest::Contents {
-                    entries: entries.collect(),
-                    existing,
-                }
-            } else {
-                let mut existing = existing;
-                for (path, directory) in entries {
-                    if directory && !allow_directories {
-                        continue;
-                    }
-                    let key = match normalized_path_key(&path) {
-                        Ok(key) => key,
-                        Err(error) => {
-                            report.errors.push((path, error.to_string()));
-                            continue;
-                        }
-                    };
-                    if existing.contains(&key) {
-                        report.duplicates += 1;
-                        continue;
-                    }
-                    if !directory && !extension(&path).is_some_and(is_known_extension) {
-                        report.unsupported_paths.push(path);
-                        continue;
-                    }
-                    existing.insert(key);
-                    if !emit(path, &mut report) {
-                        break;
-                    }
-                }
-                report.cancelled = cancel.is_cancelled();
-                return report;
-            }
-        }
-        other => other,
-    };
     match request {
         ScanRequest::Paths(paths) => {
             for path in paths {
@@ -129,11 +74,24 @@ fn scan_candidates(
                 }
             }
         }
-        ScanRequest::Contents {
-            entries,
+        ScanRequest::Import {
+            paths,
             mut existing,
+            allow_directories,
+            expand_directories,
         } => {
-            let mut visit = |path: PathBuf, report: &mut ScanReport| {
+            let explicit: HashSet<_> = if expand_directories {
+                paths
+                    .iter()
+                    .take_while(|_| !cancel.is_cancelled())
+                    .filter(|path| !extension(path).is_some_and(is_known_extension))
+                    .filter_map(|path| normalized_path_key(path).ok())
+                    .collect()
+            } else {
+                HashSet::new()
+            };
+            let mut visited_folders = HashSet::new();
+            let mut visit = |path: PathBuf, filter_extension: bool, report: &mut ScanReport| {
                 let key = match normalized_path_key(&path) {
                     Ok(key) => key,
                     Err(error) => {
@@ -141,28 +99,32 @@ fn scan_candidates(
                         return true;
                     }
                 };
-                if !existing.insert(key) {
+                if existing.contains(&key) {
                     report.duplicates += 1;
                     return true;
                 }
-                if !extension(&path).is_some_and(|ext| {
-                    if ext.is_ascii() {
-                        is_known_extension(ext)
-                    } else {
-                        is_known_extension(&ext.to_lowercase())
-                    }
-                }) {
+                if filter_extension
+                    && !extension(&path).is_some_and(is_known_extension)
+                    && !explicit.contains(&key)
+                {
                     report.unsupported_paths.push(path);
                     return true;
                 }
+                existing.insert(key);
                 emit(path, report)
             };
-            'entries: for (path, directory) in entries {
+            'entries: for path in paths {
                 if cancel.is_cancelled() {
                     break;
                 }
-                if !directory {
-                    if !visit(path, &mut report) {
+                if !path.is_dir() {
+                    if !visit(path, false, &mut report) {
+                        break;
+                    }
+                    continue;
+                }
+                if !expand_directories {
+                    if allow_directories && !visit(path, false, &mut report) {
                         break;
                     }
                     continue;
@@ -173,6 +135,20 @@ fn scan_candidates(
                 while let Some(folder) = pending.pop() {
                     if cancel.is_cancelled() {
                         break 'entries;
+                    }
+                    if allow_directories && !visit(folder.clone(), false, &mut report) {
+                        break 'entries;
+                    }
+                    match normalized_path_key(&folder) {
+                        Ok(key) => {
+                            if !visited_folders.insert(key) {
+                                continue;
+                            }
+                        }
+                        Err(error) => {
+                            report.errors.push((folder, error.to_string()));
+                            continue;
+                        }
                     }
                     let children = match fs::read_dir(&folder) {
                         Ok(children) => children,
@@ -214,7 +190,7 @@ fn scan_candidates(
                             }
                             Ok(kind) if kind.is_symlink() && path.is_dir() => {}
                             Ok(_) => {
-                                if !visit(path, &mut report) {
+                                if !visit(path, true, &mut report) {
                                     break 'entries;
                                 }
                             }
@@ -225,7 +201,6 @@ fn scan_candidates(
                 }
             }
         }
-        ScanRequest::Import { .. } => unreachable!("запрос импорта уже разобран"),
     }
     report.cancelled = cancel.is_cancelled();
     report
@@ -238,7 +213,6 @@ pub fn start_scan(request: ScanRequest, batch_size: usize) -> io::Result<Worker<
         ScanRequest::Paths(_)
             | ScanRequest::Import {
                 allow_directories: true,
-                expand_directories: false,
                 ..
             }
     );

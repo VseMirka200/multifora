@@ -106,6 +106,13 @@ impl ExplorerImport {
         })
     }
 
+    pub(super) fn acknowledge_queued(&mut self) -> io::Result<()> {
+        if let Some(batch) = self.queued.take() {
+            self.acknowledge(batch)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn working(&self) -> bool {
         self.queue_io.is_some()
     }
@@ -149,10 +156,8 @@ impl Desktop {
         let import = &mut self.explorer_import;
         if let Some(completed) = import.receipt_result() {
             if completed {
-                if let Some(batch) = import.queued.take() {
-                    if let Err(error) = import.acknowledge(batch) {
-                        self.app.log(&error.to_string(), "WARNING");
-                    }
+                if let Err(error) = import.acknowledge_queued() {
+                    self.app.log(&error.to_string(), "WARNING");
                 }
             } else {
                 import.defer();

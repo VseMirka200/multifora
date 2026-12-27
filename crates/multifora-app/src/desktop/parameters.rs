@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use super::theme::ButtonHint;
 use eframe::egui::{self, Align, Layout, Vec2};
 use multifora_app::{controller::source_formats, queue::Page};
 use multifora_core::{
@@ -126,9 +127,6 @@ impl Desktop {
                     Some(TemplateAction::Save) => self.library.begin_save(&self.rename, &self.app),
                     Some(TemplateAction::Manage) => self.library.begin_manage(),
                     None => {}
-                }
-                if let Some(error) = &self.preview.error {
-                    ui.colored_label(self.palette.error, error);
                 }
             }
             Page::Convert => {
@@ -263,8 +261,15 @@ impl Desktop {
                 theme::field_label(ui, "Тип файлов");
                 let kinds = [CompressionKind::Image, CompressionKind::Pdf];
                 let selected = usize::from(self.compression_kind == CompressionKind::Pdf);
-                if let Some(index) = theme::segmented(ui, &["Изображения", "PDF"], selected)
-                {
+                if let Some(index) = theme::segmented_with_tooltips(
+                    ui,
+                    &["Изображения", "PDF"],
+                    selected,
+                    &[
+                        "Настроить сжатие изображений.",
+                        "Настроить сжатие документов PDF.",
+                    ],
+                ) {
                     self.compression_kind = kinds[index];
                     self.dirty = true;
                 }
@@ -380,15 +385,20 @@ fn folder_picker(ui: &mut egui::Ui, path: &mut String) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         const BROWSE: &str = "Выбрать папку";
-        let button_width = theme::icon_button_width(ui, BROWSE);
+        let button_width = theme::button_width(ui, BROWSE);
         let field_width = ui.available_width() - button_width - ui.spacing().item_spacing.x;
         changed |= ui
             .add_sized(
                 [field_width.max(0.0), theme::CONTROL],
-                egui::TextEdit::singleline(path).hint_text("Выберите папку сохранения"),
+                theme::text_input(path, field_width.max(0.0))
+                    .hint_text("Выберите папку сохранения"),
             )
             .changed();
-        if theme::icon_button(ui, theme::Icon::Folder, BROWSE).clicked() {
+        if ui
+            .add(theme::text_button(BROWSE))
+            .hint("Выбрать папку для сохранения результатов.")
+            .clicked()
+        {
             let mut dialog = rfd::FileDialog::new().set_title(BROWSE);
             if std::path::Path::new(path).is_dir() {
                 dialog = dialog.set_directory(path.as_str());

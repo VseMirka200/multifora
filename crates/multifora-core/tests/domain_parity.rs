@@ -101,7 +101,7 @@ fn vector_and_page_render_contracts() {
     use Format::*;
     assert_eq!(
         Image.compatible_targets(Svg),
-        vec![Jpg, Jpeg, Png, Webp, Bmp, Tiff, Gif, Pdf, Svgz, Ai, Eps, Dxf, Emf, Wmf]
+        vec![Jpg, Jpeg, Png, Webp, Bmp, Tiff, Gif, Ico, Pdf, Svgz, Ai, Eps, Dxf, Emf, Wmf]
     );
     for format in [Svgz, Ai, Eps, Dxf, Emf, Wmf] {
         assert_eq!(route(format, Svg, Some(Image)).unwrap().engine, VectorCraft);
@@ -117,6 +117,31 @@ fn vector_and_page_render_contracts() {
         route(Pdf, Txt, None).unwrap().operation,
         RouteOperation::Text
     );
+}
+
+#[test]
+fn ico_is_an_image_conversion_source_and_target() {
+    use Format::*;
+
+    let image = Category::Image;
+    let icon = Path::new("input.ICO");
+    assert_eq!(Format::from_path(icon), Some(Ico));
+    assert_eq!(FileType::from_path(icon, true), FileType::Image);
+    let outputs = vec![Jpg, Jpeg, Png, Webp, Bmp, Tiff, Gif, Pdf];
+    assert_eq!(image.compatible_targets(Ico), outputs);
+    for target in outputs {
+        assert_eq!(
+            route_for_path(icon, target, Some(image)).unwrap().engine,
+            Engine::PhotoCraft
+        );
+    }
+    for source in [Jpg, Jpeg, Png, Webp, Bmp, Tiff, Gif, Heic, Heif, Svg] {
+        assert_eq!(
+            route(source, Ico, Some(image)).unwrap().engine,
+            Engine::PhotoCraft
+        );
+    }
+    assert!(!CompressionKind::Image.supports(icon));
 }
 
 // Проверяет точный перечень расширений, поддерживаемых сжатием.

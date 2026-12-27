@@ -160,9 +160,14 @@ fn number_width(value: &str) -> Option<usize> {
     parse_ascii_integer(width, 2, 32).map(|n| n as usize)
 }
 
-fn number_options(spec: &str) -> Result<NumberOptions, TemplateError> {
+fn number_options(inline: &str, spec: &str) -> Result<NumberOptions, TemplateError> {
     let mut options = NumberOptions::default();
-    for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+    let parts = [inline, spec]
+        .into_iter()
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    for part in parts {
         let accepted = if let Some((key, value)) = part.split_once('=') {
             match key.trim() {
                 "fmt" => number_width(value.trim()).map(|n| options.digits = n),
@@ -210,14 +215,9 @@ fn parse_field(
         )));
     }
     if let Some(inline) = number_field(field) {
-        let combined = [inline, spec]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(",");
-        let options = number_options(&combined)?;
+        let options = number_options(inline, spec)?;
         let first = numbering.get_or_insert(options);
-        return Ok(Part::Number(if combined.is_empty() {
+        return Ok(Part::Number(if inline.is_empty() && spec.is_empty() {
             first.digits
         } else {
             options.digits
